@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ListChanging } from '../../api/all-pages.ts';
-import { isAway } from '../../api/failure.ts';
-import { detailsOf } from '../../attributes/kinds.ts';
+import { isAway, requestDetails } from '../../api/failure.ts';
 import { notify } from '../../notices/store.ts';
 import { useFailureText } from '../../parts/message.tsx';
 import type { QuestionNews } from '../../parts/removal-question.tsx';
@@ -158,7 +157,7 @@ export function useSending(onStarted: () => void, onAnswer = () => {}) {
       }
       const isUnknown = isAway(error);
       if (!isHere(job))
-        return tellFailure(job, detailsOf(error) || failureText(error), isUnknown || job.isRepeated);
+        return tellFailure(job, requestDetails(error, failureText(error)), isUnknown || job.isRepeated);
       if (!isUnknown) return;
       setRepeated(true);
       tell(lostTexts[sentOf(job.work, 0).kind], true);

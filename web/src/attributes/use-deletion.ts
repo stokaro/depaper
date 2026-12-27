@@ -1,9 +1,10 @@
 import { type QueryClient, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RequestError } from '../api/client.ts';
+import { requestDetails } from '../api/failure.ts';
 import { notify } from '../notices/store.ts';
 import { useFailureText } from '../parts/message.tsx';
 import { useApp } from '../start/app.tsx';
-import { allLabelsQuery, changeLabels, detailsOf, type LabelKind, loadLabelsAgain } from './kinds.ts';
+import { allLabelsQuery, changeLabels, type LabelKind, loadLabelsAgain } from './kinds.ts';
 import { alsoGone, type LabelRow, rowsOf } from './rows.ts';
 
 interface Result {
@@ -54,7 +55,7 @@ export function useDeletion(kind: LabelKind, askAgain: (rows: LabelRow[]) => boo
     onError: (error) => {
       const { text } = language.current();
       const say = (message: string) =>
-        notify({ kind: 'alarm', text: message, details: detailsOf(error) || failureText(error) });
+        notify({ kind: 'alarm', text: message, details: requestDetails(error, failureText(error)) });
       if (!(error instanceof RequestError) || error.kind === 'away') return say(text('labels-delete-open'));
       // Somebody else has deleted one of them, or has changed who may do it.
       if (error.kind === 'refused' || error.kind === 'forbidden') return say(text('labels-delete-changed'));

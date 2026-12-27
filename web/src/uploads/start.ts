@@ -67,8 +67,7 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
         details: outcome && outcomeText(language.current(), outcome),
         ...linkTo(outcome?.document),
       },
-      // A failure stays in the panel. The bell has the results, which are no reason for a popup.
-      { isKept: !isFailure, hasPopup },
+      { isKept: true, hasPopup },
     );
   };
 

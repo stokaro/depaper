@@ -2,10 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { api, body, type CustomField, RequestError } from '../api/client.ts';
-import { isAway } from '../api/failure.ts';
+import { isAway, requestDetails } from '../api/failure.ts';
 import { customFieldsQuery } from '../api/queries.ts';
 import { nameFrom, withName } from '../attributes/address.ts';
-import { detailsOf } from '../attributes/kinds.ts';
 import labelStyles from '../attributes/labels-page.module.css';
 import { typeNames } from '../documents/custom-text.ts';
 import { notify } from '../notices/store.ts';
@@ -229,7 +228,7 @@ function Deletion({
       notify({
         kind: 'alarm',
         text: text(isUnknown ? 'labels-delete-open' : 'labels-delete-failed'),
-        ...(!isUnknown && { details: detailsOf(error) || failureText(error) }),
+        ...(!isUnknown && { details: requestDetails(error, failureText(error)) }),
       });
     },
     onSettled: () => loadFieldsAgain(queries),

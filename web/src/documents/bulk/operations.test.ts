@@ -57,10 +57,7 @@ describe('with the live connection', () => {
     ]);
   });
 
-  it.each([
-    ['after the answer', false],
-    ['before the answer', true],
-  ])('says that it waits until the end is told, with a message %s', async (_, isEarly) => {
+  it('keeps an existing waiting notice until the result is ready to show', async () => {
     const { told, operations } = setUp({
       // The page asks the server what the message does not say.
       tellEnd: async (count) => {
@@ -68,13 +65,28 @@ describe('with the live connection', () => {
         told.push(`done ${count}`);
       },
     });
-    if (isEarly) operations.hear(ended('a'));
     operations.start('a', 3);
+    await vi.advanceTimersByTimeAsync(500);
     operations.hear(ended('a'));
     await vi.advanceTimersByTimeAsync(29_000);
     expect(told).toEqual(['waits 3']);
     await vi.advanceTimersByTimeAsync(2000);
     expect(told).toEqual(['waits 3', 'done 3', 'waits no more 3']);
+  });
+
+  it('does not show a waiting notice when a fast result needs details from another request', async () => {
+    const { told, operations } = setUp({
+      tellEnd: async (count) => {
+        await new Promise((ready) => setTimeout(ready, 1000));
+        told.push(`done ${count}`);
+      },
+    });
+    operations.hear(ended('a'));
+    operations.start('a', 3);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(told).toEqual(['done 3']);
   });
 
   it('takes a message that comes before the answer', async () => {

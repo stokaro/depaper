@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Text, VisuallyHidden } from 'react-aria-components';
 import { Link } from 'react-router';
 import { ActionButton } from '../parts/button.tsx';
+import { CopyButton } from '../parts/copy-button.tsx';
 import { AlarmIcon, CheckIcon, InfoIcon } from '../parts/icons.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './notice.module.css';
@@ -11,10 +12,16 @@ const icons = { good: CheckIcon, info: InfoIcon, alarm: AlarmIcon };
 
 const never = () => () => {};
 const nothing = () => '';
+const detailLimit = 200;
 
 /** The text of a notice, the same in a popup and in the list. */
 export function NoticeContent({ notice, isPopup = false }: { notice: Notice; isPopup?: boolean }) {
   const { kind, details, link, undo, live } = notice;
+  const detailCharacters = kind === 'alarm' && details ? Array.from(details) : undefined;
+  const preview =
+    detailCharacters && detailCharacters.length > detailLimit
+      ? `${detailCharacters.slice(0, detailLimit).join('')}…`
+      : details;
   const words = useSyncExternalStore(live?.subscribe ?? never, live?.current ?? (() => notice.text));
   const spoken = useSyncExternalStore(live?.subscribe ?? never, live?.spoken ?? nothing);
   const { text } = useLanguage();
@@ -37,14 +44,15 @@ export function NoticeContent({ notice, isPopup = false }: { notice: Notice; isP
             <span role="status">{spoken}</span>
           </VisuallyHidden>
         )}
-        {link && <Link to={link.to}>{link.text}</Link>}
+        {link && !(isPopup && undo) && <Link to={link.to}>{link.text}</Link>}
         {undo && <ActionButton onPress={undo.run}>{undo.text}</ActionButton>}
         {details && (
           <details>
             <summary>{text('notice-details')}</summary>
             <p>
-              <bdi>{details}</bdi>
+              <bdi>{preview}</bdi>
             </p>
+            {kind === 'alarm' && <CopyButton name={text('notice-details')} value={details} />}
           </details>
         )}
       </div>

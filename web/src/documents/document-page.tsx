@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Link,
@@ -41,8 +41,9 @@ import { PageTitle } from '../parts/page-title.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { Tabs } from '../parts/tabs.tsx';
 import { useUnsaved } from '../parts/unsaved.tsx';
-import { useMyself } from '../start/app.tsx';
+import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { restore } from '../trash/undo.ts';
 import { fileOf } from '../viewer/file.ts';
 import { PrintButton } from '../viewer/print.tsx';
 import { addressOfList } from '../views/address.ts';
@@ -145,7 +146,7 @@ export function DocumentPage() {
 
   const listAddress = list === undefined ? lastList : addressOfList(list);
   useUnsavedView(list);
-  const close = () => navigate(listAddress);
+  const close = (replace = false) => navigate(listAddress, { replace });
   const addressOf = (other: Neighbor) => `/documents/${other.id}/${section}`;
   const wayTo = (other: Neighbor, way: Step): Way => ({ list: other.list, step: way, before: id });
   const goTo = (other: Neighbor, way: Step) => navigate(addressOf(other), { state: wayTo(other, way) });
@@ -157,7 +158,7 @@ export function DocumentPage() {
       meaning: text('previous-document'),
       run: () => previous && goTo(previous, 'previous'),
     },
-    { key: 'Escape', meaning: text('close-document'), run: close },
+    { key: 'Escape', meaning: text('close-document'), run: () => close() },
   ]);
 
   // A page that is already there stays when loading it again fails. It can have entries that are not saved.
@@ -258,7 +259,7 @@ function DocumentView({
   /** Whether it is still unknown what comes next. */
   isSearching: boolean;
   onNext: () => void;
-  onClose: () => void;
+  onClose: (replace?: boolean) => void;
 }) {
   const { text } = useLanguage();
   const { id } = document;
@@ -293,6 +294,15 @@ function DocumentView({
   const suggestions = useSuggestions(document, names.tag, mayChange);
   const notes = useNotes(document);
   const forgetNote = useUnsaved(notes.hasDraft, `/documents/${id}`);
+  const deletingHere = useIsMutating({ mutationKey: ['delete-document', id] }) > 0;
+  const canLeave = !form.isChanged && !form.isSaving && !notes.hasDraft && !deletingHere && !isLeaving;
+  const leaveMissing = useEffectEvent(() => {
+    notify({ kind: 'info', text: text('document-missing') });
+    onClose(true);
+  });
+  useEffect(() => {
+    if (isGone && canLeave) leaveMissing();
+  }, [isGone, canLeave]);
   const duplicates = document.duplicate_documents;
   const isPreview = section === 'preview';
   /** The sections of this document that this user can see. */
@@ -567,19 +577,24 @@ function DeleteButton({
   onDeleted: () => void;
 }) {
   const { text } = useLanguage();
+  const app = useApp();
   const queries = useQueryClient();
   const [asks, setAsks] = useState(false);
   const deletion = useMutation({
+    mutationKey: ['delete-document', document.id],
     mutationFn: async () =>
       body(await api.DELETE('/api/documents/{id}/', { params: { path: { id: document.id } } })),
     onSuccess: () => {
       queries.invalidateQueries({ queryKey: ['documents'] });
-      notify({
-        kind: 'good',
-        text: text('document-deleted', { title }),
-        // Whoever has hidden the trash in the navigation finds it here too.
-        link: { to: '/trash', text: text('open-trash') },
-      });
+      notify(
+        {
+          kind: 'good',
+          text: text('document-deleted', { title }),
+          link: { to: '/trash', text: text('open-trash') },
+          undo: { text: text('undo'), run: () => void restore(app, { ids: [document.id], title }) },
+        },
+        { isKept: true },
+      );
       onDeleted();
     },
   });

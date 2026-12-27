@@ -101,10 +101,10 @@ export class Operations<Job> {
     const running = this.#running.get(taskId);
     if (!running) return;
     this.#running.delete(taskId);
+    running.timers.forEach(clearTimeout);
     try {
       await this.#around().tellEnd(running.job, end, taskId);
     } finally {
-      running.timers.forEach(clearTimeout);
       running.endWaiting?.();
     }
   }

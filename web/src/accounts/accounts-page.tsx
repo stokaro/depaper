@@ -2,9 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { pageAddress, signInAddress } from '../address.ts';
 import { RequestError } from '../api/client.ts';
-import { isAway } from '../api/failure.ts';
+import { isAway, requestDetails } from '../api/failure.ts';
 import { groupsQuery } from '../api/queries.ts';
-import { detailsOf } from '../attributes/kinds.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
@@ -340,7 +339,7 @@ function Deletion({
       notify({
         kind: 'alarm',
         text: text(isUnknown ? 'labels-delete-open' : 'labels-delete-failed'),
-        ...(!isUnknown && { details: detailsOf(error) || failureText(error) }),
+        ...(!isUnknown && { details: requestDetails(error, failureText(error)) }),
       });
       await loadAccountsAgain(queries);
     },

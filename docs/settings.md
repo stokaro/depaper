@@ -428,6 +428,8 @@ In the container, a database that starts at the same time has 60 seconds to answ
 
 ## Messages at the start
 
+See [settings without an effect](settings-without-effect.md) for all settings that Depaper recognizes and does not use.
+
 | Message | Meaning |
 | --- | --- |
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |

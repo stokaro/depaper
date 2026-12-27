@@ -50,14 +50,18 @@ export class RequestError extends Error {
   readonly wait: number | undefined;
   /** The texts of the server for each wrong field. */
   readonly reasons: Record<string, string>;
+  /** Path of the failed request, without credentials or query values. */
+  readonly path: string | undefined;
 
   constructor(
     status: number | undefined,
     answer?: components['schemas']['Problem'] | unknown,
     headers?: Headers,
+    address?: string,
   ) {
     super(status ? `The server answered with status ${status}` : 'The server did not answer');
     this.status = status;
+    this.path = address ? new URL(address).pathname : undefined;
     this.wait = Number(headers?.get('Retry-After')) || undefined;
     this.kind = status ? kindOf(status, this.wait) : 'away';
     this.reasons = Object.fromEntries(
@@ -67,6 +71,14 @@ export class RequestError extends Error {
       }),
     );
   }
+}
+
+/** What can be copied from an error notice for troubleshooting. */
+export function requestDetails(error: unknown, fallback: string): string {
+  if (!(error instanceof RequestError)) return fallback;
+  const reason = Object.values(error.reasons).join(' ') || fallback;
+  const request = [error.path, error.status].filter(Boolean).join(' ');
+  return request ? `${request}\n${reason}` : reason;
 }
 
 /** Whether a question can succeed later. All others have a reason that stays, for example a missing right. */
