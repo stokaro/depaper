@@ -1,10 +1,10 @@
 //! What a user could fill in for a document: the labels whose rules fit its text, those that
 //! similar documents have, and the dates that are printed on it.
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_matching::Stop;
+use depaper_matching::{Limit, Stop};
 
 use super::facts::EndOfRequest;
 use super::version::require_for_this;
@@ -13,6 +13,10 @@ use crate::automatic::{AutomaticLabels, Reader};
 use crate::import::{blocking, day_of};
 use crate::matching::LabelRules;
 use crate::{Access, Action, Actor, Date, Error, Imports, Kind, Right};
+
+/// How long the rules of one request may take, by the clock. Each user can have slow ones, and a
+/// request keeps its place all the time. So this is much shorter than the wait for a place.
+const LONGEST_SEARCH: Duration = Duration::from_secs(5);
 
 /// The labels are the ones that the asking user may see, and not the owner of the document.
 /// Some of them can be on the document already.
@@ -26,7 +30,7 @@ pub struct Suggestions {
     pub tags: Vec<i64>,
     /// In the order of the calendar.
     pub dates: Vec<Date>,
-    /// The last change of the document.
+    /// The last change of the document. It is no suggestion, only for the header of the answer.
     pub modified_at: i64,
 }
 
@@ -64,10 +68,12 @@ impl Imports {
         let time = self.settings().expression_time;
         let printed = self.settings().printed_dates.clone();
         let today = day_of(SystemTime::now(), &self.settings().time_zone);
+        let limit = Limit::new(time).within(LONGEST_SEARCH);
         let work = move || {
-            let answers = rules.search(&text, &own, time, &stop);
+            // Slow rules take nothing away from these two.
             let automatic = automatic.map(|automatic| (automatic.search(&text), automatic));
             let dates = printed.suggested(&name, &text, today, &stop);
+            let answers = rules.search(&text, &own, limit, &stop);
             (rules, answers, automatic, dates)
         };
         let (rules, answers, automatic, dates) = blocking(work).await;

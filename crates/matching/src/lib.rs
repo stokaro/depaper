@@ -13,6 +13,7 @@ mod similar;
 mod words;
 
 use std::fmt;
+use std::time::Instant;
 
 pub use depaper_child::{Error, Stop};
 pub use expression::{Limit, Mistake, Runner, TASK, check, child_process};
@@ -169,12 +170,13 @@ impl Rules {
     /// rules still have their answers.
     #[must_use]
     pub fn search(&self, text: &str, runner: &Runner) -> (Vec<Answer>, Option<Error>) {
+        let end = runner.limit.in_all.map(|time| Instant::now() + time);
         let present = self.terms.find(text);
         let expressions = self.expressions.iter();
         let expressions = expressions.map(|(pattern, ignores)| (&**pattern, *ignores));
-        let (findings, error) = runner.search(text, expressions);
+        let (findings, error) = runner.search(text, expressions, end);
         let mut indexes = [None, None];
-        let mut patience = Patience::new(runner.limit.for_similar, &runner.stop);
+        let mut patience = Patience::new(runner.limit.for_similar, end, &runner.stop);
         let answers = self.rules.iter().map(|rule| {
             let reason = match rule {
                 Prepared::Empty => None,

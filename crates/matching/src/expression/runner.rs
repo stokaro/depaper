@@ -11,7 +11,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use depaper_child::{Error as ProcessError, Limits, Stop, Worker, work};
 use rustix::time::{ClockId, clock_gettime};
@@ -42,7 +42,8 @@ const STARTS: usize = 3;
 /// How often the process looks at its time.
 const LOOK: Duration = Duration::from_millis(5);
 
-/// How much processor time the searches in one text may take.
+/// How much time the searches in one text may take: time of the processor, except for the last
+/// one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
     /// For one expression, without its preparation.
@@ -51,6 +52,9 @@ pub struct Limit {
     pub for_all: Duration,
     /// For all similar texts.
     pub for_similar: Duration,
+    /// For everything together, by the clock, because somebody waits for it. The rules that
+    /// are left then are not tried.
+    pub in_all: Option<Duration>,
 }
 
 impl Limit {
@@ -63,8 +67,22 @@ impl Limit {
             for_each,
             for_all: for_each.saturating_mul(Self::SLOW_ONES),
             for_similar: Duration::from_mins(1),
+            in_all: None,
         }
     }
+
+    #[must_use]
+    pub fn within(self, time: Duration) -> Self {
+        let in_all = Some(time);
+        Self { in_all, ..self }
+    }
+}
+
+/// What is left until this moment. Without one, there is no hurry.
+fn until(end: Option<Instant>) -> Duration {
+    end.map_or(Duration::MAX, |end| {
+        end.saturating_duration_since(Instant::now())
+    })
 }
 
 /// What a search for one expression says.
@@ -136,6 +154,7 @@ impl Runner {
         &self,
         text: &str,
         patterns: impl IntoIterator<Item = (&'a str, bool)>,
+        end: Option<Instant>,
     ) -> (Vec<Finding>, Option<ProcessError>) {
         let has_turkish = has_turkish(text);
         let mut findings = Vec::new();
@@ -151,7 +170,7 @@ impl Runner {
         }
         // Those that can take long come last, so they take the time from nobody else.
         waiting.sort_by_key(|(_, expression)| expression.engine);
-        let error = self.search_each(text, waiting, &mut findings).err();
+        let error = self.search_each(text, waiting, &mut findings, end).err();
         (findings, error)
     }
 
@@ -160,19 +179,22 @@ impl Runner {
         text: &str,
         expressions: Vec<(usize, Expression)>,
         findings: &mut [Finding],
+        end: Option<Instant>,
     ) -> Result<(), ProcessError> {
         let mut left = self.limit.for_all;
         let mut process = None;
         for (number, expression) in expressions {
-            if left.is_zero() || self.stop.is_stopped() {
+            if left.is_zero() || until(end).is_zero() || self.stop.is_stopped() {
                 break;
             }
             let mut worker = match process.take() {
                 Some(worker) => worker,
                 None => self.start(text)?,
             };
-            let time = self.limit.for_each.min(left);
-            let (finding, used) = match worker.ask(&question(&expression, time)?) {
+            let rest = until(end);
+            let time = self.limit.for_each.min(left).min(rest);
+            let question = question(&expression, time, PREPARATION.min(rest))?;
+            let (finding, used) = match worker.ask(&question) {
                 Ok(answer) => {
                     process = Some(worker);
                     let answer: Answer = serde_json::from_slice(&answer).map_err(unreadable)?;
@@ -185,6 +207,8 @@ impl Runner {
                 }
                 // Whatever has ended it, the others must not lose their turn. It counts as the
                 // whole time, so an expression cannot start processes without an end.
+                // It did not have its whole time, so this says nothing about it.
+                Err(_) if until(end).is_zero() => break,
                 Err(ProcessError::Answer { reason, .. }) => match reason.strip_prefix(TOO_LONG) {
                     Some(used) => {
                         let used = used.parse().map_or(time, Duration::from_micros);
@@ -204,9 +228,14 @@ impl Runner {
     }
 }
 
-fn question(expression: &Expression, time: Duration) -> Result<Vec<u8>, ProcessError> {
+fn question(
+    expression: &Expression,
+    time: Duration,
+    preparation: Duration,
+) -> Result<Vec<u8>, ProcessError> {
     let mut question = vec![EXPRESSION];
-    serde_json::to_writer(&mut question, &(expression, micros(time))).map_err(unreadable)?;
+    let content = (expression, micros(time), micros(preparation));
+    serde_json::to_writer(&mut question, &content).map_err(unreadable)?;
     Ok(question)
 }
 
@@ -283,10 +312,10 @@ pub fn child_process(arguments: impl IntoIterator<Item = OsString>) -> ExitCode 
             let watcher = watcher.get_or_insert_with(|| std::thread::spawn(watch));
             let begin = used();
             BEGIN.store(begin, Ordering::Release);
-            let result = serde_json::from_slice::<(Expression, u64)>(question)
+            let result = serde_json::from_slice::<(Expression, u64, u64)>(question)
                 .map_err(|error| NoAnswer::Stopped(error.to_string()))
-                .and_then(|(expression, time)| {
-                    END.store(begin + micros(PREPARATION), Ordering::Release);
+                .and_then(|(expression, time, preparation)| {
+                    END.store((begin + preparation).max(1), Ordering::Release);
                     watcher.thread().unpark();
                     let ready = expression.ready(&text);
                     set_end(used().saturating_add(time).max(1));
@@ -312,6 +341,7 @@ mod tests {
     fn the_limit_for_a_text_follows_the_one_for_an_expression() {
         let limit = Limit::new(Duration::from_millis(100));
         assert_eq!(limit.for_all, Duration::from_secs(10));
+        assert_eq!(limit.in_all, None);
         assert_eq!(Engine::Linear.min(Engine::Steps), Engine::Linear);
     }
 }

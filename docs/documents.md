@@ -331,6 +331,7 @@ A workflow with the deleted object in a filter is turned off, because without th
 - **Only somebody who may change this document gets an answer.** Who may only look at it gets 403, and for a hidden document it is 404. The permission to change documents at all is not needed.
 - **An old answer is never used again.** It can change with the text, with a rule, with the learned labels and with the rights of the user. So the `ETag` comes from the answer itself, and `If-Modified-Since` alone always gets a new answer.
 - **A search needs a place.** Each user has one at a time, and four run at once on the server, because a slow regular expression can take seconds. Who waits for 20 seconds gets the answer that the server is busy.
+- **Slow rules end after five seconds.** This is the time for all rules of one request together, by the clock. Then the answer has what was found until then, and the log says how many rules were left out. The learned labels and the dates are there in any case, and so are the rules for words. An import has more time, see [matching.md](matching.md#regular-expressions).
 
 ## Notes
 
