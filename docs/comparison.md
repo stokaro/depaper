@@ -20,6 +20,8 @@ The report is in `target/comparison/report.md` and in the summary of the CI run.
 
 The suite prints the name of each case when it begins. The run ends if a case or a start of Depaper takes more than five minutes, or if three requests in a row get no answer in a minute. It names the last step then, and shows the end of the server's log. So the last lines of a job always say where it hung.
 
+The task cancellation and asynchronous trash restore paths are Depaper additions. The comparison cases for the legacy restore keep using `POST /api/trash/`. The document list also fills `duplicate_documents` when the request explicitly asks for it.
+
 ## What makes a run fail
 
 `comparison/passing.txt` lists the cases that Depaper passes. A run fails when

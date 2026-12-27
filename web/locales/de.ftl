@@ -978,6 +978,11 @@ read-done =
         [one] { $count } Dokument wurde neu eingelesen.
        *[other] { $count } Dokumente wurden neu eingelesen.
     }
+read-cancelled =
+    { $count ->
+        [one] { $count } ausstehender Lesevorgang wurde abgebrochen.
+       *[other] { $count } ausstehende Lesevorgänge wurden abgebrochen.
+    }
 read-partly =
     { $count ->
         [one] { $count } von { $all } Dokumenten konnte nicht neu eingelesen werden. Es bleibt, wie es war.

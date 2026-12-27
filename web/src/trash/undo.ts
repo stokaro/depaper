@@ -74,23 +74,25 @@ export async function restore(app: Place, restored: Restored): Promise<void> {
   const { ids } = restored;
   if (!ids.length) return;
   const { queries, language } = app;
+  let endNotice = () => {};
   const close = setTimeout(() => {
     endNotice = notify(
       { kind: 'info', text: language.current().text('undo-waiting', { count: ids.length }) },
       { isKept: true, stays: true },
     );
   }, 1000);
-  let endNotice = () => {};
   const stop = () => {
     clearTimeout(close);
     endNotice();
   };
   while (!beginWork('restore', ids.length)) await whenFree();
+  let accepted = false;
   const change = queries.getMutationCache().build(
     queries,
     queries.defaultMutationOptions({
       mutationFn: async () => {
         const { id } = body(await api.POST('/api/trash/restore/', { body: { documents: [...ids] } }));
+        accepted = true;
         submittedWork();
         stop();
         endNotice = notify(
@@ -108,7 +110,7 @@ export async function restore(app: Place, restored: Restored): Promise<void> {
     const { text } = language.current();
     let words = text('trash-restore-failed');
     const details = error instanceof RestoreFailed ? error.message : textOfFailure(error, text);
-    if (isAway(error)) words = text('trash-restore-open');
+    if (isAway(error) || (accepted && !(error instanceof RestoreFailed))) words = text('trash-restore-open');
     else if (error instanceof RequestError && error.kind === 'broken') {
       const loaded = await queries
         .invalidateQueries({ queryKey: ['trash'], refetchType: 'all' }, { throwOnError: true })
