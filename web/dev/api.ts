@@ -15,6 +15,7 @@ import { createImports } from './imports.ts';
 import { answerLabels, changeMany, isLabelKind } from './labels.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
+import { answerMail, isMailResource } from './mail.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { statisticsOf } from './statistics.ts';
@@ -70,6 +71,7 @@ const permissions = [
   'ocrtemplate',
   'mailaccount',
   'mailrule',
+  'processedmail',
   'user',
   'group',
   'note',
@@ -169,6 +171,8 @@ function createOne(archive: Archive): Api {
       const number = id ? Number(id) : undefined;
       return answerAccounts(archive, resource, number, action, request, rightsOf(request), listAnswer);
     }
+    if (resource && isMailResource(resource))
+      return answerMail(archive, resource, id, action, request, rightsOf(request), listAnswer);
     if (resource === 'custom_fields')
       return answerFields(archive, id ? Number(id) : undefined, request, listAnswer);
     if (resource === 'ui_settings') {

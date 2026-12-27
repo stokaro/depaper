@@ -1245,6 +1245,7 @@ template-try-hint = Zeigt den Namen, den seine Datei bekäme. Es zieht nichts um
 template-wrong = Diese Vorlage hat einen Fehler, oder sie führt aus dem Ordner für die Dokumente heraus.
 template-empty = Die Vorlage ergibt für dieses Dokument keinen Namen. Die Datei würde ihren Standardnamen behalten.
 label-conflict = Jemand anderes hat diesen Eintrag inzwischen geändert. Es wurde nichts gespeichert.
+label-look-again = Jemand anderes hat diesen Eintrag inzwischen geändert, und es wurde nichts gespeichert. Lesen Sie den Hinweis neben dem Knopf und speichern Sie dann noch einmal.
 label-conflict-value = { $field }: { $value }
 
 ## How the server finds the documents of a tag, a correspondent, a document type or a storage path
@@ -2156,3 +2157,194 @@ search-completion-count = { $count ->
     [one] Ein Wortvorschlag.
    *[other] { $count } Wortvorschläge.
   }
+
+## Mail accounts and mail rules
+
+mail-accounts = Mailkonten
+new-mail-account = Neues Mailkonto
+edit-mail-account = Mailkonto bearbeiten
+mail-accounts-none = Es gibt noch keine Mailkonten.
+mail-accounts-none-help = Mit einem Konto holt Depaper Dokumente aus einem Postfach.
+mail-kind =
+    { $kind ->
+        [2] Gmail
+        [3] Outlook
+       *[1] IMAP
+    }
+mail-account-name-hint = Nur für Sie, zum Beispiel „Rechnungen zu Hause“.
+mail-server = Mailserver
+mail-server-hint = Ihr Mailanbieter nennt ihn in seiner Hilfe zu „IMAP“, zum Beispiel imap.example.com.
+mail-server-address = Das sieht wie eine Mailadresse aus. Der Server hat einen Namen wie imap.example.com.
+mail-port = Port
+mail-port-missing = Geben Sie den Port ein. Meistens ist es 993.
+mail-security = Verschlüsselung
+mail-security-tls = TLS von Anfang an
+mail-security-starttls = STARTTLS
+mail-security-none = Keine
+mail-security-none-hint = Dann kann jeder im Netzwerk das Passwort und die Mails lesen.
+mail-user = Benutzername
+mail-user-hint = Bei den meisten Anbietern ist das die ganze Mailadresse.
+mail-password = Passwort
+mail-password-hint = Manche Anbieter verlangen ein Passwort, das Sie nur für Depaper anlegen.
+mail-password-stored = Depaper hat ein Passwort. Lassen Sie das Feld leer, um es zu behalten.
+mail-password-again = Das gespeicherte Passwort gehört zum alten Server, Port oder zur alten Verschlüsselung. Geben Sie es noch einmal ein, damit es nur an einen Server geht, den Sie meinen.
+mail-password-missing = Geben Sie das Passwort ein.
+mail-token-field = Zugriffstoken
+mail-token = Das Passwort ist ein Zugriffstoken
+mail-token-hint = Nur für Anbieter mit OAuth2.
+mail-character-set = Zeichensatz
+mail-character-set-hint = Für die Suche im Postfach. UTF-8 passt für fast jeden Server.
+mail-test = Verbindung testen
+mail-testing = Depaper meldet sich am Postfach an. Das kann zwei Minuten dauern.
+mail-test-good = Die Verbindung funktioniert. Gespeichert ist noch nichts.
+mail-test-help = Ihr Mailanbieter nennt den Server, den Port und die Verschlüsselung in seiner Hilfe zu „IMAP“. Bei manchen müssen Sie IMAP erst erlauben oder ein Passwort nur für Depaper anlegen.
+mail-fetch = Mails jetzt holen
+mail-fetch-of = Mails von { $name } jetzt holen
+mail-fetch-owner = Nur der Eigentümer eines Kontos kann dessen Mails holen.
+mail-fetch-no-rule = Dieses Konto hat keine Regel, die an ist. Also würde keine Mail zu einem Dokument.
+mail-fetch-no-rule-seen = Sie sehen keine Regel für dieses Konto, die an ist. Ohne Regel wird keine Mail zu einem Dokument.
+mail-fetch-started = Depaper holt die Mails von { $name }. Die Aufgaben zeigen das Ergebnis.
+mail-fetch-failed = Depaper holt die Mails von { $name } nicht.
+mail-not-shareable = Nur der Eigentümer kann diesen Eintrag teilen.
+mail-of-other = Das gehört jemand anderem, und Sie können es nur ansehen.
+mail-access-account = Wer dieses Konto ändern darf, kann es für eigene Regeln verwenden und so dessen Mails lesen, verschieben und löschen.
+mail-access-rule = Wer diese Regel sehen darf, sieht auch ihre Bedingungen.
+mail-no-access = Gespeichert. Sie sehen „{ $title }“ nicht mehr.
+mail-account-ask = Möchten Sie das Mailkonto „{ $name }“ löschen?
+mail-account-ask-rules =
+    { $count ->
+        [one] Diese Regel verschwindet mit:
+       *[other] Diese { $count } Regeln verschwinden mit:
+    }
+mail-account-ask-others = Regeln anderer Benutzer für dieses Konto verschwinden auch, selbst wenn Sie sie nicht sehen.
+mail-account-ask-all = Alle Regeln dieses Kontos verschwinden mit, auch die, die Sie nicht sehen.
+mail-account-ask-documents = Die Dokumente und die Mails im Postfach bleiben. Depaper vergisst, welche Mails es schon geholt hat.
+
+mail-rules = Mailregeln
+new-mail-rule = Neue Mailregel
+edit-mail-rule = Mailregel bearbeiten
+mail-rules-none = Es gibt noch keine Mailregeln.
+mail-rules-none-help = Eine Regel sagt, welche Mails eines Kontos zu Dokumenten werden. Ohne Regel holt Depaper nichts.
+mail-rules-need-account = Eine Regel braucht ein Mailkonto. Legen Sie zuerst eines an.
+mail-rule-ask = Möchten Sie die Mailregel „{ $name }“ löschen?
+mail-rule-ask-records = Ihre Einträge über verarbeitete Mails verschwinden mit. Die Dokumente und die Mails bleiben.
+mail-copy = Kopieren
+mail-copy-of = { $name } kopieren
+mail-copy-name = Kopie von { $name }
+mail-rule-on = An
+mail-rule-off = Aus
+mail-rule-unknown = Niemand weiß, ob diese Regel an ist. Die Liste wird neu geladen.
+mail-afterward = Danach
+mail-turn-on-ask = Diese Regel einschalten?
+mail-turn-on-confirm = Einschalten
+mail-turn-on-name = Das ist die Mailregel „{ $name }“.
+mail-turn-on-soon = Depaper sieht alle zehn Minuten im Postfach nach, wenn niemand das geändert hat.
+mail-turn-on = { $name } ist an
+mail-account = Mailkonto
+mail-account-missing = Wählen Sie ein Mailkonto.
+mail-part-which = Welche Mails
+mail-part-which-hint = Eine Mail muss zu allem passen, was Sie ausfüllen. Der Mailserver sucht, und viele Server finden nur ganze Wörter.
+mail-folder = Ordner
+mail-age = Höchstes Alter in Tagen
+mail-age-hint = Ältere Mails kommen nicht. Mit 0 kommen alle.
+mail-age-missing = Geben Sie eine Zahl von Tagen ein, oder 0 für alle Mails.
+mail-from = Absender
+mail-to = Empfänger
+mail-subject = Betreff
+mail-text = Text der Mail
+mail-part-what = Was zu einem Dokument wird
+mail-scope = Übernehmen
+mail-scope-files = Die Dateien in der Mail
+mail-scope-mail = Die Mail selbst
+mail-scope-both = Die Mail selbst und ihre Dateien
+mail-files = Welche Dateien
+mail-files-attached = Nur angehängte Dateien
+mail-files-all = Auch Dateien im Text, zum Beispiel Bilder
+mail-names-in = Nur Dateien mit diesen Namen
+mail-names-hint = Der ganze Name zählt. *rechnung* findet jeden Namen mit diesem Wort, *.pdf jede PDF-Datei. Trennen Sie mehrere Muster mit Kommas.
+mail-names-out = Keine Dateien mit diesen Namen
+mail-layout = Seiten einer Mail
+mail-layout-usual = Wie auf dem Server eingestellt
+mail-layout-text-html = Text, dann die formatierte Mail
+mail-layout-html-text = Die formatierte Mail, dann der Text
+mail-layout-html = Nur die formatierte Mail
+mail-layout-text = Nur der Text
+mail-part-then = Was danach mit der Mail geschieht
+mail-action = Aktion
+mail-action-delete = Die Mail löschen
+mail-action-move = In einen Ordner verschieben
+mail-action-read = Als gelesen markieren
+mail-action-flag = Kennzeichnen
+mail-action-keyword = Ein Stichwort hinzufügen
+mail-target = Ordner oder Stichwort
+mail-target-folder = Ordner für diese Mails
+mail-target-keyword = Stichwort
+mail-target-missing = Diese Aktion braucht hier einen Eintrag.
+mail-delete-files = Depaper löscht die Mail auf dem Server, wenn das Archiv alle Dateien hat, die diese Regel übernimmt. Der Text der Mail und alle anderen Dateien sind dann weg. Fehlt etwas, bleibt die Mail.
+mail-delete-mail = Depaper löscht die Mail auf dem Server, wenn das Archiv die ganze Mail hat. Fehlt etwas, bleibt die Mail.
+mail-move-note = Den Ordner muss es im Postfach geben, mit seinem ganzen Namen, zum Beispiel Archiv/2026. Ohne ihn importiert die Regel nichts.
+mail-read-note = Diese Regel übernimmt nur ungelesene Mails. Liest jemand eine Mail vorher, kommt sie nicht.
+mail-flag-note = Diese Regel übernimmt nur Mails ohne Kennzeichnung.
+mail-keyword-note = Diese Regel übernimmt nur Mails ohne dieses Stichwort. Bei Gmail ist das Stichwort ein Label.
+mail-deletes-all = Ohne Bedingung löscht diese Regel jede Mail im Ordner { $folder }, aus der sie etwas importiert hat. Mails ohne Datei bleiben.
+mail-deletes-every =
+    { $days ->
+        [0] Ohne Bedingung löscht diese Regel jede Mail im Ordner { $folder }.
+        [one] Ohne Bedingung löscht diese Regel jede Mail im Ordner { $folder }, die nicht älter als { $days } Tag ist.
+       *[other] Ohne Bedingung löscht diese Regel jede Mail im Ordner { $folder }, die nicht älter als { $days } Tage ist.
+    }
+mail-moves-all = Ohne Bedingung verschiebt diese Regel jede Mail im Ordner { $folder }, aus der sie etwas importiert hat. Mails ohne Datei bleiben.
+mail-moves-every =
+    { $days ->
+        [0] Ohne Bedingung verschiebt diese Regel jede Mail im Ordner { $folder }.
+        [one] Ohne Bedingung verschiebt diese Regel jede Mail im Ordner { $folder }, die nicht älter als { $days } Tag ist.
+       *[other] Ohne Bedingung verschiebt diese Regel jede Mail im Ordner { $folder }, die nicht älter als { $days } Tage ist.
+    }
+mail-part-document = Was das Dokument bekommt
+mail-title-subject = Den Betreff der Mail
+mail-title-file = Den Namen der Datei
+mail-title-none = Keinen Titel aus der Mail
+mail-correspondent-none = Keinen
+mail-correspondent-address = Die Adresse des Absenders
+mail-correspondent-name = Den Namen des Absenders
+mail-correspondent-fixed = Immer denselben
+mail-correspondent-hint = Depaper legt den Korrespondenten an, wenn es keinen mit diesem Namen gibt.
+mail-fixed-correspondent = Dieser Korrespondent
+mail-correspondent-missing = Wählen Sie einen Korrespondenten.
+mail-owner = Die Dokumente gehören dem Eigentümer dieser Regel
+mail-owner-hint = Sonst gehören sie niemandem, und alle können sie sehen.
+mail-part-order = Mehrere Regeln
+mail-order = Reihenfolge
+mail-order-hint = Die Regel mit der kleinsten Zahl kommt zuerst. Eine Mail ist nur für die erste Regel, die etwas daraus übernimmt.
+mail-order-missing = Geben Sie eine Zahl ein, zum Beispiel 0.
+mail-stop = Keine andere Regel nach dieser
+mail-stop-hint = Hat diese Regel etwas gefunden, laufen die späteren Regeln des Kontos nicht.
+
+mail-records = Verarbeitete Mails
+mail-records-of = Verarbeitete Mails von { $name }
+mail-records-none = Diese Regel hat noch keine Mail übernommen.
+mail-records-none-help = Depaper sieht alle zehn Minuten im Postfach nach, wenn niemand das geändert hat.
+mail-records-count =
+    { $count ->
+        [one] { $count } Mail
+       *[other] { $count } Mails
+    }
+mail-received = Empfangen
+mail-no-date = Kein Datum
+mail-no-subject = Kein Betreff
+mail-processed = Verarbeitet
+mail-result = Ergebnis
+mail-result-good = Importiert
+mail-result-failed = Fehlgeschlagen
+mail-result-nothing = Nichts zu importieren
+mail-records-delete = Einträge löschen
+mail-records-ask =
+    { $count ->
+        [one] Diesen Eintrag löschen? Depaper kann die Mail dann noch einmal übernehmen, wenn sie noch im Postfach ist und zur Regel passt. Das Dokument bleibt.
+       *[other] Diese { $count } Einträge löschen? Depaper kann die Mails dann noch einmal übernehmen, wenn sie noch im Postfach sind und zur Regel passen. Die Dokumente bleiben.
+    }
+mail-records-deleted =
+    { $count ->
+        [one] { $count } Eintrag ist gelöscht.
+       *[other] { $count } Einträge sind gelöscht.
+    }

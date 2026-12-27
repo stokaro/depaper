@@ -1449,6 +1449,7 @@ template-try-hint = Shows the name that its file would get. Nothing moves.
 template-wrong = This template has a mistake, or it leads out of the folder for the documents.
 template-empty = The template gives no name for this document. The file would keep its default name.
 label-conflict = Somebody else has changed this entry in the meantime. Nothing was saved.
+label-look-again = Somebody else has changed this entry in the meantime, and nothing was saved. Read the note beside the button, and then save again.
 label-conflict-value = { $field }: { $value }
 
 ## How the server finds the documents of a tag, a correspondent, a document type or a storage path
@@ -2472,3 +2473,214 @@ search-completion-count = { $count ->
     [one] One word suggestion.
    *[other] { $count } word suggestions.
   }
+
+## Mail accounts and mail rules
+
+mail-accounts = Mail accounts
+# Title of the dialog, and the button that opens it.
+new-mail-account = New mail account
+edit-mail-account = Edit mail account
+mail-accounts-none = There are no mail accounts yet.
+mail-accounts-none-help = With an account, Depaper fetches documents from a mailbox.
+# Below the name of an account. $kind is its number in the API, and the names are the same in all languages.
+mail-kind =
+    { $kind ->
+        [2] Gmail
+        [3] Outlook
+       *[1] IMAP
+    }
+mail-account-name-hint = Only for you, for example "Invoices at home".
+# The computer of the mail provider that has the mails.
+mail-server = Mail server
+mail-server-hint = Your mail provider names it in its help for "IMAP", for example imap.example.com.
+mail-server-address = This looks like a mail address. The server has a name such as imap.example.com.
+mail-port = Port
+mail-port-missing = Enter the port. It is mostly 993.
+mail-security = Encryption
+mail-security-tls = TLS from the start
+mail-security-starttls = STARTTLS
+mail-security-none = None
+mail-security-none-hint = Everybody in the network can then read the password and the mails.
+mail-user = User name
+mail-user-hint = With most providers, this is the whole mail address.
+mail-password = Password
+mail-password-hint = Some providers want a password that you make only for Depaper.
+mail-password-stored = Depaper has a password. Leave this empty to keep it.
+mail-password-again = The stored password belongs to the old server, port or encryption. Enter it again, so that it only goes to a server that you mean.
+mail-password-missing = Enter the password.
+# In the place of the password, when the box below is on.
+mail-token-field = Access token
+mail-token = The password is an access token
+mail-token-hint = Only for providers with OAuth2.
+mail-character-set = Character set
+mail-character-set-hint = For the search in the mailbox. UTF-8 is right for nearly every server.
+# A button. It signs in to the mailbox with the entries of the form.
+mail-test = Test the connection
+mail-testing = Depaper signs in to the mailbox. This can take two minutes.
+mail-test-good = The connection works. Nothing is saved yet.
+mail-test-help = Your mail provider names the server, the port and the encryption in its help for "IMAP". Some want you to allow IMAP first, or to make a password only for Depaper.
+# Buttons for a mail account or a mail rule. The first text is in a menu, the second one names a button with only a sign.
+mail-fetch = Fetch mails now
+mail-fetch-of = Fetch the mails of { $name } now
+mail-fetch-owner = Only the owner of an account can fetch its mails.
+mail-fetch-no-rule = This account has no rule that is on, so no mail would become a document.
+mail-fetch-no-rule-seen = You see no rule that is on for this account. Without one, no mail becomes a document.
+mail-fetch-started = Depaper fetches the mails of { $name }. The tasks show the result.
+mail-fetch-failed = Depaper does not fetch the mails of { $name }.
+mail-not-shareable = Only the owner can share this entry.
+# For all buttons of an entry that the user can only look at.
+mail-of-other = This belongs to somebody else, and you can only look at it.
+mail-access-account = Whoever may change this account can use it for own rules, and so read, move and delete its mails.
+mail-access-rule = Whoever may see this rule can also see its conditions.
+# After somebody has given the own access away.
+mail-no-access = Saved. You cannot see "{ $title }" any more.
+mail-account-ask = Do you want to delete the mail account "{ $name }"?
+# A list of the rules follows.
+mail-account-ask-rules =
+    { $count ->
+        [one] This rule goes too:
+       *[other] These { $count } rules go too:
+    }
+# For users who cannot see all rules. The first one stands below the names of the visible ones.
+mail-account-ask-others = Rules of other users for this account go too, also those that you cannot see.
+mail-account-ask-all = All rules of this account go too, also those that you cannot see.
+mail-account-ask-documents = The documents and the mails in the mailbox stay. Depaper forgets which mails it has fetched already.
+
+mail-rules = Mail rules
+new-mail-rule = New mail rule
+edit-mail-rule = Edit mail rule
+mail-rules-none = There are no mail rules yet.
+mail-rules-none-help = A rule says which mails of an account become documents. Without one, Depaper fetches nothing.
+mail-rules-need-account = A rule needs a mail account. Create one first.
+mail-rule-ask = Do you want to delete the mail rule "{ $name }"?
+mail-rule-ask-records = Its records of processed mails go too. The documents and the mails stay.
+mail-copy = Copy
+mail-copy-of = Copy { $name }
+# The name of a new rule that begins with the entries of another one.
+mail-copy-name = Copy of { $name }
+# The title of a column, and a box in the form of a rule.
+mail-rule-on = On
+mail-rule-off = Off
+# No answer came after a press on the box.
+mail-rule-unknown = Nobody knows whether this rule is on. The list loads again.
+# A column with the action, for example "Delete the mail".
+mail-afterward = Afterward
+# The question before a rule starts to delete or move every mail of a folder.
+mail-turn-on-ask = Turn this rule on?
+mail-turn-on-confirm = Turn it on
+mail-turn-on-name = This is the mail rule "{ $name }".
+mail-turn-on-soon = Depaper looks into the mailbox every ten minutes, if nobody has changed that.
+# The name of a box in the list, for screen readers.
+mail-turn-on = { $name } is on
+mail-account = Mail account
+mail-account-missing = Choose a mail account.
+mail-part-which = Which mails
+mail-part-which-hint = A mail must fit everything that you fill in. The mail server searches, and many servers find only whole words.
+mail-folder = Folder
+mail-age = Highest age in days
+mail-age-hint = Older mails do not come. With 0, all of them come.
+mail-age-missing = Enter a number of days, or 0 for all mails.
+mail-from = Sender
+mail-to = Recipient
+mail-subject = Subject
+mail-text = Text of the mail
+mail-part-what = What becomes a document
+mail-scope = Take
+mail-scope-files = The files in the mail
+mail-scope-mail = The mail itself
+mail-scope-both = The mail itself and its files
+mail-files = Which files
+mail-files-attached = Only attached files
+mail-files-all = Also files in the text, for example pictures
+mail-names-in = Only files with these names
+mail-names-hint = The whole name counts. *invoice* finds every name with this word, and *.pdf every PDF file. Put commas between several patterns.
+mail-names-out = No files with these names
+mail-layout = Pages of a mail
+mail-layout-usual = As the server is set
+mail-layout-text-html = Text, then the formatted mail
+mail-layout-html-text = The formatted mail, then the text
+mail-layout-html = Only the formatted mail
+mail-layout-text = Only the text
+mail-part-then = What happens to the mail afterward
+mail-action = Action
+mail-action-delete = Delete the mail
+mail-action-move = Move it to a folder
+mail-action-read = Mark it as read
+mail-action-flag = Flag it
+mail-action-keyword = Add a keyword
+mail-target = Folder or keyword
+mail-target-folder = Folder for these mails
+mail-target-keyword = Keyword
+mail-target-missing = This action needs an entry here.
+mail-delete-files = Depaper deletes the mail on the server when the archive has all files that this rule takes. The text of the mail and all other files are gone then. If something is missing, the mail stays.
+mail-delete-mail = Depaper deletes the mail on the server when the archive has the whole mail. If something is missing, the mail stays.
+mail-move-note = The folder must exist in the mailbox, with its whole name, for example Archive/2026. Without it, the rule imports nothing.
+mail-read-note = This rule takes only unread mails. If somebody reads a mail first, it does not come.
+mail-flag-note = This rule takes only mails without a flag.
+mail-keyword-note = This rule takes only mails without this keyword. With Gmail, the keyword is a label.
+# Beside the button "Save". The rule takes every mail.
+mail-deletes-all = Without a condition, this rule deletes every mail in the folder { $folder } from which it has imported something. Mails without a file stay.
+# The rule takes the mail itself. $days is the highest age, and 0 means that there is none.
+mail-deletes-every =
+    { $days ->
+        [0] Without a condition, this rule deletes every mail in the folder { $folder }.
+        [one] Without a condition, this rule deletes every mail in the folder { $folder } that is not older than { $days } day.
+       *[other] Without a condition, this rule deletes every mail in the folder { $folder } that is not older than { $days } days.
+    }
+mail-moves-all = Without a condition, this rule moves every mail in the folder { $folder } from which it has imported something. Mails without a file stay.
+mail-moves-every =
+    { $days ->
+        [0] Without a condition, this rule moves every mail in the folder { $folder }.
+        [one] Without a condition, this rule moves every mail in the folder { $folder } that is not older than { $days } day.
+       *[other] Without a condition, this rule moves every mail in the folder { $folder } that is not older than { $days } days.
+    }
+mail-part-document = What the document gets
+mail-title-subject = The subject of the mail
+mail-title-file = The name of the file
+mail-title-none = No title from the mail
+mail-correspondent-none = None
+mail-correspondent-address = The address of the sender
+mail-correspondent-name = The name of the sender
+mail-correspondent-fixed = Always the same one
+mail-correspondent-hint = Depaper creates the correspondent if there is none with this name.
+mail-fixed-correspondent = This correspondent
+mail-correspondent-missing = Choose a correspondent.
+mail-owner = The documents belong to the owner of this rule
+mail-owner-hint = Otherwise they belong to nobody, and everybody can see them.
+mail-part-order = Several rules
+mail-order = Order
+mail-order-hint = The rule with the smallest number comes first. A mail is only for the first rule that takes something from it.
+mail-order-missing = Enter a number, for example 0.
+mail-stop = No other rule after this one
+mail-stop-hint = If this rule has found something, the later rules of the account do not run.
+
+# A button for the records of one rule, and the name of their list.
+mail-records = Processed mails
+mail-records-of = Processed mails of { $name }
+mail-records-none = This rule has not taken a mail yet.
+mail-records-none-help = Depaper looks into the mailbox every ten minutes, if nobody has changed that.
+mail-records-count =
+    { $count ->
+        [one] { $count } mail
+       *[other] { $count } mails
+    }
+mail-received = Received
+mail-no-date = No date
+mail-no-subject = No subject
+mail-processed = Processed
+mail-result = Result
+mail-result-good = Imported
+mail-result-failed = Failed
+# The mail had no file that the rule takes.
+mail-result-nothing = Nothing to import
+mail-records-delete = Delete the records
+mail-records-ask =
+    { $count ->
+        [one] Delete this record? Depaper can then take the mail again, if it is still in the mailbox and fits the rule. The document stays.
+       *[other] Delete these { $count } records? Depaper can then take the mails again, if they are still in the mailbox and fit the rule. The documents stay.
+    }
+mail-records-deleted =
+    { $count ->
+        [one] { $count } record is deleted.
+       *[other] { $count } records are deleted.
+    }

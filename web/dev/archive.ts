@@ -5,6 +5,7 @@
 
 import type { components } from '../src/api/schema.ts';
 import { createAccounts, type Group, type User } from './accounts.ts';
+import { createMail, type MailData } from './mail.ts';
 
 type Schemas = components['schemas'];
 
@@ -120,6 +121,7 @@ export interface Archive {
   customFields: Schemas['CustomField'][];
   groups: Group[];
   users: User[];
+  mail: MailData;
   views: Schemas['SavedView'][];
 }
 
@@ -242,6 +244,7 @@ export function createArchive(count = 10_000): Archive {
     documentTypes: typeNames.map(completeLabel),
     storagePaths: pathDefinitions.map(([name, path], index) => ({ ...completeLabel(name, index), path })),
     ...createAccounts(),
+    mail: createMail(),
     tags,
     customFields: fieldDefinitions.map(([name, data_type], index) => ({
       id: index + 1,

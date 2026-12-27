@@ -457,6 +457,34 @@ test('a user gets rights with taps, and "Save" is always in sight', async ({ pag
   expect(user_permissions).toContain('view_note');
 });
 
+test('a mail rule is created and changed with taps', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('mail');
+  await staysInWidth(page);
+  await page.getByRole('button', { name: 'New mail rule' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'New mail rule' });
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Letters');
+  await dialog.getByRole('combobox', { name: 'Mail account' }).fill('Home');
+  await page.getByRole('option', { name: 'Home invoices' }).tap();
+  await dialog.getByRole('button', { name: /^Mark it as read/ }).tap();
+  await page.getByRole('option', { name: 'Delete the mail' }).tap();
+  await expect(dialog.getByText(/^Depaper deletes the mail on the server/)).toBeVisible();
+  const create = dialog.getByRole('button', { name: 'Create' });
+  await expect(create).toBeInViewport();
+  await staysInWidth(page);
+  await create.tap();
+  await expect(dialog).toHaveCount(0);
+
+  // The notice about the new rule lies above the end of the page for some seconds.
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Close' }).tap();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /Letters/ })).toContainText('Delete the mail');
+  await page.getByRole('button', { name: /^Actions for \W*Letters/ }).tap();
+  await page.getByRole('menuitem', { name: 'Processed mails' }).tap();
+  await expect(page.getByText('This rule has not taken a mail yet.')).toBeVisible();
+  await staysInWidth(page);
+});
+
 test.describe('in a window of 320 pixels', () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: 'de-DE' });
 

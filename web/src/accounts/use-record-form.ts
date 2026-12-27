@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { RequestError } from '../api/client.ts';
@@ -22,6 +22,9 @@ import { loadAccountsAgain } from './requests.ts';
 /** Somebody else has changed the same field. The user has to decide before anything can be saved. */
 export class Stop extends Error {}
 
+/** The changes of two people together do something that this user has not seen yet. */
+class LookAgain extends Stop {}
+
 /** What the form has to know about users or groups. */
 export interface RecordKind<Fields extends object, Stored extends { id: number }> {
   name: string;
@@ -30,9 +33,17 @@ export interface RecordKind<Fields extends object, Stored extends { id: number }
   read: (id: number) => Promise<Stored>;
   fieldsOf: (stored: Stored) => Fields;
   create: (fields: Fields) => Promise<unknown>;
-  change: (id: number, changes: Partial<Fields>) => Promise<unknown>;
+  /** `fields` has all entries, for a server that wants two of them together. */
+  change: (id: number, changes: Partial<Fields>, fields: Fields) => Promise<unknown>;
   /** The texts that the server gets without the spaces around them. */
   texts: readonly (keyof Fields)[];
+  /** What is old after a change. Without it, the users and the groups. */
+  loadAgain?: (queries: QueryClient) => Promise<unknown>;
+  /**
+   * Whether the user has to look again, because of what somebody else has saved meanwhile. `entered` is what stood in
+   * the dialog, and `now` is what a save would make of it.
+   */
+  needsLook?: (entered: Fields, now: Fields) => boolean;
   /** Nobody can read this one, so nobody knows after a lost answer whether the server has it. */
   secret?: keyof Fields;
 }
@@ -63,7 +74,7 @@ export function useRecordForm<Fields extends object, Stored extends { id: number
 }) {
   const queries = useQueryClient();
   const isNew = id === undefined;
-  const { texts, secret } = kind;
+  const { texts, secret, loadAgain = loadAccountsAgain } = kind;
   const [stored, setStored] = useState<Stored>();
   const [draft, setDraft] = useState<Draft<Fields> | undefined>(() =>
     isNew ? newDraft(kind.first) : undefined,
@@ -107,12 +118,13 @@ export function useRecordForm<Fields extends object, Stored extends { id: number
       setDraft(latest);
     });
     if (conflicts(latest).length > 0) throw new Stop();
+    if (kind.needsLook?.(shown(entered), shown(latest))) throw new LookAgain();
     const fields = shown(latest);
     if (!isChanged(latest)) return { fields, isSignedOut: false };
     const isSignedOut = endsSession(latest.edits);
     setSent(fields);
     try {
-      await kind.change(known, latest.edits);
+      await kind.change(known, latest.edits, fields);
       return { fields, isSignedOut };
     } catch (error) {
       if (!isAway(error)) throw error;
@@ -143,12 +155,12 @@ export function useRecordForm<Fields extends object, Stored extends { id: number
       isNew ? create(draft) : change(id, draft, lost),
     onSuccess: (saved) => {
       // Without a session, each question would only open the dialog for the sign-in.
-      if (!saved.isSignedOut) void loadAccountsAgain(queries);
+      if (!saved.isSignedOut) void loadAgain(queries);
       onSaved({ ...saved, isNew });
     },
     onError: (error, { draft }) => {
       onFailed(shown(draft), error);
-      if (error instanceof Unanswered) void loadAccountsAgain(queries);
+      if (error instanceof Unanswered) void loadAgain(queries);
     },
     onSettled: () => {
       isSending.current = false;
@@ -194,6 +206,7 @@ export function useRecordForm<Fields extends object, Stored extends { id: number
     loading: { error: first.error, again: () => void first.refetch() },
     error: error instanceof Stop || lost ? undefined : error,
     isUnanswered: !!lost,
+    needsLook: error instanceof LookAgain,
     /** The reason why the last save has not worked. Each one is another object. */
     failure: error,
     isSaving: save.isPending,
