@@ -121,6 +121,7 @@ pub fn limited(mut missing: Vec<Missing>) -> Vec<Missing> {
         match part {
             Missing::Letters(names)
             | Missing::Pictures(names)
+            | Missing::PartsOfPictures(names)
             | Missing::Words(names)
             | Missing::WordsOnlyInText(names)
             | Missing::WordsOnlyOnPages(names)

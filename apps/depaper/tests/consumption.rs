@@ -546,6 +546,28 @@ async fn the_folder_must_not_lead_to_the_archive() {
 }
 
 /// Depaper leaves some files alone, and says so once and not at each look.
+/// A scanner makes a pause that is longer than the delay. The first half of these files
+/// could be a document of its own, and the second half would be lost.
+#[tokio::test]
+async fn half_a_scan_waits_for_its_end() {
+    let database = sqlite().await;
+    let (mut installation, folder) = installation(&database);
+    let server = installation.start();
+    let ada = installation.client(&server);
+    let pdf = "%PDF-1.7\n%\u{e4}\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages\
+               /Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]>>\n\
+               endobj\ntrailer\n<</Root 1 0 R/Size 4>>\n";
+    let mut file = File::create(folder.join("scan.pdf")).unwrap();
+    file.write_all(pdf.as_bytes()).unwrap();
+    server.wait_for("scan.pdf\" has no end yet, as if somebody still writes it");
+    wait_in_vain();
+    assert!(ada.tasks().is_empty());
+    file.write_all(b"startxref\n0\n%%EOF\n").unwrap();
+    drop(file);
+    let tasks = ended(&ada, 1);
+    assert_eq!(tasks[0]["input_data"]["filename"], "scan.pdf");
+}
+
 #[tokio::test]
 async fn the_folder_can_need_a_look_at_an_interval() {
     let database = sqlite().await;

@@ -12,7 +12,6 @@ mod convert;
 mod document;
 mod edit;
 mod encode;
-mod fax;
 mod fonts;
 mod free_fonts;
 #[cfg(test)]
@@ -45,7 +44,6 @@ mod source;
 mod svg;
 mod tesseract;
 mod text_picture;
-mod tiff_file;
 mod tree;
 mod viewer;
 mod words;

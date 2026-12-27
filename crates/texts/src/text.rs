@@ -347,6 +347,8 @@ texts! {
     "office-needs-password" => OfficeNeedsPassword,
     "missing-letters" => MissingLetters { count: u64, names: String },
     "missing-pictures" => MissingPictures { count: u64, names: String },
+    "damaged-pages" => DamagedPages { count: u64, names: String },
+    "missing-last-pages" => MissingLastPages,
     "pictures-on-servers" => PicturesOnServers { count: u64 },
     "missing-slides" => MissingSlides { count: u64 },
     "missing-deleted-text" => MissingDeletedText,

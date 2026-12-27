@@ -35,11 +35,14 @@ unknown-git = "deny"
 # ArcForge reads and writes archives. Its library is not on crates.io, and it
 # needs its own version of rars.
 #
+# Uturis reads picture files, see docs/decisions/document-engines.md. ArcForge uses it too.
+#
 # The four of ArtCraft read office files and draw their pages, see
 # docs/decisions/office-files.md. That record also says why pdf-writer is here.
 allow-git = [
     "https://github.com/stokaro/arcforge",
     "https://github.com/stokaro/rars",
+    "https://github.com/stokaro/uturis",
     "https://github.com/storytold/craft-libs",
     "https://github.com/storytold/deckcraft",
     "https://github.com/storytold/gridcraft",

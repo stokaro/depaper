@@ -18,14 +18,15 @@ use common::TestDatabase;
 use depaper_core::{Actor, FolderFile, FolderFiles, ImportValues, Known, Leftover, Offered};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_storage::{Apart, OwnFolder};
-use importer::{Importer, Record, file_at, folder_file, is_gone};
+use importer::{Importer, Record, STILL, file_at, folder_file, is_gone};
 
 /// Bytes that have no known type.
 const NOISE: [u8; 6] = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4];
 
 async fn offer(files: &FolderFiles, file: &FolderFile, is_first: bool) -> Offered {
     let values = || async { Ok(ImportValues::default()) };
-    files.offer(file, values, is_first).await.unwrap()
+    let offered = files.offer(file, values, is_first, STILL);
+    offered.await.unwrap()
 }
 
 /// The deletion of the file before can take the name away for a moment. Then the watcher
@@ -146,7 +147,7 @@ on_every_system! {
                 calls.fetch_add(1, Ordering::Relaxed);
                 Ok(ImportValues::default())
             };
-            let offers = (0..10).map(|_| files.offer(&file, values, true));
+            let offers = (0..10).map(|_| files.offer(&file, values, true, STILL));
             let offers = futures_util::future::join_all(offers).await;
             let mut taken = 0;
             for offered in offers {

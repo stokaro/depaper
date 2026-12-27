@@ -50,6 +50,7 @@ struct Offer {
     name: PathBuf,
     size: u64,
     is_first: bool,
+    still: Duration,
     at: Instant,
 }
 
@@ -67,6 +68,7 @@ impl Archive for Inbox {
                 .parse()
                 .unwrap(),
             is_first,
+            still: file.still,
             at: Instant::now(),
         });
         let answer = match &known.bad {
@@ -331,6 +333,50 @@ async fn a_change_starts_the_delay_again() {
     sleep(Duration::from_mins(1)).await;
     let offers = inbox.offers();
     assert_eq!(offers.len(), 2);
+}
+
+/// The archive looks into the file, and the watcher counts the time.
+#[tokio::test(start_paused = true)]
+async fn a_file_without_an_end_waits_for_the_next_change() {
+    let (root, start) = (folder(), Instant::now());
+    let minute = Duration::from_mins(1);
+    let inbox = Inbox::with([
+        Ok(Answer::WithoutEnd(minute)),
+        Ok(Answer::WithoutEnd(minute)),
+        Ok(Answer::Later),
+    ]);
+    let path = root.path().join("a.pdf");
+    fs::write(&path, "the first page").unwrap();
+    let _running = watch(settings(root.path(), Some(1)), &inbox);
+    sleep(minute / 2).await;
+    assert_eq!(inbox.offers().len(), 1);
+    // The next page comes. The import needs the delay again, and not the whole time.
+    fs::write(&path, "the first page and the second one").unwrap();
+    sleep(minute / 2).await;
+    assert_eq!(inbox.offers().len(), 2);
+    sleep(minute * 2).await;
+    let offers = inbox.offers();
+    let seconds = |time: Duration| (time.as_secs_f64() * 2.0).round() / 2.0;
+    let times: Vec<_> = offers
+        .iter()
+        .map(|offer| seconds(offer.at - start))
+        .collect();
+    let still: Vec<_> = offers.iter().map(|offer| seconds(offer.still)).collect();
+    // The look after the change can be up to a second later.
+    assert_eq!(
+        (times[0], still[0], still[1]),
+        (0.5, 0.5, 0.5),
+        "{times:?} {still:?}"
+    );
+    assert!((30.5..=31.5).contains(&times[1]), "{times:?}");
+    assert_eq!(
+        (times[2] - times[1], still[2]),
+        (60.0, 60.5),
+        "{times:?} {still:?}"
+    );
+    assert!(offers[..3].iter().all(|offer| offer.is_first));
+    // The time goes on while the file waits for its turn.
+    assert_eq!(still[3], 65.5, "{times:?} {still:?}");
 }
 
 #[tokio::test(start_paused = true)]
