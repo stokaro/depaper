@@ -187,21 +187,28 @@ impl<F: Read + Seek> Look<'_, F> {
             let list = self.exact(at + count, entries.saturating_mul(entry))?;
             let (mut places, mut sizes) = (Vec::new(), Vec::new());
             for row in list.chunks_exact(usize::try_from(entry).unwrap_or(usize::MAX)) {
-                let wanted = match number(&row[..2]) {
-                    // Strips, tiles, and an old form of JPEG.
-                    273 | 324 | 513 => &mut places,
-                    279 | 325 | 514 => &mut sizes,
-                    _ => continue,
-                };
-                let width = match number(&row[2..4]) {
-                    3 => 2,
-                    4 => 4,
-                    16 => 8,
+                let kind = number(&row[2..4]);
+                let width = match kind {
+                    1 | 2 | 6 | 7 => 1,
+                    3 | 8 => 2,
+                    4 | 9 | 11 | 13 => 4,
+                    5 | 10 | 12 | 16..=18 => 8,
                     _ => continue,
                 };
                 let (values, of_row) = row[4..].split_at(usize::try_from(word).unwrap_or(4));
                 let length = number(values).saturating_mul(width);
-                let values = match length <= word {
+                let is_inside = length <= word;
+                // A color profile or a palette can be the last part of the file.
+                if !is_inside && number(of_row).saturating_add(length) > self.size {
+                    return Ok(true);
+                }
+                let wanted = match (number(&row[..2]), kind) {
+                    // Strips, tiles, and an old form of JPEG.
+                    (273 | 324 | 513, 3 | 4 | 16) => &mut places,
+                    (279 | 325 | 514, 3 | 4 | 16) => &mut sizes,
+                    _ => continue,
+                };
+                let values = match is_inside {
                     true => of_row[..usize::try_from(length).unwrap_or(0)].to_vec(),
                     false => self.exact(number(of_row), length)?,
                 };
@@ -416,6 +423,13 @@ mod tests {
         for part in [first, first + 1, first + 12, first / 2] {
             assert!(lacks(&file[..part]), "{part}");
         }
+        // A color profile with 500 bytes behind everything else, in place of the strips.
+        let mut file = tiff(true, &[&strip]);
+        let end = u32::try_from(file.len()).unwrap();
+        file[10..14].copy_from_slice(&[34675_u16, 7].map(u16::to_le_bytes).concat());
+        file[14..22].copy_from_slice(&[500, end].map(u32::to_le_bytes).concat());
+        file.extend([7; 500]);
+        assert!(!lacks(&file) && lacks(&file[..file.len() - 1]));
     }
 
     #[test]
