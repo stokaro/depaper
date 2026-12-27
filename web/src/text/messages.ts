@@ -720,7 +720,7 @@ export interface Messages {
   'read-waiting': undefined;
   'read-progress': { count: number; done: string | number };
   'read-done': { count: number };
-  'read-cancelled': { count: number };
+  'read-canceled': { count: number };
   'read-partly': { count: number; all: string | number };
   'read-more-failed': { count: number };
   'read-failed': { count: number };

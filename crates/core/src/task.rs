@@ -462,7 +462,7 @@ impl Archive {
             if let Some(ids) = ids {
                 selected = selected.add(transaction.system().id_in_set(column("id"), ids));
             }
-            let reason = "This task was cancelled before it started.";
+            let reason = "This task was canceled before it started.";
             let readings = selected
                 .clone()
                 .add(column("kind").eq(TaskKind::ReprocessDocument.name()));

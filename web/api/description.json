@@ -956,9 +956,9 @@
         },
         "type": "object"
       },
-      "CancelledTasks": {
+      "CanceledTasks": {
         "properties": {
-          "cancelled": {
+          "canceled": {
             "description": "The number that were still waiting and are now revoked.",
             "format": "uint64",
             "minimum": 0,
@@ -966,7 +966,7 @@
           }
         },
         "required": [
-          "cancelled"
+          "canceled"
         ],
         "type": "object"
       },
@@ -19791,7 +19791,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CancelledTasks"
+                  "$ref": "#/components/schemas/CanceledTasks"
                 }
               }
             },

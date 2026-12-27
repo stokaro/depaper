@@ -1011,7 +1011,7 @@ read-done =
         [one] { $count } Dokument wurde neu eingelesen.
        *[other] { $count } Dokumente wurden neu eingelesen.
     }
-read-cancelled =
+read-canceled =
     { $count ->
         [one] { $count } ausstehender Lesevorgang wurde abgebrochen.
        *[other] { $count } ausstehende Lesevorgänge wurden abgebrochen.

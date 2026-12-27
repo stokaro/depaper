@@ -1205,10 +1205,10 @@ read-done =
        *[other] { $count } documents were read again.
     }
 # $count documents of $all have failed.
-read-cancelled =
+read-canceled =
     { $count ->
-        [one] { $count } pending reading was cancelled.
-       *[other] { $count } pending readings were cancelled.
+        [one] { $count } pending reading was canceled.
+       *[other] { $count } pending readings were canceled.
     }
 read-partly =
     { $count ->

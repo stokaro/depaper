@@ -31,7 +31,7 @@ interface Period {
 export interface Outcome {
   /** How many could not be read, also the ones that are not in the list. */
   count: number;
-  cancelled: number;
+  canceled: number;
   /** With the words of the server as the reason. */
   failed: readonly Exception[];
 }
@@ -94,14 +94,14 @@ export async function waitForReadings(
     const pause = pauses[Math.min(turn, pauses.length - 1)] ?? 30;
     await new Promise((resolve) => setTimeout(resolve, pause * 1000));
   }
-  const [failures, cancelled] = await Promise.all([
+  const [failures, canceled] = await Promise.all([
     count({ status: ['failure'] }),
     count({ status: ['revoked'] }),
   ]);
   const failed = failures.results.flatMap(({ related_document_ids: [id], result_data }) =>
     id === undefined ? [] : { id, reason: String(result_data?.error_message ?? '') },
   );
-  return { count: failures.count, cancelled: cancelled.count, failed };
+  return { count: failures.count, canceled: canceled.count, failed };
 }
 
 /** One line for each reason, with the first documents that have it. */
@@ -142,14 +142,14 @@ export async function followReadings(
   endProgress();
   if (!outcome) return void tellUnknown();
   const { text } = language.current();
-  const cancelled = outcome.cancelled ? text('read-cancelled', { count: outcome.cancelled }) : undefined;
+  const canceled = outcome.canceled ? text('read-canceled', { count: outcome.canceled }) : undefined;
   if (!outcome.count) {
-    const notice = cancelled
-      ? { kind: 'info' as const, text: cancelled }
+    const notice = canceled
+      ? { kind: 'info' as const, text: canceled }
       : { kind: 'good' as const, text: text('read-done', { count }) };
     return void notify(notice, { isKept: true });
   }
-  const lines = [...(cancelled ? [cancelled] : []), ...linesOfFailures(outcome, titles, text)];
+  const lines = [...(canceled ? [canceled] : []), ...linesOfFailures(outcome, titles, text)];
   notify({
     kind: 'alarm',
     text: text('read-partly', { count: outcome.count, all: count }),

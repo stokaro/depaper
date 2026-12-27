@@ -1501,12 +1501,12 @@ export interface components {
             /** @description IDs of pending readings or page operations */
             tasks?: number[];
         };
-        CancelledTasks: {
+        CanceledTasks: {
             /**
              * Format: uint64
              * @description The number that were still waiting and are now revoked.
              */
-            cancelled: number;
+            canceled: number;
         };
         Correspondent: {
             /**
@@ -9727,7 +9727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CancelledTasks"];
+                    "application/json": components["schemas"]["CanceledTasks"];
                 };
             };
             /** @description The request has no success */
