@@ -5,7 +5,10 @@ import styles from './tabs.module.css';
 const besides = 40;
 
 function showOpen(element: HTMLElement) {
-  const open = element.querySelector<HTMLElement>('[aria-current="page"]');
+  // During a keyboard step or a turn of the phone, keep the focus in sight even on a different link.
+  const open =
+    element.querySelector<HTMLElement>('a:focus') ??
+    element.querySelector<HTMLElement>('[aria-current="page"]');
   if (!open) return;
   const [all, one] = [element.getBoundingClientRect(), open.getBoundingClientRect()];
   const margin = Math.min(besides, Math.max(0, (all.width - one.width) / 2));
@@ -48,7 +51,13 @@ export function Tabs({ label, children }: { label: string; children: ReactNode }
   }, []);
   return (
     // Firefox stops with Tab at each area that scrolls. The links take the keyboard here.
-    <nav ref={line} className={styles.tabs} aria-label={label} tabIndex={-1}>
+    <nav
+      ref={line}
+      className={styles.tabs}
+      aria-label={label}
+      tabIndex={-1}
+      onFocus={(event) => showOpen(event.currentTarget)}
+    >
       {children}
     </nav>
   );
