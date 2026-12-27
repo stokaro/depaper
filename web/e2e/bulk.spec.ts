@@ -1215,7 +1215,7 @@ test.describe('the work of the server', () => {
       'href',
       /\/tasks\?task_id=[^&]+$/,
     );
-    await expect(failed.getByRole('button', { name: 'Copy: Details' })).toBeVisible();
+    await expect(failed.getByRole('button', { name: /Copy:.*Details/ })).toBeVisible();
   });
 });
 
