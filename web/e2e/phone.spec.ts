@@ -97,8 +97,12 @@ test('a long list of tags scrolls inside the menu and a tap applies the last tag
       }),
     )
     .toBe(true);
+  // The list estimates row heights until it has drawn the last entries.
   const tag = menu.getByRole('option', { name: /Zzz 299/ });
+  await expect(tag).toBeAttached();
+  await tag.scrollIntoViewIfNeeded();
   await expect(tag).toBeInViewport();
+  await expect(menu).toBeInViewport({ ratio: 1 });
   await tag.tap();
   await expect(page).toHaveURL(new RegExp(`[?&]tags__id__all=${last}$`));
   await staysInWidth(page);

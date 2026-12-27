@@ -1044,14 +1044,18 @@ async fn every_change_of_a_document_has_a_stamp() {
                     (other, (b.modified_at, b.content.as_str())),
                 ]);
                 let remove = BTreeSet::from([one]);
-                let moved = test.archive.trash_compared(&test.system, &compared, &remove);
+                let moved = test
+                    .archive
+                    .trash_compared(&test.system, &compared, &remove);
                 assert!(moved.await.unwrap());
             }),
             first,
         ),
         (
             "Trash::empty",
-            Box::pin(async { trash.empty(&test.system, None).await.unwrap() }),
+            Box::pin(async {
+                trash.empty(&test.system, None).await.unwrap();
+            }),
             first,
         ),
         (
