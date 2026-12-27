@@ -202,6 +202,20 @@ All notes are there after the takeover, also those of a single version. `PUT` an
 
 `duplicate_documents` and the filter `has_duplicates` show a copy in the trash only to its owner. v3.6.3 shows the title of such a copy to everybody with whom the owner had shared it, although these users get 404 for the document itself.
 
+## The date of a new document
+
+The settings for dates work as before. Depaper finds some [dates on the paper](imports.md#the-date-on-the-paper) that v3.6.3 does not find, so a new document can get another date than there. The documents that you have keep theirs.
+
+| Text | v3.6.3 | Depaper |
+| --- | --- | --- |
+| `Invoice 2021-04-03`, `2021-04-03T10:00` | no date | 3 April 2021 |
+| `03. 04. 2021`, `03 / 04 / 2021` | no date | 3 April 2021 |
+| `3rd of April 2021` | 1 April 2021 | 3 April 2021 |
+| `10.12.10.11` | 10 December 2010 | no date |
+
+- A Python package that replaces the search for dates has no effect.
+- `PAPERLESS_DATE_ORDER` with a wrong value gives a warning, and `DMY` counts. v3.6.3 finds no dates then.
+
 ## Changes of many documents
 
 `POST /api/documents/bulk_edit/` works as before for scripts, with these differences:

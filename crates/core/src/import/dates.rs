@@ -1,7 +1,9 @@
-//! The day of a document, from the times that its file has.
+//! The day of a document, from what is printed on it and from the times that its file has.
 
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
+use depaper_dates::{DateOrder, DateSearch, Languages, Rules};
+use depaper_processing::Stop;
 use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
@@ -11,6 +13,67 @@ use crate::{Date, Month};
 /// No program that writes these formats is older. An earlier date is the first
 /// day of a calendar, and stands for no date.
 const FIRST_YEAR: i16 = 1980;
+
+/// A usual text of 10 megabytes needs less than a second. A document without a date is
+/// better than an import that hangs.
+const LONGEST_SEARCH: Duration = Duration::from_secs(10);
+
+/// How to find the dates that are printed on a document. The default is the one of the
+/// settings: the day comes first, and the language is English.
+#[derive(Clone, Debug)]
+pub struct PrintedDates {
+    pub in_text: DateSearch,
+    /// Without it, the name of the file is not searched.
+    pub in_file_name: Option<DateSearch>,
+}
+
+impl Default for PrintedDates {
+    fn default() -> Self {
+        let english = Languages::of_text_recognition("eng");
+        Self {
+            in_text: DateSearch::new(DateOrder::DMY, english, Rules::default()),
+            in_file_name: None,
+        }
+    }
+}
+
+impl PrintedDates {
+    /// The dates in the name of the file and then the ones in the text, in their order. One
+    /// date can come several times. The search ends with `stop`, and after
+    /// [`LONGEST_SEARCH`] at the latest. So do not call this in the threads that answer
+    /// requests.
+    pub(crate) fn all<'a>(
+        &'a self,
+        file_name: &'a str,
+        text: &'a str,
+        today: Date,
+        stop: &'a Stop,
+    ) -> impl Iterator<Item = Date> + 'a {
+        let end = Instant::now() + LONGEST_SEARCH;
+        let is_over = move || stop.is_stopped() || Instant::now() >= end;
+        let searches = self.in_file_name.iter();
+        let first = searches.flat_map(move |search| search.find(file_name, today, is_over));
+        first.chain(self.in_text.find(text, today, is_over))
+    }
+
+    pub(super) fn first(
+        &self,
+        file_name: &str,
+        text: &str,
+        today: Date,
+        stop: &Stop,
+    ) -> Option<Date> {
+        let start = Instant::now();
+        let date = self.all(file_name, text, today, stop).next();
+        if date.is_none() && start.elapsed() >= LONGEST_SEARCH {
+            tracing::warn!(
+                "the search for a date in {file_name:?} took too long, so the document gets the \
+                 date of its file"
+            );
+        }
+        date
+    }
+}
 
 /// The day of a point in time, in the time zone of the server.
 pub fn day_of(time: SystemTime, zone: &TimeZone) -> Date {

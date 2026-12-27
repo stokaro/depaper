@@ -39,7 +39,7 @@ A process costs little here. It is the program of the server itself, and one pro
 
 ## Names of months and days
 
-`crates/file-names/data/dates.txt` has them for 1,082 locales, from Unicode CLDR 47 through Babel 2.18.0. ICU4X was the alternative. It has other versions of the CLDR, and it chooses patterns itself.
+`crates/file-names/data/dates.txt` has them for 1,082 locales, from Unicode CLDR 47 through Babel 2.18.0. ICU4X was the alternative. It has other versions of the CLDR, and it chooses patterns itself. The search for [dates on the paper](../imports.md#the-date-on-the-paper) takes the names of the months from the same table.
 
 The table does not follow new versions of the CLDR. They change short names, spaces and dots, and each change would move files of people who changed nothing. [Its page](../../crates/file-names/data/README.md) has the licenses and the script that writes it.
 

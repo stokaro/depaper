@@ -53,6 +53,7 @@ use crate::{
 pub use area::FOLDER as IMPORT_AREA;
 pub(crate) use area::Incoming;
 use area::{Area, Sum};
+pub use dates::PrintedDates;
 pub use folder::{FolderFiles, Known, Leftover, Offered};
 pub(crate) use made::{MAIL, Made, MadeFile, OfMail, values_like};
 pub(crate) use notes::{noted_places, write_unneeded};
@@ -104,6 +105,7 @@ pub struct ImportSettings {
     /// Whether office files are imported.
     pub takes_office_files: bool,
     pub mail_layout: MailLayout,
+    pub printed_dates: PrintedDates,
     pub names: FileNames,
     /// The processor time for the regular expression of one tag, correspondent, type or path.
     pub expression_time: Duration,

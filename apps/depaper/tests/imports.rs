@@ -367,6 +367,41 @@ on_every_system! {
         working.stop().await;
     }
 
+    async fn the_first_date_on_the_paper_is_the_date_of_the_document(database: TestDatabase) {
+        const TEXT: &str = "Order 03.04.2021, delivery 05.06.2022";
+        let mut importer = Importer::new(database).await;
+        let system = Actor::system();
+        let import = async |importer: &Importer, name: &str, text: &str, values: ImportValues| {
+            let working = importer.start().await;
+            let task = working.upload(&system, name, text.as_bytes(), values).await;
+            let record = importer.end_of(&task.unwrap()).await;
+            working.stop().await;
+            assert_eq!(record.status, "success", "{record:?}");
+            let id = record.result["document_id"].as_i64().unwrap();
+            let document = importer.document(&system, id).await;
+            (document.title.clone(), document.created)
+        };
+        let none = ImportValues::default;
+        let (title, date) = import(&importer, "2020-05-06 invoice.txt", TEXT, none()).await;
+        assert_eq!((&*title, date), ("2020-05-06 invoice", day(2021, Month::April, 3)));
+        let values = ImportValues {
+            title: Some("{{ created }}".into()),
+            created: Some(day(2019, Month::January, 2)),
+            ..none()
+        };
+        let (title, date) = import(&importer, "a.txt", TEXT, values).await;
+        assert_eq!((&*title, date), ("{{ created }}", day(2019, Month::January, 2)));
+
+        let dates = &mut importer.settings.printed_dates;
+        dates.in_file_name = Some(dates.in_text.with_order("YMD".parse().unwrap()));
+        let (_, date) = import(&importer, "2020-05-06 invoice.txt", TEXT, none()).await;
+        assert_eq!(date, day(2020, Month::May, 6));
+        // A name without a date is no reason to stop.
+        let (_, date) = import(&importer, "invoice.txt", TEXT, none()).await;
+        assert_eq!(date, day(2021, Month::April, 3));
+        assert!(importer.is_tidy().await);
+    }
+
     async fn a_failed_import_leaves_no_document(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;

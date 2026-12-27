@@ -19,6 +19,7 @@ depaper-config = { path = "../../crates/config" }
 depaper-consumption = { path = "../../crates/consumption" }
 depaper-core = { path = "../../crates/core" }
 depaper-database = { path = "../../crates/database" }
+depaper-dates = { path = "../../crates/dates" }
 depaper-file-names = { path = "../../crates/file-names" }
 depaper-http = { path = "../../crates/http" }
 depaper-matching = { path = "../../crates/matching" }

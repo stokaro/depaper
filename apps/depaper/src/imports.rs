@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use anyhow::Context;
-use depaper_core::{Archive, FileNames, ImportSettings, Imports, OldFiles, escaped};
+use depaper_core::{Archive, FileNames, ImportSettings, Imports, OldFiles, PrintedDates, escaped};
+use depaper_dates::{DateSearch, Rules};
 use depaper_file_names::{Error as TemplateError, Runner};
 use depaper_processing::{Processing, Programs, Stop, remove_leftovers};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
@@ -131,12 +132,25 @@ pub fn check(
             thumbnails,
             takes_office_files: settings.import.takes_office_files,
             mail_layout: processing::mail_layout(settings.import.mail_layout),
+            printed_dates: printed_dates(&settings.dates),
             names,
             expression_time: settings.import.expression_time,
             apart: own_folders::apart(settings),
             old_files: None,
         },
     })
+}
+
+fn printed_dates(settings: &depaper_config::Dates) -> PrintedDates {
+    let rules = Rules {
+        ignored: settings.ignored.clone(),
+    };
+    let in_text = DateSearch::new(settings.order, settings.languages.clone(), rules);
+    let order = settings.order_in_file_names;
+    PrintedDates {
+        in_file_name: order.map(|order| in_text.with_order(order)),
+        in_text,
+    }
 }
 
 /// A mistake in the template is no reason to stay down: the documents are there

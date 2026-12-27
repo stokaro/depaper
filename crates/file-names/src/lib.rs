@@ -19,7 +19,7 @@ pub use document::{CustomField, CustomValue, Document, Label};
 pub use name::{Refusal, check_length, clean};
 pub use old::modern;
 pub use runner::{Runner, TASK, child_process};
-pub use template::Failure;
+pub use template::{DateWords, Failure, date_words};
 pub use workflow::{DocumentPlaceholders, Placeholders};
 
 /// Whether the template can ask for the text of the document. It is large, so

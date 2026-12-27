@@ -1,9 +1,11 @@
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv6Addr};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_database::{DatabaseSettings, Password};
+use depaper_dates::{Date, DateOrder, Languages};
 use depaper_mail::{Encryption, MailSettings};
 use depaper_search::Language;
 use jiff::tz::TimeZone;
@@ -54,6 +56,7 @@ pub struct Settings {
     pub trash_schedule: Schedule,
     pub ocr: Ocr,
     pub import: Import,
+    pub dates: Dates,
     pub consumption: Consumption,
     pub connections: Connections,
     /// The template for the names of the files, as the administrator wrote it.
@@ -237,6 +240,17 @@ pub struct Import {
     pub expression_time: Duration,
 }
 
+/// How the import reads the printed date of a document.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dates {
+    pub order: DateOrder,
+    /// Without it, nobody looks for a date in the name of the file.
+    pub order_in_file_names: Option<DateOrder>,
+    pub languages: Languages,
+    /// Dates that say nothing about a document, for example a birthday.
+    pub ignored: BTreeSet<Date>,
+}
+
 /// Which files of the consumption folder become documents, and when.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Consumption {
@@ -323,6 +337,7 @@ impl Settings {
                 .get_filled("PAPERLESS_SEARCH_LANGUAGE")
                 .or_else(|| Language::of_text_recognition(&ocr.language)),
             search_threshold: values.get("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
+            dates: Dates::read(values, &ocr.language),
             ocr,
             import: Import::read(values),
             consumption: Consumption::read(values),
@@ -673,6 +688,66 @@ impl Import {
             expression_time: expression_time(values),
         }
     }
+}
+
+impl Dates {
+    fn read(values: &mut Values, ocr_language: &str) -> Self {
+        let order = date_order(values, "PAPERLESS_DATE_ORDER", "DMY counts");
+        let order = order.unwrap_or(DateOrder::DMY);
+        let without = "no name of a file is searched for a date";
+        let languages = values
+            .get_filled("PAPERLESS_DATE_PARSER_LANGUAGES")
+            .unwrap_or_else(|| Languages::of_text_recognition(ocr_language));
+        Self {
+            order,
+            order_in_file_names: date_order(values, "PAPERLESS_FILENAME_DATE_ORDER", without),
+            ignored: ignored_dates(values, order, &languages),
+            languages,
+        }
+    }
+}
+
+/// The reference starts with a wrong order too, so this is no reason to stop.
+fn date_order(values: &mut Values, name: &'static str, without: &str) -> Option<DateOrder> {
+    let text: String = values.get_filled(name)?;
+    let order = text.parse();
+    if order.is_err() {
+        values.warnings.push(format!(
+            "{name} has no effect, because it must have each of the letters D, M and Y once, for \
+             example YMD; so {without}"
+        ));
+    }
+    order.ok()
+}
+
+fn ignored_dates(values: &mut Values, order: DateOrder, languages: &Languages) -> BTreeSet<Date> {
+    const NAME: &str = "PAPERLESS_IGNORE_DATES";
+    let text: String = values.get(NAME).unwrap_or_default();
+    let now = TimeZone::UTC.to_datetime(jiff::Timestamp::now());
+    let this_year = i32::from(now.year());
+    let mut ignored = BTreeSet::new();
+    for (place, entry) in (1..).zip(text.split(',')) {
+        if entry.trim().is_empty() {
+            continue;
+        }
+        match depaper_dates::read(entry, order, languages) {
+            Ok(date) => {
+                let year = date.year();
+                if year > this_year && !entry.contains(&year.to_string()) {
+                    values.warnings.push(format!(
+                        "the entry at place {place} in {NAME} is a day of the year {year}; for an \
+                         earlier one, write the year with four digits"
+                    ));
+                }
+                ignored.insert(date);
+            }
+            Err(error) => values.problems.push(format!(
+                "{NAME} has a wrong entry at place {place}: {error}; write the dates in the order \
+                 {order}, with commas between them, for example 03.04.2021,2019-12-31"
+            )),
+        }
+    }
+    ignored
 }
 
 fn expression_time(values: &mut Values) -> Duration {

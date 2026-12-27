@@ -830,12 +830,15 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_CONSUMER_IGNORE_DIRS", "[1]"),
         ("PAPERLESS_COOKIE_PREFIX", "a;b"),
         ("PAPERLESS_DBENGINE", "oracle"),
+        ("PAPERLESS_DATE_PARSER_LANGUAGES", "en+xx"),
         ("PAPERLESS_EMAIL_CERTIFICATE_LOCATION", "/nonexistent"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "https://docs.example.com/a"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a//b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a/../b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/a\"b"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/documents"),
+        ("PAPERLESS_IGNORE_DATES", "03.04.2021,yesterday"),
+        ("PAPERLESS_IGNORE_DATES", "31.02.2021"),
         ("PAPERLESS_OCR_CLEAN", "yes"),
         ("PAPERLESS_OCR_DESKEW", "maybe"),
         ("PAPERLESS_OCR_IMAGE_DPI", ""),
@@ -882,6 +885,67 @@ fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it
         assert!(warning.starts_with(&start), "{warning}");
         assert_eq!(loaded.settings.unwrap().ocr, defaults, "{name}={value}");
     }
+}
+
+#[test]
+fn a_wrong_order_of_a_date_is_only_a_warning() {
+    for name in ["PAPERLESS_DATE_ORDER", "PAPERLESS_FILENAME_DATE_ORDER"] {
+        let loaded = load_text(&[(name, "DMM")]);
+        let [warning] = &loaded.warnings[..] else {
+            panic!("{name}: {:?}", loaded.warnings);
+        };
+        let start = format!("{name} has no effect, because it must have each of the letters");
+        assert!(warning.starts_with(&start), "{warning}");
+        assert_eq!(loaded.settings.unwrap().dates, settings(&[]).dates);
+    }
+}
+
+#[test]
+fn the_dates_to_ignore_have_the_order_of_the_other_dates() {
+    let ignored = |order, text| {
+        let variables = [
+            ("PAPERLESS_DATE_ORDER", order),
+            ("PAPERLESS_IGNORE_DATES", text),
+        ];
+        let dates = settings(&variables).dates.ignored.into_iter();
+        dates.map(|date| date.to_string()).collect::<Vec<_>>()
+    };
+    let text = "03/04/2021, 2019-12-31,, 01.02.73";
+    assert_eq!(
+        ignored("DMY", text),
+        ["1973-02-01", "2019-12-31", "2021-04-03"]
+    );
+    assert_eq!(
+        ignored("mdy", text),
+        ["1973-01-02", "2019-12-31", "2021-03-04"]
+    );
+    assert_eq!(ignored("", ""), [""; 0]);
+    // The names of the months have the languages of the other dates.
+    assert_eq!(ignored("DMY", "3 April 2021"), ["2021-04-03"]);
+}
+
+#[test]
+fn a_short_year_of_the_future_in_the_dates_to_ignore_is_a_warning() {
+    let warnings = |text| load_text(&[("PAPERLESS_IGNORE_DATES", text)]).warnings;
+    let [warning] = &warnings("03.04.2021,01.02.63")[..] else {
+        panic!("not one warning");
+    };
+    assert!(
+        warning.contains("place 2") && warning.contains("2063"),
+        "{warning}"
+    );
+    assert_eq!(warnings("01.02.1963,01.02.2063"), [""; 0]);
+}
+
+#[test]
+fn the_names_of_months_have_the_language_of_the_texts_without_their_own() {
+    let languages = |variables: &[(&str, &str)]| settings(variables).dates.languages;
+    let (ocr, own) = ("PAPERLESS_OCR_LANGUAGE", "PAPERLESS_DATE_PARSER_LANGUAGES");
+    let both = languages(&[(own, "de+en")]);
+    assert_eq!(languages(&[(ocr, "deu+eng")]), both);
+    assert_eq!(languages(&[(ocr, "deu"), (own, "de+en")]), both);
+    assert_eq!(languages(&[(ocr, "deu+eng"), (own, "")]), both);
+    assert_ne!(languages(&[(ocr, "deu")]), both);
 }
 
 #[test]
