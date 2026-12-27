@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use depaper_child::{Error as ProcessError, Limits, Worker, work};
+use depaper_child::{Error as ProcessError, Limits, Worker, work_with_stack};
 use serde::{Deserialize, Serialize};
 
 use crate::{Document, Error, Failure, name, needs_content, try_out};
@@ -215,19 +215,7 @@ fn unreadable(error: serde_json::Error) -> ProcessError {
 /// The whole work of the child process. `arguments` are those behind [`TASK`].
 /// The program calls this function before it reads settings or opens files.
 pub fn child_process(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
-    let arguments: Vec<_> = arguments.into_iter().collect();
-    // The first thread has the stack that the administrator allows.
-    let worker = std::thread::Builder::new().stack_size(STACK);
-    let worker = worker.spawn(|| work(arguments, |question| answer(&question)));
-    match worker.map(std::thread::JoinHandle::join) {
-        Ok(Ok(code)) => code,
-        // The message is on its way already.
-        Ok(Err(_)) => ExitCode::FAILURE,
-        Err(error) => {
-            eprintln!("cannot start a thread: {error}");
-            ExitCode::FAILURE
-        }
-    }
+    work_with_stack(arguments, STACK, |question| answer(&question))
 }
 
 fn answer(question: &[u8]) -> Vec<u8> {

@@ -18,6 +18,7 @@ mod gate;
 mod limited;
 mod rights;
 mod run;
+mod start;
 mod stop;
 mod worker;
 
@@ -27,7 +28,7 @@ pub use limited::become_program;
 pub use rights::{Rights, rights_left, try_rights};
 pub use run::{Bounds, Call, Ended, plain, run};
 pub use stop::Stop;
-pub use worker::{Limits, Worker, work};
+pub use worker::{Limits, Worker, work, work_with_stack};
 
 /// The first argument of the program when Depaper starts itself as a child
 /// process. The second one names the task. The arguments are not meant for

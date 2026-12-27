@@ -593,7 +593,8 @@ test_starts_without_root() {
     contains "$(log foreign)" "Depaper cannot write to the folder \"$home/data\""
 }
 
-# The kernel of this container says that it does not know Landlock and seccomp filters.
+# The kernel of this container does not know Landlock (ENOSYS), and the profile of the
+# container forbids seccomp filters (EPERM).
 test_reads_documents_without_the_protection_of_the_kernel() {
     start unprotected --security-opt seccomp=without-rights.json
     healthy unprotected

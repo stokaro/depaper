@@ -2,6 +2,7 @@
 //! fields and attached files stay as they are.
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::path::Path;
 
 use super::archive::{add_image, picture_content};
@@ -47,7 +48,8 @@ pub fn write(
     let is_changed = |page: &Page| page.scan.is_some() || page.picture.is_some();
     let has_own_entries = settings.title.is_some() || settings.author.is_some();
     if document.repairs.is_empty() && !has_own_entries && !pages.iter().any(is_changed) {
-        std::fs::copy(input, output)?;
+        // `fs::copy` also copies the rights of the file, and this process may not set any.
+        std::io::copy(&mut File::open(input)?, &mut File::create(output)?)?;
         return Ok(());
     }
     let version = source

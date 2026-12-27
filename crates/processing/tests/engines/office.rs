@@ -1,7 +1,9 @@
 //! Office files: what must not be lost on the way to text and PDF, and files
 //! that somebody made to hurt the server.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
 use depaper_processing::{
@@ -1733,42 +1735,35 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     files.push(("talk", PPTX, pack(&office::pptx().parts)));
     files.push(("rich-text", RTF, rich_text::letter().content.into()));
     files.extend(rich_text_traps(&secret).into_iter().rev().take(6));
-    let calls = folder.join("calls");
-    // The first call sets the limits, gives up its rights and becomes the second one.
-    // After that, nobody can begin to watch it. It looks for its parent, so `strace`
-    // must not be the parent.
-    let script = format!(
-        "[ \"$2 $9\" = 'limited document' ] || exec \"$REAL\" \"$@\"\n\
-         exec strace -DD -f -q -e trace=%network,%file -o '{}' \"$REAL\" \"$@\"",
-        calls.display()
-    );
-    let real = env!("CARGO_BIN_EXE_depaper-processing");
-    let own = stand_in(&folder, "own", Path::new(real), &script);
-    let mut programs = vec![real.to_owned(), own.display().to_string()];
-    let processing = processing(|all, _| {
-        all.own = own;
-        all.others = vec![real.into()];
-        // `strace` shows the place of a program, and not its short name.
-        let place = String::from_utf8(run("which", &["qpdf"])).unwrap();
-        all.qpdf = place.trim().into();
-        programs.push(place.trim().into());
-    });
+    // `strace` shows the place of a program, and not its short name.
+    let qpdf = String::from_utf8(run("which", &["qpdf"])).unwrap();
+    let programs = [env!("CARGO_BIN_EXE_depaper-processing"), qpdf.trim()];
     let scratch = std::env::temp_dir().join("depaper-work-");
     let scratch = scratch.to_string_lossy();
+    let calls = folder.join("calls");
     for (name, media_type, content) in files {
         let file = folder.join(name);
         std::fs::write(&file, content).unwrap();
-        let result = if media_type == crate::mail::MAIL {
-            crate::mail::draw_with(&processing, &file).map(drop)
-        } else {
-            processing
-                .office(&file, media_type, &Stop::default())
-                .map(drop)
-        };
-        if let Err(error) = &result {
-            assert!(is_expected(error), "{name}: {error}");
-        }
-        let calls = finished(&calls);
+        // A child process has no right to watch another one, so `strace` watches from
+        // outside.
+        let ended = Command::new("strace")
+            .args(["-f", "-q", "-e", "trace=%network,%file,%process", "-o"])
+            .arg(&calls)
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", "office::one_file_for_strace", "--ignored"])
+            .envs([
+                ("TRACED_FILE", &*file),
+                ("TRACED_QPDF", qpdf.trim().as_ref()),
+            ])
+            .env("TRACED_TYPE", media_type)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&ended.stdout);
+        assert!(ended.status.success(), "{name}:\n{said}");
+        let calls = std::fs::read_to_string(&calls).unwrap();
+        let calls = of_child_processes(&calls);
+        // The program for the document, with its limits before.
+        assert!(calls.contains("\"document\""), "{name}:\n{calls}");
         assert!(!calls.contains("secret.txt"), "{name}:\n{calls}");
         for line in calls.lines() {
             let call = line
@@ -1779,8 +1774,7 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
             let path = rest.split('"').nth(1).unwrap_or_default();
             assert!(!NETWORK.contains(&kind), "{name}: {line}");
             if kind == "execve" {
-                let is_known = programs.iter().any(|program| program == path);
-                assert!(is_known, "{name}: {line}");
+                assert!(programs.contains(&path), "{name}: {line}");
             }
             let writes = ["O_WRONLY", "O_RDWR", "O_CREAT"];
             if path.starts_with('/') && writes.iter().any(|flag| rest.contains(flag)) {
@@ -1792,20 +1786,58 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     }
 }
 
-/// `strace` can end a moment after the program. Each line starts with the number
-/// of a process, and the first process ends last.
+/// A part of the test above.
 #[cfg(target_os = "linux")]
-fn finished(calls: &Path) -> String {
-    for _ in 0..100 {
-        let calls = std::fs::read_to_string(calls).unwrap_or_default();
-        let first = calls.split_whitespace().next();
-        let is_end = |line: &str| line.split_whitespace().next() == first && line.contains("+++");
-        if first.is_some() && calls.lines().any(is_end) {
-            return calls;
-        }
-        std::thread::sleep(Duration::from_millis(50));
+#[test]
+#[ignore = "another test starts it"]
+fn one_file_for_strace() {
+    let Some(file) = std::env::var_os("TRACED_FILE").map(PathBuf::from) else {
+        return;
+    };
+    let [media_type, qpdf] =
+        ["TRACED_TYPE", "TRACED_QPDF"].map(|name| std::env::var(name).unwrap());
+    let processing = processing(|all, _| all.qpdf = qpdf.into());
+    let result = if media_type == crate::mail::MAIL {
+        crate::mail::draw_with(&processing, &file).map(drop)
+    } else {
+        let office = processing.office(&file, &media_type, &Stop::default());
+        office.map(drop)
+    };
+    if let Err(error) = &result {
+        assert!(is_expected(error), "{error}");
     }
-    panic!("strace did not end");
+}
+
+/// The lines of the processes that Depaper has started as its child processes, with all
+/// their threads and programs. Each line starts with the number of its process.
+#[cfg(target_os = "linux")]
+fn of_child_processes(calls: &str) -> String {
+    let mut watched = BTreeSet::new();
+    loop {
+        let before = watched.len();
+        for line in calls.lines() {
+            let (process, call) = line.split_once(' ').unwrap_or_default();
+            if call.contains("execve(") && call.contains("\"child-process\"") {
+                watched.insert(process);
+            }
+            // The new process is the result of the call.
+            let is_start = ["clone", "fork"].iter().any(|kind| call.contains(kind));
+            if is_start && watched.contains(process) {
+                let (_, new) = call.rsplit_once("= ").unwrap_or_default();
+                if new.parse::<u32>().is_ok() {
+                    watched.insert(new);
+                }
+            }
+        }
+        if watched.len() == before {
+            break;
+        }
+    }
+    let lines = calls.lines().filter(|line| {
+        let process = line.split_whitespace().next();
+        process.is_some_and(|process| watched.contains(process))
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// A letter can have a table of its own program inside of it, with a picture in

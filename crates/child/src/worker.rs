@@ -21,6 +21,7 @@ use rustix::time::{ClockId, clock_gettime};
 use crate::limited::{limit, set_limits};
 use crate::rights::give_up;
 use crate::run::{MOST_MESSAGES, Running, ended_by_system};
+use crate::start::start;
 use crate::{Bounds, CHILD_PROCESS, Error, Result, plain};
 
 /// The number of bytes before a question or an answer.
@@ -89,7 +90,7 @@ impl Worker {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
-        let mut child = command.spawn().map_err(|error| Error::NotStarted {
+        let mut child = start(command).map_err(|error| Error::NotStarted {
             program: name.into(),
             reason: error.to_string(),
         })?;
@@ -214,10 +215,36 @@ impl Worker {
 }
 
 /// The whole work of a [`Worker`]. The program calls this function with the
-/// arguments behind the task, before it reads settings or opens files.
+/// arguments behind the task, before it reads settings, opens files or starts threads.
 pub fn work(
     arguments: impl IntoIterator<Item = OsString>,
     answer: impl FnMut(Vec<u8>) -> Vec<u8>,
+) -> ExitCode {
+    after_preparation(arguments, |seconds| answer_all(seconds, answer))
+}
+
+/// Like [`work`], for answers that need a stack of this size. The administrator decides
+/// about the stack of the first thread.
+pub fn work_with_stack(
+    arguments: impl IntoIterator<Item = OsString>,
+    stack: usize,
+    answer: impl FnMut(Vec<u8>) -> Vec<u8> + Send,
+) -> ExitCode {
+    after_preparation(arguments, |seconds| {
+        std::thread::scope(|scope| {
+            let thread = std::thread::Builder::new().stack_size(stack);
+            let thread = thread.spawn_scoped(scope, || answer_all(seconds, answer))?;
+            // The message with the reason is on its way already.
+            let ended = |_| Err(io::Error::other("the thread for the answers has ended"));
+            thread.join().unwrap_or_else(ended)
+        })
+    })
+}
+
+/// Sets the limits and gives up the rights, and then does the work.
+fn after_preparation(
+    arguments: impl IntoIterator<Item = OsString>,
+    work: impl FnOnce(u64) -> io::Result<()>,
 ) -> ExitCode {
     let mut arguments = arguments.into_iter();
     let mut number = || arguments.next()?.to_str()?.parse::<u64>().ok();
@@ -225,10 +252,14 @@ pub fn work(
         eprintln!("the limits of the child process are missing");
         return ExitCode::from(2);
     };
+    if has_other_threads() {
+        eprintln!("a thread of the child process would keep its rights");
+        return ExitCode::from(2);
+    }
     // It has the text of a user, and needs no file for its answers.
     let result = set_limits(Bounds { memory, file: 0 }, parent)
         .and_then(|()| give_up(None, &[]))
-        .and_then(|()| answer_all(seconds, answer));
+        .and_then(|()| work(seconds));
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -236,6 +267,15 @@ pub fn work(
             ExitCode::FAILURE
         }
     }
+}
+
+/// A process gives up its rights for the thread that asks for it, and for the threads that
+/// this one starts later. So a program may start its first thread only for a question, or
+/// with [`work_with_stack`].
+fn has_other_threads() -> bool {
+    // Only Linux has this folder, and only there the process gives up its rights.
+    let threads = std::fs::read_dir("/proc/self/task");
+    threads.is_ok_and(|threads| threads.count() > 1)
 }
 
 /// Answers the questions until the input ends.
