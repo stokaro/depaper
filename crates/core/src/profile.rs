@@ -1,16 +1,16 @@
 //! What a user sees and changes of the own account. This needs no permission.
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_texts::Text;
 use serde_json::Value;
 
 use crate::account_log::{Did, tell};
-use crate::object::repeated;
-use crate::session::lock_account;
+use crate::object::{Editable, Opened, repeated};
+use crate::session::lock_own_account;
 use crate::{
-    Actor, Archive, Error, NewPassword, Problems, SharingDetails, SharingInput, User, UserInput,
-    password, sign_in,
+    Actor, Archive, Confirmation, Error, NewPassword, Problems, SharingDetails, SharingInput, User,
+    UserInput, password, sign_in,
 };
 
 const LINKS: &str = "depaper_social_accounts";
@@ -103,10 +103,15 @@ impl Archive {
         Ok(token.map(|(token,)| token))
     }
 
-    pub async fn change_profile(&self, actor: &Actor, input: ProfileInput) -> Result<(), Error> {
+    /// A new mail address waits for its confirmation. The result is what the link in a mail needs.
+    pub async fn change_profile(
+        &self,
+        actor: &Actor,
+        input: ProfileInput,
+    ) -> Result<Option<Confirmation>, Error> {
         let user = actor.user_id().ok_or(Error::NotFound)?;
         let has_new_password = input.password.is_some();
-        let input = UserInput {
+        let mut input = UserInput {
             email: input.email,
             first_name: input.first_name,
             last_name: input.last_name,
@@ -116,16 +121,41 @@ impl Archive {
         // Nobody needs a right for the own account, and the input has nothing else.
         let system = Actor::system();
         let opened = self.open::<User>(&system, user).await?;
-        let old = opened.current().object.email.clone();
-        let saved = opened.save(input, SharingInput::default(), SharingDetails::default());
-        let new = saved.await?.shown().ok_or(Error::NotFound)?.object;
+        User::prepare(self, &system, Some(&opened.current().object), &mut input).await?;
+        let change = || self.try_to_change_profile(actor, &opened, input.clone());
+        let (change, waiting) = repeated(change).await?;
+        opened.announce(&change);
+        let (old, new) = change;
         if has_new_password {
             tell(actor, &new.username, Did::SetPassword);
         }
-        if new.email != old {
+        if new.email != old.email {
             tell(actor, &new.username, Did::ChangeAddress);
         }
-        Ok(())
+        Ok(waiting)
+    }
+
+    async fn try_to_change_profile(
+        &self,
+        actor: &Actor,
+        opened: &Opened<'_, User>,
+        input: UserInput,
+    ) -> Result<((User, User), Option<Confirmation>), Error> {
+        let mut transaction = self.database().begin().await?;
+        let (user, _) = lock_own_account(&mut transaction, actor).await?;
+        let before = self.unconfirmed(&mut transaction, user).await?;
+        let (sharing, shown) = (SharingInput::default(), SharingDetails::default());
+        let write = opened.write(&mut transaction, input, &sharing, shown, false, &|_| Ok(()));
+        let (change, _) = write.await?;
+        let waiting = match change.0.email == change.1.email {
+            true => None,
+            false => {
+                let note = self.note_new_address(&mut transaction, &change.1, before);
+                note.await?
+            }
+        };
+        transaction.commit().await?;
+        Ok((change, waiting))
     }
 
     /// Makes a new API token. Every app with the old one has to sign in again.
@@ -136,10 +166,8 @@ impl Archive {
     }
 
     async fn try_to_renew_token(&self, actor: &Actor) -> Result<String, Error> {
-        let user = actor.user_id().ok_or(Error::NotFound)?;
         let mut transaction = self.database().begin().await?;
-        let account = lock_account(&mut transaction, user, LockType::Update).await?;
-        account.ok_or(Error::NotFound)?;
+        let (user, _) = lock_own_account(&mut transaction, actor).await?;
         let delete = Query::delete()
             .from_table(Alias::new(TOKENS))
             .and_where(Expr::col(Alias::new("user_id")).eq(user))
@@ -153,15 +181,15 @@ impl Archive {
     /// Removes a link to an identity provider. The account stays, so the last way to sign in to it
     /// has to stay too.
     pub async fn unlink(&self, actor: &Actor, link: i64) -> Result<(), Error> {
-        repeated(|| self.try_to_unlink(actor, link)).await
+        repeated(|| self.try_to_unlink(actor, link)).await?;
+        tell(actor, actor.name().unwrap_or_default(), Did::RemoveLink);
+        Ok(())
     }
 
     async fn try_to_unlink(&self, actor: &Actor, link: i64) -> Result<(), Error> {
-        let user = actor.user_id().ok_or(Error::NotFound)?;
         let mut transaction = self.database().begin().await?;
         // Two requests at the same moment could remove the last two.
-        let account = lock_account(&mut transaction, user, LockType::Update).await?;
-        let hash = account.ok_or(Error::NotFound)?;
+        let (user, hash) = lock_own_account(&mut transaction, actor).await?;
         let links = links(&mut transaction, user).await?;
         if !links.iter().any(|known| known.id == link) {
             return Err(Problems::one("id", Text::LinkUnknown).into());

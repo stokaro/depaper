@@ -32,9 +32,12 @@ The page for it is planned ([#176](https://github.com/stokaro/depaper/issues/176
 | --- | --- | --- |
 | New password | all end, also the one that has changed it | stays |
 | New API token | stay | the old one ends, and each app with it has to sign in again |
-| New mail address | stay | stays |
+| New mail address | stay | stays, but see below |
 
 - **Nobody asks for the present password.** The API has no field for it, so other clients could not send one. Whoever finds an open browser can change the account. So each of these changes is in the [log](logs.md), with the name of the user and the address of the visitor, and never with the password, the token or the mail address.
+- **Was a stranger in the account? Then set a new password and create a new token.** The password alone does not end an app of the stranger.
+- **A new password counts at once.** A request that was signed in before it, and arrives at the account after it, changes nothing and gets 401. The same is true for an account that somebody turns off.
+- **A new mail address waits for its confirmation.** The server sends a link to it, if it [can send mail](settings.md#new-accounts-and-forgotten-passwords). Nobody has to use the link for the next sign-in, so a typing mistake shuts nobody out. But until then, nobody knows whose address it is. So the first new password over a link in a mail also removes the token.
 - **The last way to sign in stays.** A user without a password cannot remove the only link. The answer is 400 and says to set a password first.
 
 ## Differences from paperless-ngx v3.6.3

@@ -146,6 +146,7 @@ impl Archive {
         }
         if self.needs_confirmation()
             && let Some(waiting) = self.unconfirmed(&mut connection, account.id).await?
+            && waiting.stops_sign_in
         {
             return Ok(Some(PasswordCheck::Unconfirmed(waiting)));
         }

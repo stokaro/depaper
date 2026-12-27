@@ -3,11 +3,14 @@
 mod common;
 #[path = "../../core/tests/common/log.rs"]
 mod log;
+#[path = "common/mailbox.rs"]
+mod mailbox;
 
 use common::browser::{Browser, LOGIN};
 use common::{Answer, App, Server, TestDatabase, User, random_password};
 use depaper_database::System;
 use log::Log;
+use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_with_mail};
 use serde_json::{Value, json};
 
 const PROFILE: &str = "/api/profile/";
@@ -327,19 +330,86 @@ async fn the_log_has_each_change_that_opens_or_closes_an_account() {
     )
     .await;
     let token = send(&anna, "POST", TOKEN, &json!({})).await;
-    let from = "from `203.0.113.7`";
+    let link = format!(
+        "INSERT INTO depaper_social_accounts (id, user_id, provider, provider_uid, details, linked_at) \
+         VALUES (1, {}, 'company', '1', '{{}}', 1)",
+        anna.id
+    );
+    server.test.sql(&link).await;
+    send(&anna, "POST", UNLINK, &json!({ "id": 1 })).await;
+    // A filter that blocks what stands between two backticks finds nothing here.
+    let from = "from 203.0.113.7";
     assert_eq!(
         log.lines("anna"),
         [
-            format!("`anna` has set a new password, {from}"),
-            format!("`anna` has changed the mail address, {from}"),
-            format!("`anna` has turned off the second factor, {from}"),
-            format!("`admin` has set a new password for `anna`, {from}"),
-            format!("`anna` has created a new API token, {from}"),
+            format!("\"anna\" has set a new password, {from}"),
+            format!("\"anna\" has changed the mail address, {from}"),
+            format!("\"anna\" has turned off the second factor, {from}"),
+            format!("\"admin\" has set a new password for \"anna\", {from}"),
+            format!("\"anna\" has created a new API token, {from}"),
+            format!("\"anna\" has removed a link to an identity provider, {from}"),
         ]
     );
     let all = log.lines("").join("\n");
     for secret in [&*new, token.as_str().unwrap(), &anna.token, "a@example.org"] {
         assert!(!all.contains(secret), "{all}");
+    }
+}
+
+/// Eve signs up with the own address and then writes the one of Anna into the profile. Anna cannot
+/// sign up with it anymore, and takes the account over with a new password.
+#[tokio::test]
+async fn the_owner_of_a_new_address_shuts_the_old_user_out() {
+    for verification in ["optional", "mandatory"] {
+        let catcher = Catcher::start(Behavior::default()).await;
+        let settings = [
+            ("PAPERLESS_URL", PUBLIC),
+            ("PAPERLESS_ACCOUNT_ALLOW_SIGNUPS", "true"),
+            ("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", verification),
+        ];
+        let server = server_with_mail(&catcher, &settings).await;
+        let eve = Browser::at(&server, NAME);
+        let password = random_password();
+        let page = eve.get("/accounts/signup/").await;
+        let fields = [
+            ("username", "eve"),
+            ("email", "eve@example.org"),
+            ("password1", &*password),
+            ("password2", &password),
+        ];
+        eve.fill_in(&page, &fields).await;
+        let page = eve.get(letters(&catcher, 1).await[0].path()).await;
+        eve.fill_in(&page, &[]).await;
+        let sign_in = async || {
+            let request = server.request_to(NAME, "POST", "/api/token/");
+            let request = request.json(&json!({ "username": "eve", "password": password }));
+            let token = request.send().await.ok()["token"].clone();
+            format!("Token {}", token.as_str().unwrap())
+        };
+        let token = sign_in().await;
+        let request = server.request_to(NAME, "PATCH", PROFILE);
+        let request = request.header("authorization", &token);
+        let answer = request.json(&json!({ "email": "anna@example.org" })).send();
+        assert_eq!(answer.await.ok()["email"], "anna@example.org");
+        // The new address gets a link, and its confirmation can wait.
+        let sent = &letters(&catcher, 2).await[1];
+        assert_eq!(
+            (&*sent.to, &*sent.from),
+            ("anna@example.org", "archive@example.org")
+        );
+        assert!(sent.subject.contains("Confirm"), "{}", sent.subject);
+        assert_eq!(sign_in().await, token);
+
+        let anna = Browser::at(&server, NAME);
+        let page = anna.get("/accounts/password/reset/").await;
+        anna.fill_in(&page, &[("email", "anna@example.org")]).await;
+        let answer = anna.get(letters(&catcher, 3).await[2].path()).await;
+        let page = anna.get(answer.leads_to()).await;
+        let own = random_password();
+        let fields = [("password1", &*own), ("password2", &own)];
+        anna.fill_in(&page, &fields).await.leads_to();
+        let request = server.request_to(NAME, "GET", PROFILE);
+        let answer = request.header("authorization", &token).send().await;
+        assert_eq!(answer.status, 401, "{verification}");
     }
 }

@@ -15,7 +15,7 @@ use crate::api::Failure;
 use crate::limit;
 use crate::texts::Text;
 
-const TOKEN_CHALLENGE: &str = "Token";
+pub(crate) const TOKEN_CHALLENGE: &str = "Token";
 const PASSWORD_CHALLENGE: &str = "Basic realm=\"api\"";
 
 /// The actor of a request, or nothing if the request has no credential. The

@@ -12,6 +12,7 @@ pub(crate) enum Did {
     SetPassword,
     ChangeAddress,
     CreateToken,
+    RemoveLink,
     TurnOffSecondFactor,
 }
 
@@ -22,18 +23,25 @@ pub(crate) fn tell(actor: &Actor, account: &str, did: Did) {
         Did::SetPassword => "set a new password",
         Did::ChangeAddress => "changed the mail address",
         Did::CreateToken => "created a new API token",
+        Did::RemoveLink => "removed a link to an identity provider",
         Did::TurnOffSecondFactor => "turned off the second factor",
     };
     let whose = match account == who {
         true => String::new(),
-        false => format!(" for `{}`", name_in_log(account)),
+        false => format!(" for {}", quoted(account)),
     };
     let from = match actor.address() {
-        Some(address) => format!("from `{address}`"),
+        Some(address) => format!("from {address}"),
         None => "from an unknown address".into(),
     };
-    let who = name_in_log(who);
-    tracing::info!(target: "paperless.auth", "`{who}` has {words}{whose}, {from}");
+    let who = quoted(who);
+    tracing::info!(target: "paperless.auth", "{who} has {words}{whose}, {from}");
+}
+
+/// Backticks are only for failed sign-ins. A filter that blocks what it finds between two of them
+/// must not find an address here, and a name can look like one.
+fn quoted(name: &str) -> String {
+    format!("\"{}\"", name_in_log(name).replace('"', "_"))
 }
 
 /// The name of a user for a line in the log. It cannot look like the end of the name, or like

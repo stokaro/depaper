@@ -160,9 +160,10 @@ mail-no-account =
     Somebody entered this mail address to get a new password in { $title }. No active account there has this address.
 
     If this was you, try another address, or ask your administrator. If not, you can ignore this mail.
+# After signing up, and after a user has changed the address.
 mail-confirm-subject = Confirm your mail address
 mail-confirm =
-    Somebody signed up in { $title } with this mail address.
+    Somebody has given this mail address to an account in { $title }.
 
     If this was you, open this link to confirm the address:
 

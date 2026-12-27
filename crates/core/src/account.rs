@@ -7,7 +7,8 @@
 use std::time::Duration;
 
 use depaper_database::sea_query::{
-    Alias, Condition, Expr, ExprTrait, Func, LockType, Order, Query, UpdateStatement,
+    Alias, Condition, Expr, ExprTrait, Func, InsertStatement, LockType, Order, Query,
+    UpdateStatement,
 };
 use depaper_database::{Connection, FromRow, folded};
 use depaper_texts::Text;
@@ -65,6 +66,9 @@ pub struct Confirmation {
     pub email: String,
     /// The secret part of the link.
     pub key: String,
+    /// Nobody signs in before the confirmation, if the settings want one. This is not so for an
+    /// address that a user has chosen later: a typing mistake must not shut anybody out.
+    pub(crate) stops_sign_in: bool,
 }
 
 /// An account that can get a new password with a link.
@@ -88,6 +92,7 @@ pub struct Renewed {
 struct Address {
     username: String,
     email: String,
+    is_primary: bool,
 }
 
 impl Archive {
@@ -147,17 +152,9 @@ impl Archive {
         let mut change = self.change(&mut transaction, &system);
         user.save_parts(&mut change, id, None).await?;
         if !user.email.is_empty() {
-            let insert = Query::insert()
-                .into_table(Alias::new("depaper_user_email_addresses"))
-                .columns(["user_id", "email", "is_primary", "is_confirmed"].map(Alias::new))
-                .values_panic([
-                    id.into(),
-                    user.email.as_str().into(),
-                    true.into(),
-                    false.into(),
-                ])
-                .take();
-            transaction.execute(&insert).await?;
+            transaction
+                .execute(&new_address(id, &user.email, true))
+                .await?;
         }
         let confirmation = self.unconfirmed(&mut transaction, id).await?;
         let actor = Actor::of_user(&mut transaction, id).await?;
@@ -171,7 +168,7 @@ impl Archive {
         }))
     }
 
-    /// The address of an account if the user has signed up with it and has not
+    /// The address of an account if the user has chosen it and has not
     /// confirmed it. An address that an administrator has set does not wait for
     /// anything.
     pub(crate) async fn unconfirmed(
@@ -185,6 +182,7 @@ impl Archive {
         let address = Query::select()
             .expr(of(users, "username"))
             .expr(of(addresses, "email"))
+            .expr(of(addresses, "is_primary"))
             .from(Alias::new(users))
             .inner_join(
                 Alias::new(addresses),
@@ -198,7 +196,12 @@ impl Archive {
             .limit(1)
             .take();
         let address = connection.fetch_optional::<Address>(&address).await?;
-        Ok(address.map(|Address { username, email }| {
+        Ok(address.map(|address| {
+            let Address {
+                username,
+                email,
+                is_primary,
+            } = address;
             let age = i64::try_from(CONFIRMATION_LINK.as_secs()).unwrap_or(i64::MAX);
             let end = seconds().saturating_add(age);
             let signature = hmac::sign(self.secret_key(), &signed(user, end, &email));
@@ -206,8 +209,32 @@ impl Archive {
                 key: format!("{user}-{end}-{}", hexadecimal(signature.as_ref())),
                 username,
                 email,
+                stops_sign_in: is_primary,
             }
         }))
+    }
+
+    /// Notes that a user has chosen another address, and nobody knows whose it is. `before` was
+    /// the unconfirmed address until now, if there was one.
+    pub(crate) async fn note_new_address(
+        &self,
+        connection: &mut Connection,
+        user: &User,
+        before: Option<Confirmation>,
+    ) -> Result<Option<Confirmation>, Error> {
+        let table = "depaper_user_email_addresses";
+        let email = Func::lower(Expr::col(Alias::new("email")));
+        // The user can go back to an address from before, also to a confirmed one.
+        let is_known = Condition::all()
+            .add(Expr::col(Alias::new("user_id")).eq(user.id))
+            .add(Expr::expr(email).eq(Func::lower(Expr::val(user.email.as_str()))));
+        if !user.email.is_empty() && !exists(connection, table, is_known).await? {
+            // An account that has never confirmed anything still has to.
+            let stops_sign_in = before.is_some_and(|before| before.stops_sign_in);
+            let entry = new_address(user.id, &user.email, stops_sign_in);
+            connection.execute(&entry).await?;
+        }
+        self.unconfirmed(connection, user.id).await
     }
 
     /// The account and the address that a link would confirm, or nothing if the
@@ -400,6 +427,20 @@ async fn take_over(connection: &mut Connection, user: i64, address: &str) -> Res
         connection.execute(&confirmed(user, address)).await?;
     }
     Ok(())
+}
+
+/// An address that waits for its confirmation.
+fn new_address(user: i64, email: &str, stops_sign_in: bool) -> InsertStatement {
+    Query::insert()
+        .into_table(Alias::new("depaper_user_email_addresses"))
+        .columns(["user_id", "email", "is_primary", "is_confirmed"].map(Alias::new))
+        .values_panic([
+            user.into(),
+            email.into(),
+            stops_sign_in.into(),
+            false.into(),
+        ])
+        .take()
 }
 
 /// Marks an address of a user as confirmed.

@@ -40,13 +40,13 @@ The folder must not be a place for new documents. Depaper stops at the start if 
 4. The first eight characters of the ID of the background task, if the message belongs to one. All lines of an import have the same.
 5. The message, and values with their names.
 
-A further line of a message begins with four spaces. A control character stands there in a readable form, such as `\r`. So nobody can write a line that looks like another message, for example with the name of a file. A backtick stands only in the lines of `paperless.auth`, and is an apostrophe in all others. A filter that looks for a failed sign-in finds the address between two backticks.
+A further line of a message begins with four spaces. A control character stands there in a readable form, such as `\r`. So nobody can write a line that looks like another message, for example with the name of a file. A backtick stands only in the lines of `paperless.auth`, and is an apostrophe in all others. A filter that looks for a failed sign-in finds the address between two backticks. No other line has one.
 
 These sources stay the same, so other programs can look for them. All others can change with each version.
 
 | Source | Messages |
 | --- | --- |
-| `paperless.auth` | failed sign-ins, with the address of the client. The published filters for fail2ban read them. Also each new password, mail address and API token of an account, and each second factor that is turned off: who did it, for whom, and from which address. |
+| `paperless.auth` | failed sign-ins, with the address of the client. The published filters for fail2ban read them. Also each new password, mail address and API token of an account, each second factor that is turned off, and each removed link to an identity provider: who did it, for whom, and from which address. |
 | `paperless.consumer` | the consumption folder and the imports |
 | `paperless.mail` | the fetching of mail |
 | `paperless.tasks` | the queue |

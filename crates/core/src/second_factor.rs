@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::account_log::{self, Did};
 use crate::random::{hexadecimal, random_bytes};
-use crate::session::lock_account;
+use crate::session::lock_own_account;
 use crate::{Actor, Archive, Error, Problems, now};
 
 const STEP_SECONDS: i64 = 30;
@@ -49,13 +49,9 @@ impl Archive {
         secret: &str,
         code: &str,
     ) -> Result<Option<Vec<String>>, Error> {
-        let user = actor.user_id().ok_or(Error::NotFound)?;
         let mut transaction = self.database().begin().await?;
         // Two requests at the same moment take turns.
-        let lock = LockType::Update;
-        if lock_account(&mut transaction, user, lock).await?.is_none() {
-            return Err(Error::NotFound);
-        }
+        let (user, _) = lock_own_account(&mut transaction, actor).await?;
         if is_required(&mut transaction, user).await? {
             return Err(Problems::one(Problems::WHOLE, Text::SecondFactorIsOn).into());
         }

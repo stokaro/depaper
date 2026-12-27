@@ -10,7 +10,10 @@ use serde_json::{Map, Value, json};
 
 use super::second_factor::Nothing;
 use super::users::{HIDDEN_PASSWORD, new_password};
-use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Parameter, Permission, is_wanted};
+use crate::api::{
+    ApiRequest, Body, Call, Endpoint, Failure, Fields, Input, Parameter, Permission, is_wanted,
+};
+use crate::sign_up::confirm_later;
 
 const TOKEN: &str = "auth_token";
 const HAS_TOKEN: &str = "has_auth_token";
@@ -157,8 +160,11 @@ async fn read(call: Call) -> Result<Json<Chosen>, Failure> {
 
 async fn change(call: Call, body: Body<ProfileInput>) -> Result<Json<Chosen>, Failure> {
     let input = body.read(&call.request).await?;
-    let archive = &call.request.state.archive;
-    archive.change_profile(&call.actor, input).await?;
+    let ApiRequest { state, visit, .. } = &call.request;
+    let waiting = state.archive.change_profile(&call.actor, input).await?;
+    if let Some(waiting) = waiting {
+        confirm_later(state, visit, call.headers(), waiting).await;
+    }
     read(call).await
 }
 

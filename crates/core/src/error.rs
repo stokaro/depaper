@@ -30,6 +30,11 @@ pub enum Error {
     #[error("the history of changes is turned off")]
     NoHistory,
 
+    /// The sign-in of the request does not count anymore. The account has got another password
+    /// or was turned off since then.
+    #[error("the sign-in has ended in the meantime")]
+    SignInEnded,
+
     /// Somebody saved the object after the caller read it.
     #[error("the object changed in the meantime")]
     ChangedMeanwhile,

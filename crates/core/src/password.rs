@@ -11,7 +11,7 @@ use std::net::IpAddr;
 use std::num::NonZeroU32;
 
 use argon2::password_hash::{self, PasswordHasher, PasswordVerifier, phc::PasswordHash};
-use argon2::{Argon2, Params};
+use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use depaper_texts::Text;
@@ -42,9 +42,10 @@ fn most_checks(processors: usize) -> usize {
     processors.div_ceil(2).min(4)
 }
 
-/// Whether somebody can sign in with a password at all.
+/// Whether somebody can sign in with a password at all. A form that Depaper does not know is
+/// as good as no password, see [`Check::Unreadable`].
 pub(crate) fn is_usable(stored: &str) -> bool {
-    !stored.is_empty() && !stored.starts_with('!')
+    Form::read(stored).is_some()
 }
 
 /// The start of a password from an old installation.
@@ -114,14 +115,33 @@ fn no_memory(error: password_hash::Error) -> Error {
     Error::Busy
 }
 
+/// A stored text that Depaper can check.
+enum Form<'a> {
+    Argon(Box<PasswordHash>),
+    Old(OldHash<'a>),
+}
+
+impl<'a> Form<'a> {
+    fn read(stored: &'a str) -> Option<Self> {
+        if let Some(old) = OldHash::read(stored) {
+            return Some(Self::Old(old));
+        }
+        let hash = PasswordHash::new(stored).ok();
+        let hash = hash.filter(|hash| is_argon(hash) && is_complete_and_small(hash));
+        hash.map(|hash| Self::Argon(Box::new(hash)))
+    }
+}
+
+fn is_argon(stored: &PasswordHash) -> bool {
+    let is_known = |version| Version::try_from(version).is_ok();
+    stored.algorithm.as_str().parse::<Algorithm>().is_ok() && stored.version.is_none_or(is_known)
+}
+
 /// Whether the password matches a text of Argon2, or nothing if Depaper cannot
 /// check this text.
-fn matches(password: &str, stored: &str) -> Result<Option<bool>, Error> {
-    let Some(stored) = PasswordHash::new(stored).ok().filter(is_complete_and_small) else {
-        return Ok(None);
-    };
+fn matches(password: &str, stored: &PasswordHash) -> Result<Option<bool>, Error> {
     // The numbers come from the stored text.
-    match Argon2::default().verify_password(password.as_bytes(), &stored) {
+    match Argon2::default().verify_password(password.as_bytes(), stored) {
         Ok(()) => Ok(Some(true)),
         Err(password_hash::Error::PasswordInvalid) => Ok(Some(false)),
         Err(error @ password_hash::Error::OutOfMemory) => Err(no_memory(error)),
@@ -220,8 +240,9 @@ pub(crate) enum Check {
 /// these cost the same.
 fn check(password: &str, stored: &Stored) -> Result<Check, Error> {
     let text = stored.text.as_deref();
-    let text = text.filter(|text| is_usable(text));
-    if let Some(old) = text.and_then(OldHash::read) {
+    let text = text.filter(|text| !text.is_empty() && !text.starts_with('!'));
+    let form = text.and_then(Form::read);
+    if let Some(Form::Old(old)) = &form {
         let is_right = old.matches(password);
         let new = Hash::of(password)?;
         return Ok(match is_right {
@@ -229,9 +250,9 @@ fn check(password: &str, stored: &Stored) -> Result<Check, Error> {
             false => Check::Wrong,
         });
     }
-    let result = match text {
-        Some(text) => matches(password, text)?,
-        None => None,
+    let result = match &form {
+        Some(Form::Argon(hash)) => matches(password, hash)?,
+        _ => None,
     };
     let check = match (result, text) {
         (Some(true), Some(text)) if Hash::is_new_form(text) => Check::Right,
@@ -345,7 +366,6 @@ fn is_similar(password: &str, personal: &str) -> bool {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use argon2::{Algorithm, Version};
     use ring::hmac;
 
     use super::*;
@@ -403,6 +423,7 @@ mod tests {
             with_numbers(&password, MEMORY, 1, 4),
             with_numbers(&password, 64, MOST_PASSES, 1),
         ] {
+            assert!(is_usable(&old), "{old}");
             let result = check(&password, &stored(&old)).unwrap();
             let Check::RightInOldForm(new) = result else {
                 panic!("{old}: {result:?}");
@@ -423,6 +444,7 @@ mod tests {
                 let result = check(password, &stored(no_password)).unwrap();
                 assert_eq!(result, Check::Wrong, "number {number}");
             }
+            assert!(!is_usable(no_password), "number {number}");
         }
         assert_eq!(check(&empty, &Stored::default()).unwrap(), Check::Wrong);
 
@@ -432,6 +454,7 @@ mod tests {
             &format!("md5$1${text}${text}"),
             &format!("$scrypt$ln=17,r=8,p=1${text}${text}"),
             "$argon2id$v=19$m=64,t=1,p=1",
+            &with_numbers(&text, 64, 1, 1).replace("v=19", "v=20"),
         ]
         .into_iter()
         .enumerate()
@@ -440,6 +463,7 @@ mod tests {
                 let result = check(password, &stored(unknown)).unwrap();
                 assert_eq!(result, Check::Unreadable, "number {number}");
             }
+            assert!(!is_usable(unknown), "number {number}");
         }
     }
 
