@@ -1,0 +1,75 @@
+# The date on the paper (#109). A text without one gives the day of the upload. Each case
+# removes its documents again, also from the trash.
+
+- case: the first date
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: numbers.txt, pages: ["Order 03.04.2021, delivery 05.06.2022"]}}, name: {task.numbers: $}}
+    - request: GET /api/tasks/?task_id={task.numbers}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.numbers: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.numbers}/", only: [title, created]}
+    - DELETE /api/documents/{document.numbers}/
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: month.txt, pages: ["Paid on 3 April 2021"]}}, name: {task.month: $}}
+    - request: GET /api/tasks/?task_id={task.month}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.month: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.month}/", only: [title, created]}
+    - DELETE /api/documents/{document.month}/
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: swapped.txt, pages: ["Paid on 04/13/2021"]}}, name: {task.swapped: $}}
+    - request: GET /api/tasks/?task_id={task.swapped}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.swapped: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.swapped}/", only: [title, created]}
+    - DELETE /api/documents/{document.swapped}/
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: whole_month.txt, pages: ["The bill of April 2021"]}}, name: {task.whole_month: $}}
+    - request: GET /api/tasks/?task_id={task.whole_month}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.whole_month: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.whole_month}/", only: [title, created]}
+    - DELETE /api/documents/{document.whole_month}/
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: none.txt, pages: ["The number 20210403 is no date"]}}, name: {task.none: $}}
+    - request: GET /api/tasks/?task_id={task.none}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.none: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.none}/", only: [title, created]}
+    - DELETE /api/documents/{document.none}/
+    - {request: POST /api/trash/, json: {documents: ["{document.numbers}", "{document.month}", "{document.swapped}", "{document.whole_month}", "{document.none}"], action: empty}}
+# docs/migration.md names these differences.
+- case: dates that are hard to find
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: iso.txt, pages: ["Invoice 2021-04-03"]}}, name: {task.iso: $}}
+    - request: GET /api/tasks/?task_id={task.iso}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.iso: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.iso}/", only: [title, created]}
+    - DELETE /api/documents/{document.iso}/
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: spaces.txt, pages: ["Paid on 03. 04. 2021"]}}, name: {task.spaces: $}}
+    - request: GET /api/tasks/?task_id={task.spaces}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.spaces: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.spaces}/", only: [title, created]}
+    - DELETE /api/documents/{document.spaces}/
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: ordinal.txt, pages: ["Paid on the 3rd of April 2021"]}}, name: {task.ordinal: $}}
+    - request: GET /api/tasks/?task_id={task.ordinal}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.ordinal: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.ordinal}/", only: [title, created]}
+    - DELETE /api/documents/{document.ordinal}/
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: address.txt, pages: ["The server 10.12.10.11"]}}, name: {task.address: $}}
+    - request: GET /api/tasks/?task_id={task.address}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.address: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.address}/", only: [title, created]}
+    - DELETE /api/documents/{document.address}/
+    - {request: POST /api/trash/, json: {documents: ["{document.iso}", "{document.spaces}", "{document.ordinal}", "{document.address}"], action: empty}}

@@ -2383,3 +2383,21 @@
   reference: ["'{user.admin}'", "None"]
   issue: 96
   reason: The newest entry is about a share link, and this one follows it.
+- case: dates/dates that are hard to find
+  field: body.created
+  reference: <today>
+  depaper: "2021-04-03"
+  issue: 109
+  reason: Depaper also finds a date with spaces behind its dots, and one in the form of ISO 8601 directly behind a word. The reference finds none there, so the document gets the day of the upload.
+- case: dates/dates that are hard to find
+  field: body.created
+  reference: "2021-04-01"
+  depaper: "2021-04-03"
+  issue: 109
+  reason: In `3rd of April 2021`, the day belongs to the date. The reference reads only the month and the year.
+- case: dates/dates that are hard to find
+  field: body.created
+  reference: "2010-12-10"
+  depaper: <today>
+  issue: 109
+  reason: Four numbers with dots between them are the address of a computer or a version, and no date.

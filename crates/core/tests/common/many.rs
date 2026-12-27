@@ -117,6 +117,7 @@ fn imports(test: &Test, folder: &std::path::Path) -> Imports {
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
         mail_layout: depaper_processing::MailLayout::default(),
+        printed_dates: depaper_core::PrintedDates::default(),
         names: FileNames::default(),
         expression_time: std::time::Duration::from_millis(100),
         apart: Arc::default(),

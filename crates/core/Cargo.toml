@@ -12,6 +12,7 @@ repository.workspace = true
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash"] }
 base64 = "0.22.1"
 depaper-database = { path = "../database" }
+depaper-dates = { path = "../dates" }
 depaper-file-names = { path = "../file-names" }
 depaper-matching = { path = "../matching" }
 depaper-mail = { path = "../mail" }

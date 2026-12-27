@@ -1,6 +1,6 @@
 # Names and forms of dates
 
-`dates.txt` has the names of months and days, the patterns of dates and the first day of the week for 1,082 locales. The filter `localize_date` uses it, see [`localize.rs`](../src/template/localize.rs).
+`dates.txt` has the names of months and days, the patterns of dates and the first day of the week for 1,082 locales. The filter `localize_date` uses it, see [`localize.rs`](../src/template/localize.rs), and so does the search for [dates on the paper](../../../docs/imports.md#the-date-on-the-paper).
 
 Two projects are the source:
 

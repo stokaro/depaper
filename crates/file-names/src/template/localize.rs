@@ -107,6 +107,36 @@ impl Table {
     }
 }
 
+/// The words of a language around a month. The search for dates in texts uses them.
+#[derive(Clone, Debug)]
+pub struct DateWords {
+    /// The names of each month: in full and short, in a date and alone.
+    pub months: [Vec<&'static str>; 12],
+    /// The words in a long date, such as `de` in `3 de abril de 2021`.
+    pub between: Vec<&'static str>,
+}
+
+/// Nothing if the table has no names of months for this language.
+#[must_use]
+pub fn date_words(language: &str) -> Option<DateWords> {
+    let locale = TABLE.find(language)?;
+    let names = locale.value("M4")?;
+    if Some(names) == Locale("root").value("M4") {
+        return None;
+    }
+    let mut months: [Vec<_>; 12] = Default::default();
+    for key in ["M4", "M3", "L4", "L3"] {
+        let names = locale.value(key).unwrap_or_default().split('|');
+        for (month, name) in months.iter_mut().zip(names) {
+            month.push(name);
+        }
+    }
+    // A pattern has its words in quotes.
+    let pattern = locale.value("dl").unwrap_or_default();
+    let between = pattern.split('\'').skip(1).step_by(2).collect();
+    Some(DateWords { months, between })
+}
+
 #[derive(Clone, Copy)]
 struct Locale(&'static str);
 
