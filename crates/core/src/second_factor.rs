@@ -108,6 +108,9 @@ impl Archive {
 
     async fn turn_off(&self, actor: &Actor, user: i64) -> Result<(), Error> {
         let mut transaction = self.database().begin().await?;
+        if actor.user_id() == Some(user) {
+            lock_own_account(&mut transaction, actor).await?;
+        }
         let had_app = is_required(&mut transaction, user).await?;
         remove(&mut transaction, user).await?;
         let name = Query::select()

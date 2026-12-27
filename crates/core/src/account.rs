@@ -495,11 +495,16 @@ async fn check_free(connection: &mut Connection, user: &User) -> Result<(), Erro
         problems.add("username", Text::UserNameTaken);
     }
     if !user.email.is_empty() {
-        for table in ["depaper_users", "depaper_user_email_addresses"] {
-            if exists(connection, table, is_address(&user.email)).await? {
-                problems.add("email", Text::MailAddressTaken);
-                break;
-            }
+        // A corrected typo must not reserve the address. Keep the records from a
+        // takeover, but only current or confirmed addresses count for sign-up.
+        let current = is_address(&user.email);
+        let confirmed = Condition::all()
+            .add(is_address(&user.email))
+            .add(Expr::col(Alias::new("is_confirmed")).eq(true));
+        if exists(connection, "depaper_users", current).await?
+            || exists(connection, "depaper_user_email_addresses", confirmed).await?
+        {
+            problems.add("email", Text::MailAddressTaken);
         }
     }
     Ok(problems.into_result(())?)

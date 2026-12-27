@@ -424,6 +424,8 @@ on_every_system! {
             assert!(matches!(archive.unlink(&stranger, 1).await, Err(Error::SignInEnded)));
             let result = archive.turn_on_second_factor(&stranger, "", "").await;
             assert!(matches!(result, Err(Error::SignInEnded)));
+            let result = archive.turn_off_second_factor(&stranger).await;
+            assert!(matches!(result, Err(Error::SignInEnded)));
         }
         assert_eq!(archive.token_of(anna).await.unwrap(), token);
         assert_eq!(user(&test, anna).await.email, "");
@@ -448,6 +450,9 @@ on_every_system! {
         assert_eq!((&*waiting.username, &*waiting.email), ("eve", "Anna@example.org"));
         // A typing mistake shuts nobody out.
         assert!(matches!(check(&strict, "eve", &password).await, PasswordCheck::Right(_)));
+        choose(eve, "typo@example.org").await.unwrap();
+        choose(eve, "Anna@example.org").await.unwrap();
+        visitor(&test, "typo", "TYPO@example.org").await;
         for is_still_valid in [false, true] {
             let token = archive.token_of(eve).await.unwrap();
             let link = link(&test, "anna@example.org").await;
@@ -457,6 +462,8 @@ on_every_system! {
         // The link above has confirmed the address. The way back to it needs no other one.
         assert!(archive.confirmation(&waiting.key).await.unwrap().is_none());
         let other = choose(eve, "eve@example.org").await.unwrap();
+        let taken = archive.sign_up(new("second", "ANNA@example.org"), OPEN).await;
+        assert_eq!(fields(taken), ["email"]);
         assert!(choose(eve, "anna@example.org").await.is_none());
         assert!(choose(eve, "").await.is_none());
         assert!(!archive.confirm_address(&other.key).await.unwrap());

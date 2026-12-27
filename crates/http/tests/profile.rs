@@ -288,7 +288,7 @@ async fn the_log_has_each_change_that_opens_or_closes_an_account() {
     let log = Log::start();
     let server = server().await;
     let admin = server.superuser("admin").await;
-    let anna = server.user("anna", &[]).await;
+    let mut anna = server.user("anna", &[]).await;
     let new = random_password();
     let send = async |user: &User<'_>, method: &str, path: &str, json: &Value| {
         let request = user.request(method, path).from("203.0.113.7").json(json);
@@ -330,6 +330,8 @@ async fn the_log_has_each_change_that_opens_or_closes_an_account() {
     )
     .await;
     let token = send(&anna, "POST", TOKEN, &json!({})).await;
+    let previous = anna.token;
+    anna.token = token.as_str().unwrap().to_owned();
     let link = format!(
         "INSERT INTO depaper_social_accounts (id, user_id, provider, provider_uid, details, linked_at) \
          VALUES (1, {}, 'company', '1', '{{}}', 1)",
@@ -351,7 +353,7 @@ async fn the_log_has_each_change_that_opens_or_closes_an_account() {
         ]
     );
     let all = log.lines("").join("\n");
-    for secret in [&*new, token.as_str().unwrap(), &anna.token, "a@example.org"] {
+    for secret in [&*new, &previous, &anna.token, "a@example.org"] {
         assert!(!all.contains(secret), "{all}");
     }
 }
