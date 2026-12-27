@@ -898,6 +898,37 @@ mod tests {
         file
     }
 
+    /// The first mistake of a decoder is not the end of the page. The format has no checksum, so
+    /// not every wrong byte has a note, and without restarts it can change all colors behind it.
+    #[test]
+    fn a_whole_jpeg_with_a_wrong_byte_near_its_start_is_imported() {
+        for (good, has_restarts) in [
+            (jpeg_with_restarts(40, 125), true),
+            (file(ImageFormat::Jpeg), false),
+        ] {
+            let whole = first_frame(&good, &RULES).unwrap();
+            assert!(!whole.is_damaged, "{:?}", whole.notes);
+            let start = good.windows(2).position(|pair| pair == [0xff, 0xda]);
+            // Behind the head of the pixels, in the first three rows of the squares.
+            let places = (start.unwrap() + 15..).step_by(11).take(18);
+            let mut noted = 0;
+            for (place, change) in places.zip([0x01, 0x7f, 0xff].into_iter().cycle()) {
+                let mut data = good.clone();
+                data[place] ^= change;
+                let frame = first_frame(&data, &RULES);
+                let frame = frame.unwrap_or_else(|error| panic!("{place}: {error}"));
+                noted += usize::from(frame.is_damaged);
+                let same = pixels(&frame).iter().zip(pixels(&whole));
+                let same = same.filter(|(one, other)| one == other).count();
+                assert!(
+                    !has_restarts || same > pixels(&whole).len() * 98 / 100,
+                    "{place}: {same}"
+                );
+            }
+            assert!(!has_restarts || noted > 9, "{noted}");
+        }
+    }
+
     /// The decoder goes on after a wrong byte, so the lines behind it are not lost.
     #[test]
     fn a_page_with_a_wrong_byte_and_without_its_end_is_not_almost_empty() {
