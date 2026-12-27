@@ -5,9 +5,6 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use depaper_storage::Identity;
-use rustix::fs::{FlockOperation, flock};
-use rustix::io::Errno;
-use rustix::process::{Flock, FlockType, fcntl_getlk};
 
 use crate::Error;
 
@@ -129,16 +126,33 @@ pub async fn is_in_use(file: &Path) -> Result<bool, Error> {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
             file => file?,
         };
-        let lock = fcntl_getlk(&file, &Flock::from(FlockType::WriteLock));
-        // Some network file systems have no locks. SQLite cannot use them
-        // either.
-        if matches!(lock, Ok(Some(_))) {
-            return Ok(true);
+        #[cfg(target_os = "macos")]
+        {
+            // On macOS an exclusive file lock conflicts with both kinds of locks.
+            // F_GETLK can report a negative process ID for a whole-file lock.
+            match file.try_lock() {
+                Ok(()) => Ok(false),
+                Err(fs::TryLockError::WouldBlock) => Ok(true),
+                Err(fs::TryLockError::Error(error)) => Err(error),
+            }
         }
-        // The only way to ask is to take the lock. A shared one does not disturb
-        // another start of Depaper, and it ends with this function.
-        let lock = flock(&file, FlockOperation::NonBlockingLockShared);
-        Ok(lock == Err(Errno::WOULDBLOCK))
+        #[cfg(not(target_os = "macos"))]
+        {
+            use rustix::fs::{FlockOperation, flock};
+            use rustix::io::Errno;
+            use rustix::process::{Flock, FlockType, fcntl_getlk};
+
+            let lock = fcntl_getlk(&file, &Flock::from(FlockType::WriteLock));
+            // Some network file systems have no locks. SQLite cannot use them
+            // either.
+            if matches!(lock, Ok(Some(_))) {
+                return Ok(true);
+            }
+            // The only way to ask is to take the lock. A shared one does not disturb
+            // another start of Depaper, and it ends with this function.
+            let lock = flock(&file, FlockOperation::NonBlockingLockShared);
+            Ok(lock == Err(Errno::WOULDBLOCK))
+        }
     })
     .await
 }
