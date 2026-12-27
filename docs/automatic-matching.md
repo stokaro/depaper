@@ -70,7 +70,7 @@ The labels of a document without an owner can be hidden from somebody. Depaper g
 
 An administrator can also start it with the command `document_create_classifier`, or through the API with the task `train_classifier`.
 
-- **The schedule only looks.** A training gets into the list of tasks when a document or a label has changed since the last time, or when no label uses the rule "Automatic" anymore and the files have to go. So the list has no entry for each hour without news.
+- **The schedule only looks.** A training gets into the list of tasks when a document or a label has changed since the last time, or when no label uses the rule "Automatic" anymore and the files have to go. So the list has no entry for each hour without news. While the server builds a new search index, it does not look, because both need much memory. The next look is an hour later with the usual schedule.
 - If you start a training and nothing is new, it does nothing and succeeds.
 - If all documents have an inbox tag, or there is none at all, a training that you start fails with this reason. The last model stays.
 - If a new document needs a model and there is none that it may use, the server does not wait for the schedule. It looks at once. After that, it rests for 15 minutes, or for nine times as long as the last training, if this is longer. It does not do this if the schedule is off.
