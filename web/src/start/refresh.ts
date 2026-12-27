@@ -39,17 +39,31 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
         // The user waits for the new values.
         lists.now();
         loadDashboard();
+        countAgain();
         queries.invalidateQueries({ queryKey: ['document'] });
       }
       const step = progressFrom(message);
       // No other message says something about a task.
       if (type === 'bulk_operation_status' || step?.progress.isEnd) taskCounts.soon();
-      if (step?.hasDocument) countAgain();
+      if (step?.hasDocument) {
+        lists.soon();
+        loadDashboard();
+        countAgain();
+      }
       if (type !== 'documents_deleted' && type !== 'document_updated') return;
       lists.soon();
       loadDashboard();
       trashed.soon();
       countAgain();
+      if (type === 'documents_deleted') {
+        const { documents } = (message.data ?? {}) as { documents?: unknown };
+        if (Array.isArray(documents)) {
+          for (const id of documents) {
+            if (typeof id === 'number') queries.invalidateQueries({ queryKey: documentQuery(id).queryKey });
+          }
+        }
+        return;
+      }
       const changed = changedDocument(message);
       if (!changed) return;
       const { queryKey } = documentQuery(changed.id);

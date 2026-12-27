@@ -1,11 +1,30 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { keptNotices, LiveText, notify, popups, removeNotice } from './store.ts';
+import { keptNotices, LiveText, notify, popups, removeNotice, showNotices } from './store.ts';
 
 const shown = () => popups.visibleToasts.map(({ content }) => content);
 
 afterEach(() => {
+  showNotices(false);
   removeNotice();
   popups.clear();
+});
+
+it('shows no popups while the bell is open and marks new entries as seen', () => {
+  notify({ kind: 'alarm', text: 'Previous error' });
+  showNotices(true);
+  notify({ kind: 'good', text: 'Saved' });
+  notify({ kind: 'alarm', text: 'New error' });
+  expect(shown()).toEqual([]);
+  expect(keptNotices().map(({ text, isSeen }) => [text, isSeen])).toEqual([
+    ['New error', true],
+    ['Previous error', true],
+  ]);
+});
+
+it('three newest popups are visible without losing the kept notices', () => {
+  for (const text of ['One', 'Two', 'Three', 'Four', 'Five']) notify({ kind: 'alarm', text });
+  expect(shown().map(({ text }) => text)).toEqual(['Five', 'Four', 'Three']);
+  expect(keptNotices()).toHaveLength(5);
 });
 
 it('a notice that is taken back once goes away from the popups and from the list', () => {

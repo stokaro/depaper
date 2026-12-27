@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import { RequestError } from '../api/client.ts';
-import { isAway } from '../api/failure.ts';
-import { detailsOf } from '../attributes/kinds.ts';
+import { isAway, requestDetails } from '../api/failure.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
@@ -519,7 +518,7 @@ function useFetch() {
       notify({
         kind: 'alarm',
         text: language.current().text('mail-fetch-failed', { name }),
-        details: detailsOf(error) || failureText(error),
+        details: requestDetails(error, failureText(error)),
       }),
   });
 }
@@ -616,7 +615,7 @@ function Deletion({
       notify({
         kind: 'alarm',
         text: text(isUnknown ? 'labels-delete-open' : 'labels-delete-failed'),
-        ...(!isUnknown && { details: detailsOf(error) || failureText(error) }),
+        details: requestDetails(error, failureText(error)),
       });
     },
     onSettled: () => loadMailAgain(queries),

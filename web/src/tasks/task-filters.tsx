@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { ActionButton } from '../parts/button.tsx';
 import { SearchFilter } from '../parts/search-filter.tsx';
 import { type Option, SelectField } from '../parts/select-field.tsx';
@@ -30,6 +31,7 @@ export function TaskFilterFields({
 }) {
   const language = useLanguage();
   const { text } = language;
+  const [reset, setReset] = useState(0);
   const again = { refetchInterval: pause };
   // A menu counts with all other filters, but not with its own.
   const ofTypes = useQuery({ ...countsQuery(parametersOf({ ...filters, type: undefined })), ...again });
@@ -86,6 +88,7 @@ export function TaskFilterFields({
         />
       </div>
       <SearchFilter
+        key={reset}
         label={text('tasks-search')}
         className={styles.search}
         value={filters.text}
@@ -94,7 +97,11 @@ export function TaskFilterFields({
       />
       <ActionButton
         isDisabled={!hasFilters(filters)}
-        onPress={() => onChange({ type: undefined, source: undefined, text: '', place: 'name' })}
+        onPress={() => {
+          // Also discard text that the search field has yet to put in the address.
+          setReset((count) => count + 1);
+          onChange({ type: undefined, source: undefined, text: '', place: 'name' });
+        }}
       >
         {text('tasks-no-filters')}
       </ActionButton>

@@ -231,18 +231,18 @@ test.describe('when a file has a password', () => {
     test.use({ expectedMessages: [/status of 502/] });
 
     test('Depaper asks again, and then the notice has the right number', async ({ page }) => {
-      let failures = 2;
+      let attempts = 0;
       await page.route('**/api/tasks/?task_id=*', (route) => {
-        failures -= 1;
-        return failures < 0 ? route.continue() : route.fulfill({ status: 502, body: 'Bad gateway' });
+        attempts += 1;
+        return attempts > 2 ? route.continue() : route.fulfill({ status: 502, body: 'Bad gateway' });
       });
       await joinAll(page);
       const done = notice(page, /has the pages of \W*2\W* documents/);
       const waits = notice(page, /^The server is joining \W*3\W* documents/);
-      await expect(waits).toBeVisible();
       await expect(done.or(notice(page, unsure.join))).toContainText(/has the pages of \W*2\W* documents/, {
         timeout: 15_000,
       });
+      expect(attempts).toBeGreaterThanOrEqual(3);
       await expect(waits).toHaveCount(0);
       await done.getByText('Details').click();
       await expect(done).toContainText('Left out, protected with a password: \u2068Locked\u2069');

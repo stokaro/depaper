@@ -1,12 +1,14 @@
 //! Every setting that Depaper knows.
 //!
-//! A new setting, or a setting that gets its effect, needs two changes:
+//! A new setting, or a setting that gets its effect, needs these checks:
 //!
 //! 1. Here: write `used` in place of `planned`, without the issue number and
 //!    without `.checked` or `.one_of`.
 //! 2. In `Settings`: a field with the type and the default, and in
 //!    `Settings::read` the line that reads it. Many fields exist already.
 //!    `database.rs` does the same for the database.
+//! 3. In `docs/settings-without-effect.md`: keep the catalog in step with
+//!    this list. Remove a row when the setting takes effect.
 //!
 //! The tests of this crate fail when one of the two is missing.
 
@@ -377,7 +379,25 @@ pub(crate) static SETTINGS: &[Setting] = &[
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
+
+    #[test]
+    fn the_migration_guide_lists_every_known_setting_with_no_effect() {
+        let guide = include_str!("../../../docs/settings-without-effect.md");
+        let documented: BTreeSet<_> = guide
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `")?.split_once("` |"))
+            .map(|(name, _)| name)
+            .collect();
+        let without_effect: BTreeSet<_> = SETTINGS
+            .iter()
+            .filter(|setting| setting.state != State::Used)
+            .map(|setting| setting.name)
+            .collect();
+        assert_eq!(documented, without_effect);
+    }
 
     #[test]
     fn each_name_is_in_the_list_once() {

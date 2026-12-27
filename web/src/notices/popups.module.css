@@ -63,3 +63,34 @@
   background: var(--well);
   color: var(--ink);
 }
+
+.lifetime {
+  grid-column: 1 / -1;
+  height: 0.125rem;
+  margin-block-end: calc(-1 * var(--space-1));
+  border-radius: var(--radius-control);
+  background: var(--ink-soft);
+  transform-origin: left center;
+  animation: lifetime linear forwards;
+}
+
+.lifetime:dir(rtl) {
+  transform-origin: right center;
+}
+
+.region:is(:hover, :focus-within) .lifetime {
+  animation-play-state: paused;
+}
+
+@keyframes lifetime {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lifetime {
+    animation: none;
+    visibility: hidden;
+  }
+}

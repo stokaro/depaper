@@ -2,9 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import type { Location } from 'react-router';
 import { api, body } from '../api/client.ts';
-import { isAway } from '../api/failure.ts';
+import { isAway, requestDetails } from '../api/failure.ts';
 import { viewsQuery } from '../api/queries.ts';
-import { detailsOf } from '../attributes/kinds.ts';
 import { filtersFrom } from '../documents/list-address.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
@@ -86,7 +85,7 @@ export function useSaveView(id: number | undefined) {
       notify({
         kind: 'alarm',
         text: text(isAway(error) ? 'view-unanswered' : 'view-not-saved', { name }),
-        ...(!isAway(error) && { details: detailsOf(error) || failureText(error) }),
+        details: requestDetails(error, failureText(error)),
       });
     },
   });
