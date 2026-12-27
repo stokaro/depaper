@@ -1697,8 +1697,11 @@ pub struct Good {
     pub missing: Vec<Missing>,
 }
 
-/// Converts the files with small limits, and says what came out.
-pub fn check(folder: &Path, files: Vec<(String, &'static str, Vec<u8>)>) -> Vec<Good> {
+/// Converts the files with small limits, and returns conversions and refusals.
+pub fn check(
+    folder: &Path,
+    files: Vec<(String, &'static str, Vec<u8>)>,
+) -> (Vec<Good>, Vec<(String, Error)>) {
     let place = folder.join("temporary");
     std::fs::create_dir(&place).unwrap();
     let processing = processing(|_, limits| {
@@ -1707,6 +1710,7 @@ pub fn check(folder: &Path, files: Vec<(String, &'static str, Vec<u8>)>) -> Vec<
         limits.at_once = 2;
     });
     let (mut wrong, mut good) = (Vec::new(), Vec::new());
+    let mut refused = Vec::new();
     for (name, media_type, content) in files {
         let file = folder.join(&name);
         std::fs::write(&file, content).unwrap();
@@ -1731,13 +1735,13 @@ pub fn check(folder: &Path, files: Vec<(String, &'static str, Vec<u8>)>) -> Vec<
                     missing: office.missing,
                 });
             }
-            Err(error) if is_expected(&error) => {}
+            Err(error) if is_expected(&error) => refused.push((name, error)),
             Err(error) => wrong.push(format!("{name}: {error}")),
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert_eq!(std::fs::read_dir(place).unwrap().count(), 0);
-    good
+    (good, refused)
 }
 
 #[test]
@@ -1748,7 +1752,7 @@ fn a_hostile_office_file_ends_only_its_own_call() {
     let files = traps(&secret).into_iter().chain(old_traps(&secret));
     let files = files.chain(rich_text_traps(&secret));
     let files = files.map(|(name, kind, file)| (name.into(), kind, file));
-    let good = check(&folder, files.collect());
+    let (good, refused) = check(&folder, files.collect());
     for Good {
         name, pdf, text, ..
     } in &good
@@ -1756,13 +1760,19 @@ fn a_hostile_office_file_ends_only_its_own_call() {
         assert!(!text.contains("Secretword"), "{name}");
         assert!(!see(pdf).text.contains("Secretword"), "{name}");
     }
+    // The oversized slide exceeds the reader's work budget before it can produce a PDF.
+    let refusal = refused.iter().find(|(name, _)| name == "large-slide");
+    assert!(
+        matches!(refusal, Some((_, Error::File(FileError::OfficeNotReadable { reason })))
+            if reason.starts_with("a limit was reached: ") && reason.contains(" bytes for the work ")),
+        "large-slide: {refusal:?}"
+    );
     // What is left out has a line, so that nobody takes the PDF for complete.
     for name in [
         "picture-of-the-system",
         "picture-of-the-network",
         "name-outside",
         "wide-picture",
-        "large-slide",
         "nested-groups",
         "far-cell",
         "old-wide-picture",
