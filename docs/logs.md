@@ -1,6 +1,6 @@
 # Log files
 
-Depaper writes three log files. An administrator reads them through the API, and other programs can read them in the data folder. The names and the form of a line are those of paperless-ngx.
+Depaper writes three log files. An administrator reads them on the page "Logs" or through the API, and other programs can read them in the data folder. The names and the form of a line are those of paperless-ngx.
 
 | File | Name in the API | Content |
 | --- | --- | --- |
@@ -53,13 +53,19 @@ These sources stay the same, so other programs can look for them. All others can
 
 ## Who can read them
 
-**Only an account with the mark "staff" reads the log through the API.** The right `view_system_monitoring` is not enough, and a superuser without this mark cannot read it either.
+**Only an account with the mark "staff" reads the log on the page or through the API.** The right `view_system_monitoring` is not enough, and a superuser without this mark cannot read it either.
 
 Give this mark only to people who may know something about all documents. The log has names of files, titles, names of tags and users, addresses of clients, and folders of the server, also from users who have not shared their documents.
 
 These never get into the files: passwords, tokens, links for a new password, what Depaper sends to a mail server, and the text of a document. Libraries write only warnings and errors there. A line about a rule names the words of the rule that fit.
 
 A failed sign-in names the user as somebody has typed it. A password in the wrong field is in the log then.
+
+## The page
+
+`/logs` has a tab for each file. It shows the last 5,000 lines, or another number, with the newest one at the bottom. Each level has a color. Every five seconds, new lines come in, and a switch stops this.
+
+If you scroll up, nothing moves. The new lines wait below, and a button leads to the newest one. The page shows only the current file. The older ones are in the folder.
 
 ## More than one server
 

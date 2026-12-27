@@ -1187,6 +1187,94 @@
   depaper: "<text>"
   issue: 133
   reason: The answer names all wrong values of a query at once. The reference names only the range in the title here.
+- case: 'search/complete a word: GET /api/search/autocomplete/'
+  field: headers.content-type
+  reference: 'text/html; charset=utf-8'
+  depaper: 'text/plain; charset=utf-8'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/complete a word: GET /api/search/autocomplete/'
+  field: body
+  reference: '<page>'
+  depaper: '<text>'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/complete a word: GET /api/search/autocomplete/?term=e&limit=x'
+  field: headers.content-type
+  reference: 'text/html; charset=utf-8'
+  depaper: 'text/plain; charset=utf-8'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/complete a word: GET /api/search/autocomplete/?term=e&limit=x'
+  field: body
+  reference: '<page>'
+  depaper: '<text>'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/everywhere: GET /api/search/'
+  field: headers.content-type
+  reference: 'text/html; charset=utf-8'
+  depaper: 'text/plain; charset=utf-8'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/everywhere: GET /api/search/'
+  field: body
+  reference: '<page>'
+  depaper: '<text>'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/everywhere: GET /api/search/?query=in'
+  field: headers.content-type
+  reference: 'text/html; charset=utf-8'
+  depaper: 'text/plain; charset=utf-8'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/everywhere: GET /api/search/?query=in'
+  field: body
+  reference: '<page>'
+  depaper: '<text>'
+  issue: 137
+  reason: Quick search returns validation messages as plain text.
+- case: 'search/complete a word: GET /api/search/autocomplete/?term=e'
+  field: 'body[9]'
+  reference: end
+  depaper: employer
+  issue: 137
+  reason: The visible correspondent Employer contributes its name to the document vocabulary.
+- case: 'search/everywhere: GET /api/search/?query=invoice*'
+  field: 'body.document_types[0].user_can_change'
+  reference: false
+  depaper: true
+  issue: 151
+  reason: Search reports the same change permission as the resource so the interface can offer editing.
+- case: 'search/everywhere: GET /api/search/?query=invoice*'
+  field: 'body.mail_rules[0].user_can_change'
+  reference: false
+  depaper: true
+  issue: 151
+  reason: Search reports the same change permission as the resource so the interface can offer editing.
+- case: 'search/everywhere: GET /api/search/?query=invoice*'
+  field: 'body.saved_views[0].user_can_change'
+  reference: false
+  depaper: true
+  issue: 151
+  reason: Search reports the same change permission as the resource so the interface can offer editing.
+- case: 'search/everywhere: GET /api/search/?query=invoice*'
+  field: 'body.tags[0].user_can_change'
+  reference: false
+  depaper: true
+  issue: 151
+  reason: Search reports the same change permission as the resource so the interface can offer editing.
+- case: 'search/everywhere: GET /api/search/?query=invoice*'
+  field: 'body.document_types[0].document_count'
+  depaper: 2
+  issue: 137
+  reason: Search includes the same visible document count as the resource.
+- case: 'search/everywhere: GET /api/search/?query=invoice*'
+  field: 'body.tags[0].document_count'
+  depaper: 2
+  issue: 137
+  reason: Search includes the same visible document count as the resource.
 - case: "corpus/same documents: query=[!kl]arden"
   field: documents
   reference: ""

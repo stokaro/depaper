@@ -31,6 +31,7 @@ const DOC: &str = "application/msword";
 pub const XLS: &str = "application/vnd.ms-excel";
 const PPT: &str = "application/vnd.ms-powerpoint";
 const RTF: &str = "text/rtf";
+const ODT: &str = "application/vnd.oasis.opendocument.text";
 pub const WRITTEN: &str = "2013-12-23T10:15:00Z";
 
 pub fn convert(
@@ -1212,6 +1213,165 @@ fn a_damaged_part_of_a_file_has_a_line() {
     assert_eq!(letter.missing, [Missing::CommentsOnlyInText]);
 }
 
+/// The same file, but one part of the ZIP file does not fit its checksum. With `is_unreadable`,
+/// also its packed bytes are damaged.
+fn spoiled(parts: &Parts, name: &str, is_unreadable: bool) -> Vec<u8> {
+    const LOCAL: &[u8] = b"PK\x03\x04";
+    const CENTRAL: &[u8] = b"PK\x01\x02";
+    let mut file = pack(parts);
+    let number = |file: &[u8], at: usize, size: usize| {
+        let bytes = file[at..at + size].iter().rev();
+        bytes.fold(0, |number, byte| number << 8 | usize::from(*byte))
+    };
+    // The place of the checksum and of the name in both kinds of headers.
+    for (kind, checksum, start) in [(LOCAL, 14, 30), (CENTRAL, 16, 46)] {
+        let is_header = |at: &usize| {
+            file[*at..].starts_with(kind)
+                && file[at + start..].starts_with(name.as_bytes())
+                && number(&file, at + start - if start == 30 { 4 } else { 18 }, 2) == name.len()
+        };
+        let at = (0..file.len() - start).find(is_header).expect(name);
+        file[at + checksum] ^= 0x5a;
+        if is_unreadable && kind == CENTRAL {
+            let (size, local) = (number(&file, at + 20, 4), number(&file, at + 42, 4));
+            let content = local + 30 + number(&file, local + 26, 2) + number(&file, local + 28, 2);
+            for byte in &mut file[content + size / 2..][..6] {
+                *byte ^= 0xff;
+            }
+        }
+    }
+    file
+}
+
+/// A letter as OpenDocument. Its header is in the part with the styles.
+fn open_letter() -> Parts {
+    let document = |kind: &str, body: &str| {
+        let names = [
+            ("office", "office"),
+            ("style", "style"),
+            ("text", "text"),
+            ("fo", "xsl-fo-compatible"),
+        ];
+        let names = names.map(|(prefix, name)| {
+            format!("xmlns:{prefix}=\"urn:oasis:names:tc:opendocument:xmlns:{name}:1.0\"")
+        });
+        let names = names.join(" ");
+        let content = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+             <office:document-{kind} {names} office:version=\"1.3\">{body}\
+             </office:document-{kind}>"
+        );
+        (format!("{kind}.xml"), content.into_bytes())
+    };
+    vec![
+        ("mimetype".into(), ODT.into()),
+        document(
+            "content",
+            "<office:body><office:text><text:p>Bodyword</text:p></office:text></office:body>",
+        ),
+        document(
+            "styles",
+            "<office:automatic-styles><style:page-layout style:name=\"pm1\">\
+             <style:page-layout-properties fo:page-width=\"21cm\" fo:page-height=\"29.7cm\"/>\
+             </style:page-layout></office:automatic-styles><office:master-styles>\
+             <style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">\
+             <style:header><text:p>Headerword</text:p></style:header>\
+             </style:master-page></office:master-styles>",
+        ),
+    ]
+}
+
+/// One damaged part is no reason to refuse a whole file. The rest of it comes into the archive,
+/// and the report says what is missing.
+#[test]
+fn a_part_with_a_wrong_checksum_does_not_refuse_the_file() {
+    let folder = folder("office-wrong-checksum");
+    let slide = Missing::Slides { count: 1 };
+    let letter = open_letter();
+    let (talk, open_talk) = (office::pptx().parts, open::odp().parts);
+    let (table, drawing) = (open::ods().parts, open::odg().parts);
+    // The part, a word of another part, and what the report has to say.
+    for (name, kind, parts, part, word, line) in [
+        (
+            "letter.docx",
+            DOCX,
+            &office::docx().parts,
+            "word/header1.xml",
+            "Headingword",
+            None,
+        ),
+        (
+            "letter.odt",
+            ODT,
+            &letter,
+            "content.xml",
+            "Headerword",
+            None,
+        ),
+        ("letter.odt", ODT, &letter, "styles.xml", "Bodyword", None),
+        (
+            "talk.pptx",
+            PPTX,
+            &talk,
+            "ppt/slides/slide1.xml",
+            "Secondslide",
+            Some(slide),
+        ),
+        (
+            "talk.pptx",
+            PPTX,
+            &talk,
+            "ppt/notesSlides/notesSlide1.xml",
+            "Headingword",
+            None,
+        ),
+        (
+            "talk.odp",
+            ODP,
+            &open_talk,
+            "styles.xml",
+            "Headingword",
+            None,
+        ),
+        ("drawing.odg", ODG, &drawing, "styles.xml", "Rectword", None),
+        ("table.ods", ODS, &table, "styles.xml", "Headingword", None),
+    ] {
+        for is_unreadable in [false, true] {
+            let content = spoiled(parts, part, is_unreadable);
+            let file = office(&folder, name, kind, &content);
+            assert!(file.text.contains(word), "{name} {part}: {}", file.text);
+            let lines = [Some(Missing::NotCompared), line.clone()];
+            for line in lines.iter().flatten() {
+                assert!(
+                    file.missing.contains(line),
+                    "{name} {part}: {:?}",
+                    file.missing
+                );
+            }
+        }
+    }
+    // These have no words. So all words are compared, and the report does not say otherwise.
+    for (name, kind, parts) in [
+        ("talk.odp", ODP, &open_talk),
+        ("drawing.odg", ODG, &drawing),
+        ("table.ods", ODS, &table),
+    ] {
+        let whole = office(&folder, name, kind, &pack(parts));
+        for part in ["Pictures/image1.png", "meta.xml", "META-INF/manifest.xml"] {
+            for is_unreadable in [false, true] {
+                let content = spoiled(parts, part, is_unreadable);
+                let file = office(&folder, name, kind, &content);
+                assert_eq!(file.text, whole.text, "{name} {part}");
+                let is_new = |line: &&Missing| !whole.missing.contains(line);
+                let new: Vec<_> = file.missing.iter().filter(is_new).collect();
+                let is_picture = part.starts_with("Pictures");
+                assert_eq!(new.len(), usize::from(is_picture), "{name} {part}: {new:?}");
+                assert!(new.iter().all(|line| matches!(line, Missing::Pictures(_))));
+            }
+        }
+    }
+}
+
 /// The day of the import would look like a day of the document.
 #[test]
 fn a_date_on_a_slide_is_the_one_that_the_author_saw() {
@@ -1921,7 +2081,6 @@ fn of_child_processes(calls: &str) -> String {
 /// a format that only LibreOffice reads.
 #[test]
 fn a_document_inside_of_a_letter_is_not_lost_in_silence() {
-    const ODT: &str = "application/vnd.oasis.opendocument.text";
     let names = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" \
                  xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" \
                  xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" \

@@ -549,7 +549,7 @@ test.describe('a rule', () => {
     const { id } = await create(page, { filter_rules: [rule(48, 'invoice'), rule(49, 'note')] });
     await page.goto(`view/${id}`);
     await expect(page.getByText('The rule stays in the view.')).toBeVisible();
-    await page.getByRole('searchbox').fill('');
+    await page.getByRole('main').getByRole('searchbox').fill('');
     await expect(page.getByText('So it goes away when you save the view.')).toBeVisible();
     await expect(page.getByText('The rule stays in the view.')).toHaveCount(0);
     await choose(page, 'Save the view');

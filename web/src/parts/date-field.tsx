@@ -134,7 +134,7 @@ export function DateField({
             <Button className={styles.inner} aria-label={text('show-calendar', { field: label })}>
               <CalendarIcon />
             </Button>
-            <Popover className={styles.popover} placement="bottom end">
+            <Popover className={`${styles.popover} ${styles.calendarPopover}`} placement="bottom end">
               <Dialog className={styles.calendar} aria-label={label}>
                 {({ close }) => (
                   <LaterPart

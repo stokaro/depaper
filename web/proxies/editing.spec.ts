@@ -174,7 +174,7 @@ for (const { name, base } of places) {
       await expect(cards(page)).toContainText('<i>below</i>');
 
       const search = async (query: string) => {
-        const field = page.getByRole('searchbox', { name: 'Full text' });
+        const field = page.getByRole('combobox', { name: 'Full text' });
         await field.fill(query);
         await field.press('Enter');
         return field;

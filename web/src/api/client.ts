@@ -18,6 +18,7 @@ export type CustomField = Schemas['CustomField'];
 export type CustomValue = Schemas['DocumentCustomField']['value'];
 export type Counts = Schemas['SelectionData'];
 export type Myself = Schemas['UiSettings'];
+export type Suggestions = Schemas['Suggestions'];
 
 /**
  * Milliseconds. The server lets a request wait 20 seconds for the database, and a statement can take 30. After this

@@ -1,6 +1,7 @@
 //! One index in one folder: the entries, and the ways to read and write them.
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -203,6 +204,27 @@ impl Index {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// Completes a whole word using only the allowed, current document entries.
+    pub fn complete(
+        &self,
+        term: &str,
+        among: &HashMap<i64, Stamp>,
+        names: &Names,
+        limit: usize,
+        until: Instant,
+    ) -> Result<Vec<String>, Error> {
+        let searcher = self.reader.searcher();
+        crate::complete::complete(
+            searcher.segment_readers(),
+            &self.fields,
+            term,
+            among,
+            names,
+            limit,
+            until,
+        )
     }
 
     /// Finds documents, the best ones first. Only the ones with the IDs in

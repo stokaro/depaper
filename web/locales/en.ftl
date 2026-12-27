@@ -1122,6 +1122,31 @@ delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
 open-trash = Open the trash
 
+## Suggestions for the fields of a document
+
+# A button beside the label of the title. The server then looks for labels and dates that fit the document.
+suggestions-ask = Look for suggestions
+# The same button while the server is at work.
+suggestions-asking = Looking for suggestions…
+# The same button after an answer. The number of suggestions stands in front of it.
+suggestions-again = Look again
+suggestions-count =
+    { $count ->
+        [0] No suggestions
+        [one] { $count } suggestion
+       *[other] { $count } suggestions
+    }
+# The user has taken all of them.
+suggestions-none-left = No more suggestions
+suggestions-failed = The suggestions did not load.
+# The name of a group of buttons, for screen readers. $field is for example "Correspondent".
+suggestions-for = Suggestions for { $field }
+# The name of a button for screen readers. It brings back the value that a suggestion has taken out of the field.
+suggestion-back = Back to { $name }
+# On a small button behind the suggestions that fit into the line. $count is the number of the others. The button
+# opens a menu with all of them.
+suggestions-more = { $count } more
+
 ## Deleting selected documents, and reading them again
 
 delete-not-owner = One of the selected documents belongs to somebody else. Only the owner can delete it.
@@ -1592,6 +1617,22 @@ task-number = ID of the task
 # Headings above the data that the server has stored, for somebody who looks for a reason
 task-input = Input
 task-result = Result
+
+## Log files
+
+# How many lines the page shows, as a choice of numbers
+logs-limit = Lines
+# A box. Without it, the page stays as it is.
+logs-live = Load new lines every five seconds
+# The name of the area with the lines, for a screen reader. $name is the name of a file, such as mail.log.
+logs-lines = Lines of { $name }
+# A button that appears when somebody has scrolled up
+logs-to-end = Go to the newest line
+# Between two lines, when the page does not know what came between them, for example because the server has begun a new file
+logs-gap = Some lines may be missing here.
+logs-file-empty = This file is empty.
+logs-none = This log has no lines yet.
+logs-none-help = The server creates its file with the first message.
 
 ## Trash
 
@@ -2427,3 +2468,23 @@ right-monitoring-note = Also with numbers about the tasks of all users.
 right-tasks-note = Imports and other work in the background.
 right-configuration-warning = These settings count for the whole server.
 right-workflows-warning = A workflow also changes documents of other users, and can send them away.
+
+global-search = Search the archive
+global-search-list = Show all matching documents
+global-search-mail-accounts = Mail accounts
+global-search-mail-rules = Mail rules
+global-search-wait = Searching…
+global-search-empty = No matches.
+global-search-failed = Search could not finish.
+global-search-count = { $count ->
+    [one] One match.
+   *[other] { $count } matches.
+  }
+global-search-edit = Edit { $name }
+global-search-download = Download { $name }
+global-search-rename = Change name in { $group }
+search-completions = Word suggestions
+search-completion-count = { $count ->
+    [one] One word suggestion.
+   *[other] { $count } word suggestions.
+  }

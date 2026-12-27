@@ -3,6 +3,7 @@
 //! permissions. `docs/search.md` explains the parts.
 
 mod bits;
+mod complete;
 mod error;
 mod folder;
 mod index;

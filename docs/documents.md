@@ -323,7 +323,7 @@ A workflow with the deleted object in a filter is turned off, because without th
 
 ## Suggestions
 
-`GET /api/documents/{id}/suggestions/` says what a user could fill in: the labels whose [rules](matching.md) fit the current text, those that [similar documents](automatic-matching.md) have, and the first [dates on the paper](imports.md#the-date-on-the-paper). The server stores nothing and changes nothing. The page that shows them comes with #159.
+`GET /api/documents/{id}/suggestions/` says what a user could fill in: the labels whose [rules](matching.md) fit the current text, those that [similar documents](automatic-matching.md) have, and the first [dates on the paper](imports.md#the-date-on-the-paper). The server stores nothing and changes nothing. The page of a document shows them beside its fields.
 
 - **All labels that fit are there,** and not only the first one. First come those with a rule, in the order of their names, and then the learned ones, the most probable one first. A label that the document has already can be there too, and a client hides it.
 - **The first three dates of the text are there,** in the order of the calendar. If one of them comes twice, there are fewer. `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` is another number, and with 0 there is none. The rules are the ones of the import: a day in the future or in `PAPERLESS_IGNORE_DATES` does not count, and with `PAPERLESS_FILENAME_DATE_ORDER` the name of the first file is read before the text.

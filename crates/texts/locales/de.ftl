@@ -630,6 +630,8 @@ log-unreadable = Der Server kann diese Protokolldatei nicht lesen. Den Grund zei
 ## The search
 
 two-searches = `text` und `title_search` funktionieren nicht zusammen. Verwenden Sie eines davon.
+search-term-missing = Geben Sie den Parameter term an.
+search-query-short = Geben Sie mindestens drei Zeichen ein.
 search-too-long = Der Text einer Suche kann höchstens { $characters } Zeichen haben.
 search-too-slow = Diese Suche dauert zu lange. Verwenden Sie weniger Wörter oder weniger der Platzhalter * und ?.
 index-checked = Der Suchindex hat ein Problem, und der Server prüft ihn. In diesem Ergebnis können Dokumente fehlen.

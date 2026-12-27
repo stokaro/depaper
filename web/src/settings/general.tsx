@@ -98,7 +98,7 @@ function Keys() {
 function Search() {
   const { text } = useLanguage();
   return (
-    <Group title={text('settings-search')} planned={[151]}>
+    <Group title={text('settings-search')}>
       <Switch name="search.db_only" label={text('search-by-title')} hint={text('search-by-title-hint')} />
       <Pick
         name="search.more_link"

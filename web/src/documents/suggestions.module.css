@@ -1,0 +1,161 @@
+/*
+ * The offers stand in the line of the label, on the free place beside it. So nothing on the page moves when they
+ * arrive, when one is taken, or when the next document has others.
+ */
+.beside {
+  --offer: 1.5rem;
+
+  display: flex;
+  grid-area: 1 / 1 / 2 / -1;
+  gap: var(--space-2);
+  align-self: start;
+  align-items: center;
+  min-width: 0;
+  height: calc(var(--text-small) * 1.4 + var(--space-1));
+  /* Some air above the field. */
+  margin-block-start: -0.1875rem;
+  /* A press on the label, or on the free place beside it, goes to the field. */
+  pointer-events: none;
+}
+
+/* The label itself is in the field. This one only keeps its place free. */
+.beside::before {
+  content: attr(data-label);
+  flex: 0 1 auto;
+  overflow: hidden;
+  visibility: hidden;
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
+.beside button {
+  pointer-events: auto;
+}
+
+.toolbar {
+  display: flex;
+  flex: 1 1 0;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: end;
+  min-width: 0;
+}
+
+/* One line. What does not fit goes to the next one, which nobody sees. */
+.offers {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-1);
+  justify-content: end;
+  overflow: clip;
+  min-width: 0;
+  height: calc(var(--offer) + 6px);
+  /* Room for the mark of the focus. */
+  margin: -3px;
+  padding: 3px;
+}
+
+.offer {
+  display: inline-flex;
+  gap: 0.125rem;
+  align-items: center;
+  max-width: 100%;
+  height: var(--offer);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 1px dashed var(--press);
+  border-radius: 1rem;
+  background: var(--sheet);
+  color: var(--press);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.offer svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.offer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.offer[data-hovered] {
+  background: var(--press-wash);
+}
+
+.offer[data-focus-visible] {
+  outline: var(--focus);
+}
+
+/* It does not fit. The menu has it. */
+.offer[data-cut] {
+  visibility: hidden;
+}
+
+.more {
+  flex: none;
+  padding-inline: var(--space-2);
+}
+
+.ask {
+  display: flex;
+  flex: 1 1 0;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: end;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.asker {
+  flex: none;
+  min-height: var(--offer);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--press);
+  font-size: var(--text-small);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.asker[data-focus-visible] {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+
+.asker[aria-disabled="true"] {
+  color: var(--ink-soft);
+  text-decoration: none;
+  animation: wait var(--pulse) ease-in-out infinite alternate;
+}
+
+@keyframes wait {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.failed {
+  color: var(--alarm);
+}
+
+/* A finger needs more. The offers reach into the gap above the line, so the page still does not move. */
+@media (pointer: coarse) {
+  .beside {
+    --offer: 2rem;
+
+    height: calc(var(--text-small) * 1.4 + var(--space-1) + 0.625rem);
+    margin-block-start: -0.8125rem;
+  }
+
+  .beside::before {
+    align-self: end;
+  }
+}

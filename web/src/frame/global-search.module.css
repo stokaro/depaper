@@ -1,0 +1,142 @@
+.search {
+  position: relative;
+  z-index: 3;
+  flex: 1 1 27rem;
+  min-width: 7rem;
+  max-width: 38rem;
+}
+
+.field {
+  display: flex;
+  height: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.field:focus-within {
+  outline: var(--focus);
+  outline-offset: -1px;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  background: transparent;
+}
+
+.field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.field button {
+  display: grid;
+  width: var(--control);
+  place-items: center;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ink);
+}
+
+.field button:disabled {
+  color: var(--ink-soft);
+}
+
+.results {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline: 0;
+  max-height: min(60dvh, 30rem);
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 8px 20px var(--shadow);
+}
+
+.results h2,
+.status {
+  display: block;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.results ul {
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  list-style: none;
+}
+
+.results li {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.results a,
+.results .disabled {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: var(--control);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.results a:first-child,
+.results .disabled:first-child {
+  flex: 1;
+}
+
+.results a:hover,
+.results a:focus-visible {
+  background: var(--steel);
+}
+
+.results a > span,
+.results .disabled > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.results time {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.results time {
+  flex-shrink: 0;
+}
+
+.results .disabled:disabled {
+  color: var(--ink-soft);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (width < 48rem) {
+  .search {
+    order: 2;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+}

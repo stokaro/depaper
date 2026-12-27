@@ -14,6 +14,7 @@ mod mail_rules;
 mod processed_mails;
 mod profile;
 mod saved_views;
+mod search;
 mod second_factor;
 mod share_links;
 mod statistics;
@@ -42,6 +43,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
     let endpoints = documents::endpoints().into_iter();
     endpoints
         .chain(tasks::endpoints())
+        .chain(search::endpoints())
         .chain(trash::restore_endpoints())
         .chain(second_factor::endpoints())
         .chain(profile::endpoints())

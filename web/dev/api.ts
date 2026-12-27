@@ -15,9 +15,11 @@ import { createImports } from './imports.ts';
 import { answerLabels, changeMany, isLabelKind } from './labels.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
+import { linesOf, logNames } from './logs.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { statisticsOf } from './statistics.ts';
+import { suggestionsFor } from './suggestions.ts';
 import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
 import { answerViews } from './views.ts';
@@ -191,6 +193,11 @@ function createOne(archive: Archive): Api {
       }
       return listAnswer(tasks.find(query, started), url);
     }
+    if (resource === 'logs') {
+      if (!id) return json(logNames());
+      const lines = linesOf(id, url.searchParams.get('limit'));
+      return lines ? json(lines) : missing();
+    }
     if (resource === 'trash') {
       const reader = rightsOf(request);
       if (id === 'restore') {
@@ -206,6 +213,10 @@ function createOne(archive: Archive): Api {
       const { id: reader, rights } = rightsOf(request);
       const documents = archive.documents.filter((one) => accessOf(one, reader, rights).view);
       return json(statisticsOf({ ...archive, documents }));
+    }
+    if (resource === 'search' && id === 'autocomplete') {
+      const { rights } = rightsOf(request);
+      return rights?.includes('view_document') === false ? forbidden() : json([]);
     }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {
@@ -266,6 +277,9 @@ function createOne(archive: Archive): Api {
     const part = await notes.answer(document, { id: reader, rights }, action, request);
     if (part) return part;
     const may = accessOf(document, reader, rights);
+    if (action === 'suggestions') {
+      return may.change ? json(suggestionsFor(document, archive)) : forbidden();
+    }
     if (action === 'update_version') {
       const sent = (await request.formData()).get('document');
       if (!(sent instanceof File)) return json({ document: ['No file was sent.'] }, 400);
