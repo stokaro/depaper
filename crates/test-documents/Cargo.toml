@@ -10,7 +10,7 @@ repository.workspace = true
 
 [dependencies]
 # The project of the same owner for archives. Office files are ZIP files.
-arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16" }
+arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "e01829937bf9bb2c94f13518cdce9ce50e14b307" }
 ab_glyph = { version = "0.2.33", default-features = false, features = ["libm"] }
 base64 = "0.22.1"
 fax = "0.3.0"

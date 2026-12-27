@@ -151,7 +151,6 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::delete_share_link",
     "Archive::document_for_version",
     "Archive::document_of_file",
-    "Archive::enabled_workflows",
     "Archive::end_second_step",
     "Archive::end_session",
     "Archive::finish_second_step",
@@ -209,6 +208,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::turn_on_second_factor",
     "Archive::user_named",
     "Archive::visit_share_link",
+    "Archive::waiting_workflows",
     "AutomaticLabels::read",
     "Copies::find",
     "Documents::messages",
@@ -230,6 +230,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "ImportedRow::end",
     "ImportedRow::find",
     "ImportedRow::follow",
+    "FieldQuery::fits",
     "Imports::add",
     "Imports::change_configuration",
     "Imports::file_facts",
@@ -241,6 +242,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::start_page_edit",
     "Imports::suggestions",
     "Imports::try_file_name",
+    "Imports::workflows_with_mistakes",
     "Journal::open",
     "Journal::read",
     "Keeper::step",
@@ -258,6 +260,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Naming::of_new",
     "Naming::of_stored",
     "Naming::of_version",
+    "NewDocument::subject",
     "Note::save",
     "Note::write",
     "OldFiles::new",
@@ -292,6 +295,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Trash::start_restore",
     "Tree::read",
     "Turns::take",
+    "Workflows::read",
+    "Workflows::run",
 ];
 
 /// These work with every type that has `Editable`.

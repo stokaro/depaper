@@ -86,6 +86,7 @@ impl Made<'_> {
         if let Some(version) = self.version_before_edit {
             private[VERSION_BEFORE_EDIT] = version.into();
         }
+        private[IS_MADE] = true.into();
         if let Some(part) = &self.part {
             private[PART] = serde_json::to_value(part).expect("it is JSON");
         }
@@ -119,6 +120,7 @@ pub(crate) struct OfMail<'a> {
 pub(crate) const MAIL: &str = "message/rfc822";
 
 /// The names in the part of the record that no client sees.
+pub(super) const IS_MADE: &str = "is_made_by_depaper";
 const LAYOUT: &str = "mail_layout";
 const WHOLE: &str = "is_whole_mail";
 

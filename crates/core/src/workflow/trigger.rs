@@ -44,7 +44,7 @@ pub struct WorkflowTrigger {
     /// The event, with the number of the API.
     pub kind: i32,
     /// Numbers with commas between them.
-    sources: String,
+    pub(super) sources: String,
     pub filter_path: Option<String>,
     pub filter_filename: Option<String>,
     pub match_text: String,
@@ -194,7 +194,7 @@ impl WorkflowTrigger {
     ];
 
     /// A new trigger before anybody has said anything about it.
-    fn usual() -> Self {
+    pub(super) fn usual() -> Self {
         Self {
             id: 0,
             workflow_id: None,

@@ -95,7 +95,7 @@ The action of the rule comes after the import of all files, and the record comes
 - **"Delete" needs every file.** The mail stays on the server, and the record is `FAILED` with the reason, if
   - the rule wants a file that Depaper cannot read,
   - somebody has changed since the import which files the rule wants,
-  - the owner of the rule has no document for one of the files any more, or it is in the trash, or
+  - the owner of the rule has no document for one of the files any more, or it is in the trash. A [workflow](workflows.md) can give a new document to somebody else, and that is no reason to keep the mail. But if a person has given it away since then, the mail stays, or
   - another rule of the same mailbox has a problem with this mail. If the other rule still imports its files, the mail waits. Two accounts with the same server and user are one mailbox, and a mail in two folders is one mail. Only rules that have taken the mail already count. A rule that would take it in a later run does not get it any more. A mail that somebody has moved away and back, or into another folder, is still the same one. Depaper knows it by its subject and its date, so a scanner whose clock stands still can make many mails look like one, and then a problem with one of them keeps all later ones on the server.
 
   The other actions run in these cases, because the mail is still there afterward. The record names the files too.

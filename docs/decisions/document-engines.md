@@ -245,7 +245,7 @@ Before [#439](https://github.com/stokaro/depaper/issues/439), Depaper had its ow
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
 | Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. Chinese, Japanese and Korean signs come from the files of Droid Sans Fallback. The files of the font are also there for PDFs without their fonts. |
-| Text and metadata of office files | separate service | **replaced** by the crate `depaper-office` with the libraries of ArtCraft (#116), see [office-files.md](office-files.md) |
+| Text and metadata of office files | separate service | **replaced** by `depaper-office` with Uturis and ArtCraft (#116), see [office-files.md](office-files.md) |
 | Office files and mail to PDF | separate service with LibreOffice and a browser | **replaced** by the same crate (#116, #117) |
 
 ## Measurements
@@ -486,7 +486,7 @@ This is a technical summary and not legal advice.
 | qpdf | 12.4.4 | Apache-2.0 | program, own build. The measurements above used 12.2.0 from Debian. |
 | PDFium | 161.0.8218 | BSD-3-Clause and Apache-2.0, with parts under other permissive licenses | library with a fixed checksum from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) |
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
-| `uturis-picture`, `uturis-base` | commit 1d0c60c9 of Uturis | MIT | linked, read picture files. They need `tiff` 0.11.3, `fax` 0.3.0 and `ruzstd` 0.9.1 under MIT, `lzma-rust2` 0.27.0 under Apache-2.0, and `weezl` 0.1.12 and `zune-jpeg` 0.5.19 under several permissive licenses. |
+| `uturis-picture`, `uturis-base` | the Uturis commit in crates/processing/Cargo.toml | MIT | linked, read picture files. They need `tiff` 0.11.3, `fax` 0.3.0 and `ruzstd` 0.9.1 under MIT, `lzma-rust2` 0.27.0 under Apache-2.0, and `weezl` 0.1.12 and `zune-jpeg` 0.5.19 under several permissive licenses. |
 | `fax` | 0.3.0 | MIT | linked, writes black and white pictures into PDF files |
 | `image`, `read-fonts` | 0.25.10, 0.47.0 | MIT or Apache-2.0 | linked |
 | `craft-heif`, `heic-rs` | commit c09cc994 of craft-libs, 0.1.4 | MIT or Apache-2.0 | linked, read HEIC pictures. The BSD notice of HM is with them, see [`xtask/origins.md`](../../xtask/origins.md#the-decoder-for-heic-pictures). |

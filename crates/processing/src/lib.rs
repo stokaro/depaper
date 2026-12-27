@@ -26,7 +26,7 @@ mod thumbnail;
 mod user_arguments;
 
 pub use child::{CHILD_PROCESS, Rights, Stop, child_process};
-pub use depaper_office::{Envelope, MailFile, MailLayout, Missing, Names};
+pub use depaper_office::{Envelope, LogLine, MailFile, MailLayout, Missing, Names};
 pub use ending::lacks_end;
 pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, remove_leftovers};

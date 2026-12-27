@@ -414,6 +414,12 @@ last-superuser = This is the only active superuser. Make another account a super
 # The answer to the deletion of a user. $objects is a list of the next text, for
 # example "document (3), tag (1)".
 user-has-objects = This user owns objects: { $objects }. Documents in the trash count too. Without an owner, other users could see them. Give them to somebody else first, or keep the account and set it inactive.
+# $count says how many actions of workflows give documents to the user.
+user-gets-documents =
+    { $count ->
+        [one] A workflow gives documents to this user. Without the user, new documents would have no owner, and other users could see them. Change the workflow first, or keep the account and set it inactive. A workflow that is turned off counts too.
+       *[other] { $count } workflows give documents to this user. Without the user, new documents would have no owner, and other users could see them. Change the workflows first, or keep the account and set it inactive. Workflows that are turned off count too.
+    }
 # A part of the list in the text above. $count says how many objects of this kind
 # the user has.
 owned-objects =
@@ -724,6 +730,12 @@ unreadable-pages =
        *[other] The file says that it has { $said } pages, but only { $found } of them can be read.
     }
 missing-not-known = Depaper could not check whether the document has all words of the file.
+# About a new document. $count says how many workflows it is.
+missing-workflows =
+    { $count ->
+        [one] A workflow did not run, because nobody can say whether its rule for the text fits this document. Check the owner and the permissions of the document. The log of the server has the name of the workflow.
+       *[other] { $count } workflows did not run, because nobody can say whether their rules for the text fit this document. Check the owner and the permissions of the document. The log of the server has the names of the workflows.
+    }
 missing-other = Depaper could not read all of the file, so something can be missing or look different. Compare the pages with the original.
 only-text-comments = The comments are only in the text, and not on the pages.
 only-text-notes = The notes are only in the text, and not on the pages.

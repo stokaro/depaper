@@ -7,7 +7,7 @@ use std::path::Path;
 
 use depaper_config::{ContainerFolder, Settings};
 use depaper_consumption::Choice;
-use depaper_core::Archive;
+use depaper_core::{Archive, Imports};
 use depaper_http::WebFiles;
 use depaper_storage::try_to_write;
 use rustix::fs::{Access, AtFlags, CWD, StatVfsMountFlags, accessat, statvfs};
@@ -108,13 +108,29 @@ pub async fn history(settings: &Settings) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Says that workflows do nothing yet. An old installation has them turned on.
+/// Says that some workflows do less than somebody expects. An old installation has them
+/// turned on.
 pub async fn waiting_workflows(archive: &Archive) -> anyhow::Result<()> {
-    let count = archive.enabled_workflows().await?;
+    let count = archive.waiting_workflows().await?;
     if count > 0 {
         tracing::warn!(
-            "workflows that are turned on: {count}. This version of Depaper keeps them, and does \
-             not run them yet"
+            "workflows with an event or an action that this version of Depaper does not have: \
+             {count}. It runs workflows for new documents, and not yet after a change, on a \
+             schedule or by hand. docs/workflows.md has the actions that work"
+        );
+    }
+    Ok(())
+}
+
+/// Names the workflows that never run. One of them can be the one that makes documents
+/// private.
+pub async fn workflows_with_mistakes(imports: &Imports) -> anyhow::Result<()> {
+    let names = imports.workflows_with_mistakes().await?;
+    if !names.is_empty() {
+        tracing::error!(
+            "these workflows do not run, because Depaper cannot search for the expression of a \
+             trigger: {}. Give them another expression",
+            names.join(", ")
         );
     }
     Ok(())

@@ -15,7 +15,7 @@ use crate::claim::{self, Rest, Started};
 use crate::error::chain;
 use crate::jobs::Timetable;
 use crate::keeper::{Held, Keeper};
-use crate::{Cause, Error, Failure, Jobs, Kind, Outcome, Status, Task, Unfinished};
+use crate::{Cause, Error, Failure, Jobs, Kind, Outcome, Status, Task, Unfinished, private_input};
 
 /// How often a process looks for tasks that another one has added.
 const LOOK: Duration = Duration::from_secs(2);
@@ -677,12 +677,18 @@ impl<W: Work> Supervisor<W> {
         loop {
             let written = async {
                 let mut transaction = self.database.begin().await?;
+                // The end clears it, and the work can have changed it since it began.
+                let private_input = private_input(&mut transaction, self.running.id).await?;
                 let is_written = self.running.end(&mut transaction, status, outcome).await?;
                 if let Err(failure) = end
                     && is_written
                 {
+                    let task = Task {
+                        private_input,
+                        ..self.running.task.clone()
+                    };
                     self.work
-                        .failed(&mut transaction, &self.running, failure.message(), false)
+                        .failed(&mut transaction, &task, failure.message(), false)
                         .await?;
                 }
                 transaction.commit().await?;

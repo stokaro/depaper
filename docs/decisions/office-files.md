@@ -36,7 +36,7 @@ The import takes `docx`, `doc`, `odt`, `rtf`, `xlsx`, `xls`, `ods`, `pptx`, `pps
 
 ### The boundary
 
-The converter is the crate [`depaper-office`](../../crates/office). It gets a file and its type, and returns the text, the PDF and a list of what it left out. Two smaller calls say what type a file has, and what the file says about itself, for example its title and its times. It knows nothing about the database, the settings or the server, and no other crate of Depaper names a library of ArtCraft. `depaper-processing` is the only user. It starts the converter in a child process with limits, like every engine, see [the record about engines](document-engines.md). `Processing::office` is the entrance.
+The child process calls [depaper-office](../../crates/office). It supplies the file, the ArcForge directory for packaged documents and the log messages. It removes an unambiguous ZIP trailer from a temporary copy only. Each part and the total of distinct parts have a 256 MiB budget. Individual readers can ask for less. The [Uturis reader](https://github.com/stokaro/uturis/tree/main/crates/office) returns text, properties, PDF pages and a typed list of losses. Depaper keeps the worker limits, text comparison, text layer and PDF/A conversion. See [the record about engines](document-engines.md).
 
 The libraries are always a part of the program. Until #116 they were behind a feature, and a job of CI of its own built them.
 
@@ -88,7 +88,7 @@ A file is refused if most of its text did not arrive: at least 100 different wor
 
 ### Tables of Excel 97 to 2003
 
-GridCraft reads the cells of an `xls` file, and leaves out what stands around them. It says so only for a part of it: the size of the paper, headers, footers, comments and links were lost without a word. So the crate [`depaper-old-sheets`](../../crates/old-sheets) reads the file a second time, and `depaper-office` puts what it finds into the model of GridCraft before the pages are drawn. The crate knows nothing about GridCraft, Depaper or documents.
+GridCraft reads the cells of an `xls` file, and leaves out what stands around them. It says so only for a part of it: the size of the paper, headers, footers, comments and links were lost without a word. So the crate [`uturis-old-sheets`](https://github.com/stokaro/uturis/tree/main/crates/old-sheets) reads the file a second time, and `uturis-office` puts what it finds into the model of GridCraft before the pages are drawn. The crate knows nothing about GridCraft, Depaper or documents.
 
 | Part | What happens |
 | --- | --- |
@@ -112,7 +112,7 @@ It is written from the open specifications of Microsoft, MS-XLS, MS-ODRAW and MS
 
 ### Rich Text files
 
-WordCraft reads the words, tables and notes of an `rtf` file, and leaves out other parts without a word: pictures beside the text, shapes that it does not know, groups of shapes, formulas, embedded files, forms, and the properties. Many of them can be written in another way that WordCraft does read. So `depaper-office` reads the file first with the same splitter into words, `craft-rtf`, and gives WordCraft a changed copy. The original stays as it is.
+WordCraft reads the words, tables and notes of an `rtf` file, and leaves out other parts without a word: pictures beside the text, shapes that it does not know, groups of shapes, formulas, embedded files, forms, and the properties. Many of them can be written in another way that WordCraft does read. So `uturis-office` reads the file first with the same splitter into words, `craft-rtf`, and gives WordCraft a changed copy. The original stays as it is.
 
 | Part | What happens |
 | --- | --- |
@@ -290,7 +290,7 @@ Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the 
 
 ## OpenDocument presentations and drawings
 
-Issues: [#299](https://github.com/stokaro/depaper/issues/299), [#300](https://github.com/stokaro/depaper/issues/300). A page of a talk and a page of a drawing have the same elements in OpenDocument, so one reader serves both. It is the crate [`depaper-odf-pages`](../../crates/odf-pages). It fills the model of DeckCraft, and DeckCraft draws the pages. It was written from the standard, OpenDocument 1.3. LibreOffice was only used as a program: small drawings that we made show how it reads what the standard leaves open. Its source was not read.
+Issues: [#299](https://github.com/stokaro/depaper/issues/299), [#300](https://github.com/stokaro/depaper/issues/300). A page of a talk and a page of a drawing have the same elements in OpenDocument, so one reader serves both. It is the crate [`uturis-odf-pages`](https://github.com/stokaro/uturis/tree/main/crates/odf-pages). It fills the model of DeckCraft, and DeckCraft draws the pages. It was written from the standard, OpenDocument 1.3. LibreOffice was only used as a program: small drawings that we made show how it reads what the standard leaves open. Its source was not read.
 
 | Way | Result |
 | --- | --- |
@@ -311,7 +311,7 @@ A PDF of DeckCraft has pages of one size. A drawing can have others, so the conv
 
 What is not on the pages has a line: 3D scenes, the depth of a shape, form fields and videos, pictures in a format that DeckCraft does not read (SVG and PDF), other amounts of red, green, blue or gamma in a picture, a chart whose numbers stand in another file, a shape without a readable outline, and the end of a page over 5 m. An inserted letter or table is drawn again if its picture has the format of LibreOffice, which no library here reads. It is simpler then, and only the first sheet is on the page, so it has a line too. The text has all words of it. A formula is one line of text without fractions and roots, and has a line too.
 
-A chart must not say something wrong. So the reader has [a list](../../crates/odf-pages/src/chart/known.rs) of what is drawn: the kinds of series, which of them can stand together, and each property with its values. We made 189 small charts with LibreOffice, and compared the pages one by one. A chart with anything that is not in the list is not drawn. The page has its picture from the file, or nothing, with a line, and the text has its names and numbers. LibreOffice saves this picture as a StarView metafile, which Depaper cannot read, so the place stays empty for its files. These charts are not drawn today:
+A chart must not say something wrong. So the reader has [a list](https://github.com/stokaro/uturis/tree/main/crates/odf-pages/src/chart/known.rs) of what is drawn: the kinds of series, which of them can stand together, and each property with its values. We made 189 small charts with LibreOffice, and compared the pages one by one. A chart with anything that is not in the list is not drawn. The page has its picture from the file, or nothing, with a line, and the text has its names and numbers. LibreOffice saves this picture as a StarView metafile, which Depaper cannot read, so the place stays empty for its files. These charts are not drawn today:
 
 - bubbles, several rings, surfaces, and a circle with a part in a second circle or with a negative value
 - lines with steps, lines that lie, points in the order of their x values, and nets on each other or with a missing value
@@ -322,7 +322,7 @@ A chart must not say something wrong. So the reader has [a list](../../crates/od
 - a chart with more or fewer names than points
 - points whose numbers on the x axis DeckCraft would write wrong: years, small steps such as 0.02, and dates
 
-DeckCraft draws some charts in another way than LibreOffice, so [the reader](../../crates/odf-pages/src/chart/values.rs) changes their form. It adds up the values of stacked columns, lines and areas for each axis, and calculates the shares of a hundred percent. DeckCraft draws each part of a stack from zero. So a part without a color, for example in a waterfall or a Gantt chart, gets the color of the ground, and hides the grid there. LibreOffice does not write its usual colors, so the reader knows them: a chart is white, and the part behind its values is gray. The words of a chart have one color in DeckCraft. It is the one of the words at its axes. The numbers in stacked columns are series of their own that have no line in the legend. A line with a missing value becomes two lines, and points without a line become a line each. The fixed end of an axis is left out if a point would stand behind it. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same. If the names under an axis have no space, some of them are only in the text.
+DeckCraft draws some charts in another way than LibreOffice, so [the reader](https://github.com/stokaro/uturis/tree/main/crates/odf-pages/src/chart/values.rs) changes their form. It adds up the values of stacked columns, lines and areas for each axis, and calculates the shares of a hundred percent. DeckCraft draws each part of a stack from zero. So a part without a color, for example in a waterfall or a Gantt chart, gets the color of the ground, and hides the grid there. LibreOffice does not write its usual colors, so the reader knows them: a chart is white, and the part behind its values is gray. The words of a chart have one color in DeckCraft. It is the one of the words at its axes. The numbers in stacked columns are series of their own that have no line in the legend. A line with a missing value becomes two lines, and points without a line become a line each. The fixed end of an axis is left out if a point would stand behind it. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same. If the names under an axis have no space, some of them are only in the text.
 
 A chart is drawn and has a line if a part of it is missing or simpler: a label of a single point, with words, or at a point or an area; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does, and the equation of one over dates; the numbers of stacked columns if the axis ends before one of them; the table of the values below it; a drawing on top; a picture as a color; days without the same time between them; an axis for values that goes the other way; a second axis for columns that lie; a hidden part of a stack if the file does not say what color is behind it; or symbols without a line in a net, with a trend line, or if there are more than 500. A chart with depth is drawn flat, without a line. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
 
@@ -385,7 +385,7 @@ These differences from LibreOffice are visible:
 
 ## OpenDocument tables
 
-Issue: [#298](https://github.com/stokaro/depaper/issues/298). An own reader, [`depaper-odf-sheets`](../../crates/odf-sheets), reads the file into the workbook of GridCraft, and the [own page output for tables](#own-page-output-for-tables) draws the pages. It was written from the standard, OpenDocument 1.3. LibreOffice was only used as a program: small tables that we made show how it reads what the standard leaves open. Its source was not read.
+Issue: [#298](https://github.com/stokaro/depaper/issues/298). An own reader, [`uturis-odf-sheets`](https://github.com/stokaro/uturis/tree/main/crates/odf-sheets), reads the file into the workbook of GridCraft, and the [own page output for tables](#own-page-output-for-tables) draws the pages. It was written from the standard, OpenDocument 1.3. LibreOffice was only used as a program: small tables that we made show how it reads what the standard leaves open. Its source was not read.
 
 The other way was the reader in the open pull request 4046 of craft-libs. It was read, and none of its code is here.
 
@@ -520,6 +520,21 @@ For a comparison with LibreOffice, two more numbers help: the share of words on 
 
 A conventional single-disk office ZIP can have up to 1 MiB of padding after its end record. Depaper verifies the directory boundary, checks the resulting private copy with ArcForge, and gives that copy to the readers for recognition, properties and conversion. The original stays byte-for-byte as uploaded. An ambiguous boundary refuses the file.
 
+### Comparing the move to Uturis
+
+The public set for [Uturis #8](https://github.com/stokaro/uturis/issues/8) is the 343 regular files under `/test/resources/` in [Apache Tika 67c71c1e](https://github.com/apache/tika/tree/67c71c1e8724d951ff2190a8f5e9940fcb825a0b) with these extensions, ignoring case.
+
+| Group | Files |
+| --- | --- |
+| Text | 85 DOCX, 54 DOC, 17 ODT, 44 RTF |
+| Tables | 37 XLSX, 34 XLS, 4 ODS |
+| Slides and drawings | 30 PPTX, 1 PPSX, 23 PPT, 4 ODP, 1 ODG |
+| Mail | 9 EML |
+
+Keep the files outside the repository. Use a fresh process for each file and a separate empty output folder per run. Give the same bytes and lowercase extension to the `convert` example of depaper-office at 5ce43e0 and to the one here. Use the same fonts, time zone and wall clock (2026-01-20 12:00:00 UTC). Leave monotonic time running. WordCraft can record the current time. Compare the exit status and SHA-256 of every output file, including extra PDF pages of mail, without rewriting the outputs. Record timeouts separately.
+
+For `testWORD_null_style.docx`, WordCraft can draw the file but ArcForge cannot supply all the XML for a second reading. Keep the PDF and report `NotCompared`. Limits, checksum errors and password requests still stop the read.
+
 ## Files made to break the converter
 
 26 invented files have one trap each: a bomb, entities that grow, an external picture, a field that starts a program, deep nesting, a cell at the last row, a formula of itself, and others. All of them end only their own call, within the limits for time and memory, and no secret of another file gets into the result. Another test changes the invented files at random. 2,000 of them were converted for this record: 1,784 became a PDF, the others were refused with a reason, and none crashed.
@@ -536,13 +551,13 @@ GridCraft names the standard fonts of PDF and does not put them into the file. L
 | `office2pdf` in place of GridCraft | none, but 257,000 lines and 297 more packages | none | 0 lost words in the tables |
 | **Own crate with the name and the functions of `gridcraft-pdf`** | none | 1,080 lines | all fonts in the file, 2 and 0 lost words |
 
-The third way is [`crates/sheet-pdf`](../../crates/sheet-pdf). GridCraft still decides what is on which page and where. The crate finds fonts and forms with the code of WordCraft and writes the file with `krilla`, as WordCraft and DeckCraft do. If GridCraft needs another function one day, the build fails and names it.
+The third way is [`crates/sheet-pdf`](https://github.com/stokaro/uturis/tree/main/crates/sheet-pdf). GridCraft still decides what is on which page and where. The crate finds fonts and forms with the code of WordCraft and writes the file with `krilla`, as WordCraft and DeckCraft do. If GridCraft needs another function one day, the build fails and names it.
 
 ## Own page output for presentations
 
 `deckcraft-pdf` draws two pictures of each slide, and all of them can wait in the memory until they are compressed. A presentation of 70 slides with one photo behind them needed 2 GB and got refused, and its PDF had 222 MB.
 
-[`crates/slide-pdf`](../../crates/slide-pdf) takes the place of that crate, for all formats that DeckCraft draws. DeckCraft still says where each shape and each letter stands.
+[`crates/slide-pdf`](https://github.com/stokaro/uturis/tree/main/crates/slide-pdf) takes the place of that crate, for all formats that DeckCraft draws. DeckCraft still says where each shape and each letter stands.
 
 | Part of a slide | In the PDF |
 | --- | --- |
@@ -608,7 +623,7 @@ Decided: WordCraft.
 
 ### How Depaper uses it
 
-`crates/office/src/libraries/mail` reads the mail, and the child process for office files runs it with the same limits.
+The mail reader in Uturis reads the mail, and the child process for office files runs it with the same limits.
 
 - **`mail-parser` reads the mail.** It is under the MIT License or the Apache License 2.0. It opens each part, also the ones of a mail inside a mail, and it decodes the names and the subject. Depaper decodes the texts itself, because many mails name a wrong charset or none, and because no library here reads `iso-2022-kr`, `iso-2022-cn` and `hz-gb-2312`.
 - **Depaper writes new HTML, and cuts nothing out of the old one.** The tokenizer of `craft-html` reads the HTML. For each element and attribute in a fixed list, Depaper writes a new one and escapes its value. The words of all other elements stay. A mistake in this list leaves out something for the eye. The other way, a list of what to remove, would let through what nobody thought of.
@@ -697,24 +712,11 @@ Each kind of work has an issue for later: notes and marks ([#305](https://github
 
 ## Changes to foreign code
 
-There are none in the program. `[patch]` in [`Cargo.toml`](../../Cargo.toml) replaces four crates:
-
-| Crate | Replaced by | Why | For the project? |
-| --- | --- | --- | --- |
-| `krilla` | the changed version in craft-libs | WordCraft and DeckCraft need it. A patch counts only in the file of the own workspace. | it is theirs |
-| `pdf-writer` 0.15.0 | a later commit of the same project, of 2026-10-27 | `krilla` writes each picture with it. The release keeps each of them in a block of memory twice as large as the picture. The commit repairs that and has no other change that Depaper uses. The release 0.16.0 has it too, but `krilla` needs 0.15. The patch goes when `krilla` takes a newer version. | it is theirs |
-| `gridcraft-pdf` | `crates/sheet-pdf`, 1,080 lines | fonts, see above | no. It would connect GridCraft to the fonts of WordCraft. The wish for fonts in the file is a fair one. |
-| `epaint_default_fonts` | `crates/last-font`, 10 lines | DeckCraft builds in Ubuntu Light from it. Depaper does not accept the license of that font and gives Liberation Serif. | yes, a switch for the built-in font |
+Uturis supplies the sheet and slide writers, fallback font and the versions of krilla and pdf-writer that the writers use. The Depaper workspace needs no Office patches. The remaining SQLx patch is unrelated.
 
 ## Following the source
 
-The three programs have releases about every two weeks, but their crates are not on crates.io, and craft-libs has no releases. `Cargo.toml` names one commit of each repository. Besides ArcForge and its reader for RAR, `deny.toml` allows only these four sources and `pdf-writer`. The commits are from the main branches of 2026-12-23 and 2026-12-24.
-
-- An update is a pull request that changes the commits and repeats the measurements. It takes the commit of a release if there is no reason for a newer one.
-- `cargo deny check` reports known security problems of the packages below them.
-- If the project stops, the commits stay usable, and Depaper can keep a copy: the licenses allow it. A copy of a repository needs a yes of the owner first.
-
-WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so about 30 crates are in the program two or three times ([#339](https://github.com/stokaro/depaper/issues/339)).
+Use one Uturis commit for the adapter, pictures and slide tests. [Uturis records the upstream revisions and licenses](https://github.com/stokaro/uturis/blob/main/ORIGINS.md). Repeat the measurements when changing them. Check the licenses with `cargo deny check`.
 
 ## Size, build and image
 

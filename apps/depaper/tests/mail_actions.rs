@@ -9,7 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::TestDatabase;
-use depaper_core::{Actions, MailAccount, MailAccountInput, MailRule, MailRuleInput};
+use depaper_core::{
+    Actions, MailAccount, MailAccountInput, MailRule, MailRuleInput, Workflow, WorkflowActionInput,
+    WorkflowInput, WorkflowTriggerInput,
+};
 use mailroom::post_office::{Fault, Letter};
 use mailroom::{World, create, letter, mail, with_action};
 
@@ -660,7 +663,7 @@ async fn a_mail_without_its_end_stays_on_the_server() {
             world.server.put("INBOX", &whole[..length]);
             world.fetch().await;
             // Nobody can draw the pages of a mail here, so the import does not run.
-            let done = "SET imports_left = '[]', due_since = 9000000000000000";
+            let done = "SET imports_left = '[]', stored_files = '[]', due_since = 9000000000000000";
             world
                 .sql(&format!("UPDATE depaper_mails_in_work {done}"))
                 .await;
@@ -741,6 +744,64 @@ async fn a_hidden_document_is_no_reason_to_delete_a_mail() {
                 assert!(status == "FAILED" && error.contains("already"), "{error}");
                 assert!(!error.contains("trash"), "{error}");
             }
+        }
+    }
+}
+
+/// A workflow gives each new document to Bert, and Anna has the rule. That is no reason to
+/// keep the mail. But what a person does with the document later is one.
+#[tokio::test]
+async fn a_workflow_can_give_the_document_to_somebody_else() {
+    for (after_import, is_deleted) in [
+        ("", true),
+        ("owner_id = {carl}", false),
+        ("deleted_at = 1", false),
+        // Anna sees it now.
+        ("owner_id = NULL", true),
+    ] {
+        for (kind, has_owner) in [(1, true), (2, true), (2, false)] {
+            let world = world().await;
+            let test = world.test();
+            let [(anna, _), (bert, _), (carl, _)] = [
+                test.user("anna", &["view_document"]).await,
+                test.user("bert", &["view_document"]).await,
+                test.user("carl", &["view_document"]).await,
+            ];
+            let mut trigger = WorkflowTriggerInput::default();
+            trigger.kind = Some(kind);
+            trigger.is_for_every_file = true;
+            let mut action = WorkflowActionInput::default();
+            action.kind = Some(1);
+            action.references = vec![("assign_owner", vec![bert])];
+            let workflow = WorkflowInput {
+                name: Some("To Bert".into()),
+                triggers: Some(vec![trigger]),
+                actions: Some(vec![action]),
+                ..WorkflowInput::default()
+            };
+            test.create::<Workflow>(workflow).await;
+            let rule = MailRuleInput {
+                assign_owner_from_rule: Some(has_owner),
+                ..with_action(1)
+            };
+            world.rule_of(Some(anna), "Of Anna", rule).await;
+            world.server.put("INBOX", &letter("Rent"));
+            world.fetch_all().await;
+            assert_eq!(test.owners("depaper_documents").await, [Some(bert)]);
+            if !after_import.is_empty() {
+                let change = after_import.replace("{carl}", &carl.to_string());
+                world
+                    .sql(&format!("UPDATE depaper_documents SET {change}"))
+                    .await;
+            }
+            assert_eq!(world.act().await, ONE);
+            assert_eq!(
+                world.inbox().is_empty(),
+                is_deleted,
+                "{kind} {after_import}"
+            );
+            let status = if is_deleted { "SUCCESS" } else { "FAILED" };
+            assert_eq!(world.last().await.0, status, "{kind} {after_import}");
         }
     }
 }

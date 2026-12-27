@@ -224,10 +224,14 @@ impl Reader {
     }
 
     fn import(&self, documents: &Documents, import: &ImportProgress) -> Option<ImportProgress> {
+        let owners = [import.audience.owner, import.sender];
+        let is_own = self.actor.is_superuser() || owners.contains(&Some(self.user));
         let Some(id) = import.document_id else {
-            return self.will_see(&import.audience).then(|| import.clone());
+            return match self.will_see(&import.audience) {
+                true => Some(import.clone()),
+                false => is_own.then(|| self.of_sender(import)),
+            };
         };
-        let is_own = self.actor.is_superuser() || import.audience.owner == Some(self.user);
         // Everybody else hears that the document has changed.
         if let Some(document) = documents.versions.get(&id) {
             let is_visible = self.visible.contains(document);
@@ -244,11 +248,20 @@ impl Reader {
         }
         // The owner of the file has followed the import, and hears of its end.
         // The document can belong to somebody else by now, or be gone.
-        is_own.then(|| ImportProgress {
+        is_own.then(|| self.of_sender(import))
+    }
+
+    /// The message without the document, and without the others who hear of it.
+    fn of_sender(&self, import: &ImportProgress) -> ImportProgress {
+        let owner = match self.actor.is_superuser() {
+            true => import.audience.owner,
+            false => Some(self.user),
+        };
+        ImportProgress {
             document_id: None,
-            audience: Audience::new(import.audience.owner, Default::default()),
+            audience: Audience::new(owner, Default::default()),
             ..import.clone()
-        })
+        }
     }
 
     fn could_see(&self, audience: &Audience) -> bool {

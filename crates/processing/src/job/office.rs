@@ -64,6 +64,16 @@ pub fn convert(
 
 pub fn refused(error: depaper_office::Error) -> Error {
     match error {
+        depaper_office::Error::Package(uturis_base::Error::PasswordNeeded) => {
+            FileError::OfficeNeedsPassword.into()
+        }
+        depaper_office::Error::Limit(uturis_base::Error::Read(error)) => cannot_read(&error),
+        depaper_office::Error::Limit(error) | depaper_office::Error::Package(error) => {
+            FileError::OfficeNotReadable {
+                reason: error.to_string(),
+            }
+            .into()
+        }
         depaper_office::Error::Io(error) => cannot_read(&error),
         depaper_office::Error::Password => FileError::OfficeNeedsPassword.into(),
         depaper_office::Error::TooOld => FileError::OfficeTooOld.into(),
