@@ -329,6 +329,7 @@ test.describe('the owner and the access of a document', () => {
     await owner(page).fill('Nobody');
     // The open list closes with Tab, and the dialog waits behind it.
     await page.keyboard.press('Tab');
+    await expect(owner(page)).toHaveAttribute('aria-expanded', 'false');
     await save(page).click();
     await expect(dialog(page).getByRole('alert').filter({ hasText: 'Nothing was saved' })).toBeVisible();
     expect(changes).toEqual([]);

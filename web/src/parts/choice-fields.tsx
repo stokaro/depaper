@@ -126,11 +126,11 @@ export function Choices<Item extends Choice<string | number>>({
 }
 
 /**
- * Typing opens the list. After Enter, the field waits for the names. The list would open again then, and hide
- * the rest of the page from a screen reader.
+ * Only typing opens the list. After Enter or Tab, an unresolved name can differ from the selected value.
+ * Opening the list again then would hide the rest of the dialog from a screen reader.
  */
 export const opensWith = (typed: Typed | undefined): 'input' | 'manual' =>
-  typed && !typed.isEntered ? 'input' : 'manual';
+  typed && !typed.isLeft ? 'input' : 'manual';
 
 /** What happens to the typed text with Enter, with Escape, and when the user leaves the field. */
 export function useTyped<Id extends string | number, Item extends Choice<Id>>({
