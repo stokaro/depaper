@@ -387,8 +387,7 @@ test.describe('the access and the deletion', () => {
     await expect(card(page, 'Bills')).toHaveCount(0);
     await expect(sidebar(page).getByRole('link', { name: 'Bills' })).toHaveCount(0);
     await sidebar(page).getByRole('link', { name: 'Dashboard' }).click();
-    const views = page.getByRole('main').getByRole('list', { name: 'Saved views' }).getByRole('listitem');
-    await expect(views).toHaveText([first]);
+    await expect(page.locator('section[data-view]').getByRole('heading')).toHaveText([first]);
   });
 
   test('of a view with changes says nothing about lost changes, and a double click deletes once', async ({

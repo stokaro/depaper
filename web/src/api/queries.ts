@@ -46,6 +46,9 @@ export const documentsQuery = ({ filters, ordering, page, pageSize }: ListQuesti
     placeholderData: keepPreviousData,
   });
 
+/** Everything about the documents on the dashboard begins with this key. */
+export const dashboard = 'dashboard';
+
 /** Only the IDs of a page, and what shows a change. The page can be large, because the answer is small. */
 export const listPartQuery = ({ filters, ordering, page, pageSize }: ListQuestion) =>
   queryOptions({

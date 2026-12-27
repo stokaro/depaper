@@ -184,7 +184,6 @@ planned-page = Diese Funktion hat Depaper noch nicht. Sie ist geplant.
 planned-page-data = Wenn Sie von paperless-ngx kommen, bleiben Ihre Daten dafür erhalten.
 planned-page-task = Zum Plan (Aufgabe { $number })
 open-documents = Dokumente öffnen
-dashboard-planned = Für diese Seite sind die Dokumente der gespeicherten Ansichten und Statistiken geplant.
 unknown-filters = Depaper kennt diese Filter der Adresse nicht: { $names }. Die Liste zeigt die Dokumente ohne sie.
 wrong-filters = Depaper kann den Wert dieser Filter der Adresse nicht lesen: { $names }. Die Liste zeigt die Dokumente ohne sie.
 title-missing = Hier ist nichts
@@ -197,6 +196,28 @@ language-failed = Die neue Sprache konnte nicht geladen werden. Laden Sie die Se
 part-failed = Dieser Teil der Seite wurde nicht geladen. Wenn ein neuer Versuch nicht hilft, wurde Depaper vielleicht aktualisiert: Speichern Sie Ihre Änderungen, und öffnen Sie die Seite neu.
 failed-page = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.
 load-again = Neu laden
+
+## Dashboard
+
+# $name is the first name of the user, and $archive the title of the installation.
+dashboard-hello = Hallo { $name }, das ist { $archive }.
+dashboard-add = Dokumente hinzufügen
+dashboard-choose-files = Dateien auswählen
+dashboard-drop = Sie können Dateien auch überall auf eine Seite ziehen.
+# On the dashboard, when a view has no document at the moment.
+dashboard-view-empty = Diese Ansicht hat im Moment keine Dokumente.
+# In the place of the documents of one view. The other views are there.
+dashboard-view-failed = Die Dokumente dieser Ansicht konnten nicht geladen werden.
+# Some filters of a view are unknown here, so the documents would not be the right ones.
+dashboard-view-unusable = Diese Ansicht hat Filter, die Depaper nicht verwenden kann. Sie kann deshalb mehr Dokumente zeigen, als sie soll. Öffnen Sie die Ansicht, um sie zu sehen.
+dashboard-no-views = Hier gibt es noch keine gespeicherten Ansichten
+dashboard-no-views-help = Wählen Sie Filter in der Liste der Dokumente, und speichern Sie sie als Ansicht. Schalten Sie dann „Auf der Übersicht zeigen“ ein.
+dashboard-choose-views = Aus Ihren gespeicherten Ansichten wählen
+# For a new user. It goes away when the user has a document and a view.
+dashboard-welcome = Erste Schritte
+dashboard-first-document = Fügen Sie ein Dokument hinzu. Dafür gibt es eine Schaltfläche auf dieser Seite, oder Sie ziehen eine Datei hierher.
+dashboard-first-view = Legen Sie eine gespeicherte Ansicht hierher, zum Beispiel mit allem, was auf Sie wartet.
+dashboard-welcome-end = Nicht mehr zeigen
 
 ## Object pages
 

@@ -147,7 +147,6 @@ export interface Messages {
   'planned-page-data': undefined;
   'planned-page-task': { number: string | number };
   'open-documents': undefined;
-  'dashboard-planned': undefined;
   'unknown-filters': { names: string | number };
   'wrong-filters': { names: string | number };
   'title-missing': undefined;
@@ -158,6 +157,20 @@ export interface Messages {
   'part-failed': undefined;
   'failed-page': undefined;
   'load-again': undefined;
+  'dashboard-hello': { name: string | number; archive: string | number };
+  'dashboard-add': undefined;
+  'dashboard-choose-files': undefined;
+  'dashboard-drop': undefined;
+  'dashboard-view-empty': undefined;
+  'dashboard-view-failed': undefined;
+  'dashboard-view-unusable': undefined;
+  'dashboard-no-views': undefined;
+  'dashboard-no-views-help': undefined;
+  'dashboard-choose-views': undefined;
+  'dashboard-welcome': undefined;
+  'dashboard-first-document': undefined;
+  'dashboard-first-view': undefined;
+  'dashboard-welcome-end': undefined;
   'object-id': { id: string | number };
   'copy-id': { id: string | number };
   'id-copied': { id: string | number };

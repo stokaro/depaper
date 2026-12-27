@@ -106,6 +106,13 @@ export class Archive {
     const answer = await this.request.patch(`${this.base}${kind}/${id}/`, { headers: this.headers, data });
     expect(answer.status()).toBe(200);
   }
+
+  /** Stores all preferences of the user. */
+  async savePreferences(settings: object): Promise<void> {
+    const data = { settings };
+    const answer = await this.request.post(`${this.base}ui_settings/`, { headers: this.headers, data });
+    expect(answer.status()).toBe(200);
+  }
 }
 
 export const cards = (page: Page) => page.locator('[data-document]');

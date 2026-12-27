@@ -234,7 +234,6 @@ planned-page-data = If you came from paperless-ngx, your data for it is kept.
 # $number is the number of a task on GitHub.
 planned-page-task = See the plan (task { $number })
 open-documents = Open the documents
-dashboard-planned = The documents of the saved views and statistics are planned for this page.
 unknown-filters = Depaper does not know these filters of the address: { $names }. The list shows the documents without them.
 wrong-filters = Depaper cannot read the value of these filters of the address: { $names }. The list shows the documents without them.
 title-missing = Nothing is here
@@ -248,6 +247,28 @@ language-failed = The new language could not be loaded. Load the page again to t
 part-failed = This part of the page did not load. If trying again does not help, Depaper may have been updated: save your changes, and open the page again.
 failed-page = The connection may be down, or Depaper was updated in the meantime.
 load-again = Load again
+
+## Dashboard
+
+# $name is the first name of the user, and $archive the title of the installation.
+dashboard-hello = Hello { $name }, this is { $archive }.
+dashboard-add = Add documents
+dashboard-choose-files = Choose files
+dashboard-drop = You can also drop files anywhere on a page.
+# On the dashboard, when a view has no document at the moment.
+dashboard-view-empty = This view has no documents at the moment.
+# In the place of the documents of one view. The other views are there.
+dashboard-view-failed = The documents of this view could not be loaded.
+# Some filters of a view are unknown here, so the documents would not be the right ones.
+dashboard-view-unusable = This view has filters that Depaper cannot use, so it can show more documents than it should. Open the view to see them.
+dashboard-no-views = There are no saved views here yet
+dashboard-no-views-help = Choose filters in the list of the documents and save them as a view. Then switch on "Show it on the dashboard".
+dashboard-choose-views = Choose from your saved views
+# For a new user. It goes away when the user has a document and a view.
+dashboard-welcome = First steps
+dashboard-first-document = Add a document. You can use the button on this page, or drop a file.
+dashboard-first-view = Put a saved view here, for example with everything that waits for you.
+dashboard-welcome-end = Do not show this again
 
 ## Object pages
 

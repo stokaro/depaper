@@ -2,7 +2,7 @@
 
 A saved view is a filter of the document list with a name, an order and a form. The server only stores it. A client reads the view and asks for the documents with `GET /api/documents/`, so a view shows nobody more than the list does.
 
-The web interface saves the document list as a view, opens it at `/view/<id>`, and changes its filters there. The page `/savedviews` has all views, and changes everything else. The sidebar shows how many documents each view has. The documents of a view on the dashboard are planned ([#153](https://github.com/stokaro/depaper/issues/153)). There is only a link now.
+The web interface saves the document list as a view, opens it at `/view/<id>`, and changes its filters there. The page `/savedviews` has all views, and changes everything else. The sidebar shows how many documents each view has, and the dashboard shows the first documents of the views that the user has put there.
 
 ## The parts of a view
 
@@ -50,9 +50,11 @@ A change of a view holds the custom fields that it names, and the deletion of a 
 
 ## The dashboard and the sidebar
 
-Each user decides which views are on the own dashboard and in the own sidebar. This is not a part of the view. The preferences of the user (`/api/ui_settings/`) have the lists `dashboard_views_visible_ids` and `sidebar_views_visible_ids` below `saved_views`. `sidebar_views_sort_order` is the order in the sidebar. A dialog that opens from the sidebar changes it at once.
+Each user decides which views are on the own dashboard and in the own sidebar. This is not a part of the view. The preferences of the user (`/api/ui_settings/`) have the lists `dashboard_views_visible_ids` and `sidebar_views_visible_ids` below `saved_views`. `sidebar_views_sort_order` and `dashboard_views_sort_order` are the orders. A dialog that opens from the sidebar changes the first one, and the blocks of the dashboard themselves change the second one. Both changes are saved at once.
 
 `sidebar_views_show_count` switches the numbers of documents on and off. The server does not know which filters a view stands for. So a client turns the rules of its views into parameters of the list, and asks for [all numbers with one request](documents.md#the-numbers-of-many-lists).
+
+The dashboard asks for each view with one `GET /api/documents/`, for the first page with the `page_size` of the view. A view without a form is a table there, and one without columns has the date, the title, the tags and the correspondent.
 
 - In version 9 of the API, a view has the fields `show_on_dashboard` and `show_in_sidebar` instead. They come from the lists of the user who asks, and change only them. Version 10 ignores the two fields.
 - Such a request changes only the entry of its own view, behind a lock of the row of the user. Two of them at the same moment do not lose an entry, and unknown entries stay.

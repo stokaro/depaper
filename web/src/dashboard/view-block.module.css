@@ -1,0 +1,91 @@
+.heading {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control);
+  padding-inline: var(--space-3) var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+
+.heading h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.heading h2 a {
+  display: block;
+  overflow: hidden;
+  padding-block: var(--space-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.controls {
+  display: flex;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+/* Many columns scroll inside of the block. Without this, their text would break after a few letters. */
+.area {
+  --guess: calc((var(--rows) + 1) * (var(--control) + 0.1875rem));
+
+  position: relative;
+  overflow-x: auto;
+}
+
+/*
+ * The place of documents that are on their way. It is the height of the last visit, or a guess from the number of
+ * documents. A block that appears after one below it keeps it, so that nothing moves under the pointer.
+ */
+.area[data-form="smallCards"] {
+  --guess: calc(var(--rows) * 5rem);
+}
+
+.area[data-form="largeCards"] {
+  --guess: calc(var(--rows) * 11rem);
+}
+
+.area[data-waits] {
+  min-block-size: var(--place, var(--guess));
+}
+
+/* The documents get their height here before somebody sees them. */
+.area > [data-hidden] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  visibility: hidden;
+}
+
+.area:has(> [data-hidden]) {
+  overflow: hidden;
+}
+
+.area[data-held] {
+  overflow-y: auto;
+  block-size: var(--place, var(--guess));
+}
+
+.waiting,
+.empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--ink-soft);
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+  background: var(--manila-wash);
+  font-size: var(--text-small);
+}

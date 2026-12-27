@@ -1116,6 +1116,28 @@ async function openView(page: Page): Promise<void> {
 
 const savedViews: View[] = [
   {
+    name: 'the dashboard with a table, cards, an empty view and one that fails',
+    prepare: async (page) => {
+      await ownArchive(page);
+      const ids: number[] = [];
+      for (const data of [
+        { name: 'Papers with a long name for the insurance', page_size: 3 },
+        { name: 'Cards', page_size: 2, display_mode: 'smallCards' },
+        { name: 'Letters', page_size: 1, display_mode: 'largeCards' },
+        { name: 'Nothing', filter_rules: [rule(0, 'no such title')] },
+        { name: 'Broken', filter_rules: [rule(0, 'broken'), rule(42, '["x"]')] },
+      ])
+        ids.push((await (await page.request.post('api/saved_views/', { data })).json()).id);
+      const saved_views = { dashboard_views_visible_ids: ids, dashboard_views_sort_order: ids };
+      await page.request.post('api/ui_settings/', { data: { settings: { saved_views } } });
+      await page.route(/=broken&/, (route) => route.fulfill({ status: 503, json: {} }));
+      await page.goto('dashboard');
+      await expect(page.locator('[data-document]')).toHaveCount(6);
+      await expect(page.getByText('The documents of this view could not be loaded.')).toBeVisible();
+      await expect(page.getByText('This view has no documents at the moment.')).toBeVisible();
+    },
+  },
+  {
     name: 'a changed view with everything that it has to explain',
     prepare: async (page) => {
       await openView(page);

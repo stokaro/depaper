@@ -4,6 +4,7 @@ import { taskCountsQuery } from '../api/queries.ts';
 import type { components } from '../api/schema.ts';
 import { useServerDay } from '../documents/server-day.ts';
 import { may } from '../pages/table.ts';
+import { useInSight } from '../parts/sight.ts';
 import { useApp, useMyself, usePreference } from '../start/app.tsx';
 import { unnoticed } from '../start/failing.ts';
 import { seldom } from '../start/loader.ts';
@@ -83,16 +84,11 @@ function useStarted(): boolean {
   return isReady;
 }
 
-const subscribeToSight = (listener: () => void) => {
-  document.addEventListener('visibilitychange', listener);
-  return () => document.removeEventListener('visibilitychange', listener);
-};
-
 /** Whether somebody can see the numbers, and whether messages say when they change. */
 function useAsking() {
   const { live } = useApp();
   const isReady = useStarted();
-  const isInSight = useSyncExternalStore(subscribeToSight, () => !document.hidden);
+  const isInSight = useInSight();
   const subscribe = useCallback((listener: () => void) => live.listen({ onChange: listener }), [live]);
   const hasMessages = useSyncExternalStore(subscribe, () => live.isOpen);
   return { isAsking: isReady && isInSight, hasMessages };

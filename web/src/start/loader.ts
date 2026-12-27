@@ -14,12 +14,18 @@ export const seldom = (took: number): number => Math.max(pauseOfLists, 10 * took
 /**
  * Loads what begins with this key, once for all messages that come together. A list can be large, and the server
  * can need longer for it than the pause. So a running request comes to its end, and the pause begins there. `wait` can
- * name a longer one, in milliseconds from now.
+ * name a longer one, in milliseconds from now, and `restAfter` one that depends on how long the last load has needed.
  */
-export function loader(queries: QueryClient, key: string, wait = () => 0) {
+export function loader(
+  queries: QueryClient,
+  key: string,
+  wait = () => 0,
+  restAfter: (took: number) => number = () => pauseOfLists,
+) {
   const queryKey = [key];
   let running = 0;
-  let ended = Number.NEGATIVE_INFINITY;
+  /** The time before which nothing is asked again. */
+  let quietUntil = Number.NEGATIVE_INFINITY;
   /** Something has changed since the running request began. */
   let isOld = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,15 +38,15 @@ export function loader(queries: QueryClient, key: string, wait = () => 0) {
       .findAll({ queryKey, type: 'active', fetchStatus: 'fetching' })
       .some(({ state }) => !cancelRefetch || state.data === undefined);
     running += 1;
+    const began = Date.now();
     await queries.invalidateQueries({ queryKey }, { cancelRefetch });
     running -= 1;
-    ended = Date.now();
+    quietUntil = Date.now() + restAfter(Date.now() - began);
     if (isOld && !running) soon();
   };
   const soon = () => {
     if (running) isOld = true;
-    else
-      timer ??= setTimeout(load, Math.max(pauseOfMessages, ended + pauseOfLists - Date.now(), wait()), false);
+    else timer ??= setTimeout(load, Math.max(pauseOfMessages, quietUntil - Date.now(), wait()), false);
   };
   return {
     /** The user waits for the new values, so an older request ends at once. */
