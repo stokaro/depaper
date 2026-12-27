@@ -458,8 +458,8 @@ impl Mailroom {
             let Some(keywords) = keywords_of(color) else {
                 return Ok(Some(format!("Apple Mail has no color {color:?}")));
             };
-            let flags = [&["\\Flagged"], keywords].concat();
-            mailbox.mark(uid, &flags).await?;
+            let flags = ["\\Flagged"].into_iter().chain(keywords);
+            mailbox.mark(uid, &flags.collect::<Vec<_>>()).await?;
         } else if mailbox.has_labels().await? {
             mailbox.add_label(uid, keyword).await?;
         } else if is_keyword(keyword) {

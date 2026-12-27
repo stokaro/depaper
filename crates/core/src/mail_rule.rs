@@ -16,22 +16,19 @@ const TAGS: &str = "depaper_mail_rule_tags";
 
 /// A keyword with this beginning stands for a color of Apple Mail.
 pub(crate) const APPLE: &str = "apple:";
-/// The colors with their keywords. A mail with a color also has the usual flag.
-const APPLE_COLORS: [(&str, &[&str]); 7] = [
-    ("red", &[]),
-    ("orange", &["$MailFlagBit0"]),
-    ("yellow", &["$MailFlagBit1"]),
-    ("blue", &["$MailFlagBit2"]),
-    ("green", &["$MailFlagBit0", "$MailFlagBit1"]),
-    ("violet", &["$MailFlagBit0", "$MailFlagBit2"]),
-    ("grey", &["$MailFlagBit1", "$MailFlagBit2"]),
-];
+/// The colors. Apple Mail gives them the numbers from 0 to 6 in this order.
+const APPLE_COLORS: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "violet", "grey"];
+/// Each keyword is one bit of the number, and the first one is the lowest.
+const APPLE_BITS: [&str; 3] = ["$MailFlagBit0", "$MailFlagBit1", "$MailFlagBit2"];
 
-/// The keywords of a color, if Apple Mail has it.
-pub(crate) fn keywords_of(color: &str) -> Option<&'static [&'static str]> {
+/// The keywords of a color, if Apple Mail has it. A mail with a color also has the
+/// usual flag.
+pub(crate) fn keywords_of(color: &str) -> Option<Vec<&'static str>> {
     let mut colors = APPLE_COLORS.iter();
-    let known = colors.find(|(name, _)| name.eq_ignore_ascii_case(color));
-    known.map(|(_, keywords)| *keywords)
+    let number = colors.position(|name| name.eq_ignore_ascii_case(color))?;
+    let bits = APPLE_BITS.iter().enumerate();
+    let set = bits.filter(|(bit, _)| number >> bit & 1 == 1);
+    Some(set.map(|(_, keyword)| *keyword).collect())
 }
 
 /// Which mails of an account become documents, and how.
@@ -283,7 +280,7 @@ impl Editable for MailRule {
         // An old installation can have such a rule. It must not get in the way of
         // a change of the name.
         if rule.has_unknown_color() && old.map(Self::action) != Some(rule.action()) {
-            let colors = APPLE_COLORS.map(|(name, _)| name).join(", ");
+            let colors = APPLE_COLORS.join(", ");
             problems.add("action_parameter", Text::UnknownMailColor { colors });
         }
         problems.into_result(rule)
