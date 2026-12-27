@@ -349,3 +349,17 @@ test.describe('in a window of 360 pixels', () => {
     await expect(page.locator('[data-note]')).toHaveCount(0);
   });
 });
+
+test('a tap at the edge of a choice begins to type, although buttons are close to it', async ({ page }) => {
+  await page.goto('attributes/customfields');
+  await page.getByRole('button', { name: 'Payment', exact: true }).tap();
+  const choice = page.getByRole('group', { name: 'Choices' }).getByRole('textbox').first();
+  await expect(choice).toBeVisible();
+  const box = await choice.locator('..').boundingBox();
+  if (!box) throw new Error('The field has no box');
+  for (const y of [box.y + 3, box.y + box.height - 3]) {
+    await choice.blur();
+    await page.touchscreen.tap(box.x + box.width / 2, y);
+    await expect(choice).toBeFocused();
+  }
+});

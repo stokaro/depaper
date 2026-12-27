@@ -26,7 +26,7 @@ People who do not use a mouse, use a screen reader, enlarge the text or need a s
 - Text has a contrast of 4.5 to 1. Large text and the borders of controls have 3 to 1. This holds in both modes, and with every theme color. Use the tokens in `web/src/styles/tokens.css`.
 - In the high contrast mode of the system, all backgrounds have one color. Give a sign or a chosen control its own colors in `@media (forced-colors: active)`.
 - With text of twice the size and in a window of 320 pixels, nothing is cut off and nothing scrolls sideways. Only a wide table scrolls, in its own area.
-- A control has at least 24 pixels in each direction. With a finger, the main buttons have 44: use `--control`.
+- A control has at least 24 pixels in each direction. With a finger, the main buttons have 44: use `--control`. A text field fills its box, so that a tap beside the text begins to type too. `lowFields` in `web/e2e/rules.ts` looks for others.
 - Animations take their time from `--quick` or `--pulse`. Both are 0 if the system asks for less motion.
 - What appears under the pointer also appears with the focus and with a finger.
 

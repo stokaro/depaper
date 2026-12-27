@@ -97,6 +97,22 @@ const smallTargets = (page: Page): Promise<string[]> =>
     return [...main, ...small].map(describe);
   });
 
+/** Text fields that do not fill their box. A tap into the box beside the text would do nothing (#458). */
+const lowFields = (page: Page): Promise<string[]> =>
+  evaluate(page, () =>
+    [...document.querySelectorAll<HTMLElement>('[class*=_input_] > input:not([type=color])')]
+      .filter((element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+      .filter((element) => !isClipped(element))
+      .flatMap((element) => {
+        const { height } = element.getBoundingClientRect();
+        const box = element.parentElement?.getBoundingClientRect().height ?? 0;
+        // Tags in front of the text can take several lines, and the text has one of them.
+        return height >= 23.5 && (element.previousElementSibling || height > box - 4)
+          ? []
+          : [`${Math.round(height)} of ${Math.round(box)} pixels: ${element.outerHTML.slice(0, 140)}`];
+      }),
+  );
+
 /**
  * Invisible parts that do not move with the area around them, because the area has no `position`. They stand far
  * below the window, and the whole page jumps there as soon as one of them gets the focus.
@@ -118,7 +134,13 @@ const looseParts = (page: Page): Promise<string[]> =>
 /** Everything that is wrong with what the page shows now. */
 export async function problems(page: Page, accepted: string[] = []): Promise<string[]> {
   const found = await violations(page, accepted);
-  return [...found, ...(await sameNames(page)), ...(await smallTargets(page)), ...(await looseParts(page))];
+  return [
+    ...found,
+    ...(await sameNames(page)),
+    ...(await smallTargets(page)),
+    ...(await lowFields(page)),
+    ...(await looseParts(page)),
+  ];
 }
 
 /** Parts that are wider than the window. A wide table scrolls in its own area. */

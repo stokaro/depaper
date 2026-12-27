@@ -21,10 +21,11 @@
   background: var(--sheet);
 }
 
+/* It fills the box, so that a tap beside the text begins to type too. */
 .input input {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
-  height: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -355,6 +356,7 @@
 
 .input .palette {
   flex: none;
+  align-self: center;
   width: calc(var(--control) - 0.5rem);
   height: calc(var(--control) - 0.5rem);
   margin-inline: calc(-1 * var(--space-1)) var(--space-2);
