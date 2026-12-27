@@ -18,6 +18,7 @@ pub(crate) mod parts;
 pub(crate) mod renewed;
 mod selection;
 pub(crate) mod stored;
+mod suggestions;
 mod tags;
 pub(crate) mod version;
 
@@ -38,6 +39,7 @@ pub use opening::{NotOpened, OpenedFile};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};
 pub use stored::{FileCheck, Location, StoredVersion};
+pub use suggestions::Suggestions;
 
 use crate::object::FieldValues;
 use crate::{Actor, Column, Date, Error, Kind, Object, Order, Reading, SearchHit, sharing};
