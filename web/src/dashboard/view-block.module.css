@@ -54,6 +54,18 @@
   --guess: calc(var(--rows) * 11rem);
 }
 
+/* Two small cards usually share a row on a phone. Their pictures alone are 10rem high.
+ * Keep enough room for the title and controls too if a later block finishes first. */
+@media (width < 48rem) {
+  .area[data-form="smallCards"] {
+    --guess: calc(round(up, var(--rows) / 2, 1) * 24rem);
+  }
+
+  .area[data-form="largeCards"] {
+    --guess: calc(var(--rows) * 21rem);
+  }
+}
+
 .area[data-waits] {
   min-block-size: var(--place, var(--guess));
 }

@@ -33,7 +33,7 @@ pub(crate) struct Scan<'a> {
 
 /// Why the search has stopped for a moment.
 pub(crate) enum Pause {
-    Found(Date),
+    Found(Date, usize, usize),
     /// Somebody can end the search here.
     Question,
     End,
@@ -58,9 +58,10 @@ impl<'a> Scan<'a> {
                 return Pause::End;
             };
             if let Some((date, end)) = self.reading.date_at(&self.text[..self.at], rest) {
+                let start = self.at;
                 self.at += rest.len() - end.0.len();
                 match date {
-                    Some(date) => return Pause::Found(date),
+                    Some(date) => return Pause::Found(date, start, self.at),
                     None => continue,
                 }
             }

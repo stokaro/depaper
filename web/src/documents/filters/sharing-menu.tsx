@@ -54,7 +54,7 @@ export function SharingMenu({
   const { text } = useLanguage();
   const [isOpen, setOpen] = useState(false);
   const { shortWordsOf } = useSharingWords(names.owner);
-  const { choice, names: own } = readSharing(filters);
+  const { choice, names: own, replaced } = readSharing(filters);
   const isOnlyHidden = choice.kind === 'all' && choice.hidesUnowned;
   const label = text('column-owner');
   return (
@@ -71,7 +71,7 @@ export function SharingMenu({
           load={loadPanel}
           choice={choice}
           names={names.owner}
-          onChange={(next: SharingChoice) => onChange(own, writeSharing(next))}
+          onChange={(next: SharingChoice) => onChange(replaced ?? own, writeSharing(next))}
         />
       </FieldsPopover>
     </MenuFrame>

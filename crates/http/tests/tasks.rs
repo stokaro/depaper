@@ -453,7 +453,7 @@ on_every_system! {
         let ada = server.user("ada", &READER).await;
         let bert = server.user("bert", &READER).await;
         let hidden = document(&server, "Secret of Bert", Some(bert.id)).await;
-        Row::duplicate(ada.id, hidden, true).insert(&server, 1).await;
+        Row::duplicate(ada.id, hidden, false).insert(&server, 1).await;
         // Nobody has this task. The new document got an owner later.
         let of_nobody = Row { owner: None, file: "secret.pdf", ..Row::new_document(0, hidden) };
         of_nobody.insert(&server, 2).await;
@@ -563,6 +563,38 @@ on_every_system! {
         }
         let task = ada.get("/api/tasks/1/").await;
         assert_eq!(task.ok()["result_data"], json!({ "document_id": own }));
+    }
+
+    async fn a_grant_does_not_open_the_owners_trash(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let admin = server.superuser("anna").await;
+        let ben = server.user("ben", &READER).await;
+        let id = document(&server, "Hidden title", Some(admin.id)).await;
+        let path = format!("/api/documents/{id}/");
+        let body = json!({"set_permissions": common::grants(&[ben.id], &[])});
+        admin.send("PATCH", &path, body).await.ok();
+        assert!(admin.delete(&path).await.status.is_success());
+        Row::duplicate(ben.id, id, true).insert(&server, 101).await;
+        let task = "/api/tasks/101/";
+        let current = ben.get(task).await;
+        assert_eq!(current.ok()["related_document_ids"], json!([]));
+        assert!(current.ok()["result_data"].get("duplicate_of").is_none());
+        let previous = old(&ben, task).await;
+        assert_eq!(previous.ok()["related_document"], Value::Null);
+        assert_eq!(previous.ok()["duplicate_documents"], json!([]));
+        for answer in [previous, current] {
+            assert!(answer.text.contains("deleted document you cannot see"));
+            assert!(!answer.text.contains("Hidden title"));
+        }
+        assert!(!ids(&ben, &format!("?result={id}")).await.contains(&101));
+        assert_eq!(admin.get(task).await.ok()["result_data"]["duplicate_of"], id);
+        admin.send("POST", "/api/trash/", json!({"action":"restore","documents":[id]})).await.ok();
+        assert_eq!(ben.get(task).await.ok()["result_data"]["duplicate_of"], id);
+        assert!(old(&ben, task).await.text.contains("Hidden title"));
+        assert!(admin.delete(&path).await.status.is_success());
+        admin.send("POST", "/api/trash/", json!({"action":"empty","documents":[id]})).await.ok();
+        assert!(ben.get(task).await.ok()["result_data"].get("duplicate_of").is_none());
+        assert_eq!(old(&ben, task).await.ok()["related_document"], Value::Null);
     }
 
     /// Only somebody who sees the document can do something about it.

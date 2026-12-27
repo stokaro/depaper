@@ -595,3 +595,24 @@ test.describe('a rule', () => {
     expect(await stored(page, id)).toMatchObject({ filter_rules, display_mode: 'table' });
   });
 });
+
+test('two correspondent rules stay until a new choice replaces both', async ({ page }) => {
+  const rules = [rule(3, '1'), rule(26, '2')];
+  const { id } = await create(page, { filter_rules: rules });
+  await page.goto(`view/${id}`);
+  await form(page, 'Table').click();
+  await choose(page, 'Save the view');
+  await expect(mark(page)).toHaveCount(0);
+  expect((await stored(page, id)).filter_rules).toEqual(rules);
+  const filters = page.getByRole('region', { name: 'Filters' });
+  await filters
+    .getByRole('button', { name: /^Correspondent/ })
+    .first()
+    .click();
+  await page.getByRole('option', { name: 'Cobalt Telecom' }).click();
+  await page.keyboard.press('Escape');
+  await expect(mark(page)).toBeVisible();
+  await choose(page, 'Save the view');
+  await expect(mark(page)).toHaveCount(0);
+  expect((await stored(page, id)).filter_rules).toEqual([rule(26, '3')]);
+});

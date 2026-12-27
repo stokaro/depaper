@@ -9,6 +9,8 @@ interface DialogProps {
   children: ReactNode;
   /** The buttons at the end, the main one first. */
   actions: ReactNode;
+  /** A long explanation scrolls on its own above the buttons. */
+  note?: ReactNode;
   isOpen: boolean;
   /** Without it, Escape and a click beside the dialog do nothing. */
   onClose?: (() => void) | undefined;
@@ -59,6 +61,7 @@ export function Dialog({
   title,
   children,
   actions,
+  note,
   isOpen,
   onClose,
   isForm,
@@ -68,6 +71,18 @@ export function Dialog({
 }: DialogProps) {
   const closesBeside = !!onClose && !isForm;
   const focusBack = useFocusBack();
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const area = body.current;
+    if (!isWide || !isOpen || !area) return;
+    // A keyboard or a new note can make the area smaller without moving the focus.
+    const watch = new ResizeObserver(() => {
+      const field = document.activeElement;
+      if (field && area.contains(field)) field.scrollIntoView({ block: 'nearest' });
+    });
+    watch.observe(area);
+    return () => watch.disconnect();
+  }, [isWide, isOpen]);
   return (
     <ModalOverlay
       className={styles.overlay}
@@ -79,11 +94,16 @@ export function Dialog({
     >
       <Modal className={`${styles.sheet} ${isWide ? styles.wide : ''}`}>
         <AriaDialog className={styles.dialog} role={isAlert ? 'alertdialog' : 'dialog'}>
-          <Heading slot="title" className={styles.title}>
-            {title}
-          </Heading>
-          <div className={styles.content}>{children}</div>
-          <div className={styles.actions}>{actions}</div>
+          <div ref={body} className={styles.body}>
+            <Heading slot="title" className={styles.title}>
+              {title}
+            </Heading>
+            <div className={styles.content}>{children}</div>
+          </div>
+          <div className={styles.footer}>
+            {note && <div className={styles.note}>{note}</div>}
+            <div className={styles.actions}>{actions}</div>
+          </div>
           <FocusCheck onLost={onFocusLost} />
         </AriaDialog>
       </Modal>

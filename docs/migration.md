@@ -244,6 +244,7 @@ The log says at each start how many workflows have such a part, and it names eac
 ## Passwords of mail accounts and workflows
 
 - **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** This holds for the passwords of mail accounts, and for the passwords and the headers of webhooks in workflows. So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these values, and you have to enter them again. The log names the accounts and the workflows.
+- **Depaper also encrypts the API keys of the application configuration.** If the key changes, the log names the settings that need a replacement. Restore the previous server key or enter new API keys. Protect [exports and earlier backups](decisions/stored-secrets.md) as carefully as the archive.
 - **The old data still has them in clear text**, and so does each backup of it. `depaper old-database report` says how many there are.
 - **Only users who may change workflows read the passwords and headers of a workflow.** A script with another account gets asterisks.
 - **A script that changes the server of an account needs the password.** A request that changes `imap_server`, `imap_port` or `imap_security` must also have the real password, not the asterisks of an answer. Otherwise the answer is 400.
@@ -381,6 +382,16 @@ Scripts can use `POST /api/documents/bulk_download/`. Allow enough space for the
 - A new user is no administrator, unless somebody turns that on.
 - The page opens with the right to view users, or with the right to view groups. It shows only the list that the user may see.
 - Rights that the table does not show stay as they are, for example those of other programs that have used the same database.
+
+## Custom file processors
+
+Python packages registered under `paperless_ngx.parsers` have no effect in Depaper, even if a script in `/custom-cont-init.d` installs them. Remove the installation step from your trial copy. Stored documents keep their files and searchable text. You can open the document record and download the original even for an unfamiliar type. Keep a backup before trying to process it again. A new import needs a [supported format](imports.md). If only the plugin understood the file, convert a copy to a supported format first and keep the original. See the [decision](decisions/file-processors.md).
+
+## Administration
+
+After sign-in an old `/admin/` bookmark opens Settings. Use Users and Groups for account rights and the object's sharing controls for individual grants. Check the takeover report for database identity providers and extra rights to delete objects. Test local administrator access before switching. Keep provider settings separately and verify that your sign-in method is supported before relying on it.
+
+Ask each user to manage their own API token. Deactivate the account if access must stop immediately. Review linked accounts, confirmed addresses, group assignments and authentication methods at the identity provider. Record any database-only provider configuration before the move. There is no editor for it here. Use the history of the individual document to investigate changes. See the [administration decision](decisions/administration.md) for planned tools.
 
 ## Go back to paperless-ngx
 

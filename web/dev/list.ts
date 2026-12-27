@@ -98,7 +98,7 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
     added__date__gte: ({ added }) => added.slice(0, 10) >= value,
     added__date__lte: ({ added }) => added.slice(0, 10) <= value,
     shared_by__id: ({ owner, is_shared_by_requester }) =>
-      owner === Number(value) && is_shared_by_requester === true,
+      owner !== null && ids(value).includes(owner) && is_shared_by_requester === true,
   };
   return labelTest(name, value) ?? (Object.hasOwn(tests, name) ? tests[name] : undefined);
 }

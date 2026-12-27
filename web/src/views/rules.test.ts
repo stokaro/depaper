@@ -203,10 +203,11 @@ describe('a rule that the list cannot use', () => {
     expect(leavingRules({}, rules, [0])).toEqual([]);
   });
 
-  it('is also one of several users who share, because the list takes only one', () => {
+  it('joins the owners of shared documents', () => {
     const rules = [rule(37, '3'), rule(37, '4')];
-    expect(readRules(rules)).toMatchObject({ filters: {}, unusable: [0, 1] });
-    expect(writeRules({}, rules)).toEqual(rules);
+    const filters = { shared_by__id: '3,4' };
+    expect(readRules(rules)).toMatchObject({ filters, unusable: [] });
+    expect(writeRules(filters)).toEqual(rules);
   });
 
   it.each(['True', '', null, 'perhaps', '0'])(
@@ -266,9 +267,21 @@ describe('a filter that no rule has', () => {
     expect(writeRules(both)).toEqual([rule(44, '2024-05-06')]);
     const people = { correspondent__id: '3', correspondent__id__in: '3,4' };
     expect(writeRules(people)).toEqual([rule(26, '3')]);
-    expect(withoutRule({ correspondent__id: '3', correspondent__id__in: '4' })).toEqual([
-      'correspondent__id__in',
-    ]);
+    expect(withoutRule({ correspondent__id: '3', correspondent__id__in: '4' })).toEqual([]);
+  });
+
+  it.each([
+    ['correspondent', 3, 26],
+    ['document_type', 4, 28],
+    ['storage_path', 25, 30],
+    ['owner', 32, 33],
+  ] as const)('keeps both %s rules until a new choice replaces them', (name, single, many) => {
+    const rules = [rule(single, '3'), rule(many, '4')];
+    const filters = read(...rules);
+    expect(withoutRule(filters)).toEqual([]);
+    expect(writeRules(filters, rules)).toEqual(rules);
+    expect(writeRules(filters)).toEqual(rules);
+    expect(writeRules({ [`${name}__id__in`]: '5' }, rules)).toEqual([rule(many, '5')]);
   });
 });
 

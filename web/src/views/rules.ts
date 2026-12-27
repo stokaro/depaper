@@ -84,7 +84,7 @@ const emptyOf = (type: number) => `${parameters[type]}`.replace(/__id$/, '__isnu
 /** The longest value that a rule can have. */
 const longestValue = 255;
 
-const isList = (name: string) => /__id__(in|all|none)$/.test(name);
+const isList = (name: string) => name === 'shared_by__id' || /__id__(in|all|none)$/.test(name);
 const idsIn = (value: string) => value.split(',').map((id) => String(Number(id)));
 
 /** Another day, or nothing if the calendar has no such day. */
@@ -207,11 +207,6 @@ export function readRules(rules: readonly Rule[]): Reading {
         );
       continue;
     }
-    // The contract has several of these too, but the list takes only one user.
-    if (type === 37 && all.length > 1) {
-      unusable.push(...all);
-      continue;
-    }
     // A view has at most one rule of all other types. If it has more, the last one counts.
     const filter = filterOf(rules[all.at(-1) as number] as Rule);
     if (filter === 'unusable') unusable.push(...all);
@@ -242,6 +237,10 @@ const types: Readonly<Record<string, number>> = {
   archive_serial_number__isnull: 18,
   archive_serial_number__gt: 23,
   archive_serial_number__lt: 24,
+  correspondent__id: 3,
+  document_type__id: 4,
+  storage_path__id: 25,
+  owner__id: 32,
   correspondent__isnull: 3,
   correspondent__id__in: 26,
   correspondent__id__none: 27,
@@ -281,7 +280,7 @@ const types: Readonly<Record<string, number>> = {
 const outside: Readonly<Record<string, 1 | -1>> = { modified__date__lte: 1, modified__date__gte: -1 };
 
 /** The same filter with the name that a rule can have, so that two ways to say one thing are equal. */
-function usual([name, value]: Filter): Filter | undefined {
+function usual([name, value]: Filter, filters: Filters): Filter | undefined {
   const [, field, test] = /^(created|added|modified)(?:__date)?__([gl]te?)$/.exec(name) ?? [];
   // `added` and `modified` have a time, and only `__date` compares days.
   if (field && test && documentParameters[name] === 'date') {
@@ -292,7 +291,12 @@ function usual([name, value]: Filter): Filter | undefined {
   if (name === 'archive_serial_number__lte') return ['archive_serial_number__lt', String(Number(value) + 1)];
   if (name === 'tags__id' || (name === 'tags__id__in' && new Set(idsIn(value)).size === 1))
     return ['tags__id__all', value];
-  if (/^(correspondent|document_type|storage_path|owner)__id$/.test(name)) return [`${name}__in`, value];
+  if (/^(correspondent|document_type|storage_path|owner)__id$/.test(name)) {
+    const list = `${name}__in`;
+    // A disjoint pair means no documents. Keep both tests, since no single list can express that.
+    if (filters[list] && !idsIn(filters[list]).includes(value)) return [name, value];
+    return [list, value];
+  }
   return Object.hasOwn(types, name) ? [name, value] : undefined;
 }
 
@@ -311,7 +315,7 @@ function meaningOf(filters: Filters) {
   const impossible: string[] = [];
   for (const filter of Object.entries(filters)) {
     // An address can have a value that the list refuses. No view may keep that.
-    const [key, value] = (usable(...filter) !== undefined && usual(filter)) || [];
+    const [key, value] = (usable(...filter) !== undefined && usual(filter, filters)) || [];
     const other = key === undefined ? undefined : values.get(key);
     const together =
       key === undefined || value === undefined
@@ -334,7 +338,8 @@ function meaningOf(filters: Filters) {
 function rulesFor(key: string, value: string): Rule[] {
   const rule_type = types[key] as number;
   if (isList(key)) return [...new Set(idsIn(value))].map((id) => ({ rule_type, value: id }));
-  if (canBeEmpty.includes(rule_type)) return [{ rule_type, value: value === 'true' ? null : anyValue }];
+  if (canBeEmpty.includes(rule_type) && key.endsWith('__isnull'))
+    return [{ rule_type, value: value === 'true' ? null : anyValue }];
   const days = outside[key];
   return [{ rule_type, value: days ? (besideDay(value, days) ?? value) : value }];
 }

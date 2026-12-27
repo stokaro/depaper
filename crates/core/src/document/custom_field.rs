@@ -145,9 +145,15 @@ impl Definition {
 
     /// The ID of the choice with this ID or, if the reader knows the names, with this name.
     pub(super) fn choice_named(&self, text: &str, knows_names: bool) -> Option<&str> {
-        let mut choices = self.choices.iter();
-        let is_it = |(id, name): &&(String, String)| id == text || knows_names && name == text;
-        choices.find(is_it).map(|(id, _)| &**id)
+        self.choices
+            .iter()
+            .find(|(id, _)| id == text)
+            .or_else(|| {
+                self.choices
+                    .iter()
+                    .find(|(_, name)| knows_names && name == text)
+            })
+            .map(|(id, _)| id.as_str())
     }
 
     /// The value in the history, which shows the name of a choice.

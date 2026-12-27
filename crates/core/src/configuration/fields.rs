@@ -246,6 +246,9 @@ impl Form {
     /// The value for the API, from the text in the database. An old
     /// installation can have a value that has no meaning.
     pub fn shown(self, stored: &str) -> Value {
+        if self == Secret && crate::secret::is_sealed(stored) {
+            return MASK.into();
+        }
         let value = serde_json::from_str(stored).unwrap_or(Value::Null);
         match (self, value) {
             (_, Value::Null) => Value::Null,

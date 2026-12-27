@@ -216,6 +216,9 @@ impl Steps {
         if scripts.is_empty() {
             return Ok(None);
         }
+        tracing::warn!(
+            "Depaper runs the scripts in {START_SCRIPTS}, but Python file processors installed by these scripts have no effect"
+        );
         if let Some(code) = self.own(&["migrate"]).await?.code() {
             return Ok(Some(code));
         }

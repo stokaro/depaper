@@ -42,7 +42,7 @@ impl Archive {
         let test = Test::new(database).await;
         let mut fields = BTreeMap::new();
         for (name, data_type) in TYPES {
-            let options = ["Zulu", "Alpha", "mike"]
+            let options = ["id of Alpha", "Zulu", "Alpha", "mike"]
                 .map(|label| json!({ "id": format!("id of {label}"), "label": label }));
             let extra_data = match data_type {
                 DataType::Select => json!({ "select_options": options }),
@@ -367,6 +367,8 @@ on_every_system! {
             (json!(["Done", "exact", 0]), "d2"),
             (json!(["Done", "in", [true, "no"]]), "d1 d2"),
             (json!(["Choice", "exact", "Zulu"]), "d1"),
+            // A label on the first choice is also the ID of another one.
+            (json!(["Choice", "exact", "id of Alpha"]), "d2"),
             (json!(["Choice", "exact", "zulu"]), ""),
             (json!(["Choice", "in", ["id of Zulu", "Alpha", "nothing"]]), "d1 d2"),
             (json!(["Choice", "in", ["nothing"]]), ""),

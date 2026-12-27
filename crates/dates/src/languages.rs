@@ -124,6 +124,7 @@ pub struct Languages {
     between: BTreeSet<String>,
     /// Words that make a month of the number behind them, such as `tháng 3` in Vietnamese.
     before_number: BTreeSet<String>,
+    pub(crate) codes: BTreeSet<String>,
 }
 
 impl Languages {
@@ -160,6 +161,7 @@ impl Languages {
             months: BTreeMap::new(),
             between: BTreeSet::new(),
             before_number: BTreeSet::new(),
+            codes: BTreeSet::new(),
         }
     }
 
@@ -185,6 +187,7 @@ impl Languages {
             }
         }
         let language = code.split(['-', '_']).next()?;
+        self.codes.insert(language.to_owned());
         for (_, name, month) in MORE_NAMES.iter().filter(|(own, ..)| *own == language) {
             self.add_name(name, *month);
         }

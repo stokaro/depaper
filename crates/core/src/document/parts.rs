@@ -490,7 +490,7 @@ impl Archive {
 /// The condition for the documents that the reader finds somewhere: among the
 /// others, or in their own trash. Nobody sees the documents of others in the
 /// trash, also not one that its owner had shared.
-pub(super) fn can_be_found(reader: &Actor) -> Condition {
+pub(crate) fn can_be_found(reader: &Actor) -> Condition {
     let deleted_at = || Kind::Document.column("deleted_at");
     let with = |state, access| {
         let allowed = reader.condition(access, Kind::Document);

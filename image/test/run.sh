@@ -963,6 +963,7 @@ KEY='"$secret"' apt-get install something; echo \"the end: \$?\"" >/files/20-sec
         --volume "$run-secrets-of-scripts:/run/secrets:ro" --env PAPERLESS_SECRET_KEY= \
         --env PAPERLESS_SECRET_KEY_FILE=/run/secrets/key
     healthy scripts
+    contains "$(log scripts)" "Python file processors installed by these scripts have no effect"
     local part
     for part in "root in $home/src has the key" "the database is ready" "the server is not ready" \
         'the script "/custom-cont-init.d/10-first" failed, exit status: 3; the start goes on' \

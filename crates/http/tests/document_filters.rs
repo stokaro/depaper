@@ -552,4 +552,28 @@ async fn a_shared_document_is_found_by_its_owner() {
     for user in [&admin, &anna, &bert] {
         assert_eq!(found(user, &query).await, [one]);
     }
+    let two = NewDocument {
+        owner: Some(bert.id),
+        ..Default::default()
+    }
+    .insert(&server.test.database)
+    .await;
+    let path = format!("/api/documents/{two}/");
+    let other = server.user("other", &["view_document"]).await;
+    admin
+        .send(
+            "PATCH",
+            &path,
+            json!({ "set_permissions": common::grants(&[other.id], &[]) }),
+        )
+        .await
+        .ok();
+    assert_eq!(found(&admin, &format!("{query},9999")).await, [one]);
+    let both = format!("{query},{}", bert.id);
+    assert_eq!(
+        found(&admin, &format!("{both}&ordering=id")).await,
+        [one, two]
+    );
+    assert_eq!(found(&anna, &both).await, [one]);
+    assert_eq!(found(&other, &both).await, [two]);
 }

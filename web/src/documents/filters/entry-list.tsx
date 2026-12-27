@@ -71,6 +71,9 @@ export function EntryList({
 }: EntryListProps) {
   const { text, formats } = useLanguage();
   const [typed, setTyped] = useState('');
+  // Match .entry before the virtual list measures its last rows. Otherwise the end moves on a touch screen.
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const estimatedRowHeight = rem * (window.matchMedia('(pointer: coarse)').matches ? 2.75 : 2);
   // The order stays while the list is open. An entry must not run away from the pointer.
   const [order, setOrder] = useState<{ chosen: Set<number>; counts: typeof counts }>();
   if (!order && items) setOrder({ chosen: new Set(chosen), counts });
@@ -126,7 +129,7 @@ export function EntryList({
           <Input placeholder={text('search-in', { name: label })} />
         </SearchField>
         {children}
-        <Virtualizer layout={ListLayout} layoutOptions={{ estimatedRowHeight: 32, padding: 4 }}>
+        <Virtualizer layout={ListLayout} layoutOptions={{ estimatedRowHeight, padding: 4 }}>
           <ListBox
             aria-label={label}
             className={styles.list ?? ''}

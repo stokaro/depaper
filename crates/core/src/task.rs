@@ -218,6 +218,15 @@ impl TaskRecord {
         }
         let words = match self.shows_duplicate {
             true => HIDDEN,
+            false
+                if self
+                    .result
+                    .as_ref()
+                    .and_then(|r| r.get("duplicate_in_trash"))
+                    == Some(&Value::Bool(true)) =>
+            {
+                "A deleted document you cannot see has the same file."
+            }
             false => DUPLICATE,
         };
         let message = match self.file_name() {
@@ -331,15 +340,23 @@ fn shows(reader: &Actor, name: &'static str) -> Condition {
             .from(Alias::new(FILES))
             .take()
     };
-    let mut shown = Condition::any()
-        .add(id().is_null())
-        .add(is_own(reader).and(id().not_in_subquery(files())));
+    let mut shown = Condition::any().add(id().is_null());
+    // An uploader can keep the number of their own past import. A refused
+    // upload gives no such right to the number of somebody else's document.
+    if name == DOCUMENT {
+        shown = shown.add(is_own(reader).and(id().not_in_subquery(files())));
+    }
     if reader.may(Right::To(Action::View, Kind::Document)) {
-        // Also documents in the trash, because their owner sees them there.
+        // A previous grant does not let the reader see a deleted duplicate.
+        let access = if name == DUPLICATE_OF {
+            crate::document::parts::can_be_found(reader)
+        } else {
+            reader.condition(Access::See, Kind::Document)
+        };
         let documents = Query::select()
             .expr(Kind::Document.column("id"))
             .from(Alias::new(Kind::Document.place().table))
-            .cond_where(reader.condition(Access::See, Kind::Document))
+            .cond_where(access)
             .take();
         let mut visible = files();
         visible.and_where(column(FILES, "document_id").in_subquery(documents));

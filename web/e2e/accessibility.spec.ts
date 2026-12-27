@@ -2,7 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { dialogsIn } from '../scripts/dialogs.ts';
 import { cutTexts, hiddenFocus, problems, showIn, startAtTop, tooWide, unmarkedTexts } from './rules.ts';
-import { asUser, expect, showAs, test } from './test.ts';
+import { asUser, expect, ownArchive, showAs, test } from './test.ts';
 import {
   addresses,
   dialogs,
@@ -383,5 +383,121 @@ for (const [name, { opener, open, back }] of Object.entries(dialogs)) {
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(back?.(page) ?? button).toBeFocused();
+  });
+}
+
+test('five dashboard blocks stay apart in every frame while loading', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const check = () => {
+      const blocks = [...document.querySelectorAll('section[data-view]')];
+      const root = document.documentElement.dataset;
+      if (blocks.length === 5) root.frames = String(Number(root.frames ?? 0) + 1);
+      for (const [index, block] of blocks.entries()) {
+        const heading = block.querySelector('header');
+        const previous = blocks[index - 1];
+        if (!previous || !heading) continue;
+        const top = heading.getBoundingClientRect().top;
+        if (previous.getBoundingClientRect().bottom > top) root.overlap = 'blocks';
+        for (const link of previous.querySelectorAll('[data-form="smallCards"] [data-document] a[title]')) {
+          if (getComputedStyle(link).visibility !== 'visible') continue;
+          const box = link.getBoundingClientRect();
+          if (box.bottom > top || box.height < 24) root.overlap = link.textContent ?? 'title';
+        }
+      }
+      requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  });
+  const dashboard = views.find(({ name }) => name.startsWith('the dashboard with a table'));
+  if (!dashboard) throw new Error('Missing dashboard');
+  // The cards must keep their reserved height once the block below has appeared.
+  await page.route(/\/api\/documents\/\?.*page_size=2(&|$)/, async (route) => {
+    await page.getByText('This view has no documents at the moment.').waitFor();
+    await route.continue();
+  });
+  await dashboard.prepare(page);
+  await expect(page.locator('[data-form="smallCards"][data-held]')).toBeVisible();
+  await expect(page.locator('section[data-view] [aria-busy="false"][data-form]')).toHaveCount(5);
+  await expect
+    .poll(() => page.evaluate(() => Number(document.documentElement.dataset.frames)))
+    .toBeGreaterThan(1);
+  expect(await page.evaluate(() => document.documentElement.dataset.overlap)).toBeUndefined();
+});
+
+for (const form of ['table', 'smallCards', 'largeCards'] as const) {
+  test(`the daily pages fit at both sides of the phone breakpoint, ${form}`, async ({ page }) => {
+    await showAs(page, form);
+    await openList(page);
+    const fits = async () => {
+      for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => tooWide(page), String(width)).toEqual([]);
+      }
+    };
+    await fits();
+    if (form === 'table') {
+      for (const address of ['dashboard', ...addresses.filter((name) => name.startsWith('documents/12/'))]) {
+        await openPage(page, address);
+        await fits();
+      }
+    }
+  });
+}
+
+for (const touch of [true, false]) {
+  const width = touch ? 390 : 1440;
+  test.describe(touch ? 'on a phone' : 'by keyboard', () => {
+    test.use({ hasTouch: touch, isMobile: touch, viewport: { width, height: 844 } });
+    test('file a document from the inbox and go to the next', async ({ page }) => {
+      await ownArchive(page);
+      for (const id of [101, 102]) {
+        expect((await page.request.patch(`api/documents/${id}/`, { data: { tags: [1] } })).ok()).toBe(true);
+      }
+      const press = async (control: Locator) => {
+        await expect(control).toBeVisible();
+        if (touch) await control.tap({ timeout: 8000 });
+        else await control.press('Enter');
+      };
+      await page.goto('documents?id__in=101,102');
+      const cards = page.locator('[data-document]');
+      await expect(cards).toHaveCount(2);
+      const first = await cards.first().getAttribute('data-document');
+      const next = await cards.last().getAttribute('data-document');
+      await press(cards.first().getByRole('link').first());
+      const sections = page.getByRole('navigation', { name: 'Sections of the document' });
+      if (touch) await press(sections.getByRole('link', { name: 'Preview' }));
+      await expect(page.locator('.page canvas').first()).toBeVisible();
+      if (touch) await press(sections.getByRole('link', { name: 'Details' }));
+      await press(page.getByRole('button', { name: 'Remove Inbox' }));
+      const tags = page.getByRole('combobox', { name: 'Tags' });
+      if (touch) {
+        const toggle = tags.locator('..').getByRole('button', { includeHidden: true });
+        await expect(toggle).toHaveAccessibleName(/Show choices/);
+        await press(toggle);
+        await press(page.getByRole('option', { name: 'House' }));
+        // A multiple choice stays open for the next tag. Close it with its own button.
+        if ((await tags.getAttribute('aria-expanded')) === 'true') await press(toggle);
+        await expect(tags).toHaveAttribute('aria-expanded', 'false');
+      } else {
+        await tags.pressSequentially('Warr');
+        await expect(page.getByRole('option', { name: 'Warranty' })).toBeVisible();
+        await tags.press('ArrowDown');
+        await tags.press('Enter');
+        await page.keyboard.press('Escape');
+      }
+      const remove = touch ? 'Remove House' : 'Remove Warranty';
+      await expect(page.getByRole('button', { name: remove })).toBeAttached();
+      if (touch) {
+        await press(page.getByRole('button', { name: 'Save and open next' }));
+      } else {
+        await press(page.getByRole('button', { name: 'Save', exact: true }));
+        await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+        await press(page.getByRole('button', { name: 'Next document' }));
+      }
+      await expect(page).toHaveURL(new RegExp(`/documents/${next}/details$`));
+      const saved = await page.request.get(`api/documents/${first}/`);
+      expect((await saved.json()).tags).toEqual([touch ? 4 : 8]);
+    });
   });
 }

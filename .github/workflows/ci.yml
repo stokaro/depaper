@@ -254,6 +254,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *cache
+      # Share the registry with the container without giving it the entire
+      # Cargo home. Only the test job on main writes the cache.
+      - run: |
+          mkdir -p target/cargo
+          if [ -d "$HOME/.cargo/registry" ]; then
+            mv "$HOME/.cargo/registry" target/cargo/
+          fi
       # The action works in a container and says nothing about its downloads. So they
       # come first, with a limit for each try, into a folder that both can see.
       - run: rustup toolchain install && tools/fetch-dependencies.sh

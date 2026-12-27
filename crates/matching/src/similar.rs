@@ -56,6 +56,14 @@ impl<'a> Patience<'a> {
         }
     }
 
+    /// Reserve time for rules later in the list. The second pass still
+    /// ends at the original deadline, including work spent in this pass.
+    pub fn share(&self, time: Duration) -> Self {
+        let mut part = Self::new(time, self.clock, self.stop);
+        part.end = part.end.min(self.end);
+        part
+    }
+
     fn used() -> Duration {
         let time = clock_gettime(ClockId::ThreadCPUTime);
         Duration::try_from(time).unwrap_or_default()
@@ -253,7 +261,7 @@ impl Index {
     /// The first characters of all sections that can be similar enough, from one place to
     /// another. They follow each other and do not overlap.
     ///
-    /// Without an answer, the index is of no use for another rule.
+    /// An interrupted rule must leave the counters empty for the next one.
     fn candidates(
         &mut self,
         rule: &[u32],
@@ -284,9 +292,14 @@ impl Index {
         let mut found = Vec::new();
         for (offset, places) in &triples {
             if patience.is_over() {
+                self.parts.clear();
                 return None;
             }
             for place in &self.places[places.clone()] {
+                if patience.ends_soon() {
+                    self.parts.clear();
+                    return None;
+                }
                 let part = first_part(*offset, *place);
                 for part in [part, part + 1] {
                     let count = &mut self.parts[part];
@@ -300,6 +313,10 @@ impl Index {
         for (offset, places) in &triples {
             for place in &self.places[places.clone()] {
                 let part = first_part(*offset, *place);
+                if patience.ends_soon() {
+                    self.parts.clear();
+                    return None;
+                }
                 self.parts[part..=part + 1].fill(0);
             }
         }
@@ -427,6 +444,9 @@ mod tests {
         assert!(patience.is_over());
         // The computer can be busy, and only the time of the processor counts.
         assert!(start.elapsed() < Duration::from_secs(20));
+        let present = Similar::new("abcabacbcacb", true);
+        let mut again = Patience::new(Duration::from_hours(1), None, &stop);
+        assert_eq!(index.has(&present, &mut again), Some(true));
         stop.stop();
         let mut patience = Patience::new(Duration::from_hours(1), None, &stop);
         assert_eq!(Index::new(&text, true).has(&rule, &mut patience), None);

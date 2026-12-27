@@ -660,3 +660,60 @@ fn example(field: &Value, id: i64, text: &str) -> Value {
         _ => text.into(),
     }
 }
+
+#[tokio::test]
+async fn a_field_id_needs_a_visible_document_or_the_right_to_list_fields() {
+    use common::{NewDocument, Server, TestDatabase};
+    let server = Server::new(TestDatabase::create(depaper_database::System::Sqlite).await).await;
+    let admin = server.superuser("anna").await;
+    let reader = server.user("ben", &["view_document"]).await;
+    for (name, owner) in [("shown", reader.id), ("hidden", admin.id)] {
+        let field = admin
+            .create(
+                "/api/custom_fields/",
+                json!({"name": name, "data_type": "string"}),
+            )
+            .await;
+        let id = NewDocument {
+            owner: Some(owner),
+            ..NewDocument::default()
+        }
+        .insert(&server.test.database)
+        .await;
+        let body = json!({"custom_fields":[{"field":field["id"], "value":"test"}]});
+        admin
+            .send("PATCH", &format!("/api/documents/{id}/"), body)
+            .await
+            .ok();
+        for order in [false, true] {
+            let path = |id: &Value| {
+                let param = if order {
+                    format!("ordering=custom_field_{id}")
+                } else {
+                    form_urlencoded::Serializer::new(String::new())
+                        .append_pair(
+                            "custom_field_query",
+                            &json!([id, "exists", true]).to_string(),
+                        )
+                        .finish()
+                };
+                format!("/api/documents/?{param}")
+            };
+            let answer = reader.get(&path(&field["id"])).await;
+            if owner == reader.id {
+                answer.ok();
+            } else {
+                let missing = reader.get(&path(&json!(9999))).await;
+                assert_eq!(answer.status, 400);
+                assert_eq!(
+                    answer
+                        .json
+                        .to_string()
+                        .replace(&field["id"].to_string(), "9999"),
+                    missing.json.to_string()
+                );
+                admin.get(&path(&field["id"])).await.ok();
+            }
+        }
+    }
+}

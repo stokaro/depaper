@@ -1067,6 +1067,36 @@ async fn a_forgotten_connection_keeps_no_place(system: System) {
     assert_eq!(used.unwrap().len(), 3);
 }
 
+async fn lost_busy_connections_give_back_all_places(system: System) {
+    let test = TestDatabase::create(system).await;
+    let (relay, database) = Relay::before(&test).await;
+    let three = async || {
+        let mut used = Vec::new();
+        for _ in 0..3 {
+            used.push(database.connection().await.unwrap());
+        }
+        used
+    };
+    let mut used = three().await;
+    relay
+        .lost
+        .store(relay.opened.load(Ordering::Relaxed), Ordering::Relaxed);
+    let query = Query::select().expr(Expr::val(1_i32)).take();
+    for connection in &mut used {
+        let read = connection.fetch_one::<(i32,)>(&query);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), read)
+                .await
+                .is_err()
+        );
+    }
+    drop(used);
+    let back = tokio::time::timeout(Duration::from_secs(5), three())
+        .await
+        .unwrap();
+    assert_eq!(back.len(), 3);
+}
+
 async fn a_begin_without_an_answer_holds_nobody_up(system: System) {
     let test = TestDatabase::create(system).await;
     let (relay, database) = Relay::before(&test).await;
@@ -1099,6 +1129,9 @@ with_a_server! {
     a_connection_that_comes_back_is_taken:
         a_connection_that_comes_back_is_taken_on_postgres,
         a_connection_that_comes_back_is_taken_on_mariadb;
+    lost_busy_connections_give_back_all_places:
+        lost_busy_connections_give_back_all_places_on_postgres,
+        lost_busy_connections_give_back_all_places_on_mariadb;
     a_forgotten_connection_keeps_no_place:
         a_forgotten_connection_keeps_no_place_on_postgres,
         a_forgotten_connection_keeps_no_place_on_mariadb;

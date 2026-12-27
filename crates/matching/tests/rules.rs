@@ -176,6 +176,7 @@ fn all_similar_texts_together_have_a_limit() {
     let slow = "abccbabacabbcacbab".repeat(10);
     let mut rules = vec![rule(5, &slow, true); 20];
     rules.push(rule(1, "abcabacbcacb", true));
+    rules.push(rule(5, "xyzxyzxyzxyzxyz", true));
     let limit = Limit {
         for_similar: Duration::from_millis(500),
         ..Limit::new(Duration::from_secs(1))
@@ -183,6 +184,7 @@ fn all_similar_texts_together_have_a_limit() {
     let (answers, error) = Rules::new(rules).search(&text, &runner(limit));
     assert!(error.is_none());
     assert_eq!(answers[19], Answer::NotTried);
+    assert_eq!(answers[21], Answer::No);
     // Rules with words need no time, and always have their answer.
     assert_eq!(answers[20], Answer::No);
 }

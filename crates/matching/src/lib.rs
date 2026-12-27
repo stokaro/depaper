@@ -177,6 +177,12 @@ impl Rules {
         let (findings, error) = runner.search(text, expressions, end);
         let mut indexes = [None, None];
         let mut patience = Patience::new(runner.limit.for_similar, end, &runner.stop);
+        let count = self
+            .rules
+            .iter()
+            .filter(|rule| matches!(rule, Prepared::SimilarText(..)))
+            .count();
+        let share = runner.limit.for_similar / u32::try_from(count).unwrap_or(u32::MAX).max(1) / 2;
         let answers = self.rules.iter().map(|rule| {
             let reason = match rule {
                 Prepared::Empty => None,
@@ -198,7 +204,7 @@ impl Rules {
                     }
                     let index = &mut indexes[usize::from(rule.ignores_case)];
                     let index = index.get_or_insert_with(|| Index::new(text, rule.ignores_case));
-                    let Some(is_there) = index.has(rule, &mut patience) else {
+                    let Some(is_there) = index.has(rule, &mut patience.share(share)) else {
                         return Answer::NotTried;
                     };
                     is_there.then(|| Reason::SimilarText(pattern.clone()))
@@ -216,6 +222,23 @@ impl Rules {
             };
             reason.map_or(Answer::No, Answer::Yes)
         });
-        (answers.collect(), error)
+        let mut answers: Vec<_> = answers.collect();
+        for (rule, answer) in self.rules.iter().zip(&mut answers) {
+            if let (Prepared::SimilarText(rule, pattern), Answer::NotTried) = (rule, &*answer) {
+                if patience.is_over() {
+                    break;
+                }
+                if let Some(index) = &mut indexes[usize::from(rule.ignores_case)]
+                    && let Some(found) = index.has(rule, &mut patience)
+                {
+                    *answer = if found {
+                        Answer::Yes(Reason::SimilarText(pattern.clone()))
+                    } else {
+                        Answer::No
+                    };
+                }
+            }
+        }
+        (answers, error)
     }
 }
