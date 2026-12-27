@@ -4,7 +4,8 @@ mod common;
 
 use std::future::poll_fn;
 use std::pin::pin;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,7 @@ use depaper_database::{
     Changes, Connections, Database, DatabaseSettings, Error, FromRow, System, Trouble, go_first,
 };
 use time::{Date, Month};
+use tokio::io::copy_bidirectional;
 
 #[derive(Clone, Copy, Iden)]
 enum ModelDocuments {
@@ -878,6 +880,92 @@ async fn a_transaction_on_postgres_that_fills_a_table_keeps_no_plan() {
         );
         transaction.commit().await.unwrap();
     }
+}
+
+/// The sign-in at the server can take longer than a request may wait. This relay lets no new
+/// connection through after the first ones.
+async fn a_connection_that_comes_back_is_taken(system: System) {
+    let test = TestDatabase::create(system).await;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = test.server();
+    let target = format!("{}:{}", server.host, server.port);
+    let is_open = Arc::new(AtomicBool::new(true));
+    let lets_in = Arc::clone(&is_open);
+    let relay = tokio::spawn(async move {
+        let mut silent = Vec::new();
+        loop {
+            let (mut client, _) = listener.accept().await.unwrap();
+            if !lets_in.load(Ordering::Relaxed) {
+                silent.push(client);
+                continue;
+            }
+            let mut server = tokio::net::TcpStream::connect(&target).await.unwrap();
+            tokio::spawn(async move { copy_bidirectional(&mut client, &mut server).await });
+        }
+    });
+    let settings = test.with_server(|server| {
+        server.host = "127.0.0.1".into();
+        server.port = port;
+        server.connections.max = 4;
+    });
+    let database = Database::connect(&settings).await.unwrap();
+    let mut used = vec![database.connection().await.unwrap()];
+    is_open.store(false, Ordering::Relaxed);
+
+    while let Ok(connection) =
+        tokio::time::timeout(Duration::from_secs(1), database.connection()).await
+    {
+        used.push(connection.unwrap());
+    }
+    // More of them than the pool has places, and without a pause, as from a web page that
+    // loads its lists. Nobody may stand behind the others all the time.
+    let mut visitors = tokio::task::JoinSet::new();
+    let start = Instant::now();
+    for number in 0..8 {
+        let database = database.clone();
+        visitors.spawn(async move {
+            let mut longest = Duration::ZERO;
+            while start.elapsed() < Duration::from_secs(6) {
+                let begin = Instant::now();
+                let connection = match number % 2 {
+                    0 => database.connection().await.map(drop),
+                    _ => database.begin().await.map(drop),
+                };
+                connection.unwrap();
+                longest = longest.max(begin.elapsed());
+            }
+            longest
+        });
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    used.pop().unwrap();
+    let longest = visitors.join_all().await.into_iter().max().unwrap();
+    assert!(longest < Duration::from_secs(4), "{longest:?}");
+
+    // Nobody has one now, and nobody gives one back.
+    while let Ok(connection) =
+        tokio::time::timeout(Duration::from_secs(1), database.connection()).await
+    {
+        used.push(connection.unwrap());
+    }
+    let error = database.connection().await.map(drop).unwrap_err();
+    assert!(matches!(error, Error::NoConnection { .. }), "{error}");
+    relay.abort();
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_connection_that_comes_back_is_taken_on_postgres() {
+    a_connection_that_comes_back_is_taken(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_connection_that_comes_back_is_taken_on_mariadb() {
+    a_connection_that_comes_back_is_taken(System::MariaDb).await;
 }
 
 /// A computer without power does not close its connection.
