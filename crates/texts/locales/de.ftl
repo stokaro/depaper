@@ -277,6 +277,12 @@ too-many-columns = Eine gespeicherte Ansicht kann höchstens { $most } Spalten h
 
 mail-account-name-taken = Ein anderes Mailkonto hat diesen Namen.
 password-of-other-server = Geben Sie das Passwort noch einmal ein. Das gespeicherte gilt nur für den Server, den Port und die Sicherheit, für die es eingegeben wurde.
+password-unreadable = Niemand kann das gespeicherte Passwort mehr lesen, weil sich der geheime Schlüssel von Depaper geändert hat. Geben Sie es noch einmal ein.
+mail-login-refused = Der Mailserver hat den Benutzernamen oder das Passwort nicht angenommen.
+mail-server-failed = Depaper kann sich bei diesem Mailserver nicht anmelden. Prüfen Sie den Server, den Port und die Sicherheit. Der Grund steht im Protokoll von Depaper.
+mail-server-unwilling = Der Mailserver nimmt die Anmeldung nicht an und nennt einen anderen Grund als ein falsches Passwort. Er steht im Protokoll von Depaper. Manche Anbieter verlangen ein Passwort, das Sie nur für Depaper anlegen.
+mail-server-needs-encryption = Dieser Mailserver nimmt kein Passwort ohne Verschlüsselung an. Wählen Sie TLS oder STARTTLS.
+mail-server-not-trusted = Depaper vertraut dem Zertifikat dieses Mailservers nicht. Es kann abgelaufen sein, für einen anderen Namen gelten oder von einer Stelle kommen, die Depaper nicht kennt. Ein Administrator kann die Stelle Ihres eigenen Servers hinzufügen.
 action-without-parameter = Diese Aktion braucht einen Wert im Feld action_parameter: den Ordner oder das Schlüsselwort.
 unknown-mail-color = Diese Farbe gibt es in Apple Mail nicht. Es gibt: { $colors }
 

@@ -105,6 +105,10 @@ fn describe(
             values::JSON: { "schema": { "$ref": "#/components/schemas/Problem" } },
         },
     });
+    let mut refusal = problem.clone();
+    if endpoint.has_plain_failures {
+        refusal["content"]["text/plain"] = json!({ "schema": { "type": "string" } });
+    }
     let mut json = json!({
         "operationId": id,
         "tags": [words.first()],
@@ -113,7 +117,7 @@ fn describe(
             true => json!([{ "basicAuth": [] }, { "tokenAuth": [] }, { "cookieAuth": [] }]),
             false => json!([]),
         },
-        "responses": { operation.status.as_str(): answer, "4XX": problem, "5XX": problem },
+        "responses": { operation.status.as_str(): answer, "4XX": refusal, "5XX": problem },
     });
     if operation.media_type == ANY {
         let part = json!({ "description": "A part of the file", "content": answer["content"] });

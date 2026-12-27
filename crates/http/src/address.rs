@@ -468,37 +468,6 @@ fn address(text: &str) -> Option<IpAddr> {
     address.map(|address| address.to_canonical())
 }
 
-/// Whether the address is one of the internet. The others are in a home
-/// network or on this computer.
-pub(crate) fn is_public(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(address) => {
-            let [a, b, c, _] = address.octets();
-            let is_special = address.is_private()
-                || address.is_loopback()
-                || address.is_link_local()
-                || address.is_documentation()
-                || address.is_multicast();
-            // 100.64.0.0/10 is between a provider and its customers.
-            !is_special
-                && a != 0
-                && a < 240
-                && !(a == 100 && (64..128).contains(&b))
-                && !(a == 198 && (18..20).contains(&b))
-                && [a, b, c] != [192, 0, 0]
-        }
-        IpAddr::V6(address) => {
-            let is_documentation = address.segments()[..2] == [0x2001, 0xdb8];
-            !(address.is_loopback()
-                || address.is_unspecified()
-                || address.is_unique_local()
-                || address.is_unicast_link_local()
-                || address.is_multicast()
-                || is_documentation)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use depaper_config::HttpsHeader;
@@ -895,32 +864,6 @@ mod tests {
             "https://portal.example.test",
         ] {
             assert!(!trusts(wrong), "{wrong}");
-        }
-    }
-
-    #[test]
-    fn a_home_network_is_not_public() {
-        for private in [
-            "10.1.2.3",
-            "172.16.0.1",
-            "192.168.1.1",
-            "127.0.0.1",
-            "169.254.1.1",
-            "100.64.0.1",
-            "0.0.0.0",
-            "::1",
-            "fd00::1",
-            "fe80::1",
-        ] {
-            assert!(!is_public(private.parse().unwrap()), "{private}");
-        }
-        for public in [
-            "8.8.8.8",
-            "100.128.0.1",
-            "172.32.0.1",
-            "2001:4860:4860::8888",
-        ] {
-            assert!(is_public(public.parse().unwrap()), "{public}");
         }
     }
 }

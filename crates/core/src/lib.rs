@@ -79,14 +79,14 @@ pub use group::{Group, GroupInput};
 pub use history::{HistoryActor, HistoryEntry, Pruned};
 pub use import::{
     FolderFile, FolderFiles, IMPORT_AREA, Import, ImportSettings, ImportTarget, ImportValues,
-    Imports, Known, Leftover, MOST_WAITING, Offered, Received,
+    Imports, Known, Leftover, MOST_WAITING, Offered, PlacesById, Received,
 };
 pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, Listener, ListenerEnd,
     LiveMessage,
 };
-pub use mail_account::{MailAccount, MailAccountInput};
+pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};
 pub use moves::{Moves, Renamed};
 pub use object::{

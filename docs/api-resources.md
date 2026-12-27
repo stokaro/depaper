@@ -239,6 +239,7 @@ Links in answers need the address that the client uses. `call.request.origin()` 
 - A database with [too much to do](#a-server-with-too-much-to-do) becomes the status 503. You do nothing for that.
 - A change that is larger than MariaDB takes becomes the status 413, and nothing was sent. You do nothing for that.
 - Any other error becomes the status 500. Its reason is only in the log.
+- Clients show the answer of a few paths as it is, so it is plain text there. Use `Failure::Plain`, and `plain_failures()` at the endpoint for the description.
 - Write the texts yourself. Clients read the status and the key, not the words. An exception must stand in the task, as for the code of the second factor (#24). Such a text is the same in every language, and is no part of the catalogs.
 
 Each text that a person reads in an answer has a key in `crates/texts`, for the core and for HTTP. A text directly in the code does not compile. A new one needs three lines:

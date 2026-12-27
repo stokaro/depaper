@@ -545,6 +545,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mail_accounts/test/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mail_accounts_test_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mail_accounts/{id}/": {
         parameters: {
             query?: never;
@@ -1843,6 +1859,37 @@ export interface components {
                 };
             };
             username: string;
+        };
+        MailAccountTestRequest: {
+            /**
+             * @description * `1`: IMAP
+             *     * `2`: Gmail
+             *     * `3`: Outlook
+             * @enum {integer}
+             */
+            account_type?: 1 | 2 | 3;
+            character_set?: string;
+            /** Format: date-time */
+            expiration?: string | null;
+            /** @description The ID of an existing account. Its password counts if this one has nothing but asterisks. */
+            id?: number | null;
+            imap_port: number;
+            /**
+             * @description * `1`: None
+             *     * `2`: TLS
+             *     * `3`: STARTTLS
+             * @enum {integer}
+             */
+            imap_security?: 1 | 2 | 3;
+            imap_server: string;
+            is_token?: boolean;
+            name?: string | null;
+            /** @description The password or the access token. With nothing but asterisks, the stored one stays. It is needed again after a change of `imap_server`, `imap_port` or `imap_security`. */
+            password: string;
+            username: string;
+        };
+        MailAccountTestResult: {
+            success: boolean;
         };
         MailRule: {
             /**
@@ -6521,6 +6568,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_test_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MailAccountTestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MailAccountTestRequest"];
+                "multipart/form-data": components["schemas"]["MailAccountTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccountTestResult"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
                 };
             };
             /** @description The request has no success */

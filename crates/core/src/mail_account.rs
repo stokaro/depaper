@@ -10,8 +10,8 @@ use depaper_texts::Text;
 use crate::object::{Change, repeated};
 use crate::secret::{Place, Seal, is_sealed, some_of};
 use crate::{
-    Actor, Archive, Column, Editable, Error, Kind, Object, Opened, Order, Problems, Secret,
-    reasons, sharing, workflow,
+    Action, Actor, Archive, Column, Editable, Error, Kind, Object, Opened, Order, Problems, Right,
+    Secret, reasons, sharing, workflow,
 };
 
 /// The login data of a mailbox, without the secrets.
@@ -285,9 +285,13 @@ impl Stored {
         [("password", &*self.password)].into_iter().chain(token)
     }
 
+    /// See [`MailAccount::server`].
+    fn server(&self) -> (&str, Option<i32>, i32) {
+        (&self.imap_server, self.imap_port, self.imap_security)
+    }
+
     fn place(&self, column: &str) -> Place {
-        let server = (&*self.imap_server, self.imap_port, self.imap_security);
-        place(self.id, column, server)
+        place(self.id, column, self.server())
     }
 
     fn is_readable(&self, seal: &Seal) -> bool {
@@ -313,15 +317,77 @@ impl Stored {
     }
 }
 
+/// What somebody needs to sign in to a mailbox.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailLogin {
+    pub server: String,
+    pub port: i32,
+    /// A number of [`MailAccount::SECURITY`].
+    pub security: i32,
+    pub username: String,
+    pub password: Secret,
+    pub is_token: bool,
+}
+
+impl Archive {
+    /// The login data of a new account, or of an existing one with these changes.
+    /// Nothing is stored. A missing name is no mistake, because nobody needs it for
+    /// a connection.
+    ///
+    /// The stored password counts only for the server of the account, as for a
+    /// change.
+    pub async fn mail_login(
+        &self,
+        actor: &Actor,
+        id: Option<i64>,
+        mut input: MailAccountInput,
+    ) -> Result<MailLogin, Error> {
+        input.name.get_or_insert_default();
+        let (account, stored) = match id {
+            None => {
+                actor.require(Right::To(Action::Add, Kind::MailAccount))?;
+                (MailAccount::changed(None, input)?, None)
+            }
+            Some(id) => {
+                let opened = self.open::<MailAccount>(actor, id).await?;
+                let account = MailAccount::changed(Some(&opened.current().object), input)?;
+                let stored = match account.new_password {
+                    Some(_) => None,
+                    None => opened.password().await?,
+                };
+                (account, stored)
+            }
+        };
+        let Some(password) = account.new_password.or(stored) else {
+            return Err(Problems::one("password", Text::PasswordUnreadable).into());
+        };
+        let Some(port) = account.imap_port else {
+            return Err(Problems::one("imap_port", Text::FieldRequired).into());
+        };
+        Ok(MailLogin {
+            server: account.imap_server,
+            port,
+            security: account.imap_security,
+            username: account.username,
+            password,
+            is_token: account.is_token,
+        })
+    }
+}
+
 impl Opened<'_, MailAccount> {
     /// The password for the server of this account. There is none if nobody can
     /// read it anymore, and somebody has to enter it again.
     pub async fn password(&self) -> Result<Option<Secret>, Error> {
         let seal = self.archive.seal()?;
         let mut connection = self.archive.database().connection().await?;
-        let id = self.current().object.id;
-        let stored = Stored::read(&mut connection, Some(id), false).await?;
+        let account = &self.current().object;
+        let stored = Stored::read(&mut connection, Some(account.id), false).await?;
         let stored = stored.into_iter().next().ok_or(Error::NotFound)?;
+        // Otherwise the caller could send a new password to the old server.
+        if stored.server() != account.server() {
+            return Err(Error::ChangedMeanwhile);
+        }
         Ok(seal.open(&stored.password, &stored.place("password")).ok())
     }
 }

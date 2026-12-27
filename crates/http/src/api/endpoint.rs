@@ -245,6 +245,7 @@ pub(super) struct OperationDescription {
 pub(super) struct EndpointDescription {
     pub path: &'static str,
     pub needs_user: bool,
+    pub has_plain_failures: bool,
     pub operations: Vec<OperationDescription>,
 }
 
@@ -253,6 +254,7 @@ pub struct Endpoint<C: Caller> {
     path: &'static str,
     permission: C::Permission,
     formats: &'static [&'static str],
+    has_plain_failures: bool,
     operations: Vec<Operation<C>>,
     may_change: Option<MayChange<C>>,
 }
@@ -278,6 +280,7 @@ impl<C: Caller> Endpoint<C> {
             permission,
             // A browser that opens a path directly gets the JSON.
             formats: &[values::JSON, "text/html"],
+            has_plain_failures: false,
             operations: Vec::new(),
             may_change: None,
         }
@@ -290,6 +293,12 @@ impl<C: Caller> Endpoint<C> {
     /// The media types of an endpoint that does not answer with JSON.
     pub fn formats(mut self, formats: &'static [&'static str]) -> Self {
         self.formats = formats;
+        self
+    }
+
+    /// Some answers are a [`Failure::Plain`].
+    pub(crate) fn plain_failures(mut self) -> Self {
+        self.has_plain_failures = true;
         self
     }
 
@@ -435,6 +444,7 @@ impl<C: Caller> Endpoint<C> {
         EndpointDescription {
             path: self.path,
             needs_user: C::IS_USER,
+            has_plain_failures: self.has_plain_failures,
             operations: operations.collect(),
         }
     }

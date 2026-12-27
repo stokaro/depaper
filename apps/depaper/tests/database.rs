@@ -107,6 +107,7 @@ impl Relay {
     async fn stop(&mut self) {
         self.task.abort();
         let _ = (&mut self.task).await;
+        self.port.wait_until_free().await;
     }
 
     async fn restart(&mut self) {

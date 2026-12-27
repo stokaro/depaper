@@ -4,8 +4,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use base64::Engine;
-use base64::prelude::BASE64_STANDARD;
 use lettre::message::Mailbox;
 use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS};
 use lettre::transport::smtp::client::{AsyncSmtpConnection, Certificate, TlsParameters};
@@ -15,6 +13,7 @@ use lettre::transport::smtp::response::Response;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, sleep_until, timeout};
 
+use crate::settings::explained;
 use crate::{Encryption, Error, Mail, MailSettings};
 
 /// How long the server may say nothing.
@@ -35,9 +34,6 @@ const CONNECTIONS: usize = 3;
 /// The text of a mail leaves in parts of this size, and each one shows that
 /// the server still reads.
 const PART: usize = 16 * 1024;
-
-/// The longest reason of a server for the log.
-const LONGEST_REASON: usize = 500;
 
 /// Sends mail. Its copies share the limit for connections.
 #[derive(Clone, Debug)]
@@ -251,22 +247,9 @@ impl Conversation<'_> {
         }
     }
 
-    /// The text of a server on one line and without the password. A server can
-    /// repeat what it got, and it got the password in Base64.
     fn for_log(&self, text: &str) -> String {
-        let (user, password) = (&self.settings.user, self.settings.password.expose());
-        let mut text = text.to_owned();
-        if !password.is_empty() {
-            for secret in [
-                BASE64_STANDARD.encode(format!("\0{user}\0{password}")),
-                BASE64_STANDARD.encode(password),
-                password.to_owned(),
-            ] {
-                text = text.replace(&secret, "[hidden]");
-            }
-        }
-        let text = text.trim().replace(char::is_control, " ");
-        text.chars().take(LONGEST_REASON).collect()
+        let settings = self.settings;
+        settings.password.hidden_in(text, &settings.user)
     }
 }
 
@@ -298,16 +281,8 @@ fn own_name() -> ClientId {
 
 /// The text of the server or of the system, without the words of the library.
 fn reason(error: &lettre::transport::smtp::Error) -> String {
-    let source = error.source().map(ToString::to_string);
-    // The only name that the library has for this mistake.
-    if source
-        .as_ref()
-        .is_some_and(|text| text.contains("CaUsedAsEndEntity"))
-    {
-        return "the certificate of the server is one for an authority; make a new one for the \
-                server, with basicConstraints=CA:FALSE"
-            .into();
-    }
+    let source = error.source();
+    let source = source.map(|source| explained(&source.to_string()).to_owned());
     match (error.status(), source) {
         (Some(code), Some(text)) => format!("{code} {text}"),
         (Some(code), None) => code.to_string(),

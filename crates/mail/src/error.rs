@@ -50,3 +50,57 @@ pub enum Error {
     #[error("the encryption has a defect: {0}")]
     Defect(#[from] tokio::task::JoinError),
 }
+
+/// Why nobody could sign in to a mailbox. No text has the password. The user gets
+/// less than the log, because the reasons can tell something about the network of
+/// the server.
+#[derive(Debug, thiserror::Error)]
+pub enum MailboxError {
+    #[error("port 993 expects TLS from the start, so STARTTLS cannot work there")]
+    StartTlsOnTlsPort,
+
+    #[error(
+        "the name of the mail server {server} leads to an address that is not public, and \
+         PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS does not allow it"
+    )]
+    Internal { server: String },
+
+    #[error(
+        "the mail server {server} takes no password without encryption; choose TLS or STARTTLS"
+    )]
+    NeedsEncryption { server: String },
+
+    #[error("Depaper does not trust the certificate of the mail server {server}: {reason}")]
+    Certificate { server: String, reason: String },
+
+    /// Not because of the user name or the password.
+    #[error("the mail server {server} accepts no login now: {reason}")]
+    Unwilling { server: String, reason: String },
+
+    #[error("the mail server {server} refused the login: {reason}")]
+    Refused { server: String, reason: String },
+
+    #[error("the mail server {server} gave no answer to {step} within {patience:?}")]
+    Silent {
+        server: String,
+        step: String,
+        patience: Duration,
+    },
+
+    /// The reason is often a text of the server.
+    #[error("the mail server {server} failed at {step}: {reason}")]
+    Failed {
+        server: String,
+        step: String,
+        reason: String,
+    },
+
+    #[error("cannot read the certificates in {file:?}: {reason}")]
+    Certificates { file: PathBuf, reason: String },
+
+    #[error("the encryption cannot start: {0}")]
+    Encryption(String),
+
+    #[error("the encryption has a defect: {0}")]
+    Defect(#[from] tokio::task::JoinError),
+}

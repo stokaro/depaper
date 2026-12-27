@@ -361,6 +361,13 @@ too-many-columns = A saved view can have { $most } columns at most.
 
 mail-account-name-taken = Another mail account has this name.
 password-of-other-server = Enter the password again. The stored one counts only for the server, the port and the security that it was entered for.
+password-unreadable = Nobody can read the stored password anymore, because the secret key of Depaper has changed. Enter it again.
+mail-login-refused = The mail server did not accept the user name or the password.
+# The reason is only in the log, because it can tell something about the network.
+mail-server-failed = Depaper cannot sign in to this mail server. Check the server, the port and the security. The log of Depaper has the reason.
+mail-server-unwilling = The mail server does not accept the sign-in, and names another reason than a wrong password. The log of Depaper has it. Some providers want a password that you make only for Depaper.
+mail-server-needs-encryption = This mail server takes no password without encryption. Choose TLS or STARTTLS.
+mail-server-not-trusted = Depaper does not trust the certificate of this mail server. It can be out of date, for another name, or from an authority that Depaper does not know. An administrator can add the authority of your own server.
 action-without-parameter = This action needs a value in the field action_parameter: the folder or the keyword.
 # $colors is a list of names in the request, such as `red, orange`.
 unknown-mail-color = Apple Mail does not have this color. It has: { $colors }

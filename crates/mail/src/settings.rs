@@ -2,10 +2,13 @@ use std::fmt;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use lettre::Address;
 use lettre::message::Mailbox;
 
 use crate::Error;
+use crate::imap::escaped;
 
 /// How to reach the server for outgoing mail. The defaults are the ones of an
 /// installation without mail.
@@ -49,6 +52,65 @@ impl Password {
     pub(crate) fn expose(&self) -> &str {
         &self.0
     }
+
+    /// The text of a server for the log: on one line, not too long, and without
+    /// this password. A server can repeat what it got, or the beginning of it, and it
+    /// can have got the password in Base64 or in quotes.
+    pub(crate) fn hidden_in(&self, text: &str, user: &str) -> String {
+        let password = self.expose();
+        let mut text = text.to_owned();
+        if !password.is_empty() {
+            for secret in [
+                BASE64_STANDARD.encode(bearer(user, password)),
+                BASE64_STANDARD.encode(format!("\0{user}\0{password}")),
+                BASE64_STANDARD.encode(password),
+                escaped(password),
+                password.to_owned(),
+            ] {
+                text = without(&text, &secret);
+            }
+        }
+        let text = text.trim().replace(char::is_control, " ");
+        text.chars().take(LONGEST_REASON).collect()
+    }
+}
+
+/// So many letters of a secret are already a part of it.
+const PART: usize = 4;
+
+/// The text without the secret, and without each beginning of it.
+fn without(text: &str, secret: &str) -> String {
+    let secret: Vec<_> = secret.chars().collect();
+    let text: Vec<_> = text.chars().collect();
+    let mut result = String::new();
+    let mut place = 0;
+    while place < text.len() {
+        let pairs = text[place..].iter().zip(&secret);
+        let same = pairs.take_while(|(one, other)| one == other).count();
+        if same >= PART.min(secret.len()) {
+            result.push_str("[hidden]");
+            place += same;
+        } else {
+            result.push(text[place]);
+            place += 1;
+        }
+    }
+    result
+}
+
+/// A better text for a mistake that is common with certificates of one's own.
+pub(crate) fn explained(reason: &str) -> &str {
+    // The only name that the library has for this mistake.
+    if reason.contains("CaUsedAsEndEntity") {
+        return "the certificate of the server is one for an authority; make a new one for the \
+                server, with basicConstraints=CA:FALSE";
+    }
+    reason
+}
+
+/// The login with an access token, as the method XOAUTH2 has it.
+pub(crate) fn bearer(user: &str, token: &str) -> String {
+    format!("user={user}\x01auth=Bearer {token}\x01\x01")
 }
 
 impl fmt::Debug for Password {
@@ -58,6 +120,9 @@ impl fmt::Debug for Password {
 }
 
 const THIS_COMPUTER: &str = "localhost";
+
+/// The longest reason of a server for the log.
+const LONGEST_REASON: usize = 500;
 
 impl Default for MailSettings {
     fn default() -> Self {

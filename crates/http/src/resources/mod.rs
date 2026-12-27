@@ -8,7 +8,7 @@ mod document_types;
 pub(crate) mod documents;
 mod groups;
 mod label;
-mod mail_accounts;
+pub(crate) mod mail_accounts;
 mod mail_rules;
 mod saved_views;
 mod second_factor;
@@ -45,6 +45,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .chain(upload::endpoints())
         .fold(Api::new(state), Api::endpoint)
         .endpoint(bulk_objects::endpoint())
+        .endpoint(mail_accounts::endpoint())
         .endpoint(storage_paths::endpoint())
         .endpoint(token::endpoint())
         .endpoint(trash::endpoint())

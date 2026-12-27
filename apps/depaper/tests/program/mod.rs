@@ -72,14 +72,31 @@ pub struct OwnPort {
 
 impl OwnPort {
     pub fn new() -> Self {
-        let keeper = TcpSocket::new_v4().unwrap();
-        // The program has this option too. With it, both can have the port.
-        keeper.set_reuseaddr(true).unwrap();
-        keeper.bind(([127, 0, 0, 1], 0).into()).unwrap();
+        let keeper = Self::bind(0).unwrap();
         Self {
             number: keeper.local_addr().unwrap().port(),
             // With macOS, only one of them can have the port.
             _keeper: cfg!(target_os = "linux").then_some(keeper),
+        }
+    }
+
+    /// A socket that does not listen.
+    fn bind(number: u16) -> std::io::Result<TcpSocket> {
+        let socket = TcpSocket::new_v4()?;
+        // The program has this option too. With it, both can have the port.
+        socket.set_reuseaddr(true)?;
+        socket.bind(([127, 0, 0, 1], number).into())?;
+        Ok(socket)
+    }
+
+    /// Waits until nobody listens. This process can have closed the listener, but a
+    /// program that another test starts in the same moment has a copy of it for some
+    /// milliseconds. During this time, nobody else can listen.
+    pub async fn wait_until_free(&self) {
+        let start = Instant::now();
+        while let Err(error) = Self::bind(self.number) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{error}");
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
 }

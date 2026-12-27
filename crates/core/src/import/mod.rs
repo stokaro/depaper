@@ -58,7 +58,7 @@ pub(crate) use made::{Made, MadeFile, values_like};
 pub(crate) use notes::{noted_places, write_unneeded};
 pub use place::FolderFile;
 use place::Place;
-pub(crate) use places_by_id::PlacesById;
+pub use places_by_id::PlacesById;
 use removals::{Removals, Superfluous};
 use shares::Shares;
 pub use target::ImportTarget;

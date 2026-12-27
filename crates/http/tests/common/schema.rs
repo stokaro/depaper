@@ -35,6 +35,10 @@ pub fn compare(schema: &Value, method: &Method, path: &str, is_partial: bool, an
         // A file of any type.
         return;
     }
+    let is_plain = answer.header("content-type").starts_with("text/plain");
+    if is_plain && !described["content"]["text/plain"].is_null() {
+        return;
+    }
     let expected = &described["content"]["application/json"]["schema"];
     if expected.is_null() {
         assert!(

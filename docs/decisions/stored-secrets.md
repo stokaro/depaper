@@ -18,7 +18,7 @@ What is built: the first row for a change of an account, the second row for read
 
 ### A password belongs to its server
 
-A stored password belongs to the server, the port and the security mode that it was entered for. So a request that changes one of them must also have the real password. Otherwise the answer is 400 with an error for `password`, and nothing changes. The same will hold for a test with the `id` of an account.
+A stored password belongs to the server, the port and the security mode that it was entered for. So a request that changes one of them must also have the real password. Otherwise the answer is 400 with an error for `password`, and nothing changes. The same holds for a [test](../mail.md#the-test-of-an-account) with the `id` of an account, and Depaper contacts nobody then.
 
 Clients that change other fields notice nothing. They can still leave the password out, or send back the asterisks.
 

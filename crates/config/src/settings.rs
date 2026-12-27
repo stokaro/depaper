@@ -80,6 +80,9 @@ pub struct Settings {
     pub variables: Vec<String>,
     /// The server for outgoing mail.
     pub mail: MailSettings,
+    /// Whether the mail server of a mail account can be in a home network or on
+    /// this computer.
+    pub allows_internal_mail_servers: bool,
 }
 
 /// Where the server accepts connections.
@@ -333,6 +336,9 @@ impl Settings {
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
             variables: values.variables(),
             mail: mail(values),
+            allows_internal_mail_servers: values
+                .get("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS")
+                .unwrap_or(true),
         }
     }
 
