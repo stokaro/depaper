@@ -449,3 +449,89 @@ async fn an_answer_without_a_whole_index_has_a_warning() {
     std::fs::remove_file(&folder).unwrap();
     assert_eq!(found(&admin, "title_search=zork").await, [id]);
 }
+
+#[tokio::test]
+async fn quick_search_uses_type_and_object_permissions() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let reader = server.user("quick-reader", &["view_document"]).await;
+    let empty = server.user("quick-empty", &[]).await;
+    let database = &server.test.database;
+    let invoice = document("Annual statement", "Invoice café")
+        .insert(database)
+        .await;
+    NewDocument {
+        owner: Some(admin.id),
+        ..document("Private invoice", "Invoice caffè")
+    }
+    .insert(database)
+    .await;
+    admin.create("/api/tags/", json!({"name": "Invoice"})).await;
+
+    let answer = reader.get("/api/search/?query=invoice").await;
+    let result = answer.ok();
+    assert_eq!(result["total"], 1);
+    assert_eq!(result["documents"][0]["id"], invoice);
+    assert_eq!(result["tags"], json!([]));
+    let answer = reader.get("/api/search/?query=invoice&db_only=true").await;
+    assert_eq!(answer.ok()["total"], 0);
+    let answer = empty.get("/api/search/?query=invoice").await;
+    assert_eq!(answer.ok().as_object().unwrap().len(), 13);
+    assert_eq!(answer.json["total"], 0);
+    let answer = reader.get("/api/search/autocomplete/?term=CAF").await;
+    assert_eq!(answer.ok(), &json!(["cafe"]));
+}
+
+#[tokio::test]
+async fn completion_counts_documents_and_omits_labels_the_reader_cannot_see() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let reader = server
+        .user("labels-reader", &["view_document", "view_tag"])
+        .await;
+    let database = &server.test.database;
+    let visible = admin
+        .create("/api/tags/", json!({"name": "Café", "owner": reader.id}))
+        .await["id"]
+        .as_i64()
+        .unwrap();
+    let hidden = admin
+        .create("/api/tags/", json!({"name": "Caffè", "owner": admin.id}))
+        .await["id"]
+        .as_i64()
+        .unwrap();
+    NewDocument {
+        tags: vec![visible, hidden],
+        ..document("Cafe", "cafe café calf")
+    }
+    .insert(database)
+    .await;
+    NewDocument {
+        tags: vec![visible],
+        ..document("Tea", "warm")
+    }
+    .insert(database)
+    .await;
+    document("Cab", "cab cab cab calfs").insert(database).await;
+
+    let answer = reader.get("/api/search/autocomplete/?term=ca").await;
+    assert_eq!(answer.ok(), &json!(["cafe", "cab", "calf", "calfs"]));
+    for query in ["term", "term=ca-f", "term=ca+f"] {
+        let answer = reader
+            .get(&format!("/api/search/autocomplete/?{query}"))
+            .await;
+        assert_eq!(answer.ok(), &json!([]));
+    }
+    for query in ["", "term=ca&limit=0", "term=ca&limit=x"] {
+        let answer = reader
+            .get(&format!("/api/search/autocomplete/?{query}"))
+            .await;
+        assert_eq!(answer.status.as_u16(), 400);
+        assert_eq!(answer.header("content-type"), "text/plain; charset=utf-8");
+    }
+    server
+        .request("GET", "/api/search/?query=caf")
+        .send()
+        .await
+        .refused(401);
+}

@@ -935,6 +935,23 @@ delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
 open-trash = Papierkorb öffnen
 
+## Suggestions for the fields of a document
+
+suggestions-ask = Vorschläge suchen
+suggestions-asking = Vorschläge werden gesucht …
+suggestions-again = Neu suchen
+suggestions-count =
+    { $count ->
+        [0] Keine Vorschläge
+        [one] { $count } Vorschlag
+       *[other] { $count } Vorschläge
+    }
+suggestions-none-left = Keine Vorschläge mehr
+suggestions-failed = Die Vorschläge wurden nicht geladen.
+suggestions-for = Vorschläge für { $field }
+suggestion-back = Zurück zu { $name }
+suggestions-more = { $count } weitere
+
 ## Deleting selected documents, and reading them again
 
 delete-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann es löschen.
@@ -2119,3 +2136,23 @@ right-monitoring-note = Auch mit Zahlen zu den Aufgaben aller Benutzer.
 right-tasks-note = Importe und andere Arbeit im Hintergrund.
 right-configuration-warning = Diese Einstellungen gelten für den ganzen Server.
 right-workflows-warning = Ein Ablauf ändert auch Dokumente anderer Benutzer und kann sie verschicken.
+
+global-search = Archiv durchsuchen
+global-search-list = Alle passenden Dokumente anzeigen
+global-search-mail-accounts = E-Mail-Konten
+global-search-mail-rules = E-Mail-Regeln
+global-search-wait = Suche läuft…
+global-search-empty = Keine Treffer.
+global-search-failed = Die Suche konnte nicht abgeschlossen werden.
+global-search-count = { $count ->
+    [one] Ein Treffer.
+   *[other] { $count } Treffer.
+  }
+global-search-edit = { $name } bearbeiten
+global-search-download = { $name } herunterladen
+global-search-rename = Namen ändern in { $group }
+search-completions = Wortvorschläge
+search-completion-count = { $count ->
+    [one] Ein Wortvorschlag.
+   *[other] { $count } Wortvorschläge.
+  }

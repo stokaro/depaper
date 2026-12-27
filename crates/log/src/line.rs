@@ -61,7 +61,9 @@ fn source<'a>(metadata: &Metadata<'a>) -> (Log, Cow<'a, str>) {
         Some(_) if target.starts_with("paperless.") => target.into(),
         Some(("consumption", _) | ("core", "import")) => "paperless.consumer".into(),
         Some(("mail", "mailer")) => "paperless.mailer".into(),
-        Some(("mail", _) | ("core", "mails" | "mail_account")) => "paperless.mail".into(),
+        Some(("mail", _) | ("core", "mails" | "mail_account") | ("server", "mail")) => {
+            "paperless.mail".into()
+        }
         Some(("http", _)) => "paperless.web".into(),
         Some(("core", module)) if !module.is_empty() => format!("paperless.{module}").into(),
         Some((name, _)) => format!("paperless.{name}").into(),

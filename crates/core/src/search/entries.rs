@@ -11,8 +11,8 @@ use depaper_search::{CustomText, Entry, Index, Stamp};
 use super::{STAMPS, blocking};
 use crate::access::column;
 use crate::document::{CustomValue, Document, Text, parts};
-use crate::object::existing;
-use crate::{Date, Error, Kind, custom_field};
+use crate::object::{existing, visible};
+use crate::{Actor, Date, Error, Kind, custom_field};
 
 /// A document, and what the index knows its state by: the stamp, and the time of
 /// the last change. Each function that changes a document must write a stamp,
@@ -30,6 +30,19 @@ pub(super) async fn all(connection: &mut Connection) -> Result<Vec<State>, Error
         .expr(stamp())
         .expr(modified())
         .order_by_expr(Kind::Document.column("id"), Order::Asc)
+        .take();
+    states(connection, &documents).await
+}
+
+/// The current states of the documents that this reader can see.
+pub(super) async fn visible_states(
+    connection: &mut Connection,
+    actor: &Actor,
+) -> Result<Vec<State>, Error> {
+    let documents = with_stamp(visible::<Document>(actor))
+        .expr(Kind::Document.column("id"))
+        .expr(stamp())
+        .expr(modified())
         .take();
     states(connection, &documents).await
 }

@@ -126,6 +126,8 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 | `connect_timeout` | PostgreSQL, MariaDB | `PAPERLESS_DB_TIMEOUT` | Seconds until an attempt to connect ends, 10 by default |
 | `timeout` | SQLite | `PAPERLESS_DB_TIMEOUT` | Seconds that a change waits for another one, 30 by default |
 
+- While the server works with mails, it opens up to three connections more than `pool.max_size`. They hold the locks for a fetch, for the next step with a large mailbox, and for the actions of the mail rules, so that two servers do not do the same.
+- **A proxy such as PgBouncer must give Depaper whole sessions**, so its `pool_mode` must be `session`. The locks of Depaper belong to a session. With another session for each transaction, they would mean nothing, and two servers could do the same task. This follows from how the locks work. Nobody has tested it.
 - An option wins over the older variable. The older variables still work, and the log asks you to replace each of them.
 - An option that Depaper does not know has no effect, and the log names it. The log also says which part of the text has no `=`.
 - When the database does not get on with its work, requests get the status 503. The log names the reason at most once in a minute, in a line with "the status 503 because of the database":
@@ -175,6 +177,7 @@ A mistake in the template does not stop the start. The log names it, and files g
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | Remove documents for good that have been in the [trash](trash.md) for too long |
 | `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | Learn from the documents which labels new ones need, see [automatic-matching.md](automatic-matching.md) |
+| `PAPERLESS_EMAIL_TASK_CRON` | every ten minutes | [Fetch the mails](mail.md#when-the-mails-come) of all accounts. Without a value, each installation has minutes of its own, so that not all ask the mail providers in the same one |
 
 An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, short or in full, such as `jan`, `january` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
 
@@ -182,7 +185,7 @@ An expression has five fields: minute, hour, day of the month, month, and day of
 - After a stop of the server, a job that was due meanwhile runs once, and not once for each missed time. After a change of the schedule or of the time zone, a job can also start at once, if the new schedule has a time since the last run. paperless-ngx does the same.
 - When the clock changes to summer time, a job in the hour that is left out runs one hour later. In the hour that comes twice in autumn, jobs run only the first time.
 - Two servers with one database do each run once. They need the same settings.
-- A job with a record in the list of tasks waits for its turn there. If it still waits at its next time, the older run ends with the status `revoked`.
+- A job with a record in the list of tasks waits for its turn there. If it still waits at its next time, the older run ends with the status `revoked`. The fetch of mails does not wait: it runs beside the other tasks.
 
 The other schedules of paperless-ngx (`PAPERLESS_*_CRON`) have no effect yet, because Depaper cannot do their work. Their syntax is checked at the start, and a warning in the log names them. `PAPERLESS_INDEX_TASK_CRON` stays without effect, because the search index needs no regular job.
 

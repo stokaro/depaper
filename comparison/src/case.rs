@@ -101,7 +101,8 @@ pub struct Step {
     /// Gives names to values of the answer: the name and the path. A single
     /// text is the name of the field `id`.
     pub name: Option<Value>,
-    /// Repeats the request until a field has one of these values.
+    /// Repeats the request until a field has one of these values. They can have
+    /// names of objects.
     pub until: Option<BTreeMap<String, Vec<Value>>>,
     /// Compares the words of messages too.
     pub exact_text: bool,

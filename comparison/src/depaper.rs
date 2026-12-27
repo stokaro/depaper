@@ -199,6 +199,7 @@ impl Depaper {
             ("PAPERLESS_MEDIA_ROOT", path("media")),
             ("PAPERLESS_CONSUMPTION_DIR", path(CONSUME)),
             ("PAPERLESS_CONSUMER_STABILITY_DELAY", "1".into()),
+            ("PAPERLESS_EMAIL_TASK_CRON", "disable".into()),
             ("PAPERLESS_TIME_ZONE", "Asia/Kolkata".into()),
             ("PAPERLESS_TOKEN_THROTTLE_RATE", "100000/day".into()),
             ("PAPERLESS_OCR_LANGUAGE", "eng".into()),

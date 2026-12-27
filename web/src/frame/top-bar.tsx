@@ -1,10 +1,11 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 import { Link } from 'react-router';
 import { IconButton } from '../parts/button.tsx';
 import { MenuIcon } from '../parts/icons.tsx';
 import { useAppearance } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { Bell } from './bell.tsx';
+import { GlobalSearch } from './global-search.tsx';
 import styles from './top-bar.module.css';
 import { UserMenu } from './user-menu.tsx';
 
@@ -47,10 +48,12 @@ function Brand() {
 
 /** The bar above every page. `actions` are the controls that work on every page. */
 export function TopBar({
+  focusSearch,
   onMenu,
   onKeyboard,
   actions,
 }: {
+  focusSearch: Ref<() => void>;
   onMenu?: (() => void) | undefined;
   onKeyboard: () => void;
   actions?: ReactNode;
@@ -62,6 +65,7 @@ export function TopBar({
         <IconButton id="menu-button" label={text('open-navigation')} icon={<MenuIcon />} onPress={onMenu} />
       )}
       <Brand />
+      <GlobalSearch focusSearch={focusSearch} />
       <div className={styles.actions}>
         {actions}
         <Bell />

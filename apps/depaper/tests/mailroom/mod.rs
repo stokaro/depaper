@@ -84,7 +84,8 @@ impl World {
     pub fn room(&self) -> Mailroom {
         let patience = Duration::from_secs(20);
         let mailboxes = Mailboxes::new(None, true).with_patience(patience);
-        Mailroom::new(self.importer.imports(), mailboxes)
+        // On a slow computer, the usual turn would end before the other limits.
+        Mailroom::new(self.importer.imports(), mailboxes).with_turn(Duration::from_hours(1))
     }
 
     pub async fn fetch(&self) -> Fetch {

@@ -322,6 +322,17 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the suggestions for a document that do not fit beside their field',
+    prepare: async (page) => {
+      const none = { correspondents: [], document_types: [], storage_paths: [], dates: [] };
+      const json = { ...none, tags: [2, 3, 4, 5, 6, 7, 8] };
+      await page.route('**/api/documents/12/suggestions/', (route) => route.fulfill({ json }));
+      await page.goto('documents/12/details');
+      await page.locator('[data-field="tags"] button[aria-haspopup="true"]').first().click();
+      await expect(page.getByRole('menuitem').first()).toBeVisible();
+    },
+  },
+  {
     name: 'the duplicates of a document',
     prepare: async (page) => {
       const duplicate_documents = [
@@ -1254,7 +1265,49 @@ const savedViews: View[] = [
 ];
 
 /** States of the pages that need more than an address. */
-export const views: View[] = [...documentViews, ...bulkViews, ...savedViews, ...settingsViews, ...parts];
+async function openWorkflowSearch(page: Page) {
+  const workflow = { id: 1, name: 'Assign the filing team' };
+  await page.route(/\/api\/search\/\?/, (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        documents: [],
+        saved_views: [],
+        tags: [],
+        correspondents: [],
+        document_types: [],
+        storage_paths: [],
+        users: [],
+        groups: [],
+        custom_fields: [],
+        mail_accounts: [],
+        mail_rules: [],
+        workflows: [workflow],
+      },
+    }),
+  );
+  await page.route('**/api/workflows/1/', (route) => route.fulfill({ json: workflow }));
+  await openPage(page, 'dashboard');
+  const field = page.getByRole('searchbox', { name: 'Search the archive' });
+  await field.fill('Filing');
+  const result = page.getByRole('link', { name: /Edit.*Assign the filing team/ });
+  await expect(result).toBeVisible();
+  return result;
+}
+
+export const views: View[] = [
+  ...documentViews,
+  ...bulkViews,
+  ...savedViews,
+  ...settingsViews,
+  ...parts,
+  {
+    name: 'the results of the archive search',
+    prepare: async (page) => {
+      await openWorkflowSearch(page);
+    },
+  },
+];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
@@ -1338,6 +1391,15 @@ export const dialogs: Record<string, DialogView> = {
   account: { opener: userMenu, open: fromMenu('Your account') },
   'language-and-dates': { opener: userMenu, open: fromMenu('Language and dates') },
   keyboard: { opener: userMenu, open: fromMenu('Keyboard') },
+  'global-search-rename': {
+    opener: openWorkflowSearch,
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue(
+        'Assign the filing team',
+      );
+    },
+  },
   arrange: {
     opener: async (page) => {
       await ownArchive(page);

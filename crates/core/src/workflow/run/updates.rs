@@ -22,7 +22,7 @@ use crate::document::naming::{About, placeholders};
 use crate::document::{change_whole, move_into_trash, parts};
 use crate::import::blocking;
 use crate::matching::search as search_rules;
-use crate::object::{one, repeated, visible};
+use crate::object::{lock, one, repeated, visible};
 use crate::persistence::concerns_all;
 use crate::{
     Actor, Archive, Document, DocumentDetails, DocumentInput, Error, Found, Imports, Kind, Reading,
@@ -130,7 +130,8 @@ impl WorkflowRuns {
         while let Some(waiting) = self.next().await? {
             match self.run_for(&waiting).await {
                 Ok(()) => count += 1,
-                // Its row has a new stamp, or another server has done the work.
+                // Its row has a new stamp, it is in the trash, or another server has done the
+                // work.
                 Err(Error::ChangedMeanwhile) => {}
                 Err(error) if concerns_all(self.archive(), &error).await => return Err(error),
                 Err(error) => {
@@ -157,11 +158,18 @@ impl WorkflowRuns {
     }
 
     /// The newest change comes first. Somebody who makes one document private must not wait
-    /// behind a change of thousands of documents.
+    /// behind a change of thousands of documents. The row of a document in the trash waits
+    /// until somebody restores the document. Otherwise it would come back as public as it was.
     async fn next(&self) -> Result<Option<Waiting>, Error> {
+        let in_trash = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new(Kind::Document.place().table))
+            .and_where(Expr::col(Alias::new("deleted_at")).is_not_null())
+            .take();
         let next = Query::select()
             .columns(["document_id", "stamp"].map(Alias::new))
             .from(Alias::new(TABLE))
+            .and_where(Expr::col(Alias::new("document_id")).not_in_subquery(in_trash))
             .order_by(Alias::new("stamp"), Order::Desc)
             .order_by(Alias::new("document_id"), Order::Asc)
             .limit(1)
@@ -192,7 +200,7 @@ impl WorkflowRuns {
         Ok(())
     }
 
-    /// The result is nothing if no workflow is for the document, or if it is gone.
+    /// The result is nothing if no workflow is for the document.
     async fn changed(&self, id: i64) -> Result<Option<Changed>, Error> {
         let system = Actor::system();
         let workflows = Workflows::read(self.archive(), Event::DocumentUpdated).await?;
@@ -212,7 +220,8 @@ impl WorkflowRuns {
         let found = one::<Document>(&mut connection, &reading, id, visible::<Document>(&system));
         let found = match found.await {
             Ok(found) => found,
-            Err(Error::NotFound) => return Ok(None),
+            // It went to the trash a moment ago, and its row stays.
+            Err(Error::NotFound) => return Err(Error::ChangedMeanwhile),
             Err(error) => return Err(error),
         };
         let document = &found.object;
@@ -260,7 +269,9 @@ impl WorkflowRuns {
             &mut subject.grants,
         )
         .await?;
-        let title = self.title(&mut connection, document, &name, &outcome);
+        // The title needs a connection of its own, and a full pool must not wait for itself.
+        drop(connection);
+        let title = self.title(document, &name, &outcome);
         let title = title.await?;
         Ok(Some(Changed {
             before,
@@ -274,7 +285,6 @@ impl WorkflowRuns {
     /// The text of the last template that gives one.
     async fn title(
         &self,
-        connection: &mut Connection,
         document: &Document,
         name: &str,
         outcome: &Outcome,
@@ -292,10 +302,12 @@ impl WorkflowRuns {
         };
         let zone = &self.0.settings().time_zone;
         let mut titles = Vec::new();
+        let mut connection = self.archive().database().connection().await?;
         for (template, subject) in &outcome.titles {
-            let known = placeholders(connection, zone, subject, &about).await?;
+            let known = placeholders(&mut connection, zone, subject, &about).await?;
             titles.push((template.clone(), known));
         }
+        drop(connection);
         let program = self.0.own_program().to_owned();
         let what = format!("document {}", document.id);
         let title = blocking(move || last_text(&mut Runner::new(program), &what, titles)).await;
@@ -333,6 +345,10 @@ impl WorkflowRuns {
             };
             change_whole(&mut change, id, &input, &sharing).await?;
             live::Event::documents_changed(change.connection, &[id]).await?;
+        } else {
+            // A user also locks the document first, and then writes the row. In another order,
+            // each could wait for the other one, and the database would stop the user.
+            lock::<Document>(change.connection, id).await?;
         }
         if !waiting.forget(change.connection).await? {
             return Err(Error::ChangedMeanwhile);

@@ -153,6 +153,10 @@
   width: var(--trigger-width);
 }
 
+.calendarPopover {
+  overflow: auto;
+}
+
 .calendar {
   padding: var(--space-3);
   outline: none;

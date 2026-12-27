@@ -24,7 +24,7 @@ use tokio::time::Instant;
 
 use crate::{Archive, Error, now, reasons};
 
-pub use found::{SearchHit, SearchOrder, SearchResult, SearchText};
+pub use found::{SearchHit, SearchOrder, SearchResult, SearchText, name_for_search};
 pub use rebuild::Rebuild;
 use turns::Turns;
 

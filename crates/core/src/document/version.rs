@@ -217,7 +217,7 @@ pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Re
 
 /// A new, a renamed and a deleted version start the workflows for changed documents. A note
 /// does not.
-async fn start_for(change: &mut Change<'_>, document: i64) -> Result<(), Error> {
+pub(crate) async fn start_for(change: &mut Change<'_>, document: i64) -> Result<(), Error> {
     let this = these(change.connection.system(), &[document]);
     start_later(change.connection, this).await
 }

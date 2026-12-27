@@ -3,7 +3,7 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use depaper_database::sea_query::{Alias, Condition, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Database, Error};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -136,6 +136,19 @@ impl Jobs {
         let (_, run) = self.recorded.iter().find(|(kind, _)| *kind == task.kind)?;
         Some(run(task.clone()))
     }
+}
+
+/// Whether the schedule has never given out a run of this job. A server notes the first
+/// time as soon as it knows the job.
+pub async fn is_new_job(database: &Database, kind: Kind) -> Result<bool, Error> {
+    let known = Query::select()
+        .expr(Expr::val(1))
+        .from(Alias::new(TABLE))
+        .and_where(column("job").eq(kind.name()))
+        .take();
+    let mut connection = database.connection().await?;
+    let known: Option<(i32,)> = connection.fetch_optional(&known).await?;
+    Ok(known.is_none())
 }
 
 /// Gives the runs of the jobs out when they are due.

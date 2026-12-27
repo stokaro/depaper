@@ -23,6 +23,7 @@ export function Line({
   field,
   controls,
   help,
+  offers,
   children,
 }: {
   name: keyof Fields;
@@ -34,6 +35,8 @@ export function Line({
   controls?: ReactNode;
   /** A way out when the entry is no value. */
   help?: ReactNode;
+  /** What the server suggests. It stands beside the label, and comes behind the field for the keyboard. */
+  offers?: ReactNode;
   children: ReactNode;
 }) {
   const { text } = useLanguage();
@@ -92,6 +95,7 @@ export function Line({
       className={`${styles.line} ${name === 'content' ? styles.fill : ''}`}
     >
       {children}
+      {offers}
       {controls && <div className={styles.controls}>{controls}</div>}
       {help && <div className={styles.help}>{help}</div>}
       {isConflict && (

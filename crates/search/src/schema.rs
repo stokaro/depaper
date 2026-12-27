@@ -69,7 +69,7 @@ pub(crate) struct Fields {
     texts: [Forms; 8],
     /// The words of the title and the text as they are and not in their base form, to
     /// complete a word.
-    whole_words: Field,
+    pub(crate) whole_words: Field,
     named: [Field; 6],
     numbers: [Field; 6],
 }

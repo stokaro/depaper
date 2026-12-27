@@ -447,8 +447,16 @@ pub(crate) async fn forget_validity(
     Ok(())
 }
 
-/// How many mails wait for their imports, and the bytes of their files.
-pub(super) async fn waiting(connection: &mut Connection) -> Result<(u64, u64), DatabaseError> {
+/// How many mails of an account wait for their imports, and the bytes of their files.
+pub(super) async fn waiting(
+    connection: &mut Connection,
+    account: i64,
+) -> Result<(u64, u64), DatabaseError> {
+    let rules = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new(Kind::MailRule.place().table))
+        .and_where(Expr::col(Alias::new("account_id")).eq(account))
+        .take();
     let size = Expr::col(Alias::new("size"));
     let sum = Expr::expr(Func::coalesce([size.sum(), Expr::val(0)])).cast_as(Alias::new(
         match connection.system() {
@@ -461,6 +469,7 @@ pub(super) async fn waiting(connection: &mut Connection) -> Result<(u64, u64), D
         .expr(sum)
         .from(Alias::new(WORK))
         .and_where(Expr::col(Alias::new("due_since")).is_null())
+        .and_where(Expr::col(Alias::new("rule_id")).in_subquery(rules))
         .take();
     let (count, size): (i64, i64) = connection.fetch_one(&waiting).await?;
     let unsigned = |number: i64| u64::try_from(number).unwrap_or_default();

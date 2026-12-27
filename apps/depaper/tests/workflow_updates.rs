@@ -11,11 +11,12 @@ use common::{Test, TestDatabase, grants, holders, input, named};
 use depaper_core::{
     Actor, BulkAction, BulkEdit, BulkInput, Correspondent, Document, DocumentInput,
     DocumentSelection, FileNames, ImportTarget, ImportValues, NoteFormat, NoteInput, SharingInput,
-    Tag, TagInput, Trigger, Workflow, WorkflowActionInput, WorkflowInput, WorkflowRuns,
-    WorkflowTriggerInput,
+    Tag, TagInput, Trash, Trigger, VersionMerge, Workflow, WorkflowActionInput, WorkflowInput,
+    WorkflowRuns, WorkflowTriggerInput,
 };
 use depaper_database::System;
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
+use depaper_storage::MediaStore;
 use importer::{Importer, Working};
 
 const UPDATED: i32 = 3;
@@ -97,6 +98,8 @@ on_every_system! {
         let test = &importer.test;
         let working = importer.start().await;
         let worker = WorkflowRuns::new(working.imports.clone());
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let trash = Trash::new(test.archive.clone(), media, None, None);
         let [one, two] = [
             import(&importer, &working, "one.txt").await,
             import(&importer, &working, "two.txt").await,
@@ -106,7 +109,7 @@ on_every_system! {
         let label = test.create::<Correspondent>(named("Bank")).await.object.label.id;
         let (anna, _) = test.user("anna", &["view_document"]).await;
         let (root, _) = test
-            .user("root", &["view_document", "change_document", "view_correspondent"])
+            .user("root", &["view_document", "change_document", "delete_document", "view_correspondent"])
             .await;
 
         // Nothing waits as long as no workflow is for this event.
@@ -172,6 +175,19 @@ on_every_system! {
         started("a name for a version", 1).await;
         test.archive.move_version_to_trash(&test.system, one, version).await.unwrap();
         started("a version goes", 1).await;
+        trash.restore(&test.system, &[version]).await.unwrap();
+        started("a version comes back", 1).await;
+        let other = import(&importer, &working, "other.txt").await;
+        let merge = VersionMerge {
+            documents: vec![one, other],
+            root: one,
+            label: None,
+            trigger: Trigger::ApiUpload,
+        };
+        let task = working.imports.start_version_merge(&root, &merge).await.unwrap();
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        started("another document becomes a version", 1).await;
 
         // Whoever has changed one document does not wait behind a large change from before.
         retitle(test, two, "Large change").await;
@@ -187,6 +203,14 @@ on_every_system! {
         started("an import", 0).await;
         test.archive.move_to_trash(&test.system, two).await.unwrap();
         started("the trash", 0).await;
+        trash.restore(&test.system, &[two]).await.unwrap();
+        started("the way back", 0).await;
+        // A change from before the trash is not lost.
+        retitle(test, two, "Private").await;
+        test.archive.move_to_trash(&test.system, two).await.unwrap();
+        started("a change before the trash", 0).await;
+        trash.restore(&test.system, &[two]).await.unwrap();
+        started("the way back after a change", 1).await;
 
         // Workflows count as they are at the run.
         retitle(test, one, "Before the workflow is off").await;
@@ -229,6 +253,68 @@ on_every_system! {
     }
 
     /// The example of docs/migration.md: a tag takes a document away from a group.
+    async fn two_servers_share_the_work(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let working = importer.start().await;
+        let mut ids = Vec::new();
+        for number in 0..12 {
+            ids.push(import(&importer, &working, &format!("{number}.txt")).await);
+        }
+        let seen = test.tag("Seen", None).await;
+        let tag = vec![action(ASSIGN, &[("assign_tags", seen)])];
+        let id = workflow(test, "Seen", updated(&[]), tag).await;
+        for document in &ids {
+            retitle(test, *document, "Mine").await;
+        }
+        let [one, two] = [(); 2].map(|()| WorkflowRuns::new(working.imports.clone()));
+        let (one, two) = tokio::join!(one.run_waiting(), two.run_waiting());
+        assert!(one.is_ok() && two.is_ok(), "{one:?}, {two:?}");
+        let mut all = runs(test).await;
+        all.sort_unstable();
+        let expected: Vec<_> = ids.iter().map(|document| (id, Some(*document))).collect();
+        assert_eq!(all, expected);
+        working.stop().await;
+    }
+
+    /// A user locks the document, and then writes the event. The worker has the same order, also
+    /// if its workflow has nothing to change. Otherwise each waits for the other one.
+    async fn the_worker_does_not_stop_a_user(database: TestDatabase) {
+        // SQLite has one writer at a time.
+        if database.settings.system() == System::Sqlite {
+            return;
+        }
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let working = importer.start().await;
+        let id = import(&importer, &working, "one.txt").await;
+        workflow(test, "Every change", updated(&[]), vec![action(REMOVE, &[])]).await;
+        retitle(test, id, "Mine").await;
+
+        let mut change = test.database.begin().await.unwrap();
+        let lock = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new("depaper_documents"))
+            .and_where(Expr::col(Alias::new("id")).eq(id))
+            .lock(LockType::Update)
+            .take();
+        change.fetch_all::<(i64,)>(&lock).await.unwrap();
+        let worker = WorkflowRuns::new(working.imports.clone());
+        let work = tokio::spawn(async move { worker.run_waiting().await.unwrap() });
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(!work.is_finished());
+        let event = Query::update()
+            .table(Alias::new("depaper_workflow_events"))
+            .value(Alias::new("stamp"), Expr::col(Alias::new("stamp")).add(1))
+            .and_where(Expr::col(Alias::new("document_id")).eq(id))
+            .take();
+        change.execute(&event).await.unwrap();
+        change.commit().await.unwrap();
+        assert_eq!(work.await.unwrap(), 1);
+        assert_eq!(runs(test).await.len(), 1);
+        working.stop().await;
+    }
+
     async fn a_document_becomes_private(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;

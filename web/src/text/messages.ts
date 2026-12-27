@@ -694,6 +694,15 @@ export interface Messages {
   'delete-confirm': undefined;
   'document-deleted': { title: string | number };
   'open-trash': undefined;
+  'suggestions-ask': undefined;
+  'suggestions-asking': undefined;
+  'suggestions-again': undefined;
+  'suggestions-count': { count: number };
+  'suggestions-none-left': undefined;
+  'suggestions-failed': undefined;
+  'suggestions-for': { field: string | number };
+  'suggestion-back': { name: string | number };
+  'suggestions-more': { count: string | number };
   'delete-not-owner': undefined;
   'delete-may-not': undefined;
   'delete-question': { count: number };
@@ -1359,4 +1368,17 @@ export interface Messages {
   'right-tasks-note': undefined;
   'right-configuration-warning': undefined;
   'right-workflows-warning': undefined;
+  'global-search': undefined;
+  'global-search-list': undefined;
+  'global-search-mail-accounts': undefined;
+  'global-search-mail-rules': undefined;
+  'global-search-wait': undefined;
+  'global-search-empty': undefined;
+  'global-search-failed': undefined;
+  'global-search-count': { count: number };
+  'global-search-edit': { name: string | number };
+  'global-search-download': { name: string | number };
+  'global-search-rename': { group: string | number };
+  'search-completions': undefined;
+  'search-completion-count': { count: number };
 }

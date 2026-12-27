@@ -35,6 +35,8 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
         .env("DEPAPER_PTAH", ptah_program())
         .env("PAPERLESS_SECRET_KEY", random_password())
         .env("PAPERLESS_MEDIA_ROOT", media)
+        // This job runs every ten minutes, and so in the middle of any test.
+        .env("PAPERLESS_EMAIL_TASK_CRON", "disable")
         .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
         .env("PAPERLESS_PORT", "0");
     let server = match settings {

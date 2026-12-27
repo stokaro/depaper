@@ -2364,6 +2364,103 @@
         ],
         "type": "object"
       },
+      "GlobalSearch": {
+        "properties": {
+          "correspondents": {
+            "items": {
+              "$ref": "#/components/schemas/Correspondent"
+            },
+            "type": "array"
+          },
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/CustomField"
+            },
+            "type": "array"
+          },
+          "document_types": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentType"
+            },
+            "type": "array"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/SearchDocument"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array"
+          },
+          "mail_accounts": {
+            "items": {
+              "$ref": "#/components/schemas/MailAccount"
+            },
+            "type": "array"
+          },
+          "mail_rules": {
+            "items": {
+              "$ref": "#/components/schemas/MailRule"
+            },
+            "type": "array"
+          },
+          "saved_views": {
+            "items": {
+              "$ref": "#/components/schemas/SavedView"
+            },
+            "type": "array"
+          },
+          "storage_paths": {
+            "items": {
+              "$ref": "#/components/schemas/StoragePath"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "type": "array"
+          },
+          "workflows": {
+            "items": {
+              "$ref": "#/components/schemas/Workflow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "documents",
+          "saved_views",
+          "tags",
+          "correspondents",
+          "document_types",
+          "storage_paths",
+          "users",
+          "groups",
+          "custom_fields",
+          "mail_accounts",
+          "mail_rules",
+          "workflows"
+        ],
+        "type": "object"
+      },
       "Group": {
         "properties": {
           "id": {
@@ -6951,6 +7048,26 @@
         ],
         "type": "object"
       },
+      "SearchDocument": {
+        "properties": {
+          "created": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created"
+        ],
+        "type": "object"
+      },
       "SearchHit": {
         "description": "Why a document is in the result of a search",
         "properties": {
@@ -7160,6 +7277,18 @@
         },
         "required": [
           "task_type"
+        ],
+        "type": "object"
+      },
+      "StartedMailFetch": {
+        "properties": {
+          "result": {
+            "description": "Always `OK`. The list of tasks has the result later",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
         ],
         "type": "object"
       },
@@ -16382,6 +16511,86 @@
         ]
       }
     },
+    "/api/mail_accounts/{id}/process/": {
+      "post": {
+        "operationId": "mail_accounts_process_process",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedMailFetch"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      }
+    },
     "/api/mail_rules/": {
       "get": {
         "operationId": "mail_rules_list",
@@ -17763,6 +17972,157 @@
         ],
         "tags": [
           "saved_views"
+        ]
+      }
+    },
+    "/api/search/": {
+      "get": {
+        "operationId": "search_search",
+        "parameters": [
+          {
+            "description": "Three to 4,096 characters to find",
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search only document titles and object names",
+            "in": "query",
+            "name": "db_only",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalSearch"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/search/autocomplete/": {
+      "get": {
+        "operationId": "search_autocomplete_autocomplete",
+        "parameters": [
+          {
+            "description": "The start of a word",
+            "in": "query",
+            "name": "term",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many words, 10 by default and at most 1,000",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "search"
         ]
       }
     },

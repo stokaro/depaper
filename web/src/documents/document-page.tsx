@@ -72,6 +72,7 @@ import type { NotesSectionProps } from './sections/notes.tsx';
 import { useCustomFields } from './use-custom-fields.ts';
 import { useDocumentForm } from './use-document-form.ts';
 import { useNotes } from './use-notes.ts';
+import { useSuggestions } from './use-suggestions.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
 const loadPreview = async () => (await import('../viewer/file-preview.tsx')).FilePreview;
@@ -289,6 +290,7 @@ function DocumentView({
   // The server knows the rules. It says for each document what this user may do with it.
   const access = isGone ? undefined : document.user_access;
   const mayChange = access?.change === true;
+  const suggestions = useSuggestions(document, names.tag, mayChange);
   const notes = useNotes(document);
   const forgetNote = useUnsaved(notes.hasDraft, `/documents/${id}`);
   const duplicates = document.duplicate_documents;
@@ -412,6 +414,7 @@ function DocumentView({
                     fields={fields}
                     seenFields={seen}
                     mayChange={mayChange}
+                    suggestions={suggestions}
                   />
                 )}
                 {isPhone && buttons && (

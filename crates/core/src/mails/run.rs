@@ -1,7 +1,7 @@
 //! The work with one account: the folders, the searches and the mails.
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::Instant;
 
 use depaper_database::escaped;
 use depaper_mail::{Mailbox, PIECE, Search};
@@ -12,7 +12,7 @@ use jiff::{Timestamp, ToSpan};
 use super::files::Letters;
 use super::known::{Strangers, letter_of, move_known, sorted, without_known};
 use super::row::{Letter, MailEnd, Origin, Place, about_lost, hold_origin};
-use super::{Fetch, Mailroom, Taken, Tried, Trouble};
+use super::{Fetch, Mailroom, Open, Tried, Trouble};
 use crate::import::{Incoming, blocking};
 use crate::mail_rule::APPLE;
 use crate::object::{Found, repeated};
@@ -23,9 +23,6 @@ const LARGEST_MAIL: u64 = 256 << 20;
 
 /// The most files of one mail. They are all open at the same time.
 const MOST_FILES: usize = 500;
-
-/// How often a fetch looks whether there is room.
-const LOOK: Duration = Duration::from_secs(1);
 
 /// So many headers come with one command.
 const HEADERS_AT_ONCE: usize = 500;
@@ -46,8 +43,11 @@ pub(super) struct Run<'a> {
     pub charset: String,
     pub login: depaper_mail::MailLogin,
     pub mailbox: Option<Mailbox>,
-    pub taken: Taken,
+    pub open: Open,
     pub fetch: Fetch,
+    pub start: Instant,
+    /// Whether this fetch has worked with a mail.
+    pub has_begun: bool,
     /// The mails with fewer bytes than the server has said.
     pub shorter: u64,
 }
@@ -101,24 +101,27 @@ impl Run<'_> {
         let search = search_of(rule, &self.room.imports.settings().time_zone);
         let charset = self.charset.clone();
         let mut uids = self.mailbox().search(&search, &charset).await?;
-        uids.retain(|uid| !self.taken.contains(&(rule.folder.clone(), *uid)));
+        let taken = self.open.taken.entry(rule.folder.clone()).or_default();
+        uids.retain(|uid| taken.get(uid).is_none_or(|taken| *taken == rule.id));
         let new = self.new_mails(rule, validity, &uids).await?;
         // Also the ones that a problem stops are for this rule.
-        let taken = new.iter().map(|uid| (rule.folder.clone(), *uid));
-        self.taken.extend(taken);
+        let taken = self.open.taken.entry(rule.folder.clone()).or_default();
+        taken.extend(new.iter().map(|uid| (*uid, rule.id)));
 
         let mut broken = 0;
         let mut skipped = 0;
         let mut rest = new.into_iter().peekable();
         while let Some(uid) = rest.peek().copied() {
-            if !self.room.has_room().await? {
-                // A server ends a connection that is silent for long.
-                if let Some(mailbox) = self.mailbox.take() {
-                    mailbox.close().await;
-                }
-                while !self.room.has_room().await? {
-                    tokio::time::sleep(LOOK).await;
-                }
+            if self.open.failed.contains(&(rule.id, uid)) {
+                rest.next();
+                continue;
+            }
+            let has_room = self.room.has_room(self.origin.account, 1).await?;
+            let is_over = self.has_begun && self.start.elapsed() >= self.room.turn;
+            if is_over || !has_room {
+                self.fetch.is_open = true;
+                self.fetch.has_room = has_room;
+                return Ok(());
             }
             let place = Place {
                 folder: rule.folder.clone(),
@@ -154,12 +157,14 @@ impl Run<'_> {
                 // it again.
                 Err(trouble) => {
                     skipped += 1;
+                    self.open.failed.insert((rule.id, uid));
                     let (rule, folder) = (escaped(&rule.name), escaped(&rule.folder));
                     let words = format!("rule {rule}: the mail {uid} in {folder}: {trouble}");
                     self.fetch.problems.push(words);
                 }
             }
             broken = 0;
+            self.has_begun = true;
             rest.next();
         }
         Ok(())
@@ -298,7 +303,8 @@ impl Run<'_> {
         if chosen.is_empty() {
             let Letters { place, letter, .. } = &letters;
             // A later rule of this run can want it.
-            self.taken.remove(&(place.folder.clone(), uid));
+            let taken = self.open.taken.get_mut(&place.folder);
+            taken.map(|taken| taken.remove(&uid));
             return self
                 .end(
                     rule.id,
@@ -313,6 +319,7 @@ impl Run<'_> {
         if room.queue(&self.origin, &letters, chosen, &lost).await? {
             self.fetch.mails += 1;
             self.fetch.files += files;
+            self.open.has_files = true;
         }
         Ok(())
     }
