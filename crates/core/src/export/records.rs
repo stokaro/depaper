@@ -58,6 +58,12 @@ impl Records<'_> {
         for (name, form) in CONFIGURATION {
             let value = saved.remove(name);
             self.out.has_secrets |= form == Form::Secret && value.is_some();
+            let value = match value {
+                Some(stored) if form == Form::Secret && crate::secret::is_sealed(&stored) => self
+                    .out
+                    .secret(&stored, &crate::configuration::key_place(name), name),
+                other => other,
+            };
             fields.push((name, Field::stored(value)));
         }
         let mut record = Record::new("paperless.applicationconfiguration", 1, fields);

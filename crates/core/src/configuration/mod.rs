@@ -21,6 +21,7 @@ use tokio::sync::OwnedSemaphorePermit;
 
 use crate::import::blocking;
 use crate::object::repeated;
+use crate::secret::{Place, Secret, is_sealed};
 use crate::{Action, Actor, Archive, Error, Imports, Kind, Problems, Right};
 pub(crate) use effect::{Effect, Saved};
 pub use fields::{CONFIGURATION, Form};
@@ -52,11 +53,47 @@ pub struct NewLogo {
 /// the same time wait for each other and do not block each other.
 type Rows = BTreeMap<&'static str, Option<String>>;
 
+pub(crate) fn key_place(name: &str) -> Place {
+    Place::new(TABLE, 1, name, &[])
+}
+
 fn right(action: Action) -> Right {
     Right::To(action, Kind::Configuration)
 }
 
 impl Archive {
+    /// Protect keys from a takeover or an older installation. Keep a key
+    /// that cannot be opened, so restoring the server key still works.
+    pub async fn seal_configuration(&self) -> Result<(), Error> {
+        let seal = self.seal()?;
+        let mut transaction = self.database().begin().await?;
+        let keys = CONFIGURATION
+            .iter()
+            .filter_map(|(name, form)| (*form == Form::Secret).then_some(*name));
+        let query = Query::select()
+            .columns(["name", "value"].map(Alias::new))
+            .from(Alias::new(TABLE))
+            .and_where(Expr::col(Alias::new("name")).is_in(keys))
+            .lock(depaper_database::sea_query::LockType::Update)
+            .take();
+        let stored: Vec<(String, String)> = transaction.fetch_all(&query).await?;
+        for (name, value) in stored {
+            let place = key_place(&name);
+            if is_sealed(&value) {
+                if seal.open(&value, &place).is_err() {
+                    tracing::warn!(
+                        "cannot read {name}. Restore PAPERLESS_SECRET_KEY or enter the API key again"
+                    );
+                }
+            } else if Form::Secret.shown(&value) != Value::Null {
+                let encrypted = seal.close(&Secret::new(value), &place)?;
+                write(&mut transaction, &name, Some(&encrypted)).await?;
+            }
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// All settings with their values, in the order of the API. A secret is only
     /// a mask.
     pub async fn configuration(&self, actor: &Actor) -> Result<Vec<(&'static str, Value)>, Error> {
@@ -142,6 +179,13 @@ impl Imports {
                 continue;
             }
             match form.read(name, value) {
+                Ok(New::Value(text)) if form == Form::Secret => {
+                    let stored = self
+                        .archive()
+                        .seal()?
+                        .close(&Secret::new(text), &key_place(name))?;
+                    changes.insert(name, Some(stored));
+                }
                 Ok(New::Value(text)) => _ = changes.insert(name, Some(text)),
                 Ok(New::Nothing) if saved.contains_key(name) => _ = changes.insert(name, None),
                 Ok(New::Nothing | New::Unchanged) => {}

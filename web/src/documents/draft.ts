@@ -31,12 +31,15 @@ function same(left: unknown, right: unknown): boolean {
  * The values as lists, if the entries of all of them can be merged. Null is an empty list. A field that is
  * missing is no list: whether it goes away or gets another entry is a question for the user.
  */
-function lists<Values extends unknown[]>(
-  ...values: Values
-): { [Place in keyof Values]: unknown[] } | undefined {
+function lists(name: PropertyKey, base: unknown, own: unknown, stored: unknown): unknown[] | undefined {
+  const values = [base, own, stored];
   const isList = (value: unknown) => value === null || Array.isArray(value);
   if (!values.every(isList) || !values.some(Array.isArray)) return undefined;
-  return values.map((value) => value ?? []) as { [Place in keyof Values]: unknown[] };
+  const result = merged(values[0] ?? [], values[1] ?? [], values[2] ?? []);
+  // No columns means the usual fields. Ask before a concurrent change replaces that choice,
+  // or two removals together would bring back all the usual columns.
+  if (name === 'display_fields' && [...values, result].some((value) => !value?.length)) return undefined;
+  return result;
 }
 
 const names = <Fields extends object>(fields: Partial<Fields>) => Object.keys(fields) as (keyof Fields)[];
@@ -68,11 +71,11 @@ export function edit<Fields extends object, Name extends keyof Fields>(
 
 /**
  * The fields that somebody else has saved while the user was changing them.
- * A list has no conflict, because its entries are merged.
+ * Ordinary lists have no conflict, because their entries are merged.
  */
 export function conflicts<Fields extends object>({ stored, edits, bases }: Draft<Fields>): (keyof Fields)[] {
   return names(edits).filter(
-    (name) => !same(stored[name], bases[name]) && !lists(bases[name], edits[name], stored[name]),
+    (name) => !same(stored[name], bases[name]) && !lists(name, bases[name], edits[name], stored[name]),
   );
 }
 
@@ -108,9 +111,9 @@ export function refresh<Fields extends object>(
     if (isSent && same(now[name], sent[name])) continue;
     const base = (isSent ? sent[name] : draft.bases[name]) as Fields[keyof Fields];
     const [own, stored] = [now[name], answer[name]];
-    const all = lists(base, own, stored);
+    const all = lists(name, base, own, stored);
     if (all) {
-      next = edit(next, name, merged(...all) as Fields[keyof Fields]);
+      next = edit(next, name, all as Fields[keyof Fields]);
       continue;
     }
     // Two people have added the same field, and this user has not typed a value yet.

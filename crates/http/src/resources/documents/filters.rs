@@ -228,6 +228,6 @@ fn files_and_sharing(filters: &mut Filters<'_, Document>) {
     filters.text("mime_type", text, Document::with_mime_type);
     let text = "Whether another document has the same first file, also one in the trash";
     filters.boolean("has_duplicates", text, Document::has_duplicates);
-    let text = "The ID of a user: the documents of this user that others can see through a grant";
-    filters.number("shared_by__id", text, Document::shared_by);
+    let text = "Comma-separated owner IDs for documents shared with another user or group";
+    filters.numbers("shared_by__id", text, Document::shared_by);
 }

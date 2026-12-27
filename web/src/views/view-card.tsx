@@ -84,6 +84,8 @@ export const ViewCard = memo(function ViewCard({
     const { stored } = draft ?? { stored: fieldsOf(view) };
     const { [field]: one } = stored;
     if (one === null || isUnclear(one)) return text(field === 'display_mode' ? 'form-usual' : 'no-value');
+    if (field === 'display_fields')
+      return stored.display_fields.map(nameOf).join(', ') || text('columns-usual');
     if (field === 'icon') return text(pictureTexts[one as PictureName]);
     return field === 'display_mode' ? text(formNames[one as Form]) : String(one);
   };
@@ -117,24 +119,26 @@ export const ViewCard = memo(function ViewCard({
         </span>
       </header>
       {isFixed && <p className={styles.hint}>{text('view-fixed')}</p>}
-      {openQuestions(draft).map((field) => (
-        <Message
-          key={field}
-          kind="alarm"
-          actions={
-            <>
-              <ActionButton onPress={() => draft && edit(view, field, draft.stored[field])}>
-                {text('conflict-take')}
-              </ActionButton>
-              <ActionButton onPress={() => insist(id, field)}>{text('conflict-keep')}</ActionButton>
-            </>
-          }
-        >
-          {text('label-conflict-value', { field: text(fieldNames[field]), value: inWords(field) })}
-          {' – '}
-          {text('view-conflict')}
-        </Message>
-      ))}
+      {isFixed && draft && <ActionButton onPress={() => forget(id)}>{text('discard')}</ActionButton>}
+      {!isFixed &&
+        openQuestions(draft).map((field) => (
+          <Message
+            key={field}
+            kind="alarm"
+            actions={
+              <>
+                <ActionButton onPress={() => draft && edit(view, field, draft.stored[field])}>
+                  {text('conflict-take')}
+                </ActionButton>
+                <ActionButton onPress={() => insist(id, field)}>{text('conflict-keep')}</ActionButton>
+              </>
+            }
+          >
+            {text('label-conflict-value', { field: text(fieldNames[field]), value: inWords(field) })}
+            {' – '}
+            {text('view-conflict')}
+          </Message>
+        ))}
       <div className={styles.fieldsOfCard}>
         <TextInputField
           label={text('name')}

@@ -51,7 +51,7 @@ const COMMANDS: [Entry; 19] = [
     here::<Consumer>(),
     here::<LearnCommand>(),
     here::<Exporter>(),
-    missing("document_fuzzy_match", 214),
+    here::<crate::fuzzy::Fuzzy>(),
     missing("document_importer", 144),
     missing("document_llmindex", 211),
     missing("document_retagger", 192),

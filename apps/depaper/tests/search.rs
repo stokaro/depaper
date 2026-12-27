@@ -235,3 +235,69 @@ async fn the_command_has_the_exit_codes_of_the_old_one() {
     let log = failure(&mut archive.program(&["document_index", "reindex"]));
     assert!(log.contains("depaper-search"), "{log}");
 }
+
+mod terminal;
+
+#[tokio::test]
+async fn fuzzy_matches_go_to_the_trash_only_after_confirmation() {
+    let archive = Archive::with_documents(4).await;
+    archive.test.run_sql(
+        "UPDATE depaper_document_texts SET content = CASE file_id WHEN 4 THEN '' ELSE 'A letter' END"
+    ).await;
+    let name = "document_fuzzy_match";
+    let table = |options: &[&str]| {
+        let output = archive.program(&[name]).args(options).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let before = table(&["--ratio", "100"]);
+    assert_eq!(before.matches("100.0%").count(), 3);
+    assert!(before.contains("#1 Letter\t#2 Letter"));
+    assert_eq!(table(&["--processes", "1"]), before);
+    assert!(
+        table(&["--url", "https://dms.example.test"])
+            .contains("https://dms.example.test/documents/3/details")
+    );
+    for options in [
+        vec![name, "--ratio", "101"],
+        vec![name, "--processes", "0"],
+        vec![name, "--delete"],
+    ] {
+        assert_eq!(archive.run(&options).0, Some(1));
+    }
+    let mut prompt = terminal::Terminal::start(&archive.program(&[name, "--delete"]));
+    prompt.answer("[y/N]", "n");
+    assert!(prompt.end().0);
+    // Recognition can replace the text while the administrator reads the table.
+    let mut prompt = terminal::Terminal::start(&archive.program(&[name, "--delete"]));
+    prompt.wait_for("[y/N]");
+    archive
+        .test
+        .run_sql("UPDATE depaper_document_texts SET content = 'Different' WHERE file_id = 1")
+        .await;
+    prompt.answer("", "yes");
+    assert!(!prompt.end().0);
+    archive
+        .test
+        .run_sql("UPDATE depaper_document_texts SET content = 'A letter' WHERE file_id = 1")
+        .await;
+    assert_eq!(table(&["--delete", "--yes"]), before);
+    assert!(table(&[]).contains("No matching pairs."));
+    let mut server = Server::run(&mut archive.program(&["serve"]));
+    let address = server.wait_for("listening on ");
+    let ids = |path| {
+        let answer = archive.get(&address, path);
+        let mut ids: Vec<_> = answer["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["id"].as_i64().unwrap())
+            .collect();
+        ids.sort_unstable();
+        ids
+    };
+    assert_eq!(ids("/api/documents/"), [1, 4]);
+    assert_eq!(ids("/api/trash/"), [2, 3]);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}

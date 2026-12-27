@@ -61,6 +61,14 @@ const placesIn = (preferences: Json): StoredPlaces => ({
   order: readPreference(preferences, 'saved_views.sidebar_views_sort_order'),
 });
 
+function lostPlaces({ shown, order }: Places, before: Views | undefined, now: Views) {
+  return [...(before ?? [])].flatMap(([id, view]) =>
+    !now.has(id) && (shown.sidebar.has(id) || shown.dashboard.has(id) || order?.includes(id))
+      ? [view.name]
+      : [],
+  );
+}
+
 const nothing: Saved = { failures: new Map(), places: undefined };
 
 /** Everything that the user has changed on the page with all views, and the way to the server. */
@@ -84,7 +92,8 @@ export function useViewsForm(views: Views | undefined) {
     const next = refreshAll(drafts, views);
     setDrafts(next.drafts);
     setPlaces(placesAmong(entered, views));
-    if (next.lost.length) setLost([...lost, ...next.lost]);
+    const gone = [...next.lost, ...lostPlaces(entered, seen, views)];
+    if (gone.length) setLost([...new Set([...lost, ...gone])]);
   }
 
   const remember = (view: View) =>
@@ -109,6 +118,7 @@ export function useViewsForm(views: Views | undefined) {
     keep(id, latest);
     if (conflicts(latest).length || isIncomplete(latest)) throw new Undecided();
     if (!isChanged(latest)) return;
+    if (now.user_can_change === false) throw new Undecided();
     try {
       const saved = body(await api.PATCH('/api/saved_views/{id}/', { ...place, body: requestOf(latest) }));
       if ('name' in saved) remember(saved);
@@ -138,7 +148,13 @@ export function useViewsForm(views: Views | undefined) {
       if (!hasNewPlaces(places)) return { failures, places: undefined };
       try {
         const stored = placesIn(preferences.current());
-        await preferences.change(placeChanges(places, stored), { isEntry: true });
+        // A switch can be the only change. Read the views before dropping the names of those switches.
+        const current = await queries.fetchQuery({ ...viewsQuery, staleTime: 0 });
+        const gone = lostPlaces(places, views, current);
+        if (gone.length) setLost((before) => [...new Set([...before, ...gone])]);
+        const remaining = placesAmong(places, current);
+        if (hasNewPlaces(remaining))
+          await preferences.change(placeChanges(remaining, stored), { isEntry: true });
         setPlaces(noPlaces);
         return { failures, places: undefined };
       } catch (error) {
@@ -193,7 +209,7 @@ export function useViewsForm(views: Views | undefined) {
     lost,
     isSaving: saving.isPending,
     /** The last save was complete, and nothing has changed since. */
-    isDone: last.isDone && !hasChanges,
+    isDone: last.isDone && !lost.length && !hasChanges,
     failures: last.failures,
     placesError: hasNewPlaces(places) ? last.places : undefined,
     edit,

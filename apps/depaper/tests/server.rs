@@ -427,7 +427,9 @@ async fn a_secret_of_the_configuration_stays_and_is_nowhere_to_see() {
         .take();
     let mut connection = database.connection().await.unwrap();
     let stored: Vec<(String,)> = connection.fetch_all(&read).await.unwrap();
-    assert_eq!(stored, [(json!(secret).to_string(),)]);
+    assert_eq!(stored.len(), 1);
+    let value = &stored[0].0;
+    assert!(value.starts_with("sealed:1:") && !reveals(value, &secret));
 }
 
 #[tokio::test]

@@ -187,6 +187,7 @@ export const hideable = (
 
 /** Addresses of older versions, below the first slash. */
 export const olderAddresses: Record<string, string> = {
+  admin: '/settings',
   tags: '/attributes/tags',
   correspondents: '/attributes/correspondents',
   documenttypes: '/attributes/documenttypes',

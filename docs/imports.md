@@ -118,7 +118,7 @@ The server checks the values when the source gives them, and refuses a wrong one
 
 ### The date on the paper
 
-Depaper takes the first date in the text that counts. A letter from last year gets the date of last year, also if it was scanned today.
+Among the first three usable dates, Depaper prefers a letter heading, such as a date after a place and comma, a date label or a date alone near the top. It gives less weight to dates of birth, orders and payments. Without a clue it takes the first date. The labels are available for English, French, German, Spanish, Italian, Portuguese, Dutch and Russian. A letter from last year gets the date of last year, also if it was scanned today.
 
 A date counts if it is in the calendar, after the year 1900, not after today in the time zone of the server, and not in `PAPERLESS_IGNORE_DATES`. Depaper goes over all others and reads on.
 
@@ -147,7 +147,7 @@ Depaper compares the SHA-256 checksum with the originals and archive files of al
 - By default, the file becomes a second document. Both list each other in `duplicate_documents`, and the log has a warning.
 - With `PAPERLESS_CONSUMER_DELETE_DUPLICATES=true`, the import fails, the file is deleted, and the task names the document that has the file already. This is also right for uploads at the same moment: one of them becomes the document. The task does not show the number and the title of a document that its reader cannot see.
 
-**With this setting, the only copy can be in the [trash](trash.md).** Then the new file is deleted, and the old one goes too when somebody empties the trash or after 30 days. A reader who may see the document finds a sentence about it in the task, and `duplicate_in_trash` is `true`. Restore the document, or empty the trash and send the file again. If the document goes for good while the import runs, the file becomes a new document, and nothing is lost.
+**With this setting, the only copy can be in the [trash](trash.md).** Then the new file is deleted, and the old one goes too when somebody empties the trash or after 30 days. The task names the deleted document only for people who can see it in their own trash. They see `duplicate_in_trash` set to `true`. A former recipient of a shared document sees only that a deleted document has the same file. Restoring it makes its name and number visible again to readers with access. Restore the document, or empty the trash and send the file again. If the document goes for good while the import runs, the file becomes a new document, and nothing is lost.
 
 ### A new version of a document
 

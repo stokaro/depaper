@@ -179,7 +179,7 @@ Text recognition has the same step. Tesseract adds signs for the direction (U+20
 
 ### Picture files
 
-The crate `uturis-picture` of [Uturis](https://github.com/stokaro/uturis) reads all picture files except HEIC. Uturis is a project of Stokaro under the MIT License, and ArcForge uses it too. The crates are not on crates.io, so `Cargo.toml` names one commit. The code for TIFF files, which was here before, went there, and Depaper has no copy of it ([#408](https://github.com/stokaro/depaper/issues/408)).
+The crate `uturis-picture` of [Uturis](https://github.com/stokaro/uturis) reads all picture files except HEIC. Uturis is a project of Stokaro under the MIT License, and ArcForge uses it too. The crates are not on crates.io, so `Cargo.toml` names one commit. The TIFF decoder and SVG renderer live there. Depaper still checks which content a logo can have and sets its size ([#408](https://github.com/stokaro/depaper/issues/408)).
 
 The crate gives the pixels, the facts of the file, and what is missing. The rest is here, in `crates/processing/src/job/picture_file.rs`:
 
@@ -493,7 +493,7 @@ This is a technical summary and not legal advice.
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |
-| `resvg`, `usvg`, `tiny-skia` | 0.51.0, 0.51.0, 0.12.0 | MIT or Apache-2.0, `tiny-skia` BSD-3-Clause | linked, draw a logo in the format SVG. They need `arrayref` under the BSD-2-Clause license. |
+| `resvg`, `usvg`, `tiny-skia` | 0.51.0, 0.51.0, 0.12.0 | MIT or Apache-2.0, `tiny-skia` BSD-3-Clause | linked through Uturis, draw a logo in the format SVG. They need `arrayref` under the BSD-2-Clause license. |
 | Droid Sans Fallback | 8.1.0r7 | Apache-2.0 | two files from the Debian package `fonts-droid-fallback`, 7.5 MB, for PDFs without their fonts |
 | `file` | 5.48 | BSD-2-Clause style | program, own build |
 | ZXing-C++ | not chosen yet | Apache-2.0 | later, with #193 |

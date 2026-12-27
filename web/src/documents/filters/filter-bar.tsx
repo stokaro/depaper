@@ -116,9 +116,9 @@ const menus = {
 function OneOfMenu({ field, ...props }: BarProps & { field: keyof typeof menus }) {
   const { filters, names, counts, onChange } = props;
   const { text } = useLanguage();
-  const { choice, names: own } = readOneOf(filters, field);
+  const { choice, names: own, replaced } = readOneOf(filters, field);
   const menu = menus[field];
-  const write = (next: OneOf) => onChange(own, writeOneOf(field, next));
+  const write = (next: OneOf) => onChange(replaced ?? own, writeOneOf(field, next));
   const isActive = choice.isEmpty || choice.ids.length > 0;
   const [first] = choice.ids;
   const firstName = first === undefined ? undefined : names[field]?.get(first)?.name;

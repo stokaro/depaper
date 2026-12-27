@@ -22,7 +22,7 @@ The first target is the server with its web interface. Desktop and mobile applic
 
 ## Compatibility
 
-Depaper follows the external contracts of paperless-ngx: the REST API, and the formats and names that other programs depend on. The aim is that existing clients and scripts work with Depaper, and that an existing archive can be moved to it.
+Depaper follows the external contracts of [paperless-ngx v3.6.3](docs/decisions/reference-updates.md), including the REST API, and the formats and names that other programs depend on. The aim is that existing clients and scripts work with Depaper, and that an existing archive can be moved to it.
 
 The move goes in one direction. [Exports](docs/export.md) are for backups, and paperless-ngx cannot import an export of Depaper. The way back is the old database, which Depaper does not change, or a backup from before the switch. Both are without everything that was added in Depaper. [The decision about exports](docs/decisions/exports.md) has the reasons.
 

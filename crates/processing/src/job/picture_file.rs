@@ -650,6 +650,46 @@ mod tests {
         data.into_inner()
     }
 
+    #[test]
+    fn a_wide_tile_with_an_unnamed_fourth_sample_keeps_its_colors() {
+        // A two-by-two RGB picture in the top left of one tile. No ExtraSamples tag.
+        let mut file = b"II*\0\x08\0\0\0".to_vec();
+        let bits = 8 + 2 + 11 * 12 + 4;
+        let tile = bits + 8;
+        let entries: [(u16, u16, u32, u32); 11] = [
+            (256, 4, 1, 2),
+            (257, 4, 1, 2),
+            (258, 3, 4, bits),
+            (259, 3, 1, 1),
+            (262, 3, 1, 2),
+            (277, 3, 1, 4),
+            (284, 3, 1, 1),
+            (322, 4, 1, 16),
+            (323, 4, 1, 16),
+            (324, 4, 1, tile),
+            (325, 4, 1, 1024),
+        ];
+        file.extend(11_u16.to_le_bytes());
+        for (tag, kind, count, value) in entries {
+            file.extend(tag.to_le_bytes());
+            file.extend(kind.to_le_bytes());
+            file.extend(count.to_le_bytes());
+            file.extend(value.to_le_bytes());
+        }
+        file.extend([0; 4]);
+        file.extend([8, 0].repeat(4));
+        let mut data = [0; 1024];
+        data[..8].copy_from_slice(&[255, 0, 0, 37, 0, 255, 0, 0]);
+        data[64..72].copy_from_slice(&[0, 0, 255, 98, 1, 2, 3, 255]);
+        file.extend(data);
+        let frame = first_frame(&file, &RULES).unwrap();
+        // Uturis treats the fourth sample as straight alpha. Depaper puts the page on white.
+        assert_eq!(
+            pixels(&frame),
+            [255, 218, 218, 255, 255, 255, 157, 157, 255, 1, 2, 3]
+        );
+    }
+
     /// Changes an entry with one number.
     fn with_entry(mut data: Vec<u8>, tag: Tag, value: u16) -> Vec<u8> {
         let [low, high] = tag.to_u16().to_le_bytes();

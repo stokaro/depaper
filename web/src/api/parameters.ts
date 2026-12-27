@@ -115,7 +115,7 @@ export const documentParameters: Readonly<Record<string, ParameterKind>> = {
   modified__date__lte: 'date',
   mime_type: 'string',
   has_duplicates: 'boolean',
-  shared_by__id: 'integer',
+  shared_by__id: 'string',
   text: 'string',
   title_search: 'string',
   query: 'string',

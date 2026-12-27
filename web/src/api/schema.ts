@@ -6107,8 +6107,8 @@ export interface operations {
                 mime_type?: string;
                 /** @description Whether another document has the same first file, also one in the trash */
                 has_duplicates?: boolean;
-                /** @description The ID of a user: the documents of this user that others can see through a grant */
-                shared_by__id?: number;
+                /** @description Comma-separated owner IDs for documents shared with another user or group */
+                shared_by__id?: string;
                 /** @description The title or the text contains each of these words, also inside of other words. Without `ordering`, the best document of a search is the first one. With `ordering=score`, it is the last one. `score` does not work together with other orders. */
                 text?: string;
                 /** @description The same as `text`, for the title only */

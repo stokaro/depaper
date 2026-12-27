@@ -147,6 +147,12 @@ async fn a_command_without_a_terminal_writes_plain_lines() {
         &["prune_audit_logs", "--no-progress-bar"],
         &["document_archiver", "--no-progress-bar"],
         &["document_thumbnails", "--processes", "1"],
+        &[
+            "document_fuzzy_match",
+            "--processes",
+            "1",
+            "--no-progress-bar",
+        ],
         &["check"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));

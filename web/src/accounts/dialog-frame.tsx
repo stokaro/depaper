@@ -140,13 +140,9 @@ export function AccountDialogFrame({
       title={title}
       isOpen
       onClose={onClose}
+      note={note && <Message kind={isNoteAlarm ? 'alarm' : 'info'}>{note}</Message>}
       actions={
         <>
-          {note && (
-            <div className={styles.note}>
-              <Message kind={isNoteAlarm ? 'alarm' : 'info'}>{note}</Message>
-            </div>
-          )}
           <ActionButton main type="submit" form={formId} isDisabled={isEmpty || isSaving}>
             {text(isSaving ? 'saving' : isNew ? 'create' : 'save')}
           </ActionButton>

@@ -59,7 +59,11 @@ sealed:1:<Base64 of 12 random bytes, the encrypted secret and 16 bytes of a chec
 - **The old data of a takeover has all secrets in clear text**, and so does each backup of it. Depaper does not change the old tables. A stolen database shows nothing only after somebody has removed them. `depaper old-database report` says it.
 - Whoever has the database and the key can read everything. The key is often in the compose file, so do not keep both in one backup that others can read.
 - Whoever controls the running server can read everything.
-- The secret keys of the authenticator apps and the API keys in the [application configuration](../settings.md#application-configuration) are still in clear text. [#426](https://github.com/stokaro/depaper/issues/426) is about them. With a lost key, nobody with a second factor could sign in anymore, so they need a rule of their own.
+- **Second factors ([#426](https://github.com/stokaro/depaper/issues/426)).** We choose A for now. Authenticator secrets and recovery seeds remain readable in the database. Keep database copies private. A lost server key must not lock every administrator out of the archive. Revisit B once there is a local recovery command.
+
+## Configuration keys
+
+Depaper encrypts the three API keys in the [application configuration](../settings.md#application-configuration) on write, with the same seal as mail passwords. Each setting name has a different binding. The first server start seals existing values under a row lock. After a server key change, the warning names the affected setting. Restore the previous server key or enter a replacement API key. An export opens each key for the manifest and reports unreadable ones as missing. Protect the export and older backups as carefully as the live archive.
 
 ## The key
 

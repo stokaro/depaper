@@ -40,6 +40,7 @@ Messages go to the standard error output, line by line and without control chara
 | `changepassword <user>` | Sets a new password for a user. |
 | `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
 | `convert_mariadb_uuid` | Does nothing and ends with 0. Depaper reads both forms of a UUID in an [old database](decisions/takeover.md#mariadb), and its own tables have no column of this type. |
+| `document_fuzzy_match` | [Compare document texts](#find-nearly-identical-documents) and optionally move matches to the trash. |
 | `document_archiver` | Reads the documents that have no archive file, or a lost one, [again](documents.md#reading-a-document-again): the text, the archive file and the thumbnail. `--overwrite` reads all documents, and `--document 15` only this one. |
 | `document_thumbnails` | Draws the thumbnails of all documents again, or of one with `--document 15`. The texts and the archive files stay. |
 | `document_consumer` | Gives the files of the [consumption folder](imports.md#the-consumption-folder) to the server, and goes on with new ones until you stop it. The server does this itself, unless `PAPERLESS_CONSUMER_DISABLE` is on. `document_consumer <folder>` does it with another folder. With `--oneshot`, it ends when the files that are there now are given to the server. A running server does the imports. |
@@ -62,13 +63,20 @@ Messages go to the standard error output, line by line and without control chara
 
 `migrate` and `createsuperuser` accept `--noinput` and `--no-input`.
 
+### Find nearly identical documents
+
+Run `depaper document_fuzzy_match --ratio 85` to list pairs, closest first. The default is 85 percent. Use 100 for equal text. The command compares current versions outside the trash, skips empty text and ignores case. Punctuation becomes spaces. The score is twice the length of the longest common subsequence divided by the combined length. The command holds normalized texts and matching pairs in memory. Doubling the number of documents roughly quadruples the number of comparisons.
+
+`--processes 2` asks for two comparison threads. The default is a quarter of the available processors, at least one. Use `--url https://dms.example.test` for full links and `--no-progress-bar` for quiet progress.
+
+Review the table before using `--delete`. Answer `yes` or `y` to move each higher ID in column B to the trash once. In pairs A–B and B–C, both B and C go, even when A and C differ. Restore mistakes before the trash is emptied. Without a terminal, deletion requires `--yes`, which skips the question.
+
 ## Commands that do not work yet
 
 Each of them prints the issue that brings it, does nothing else, and ends with the exit code 1, also without a terminal. A backup script notices that.
 
 | Command | Issue |
 | --- | --- |
-| `document_fuzzy_match` | [#214](https://github.com/stokaro/depaper/issues/214) |
 | `document_importer` | [#144](https://github.com/stokaro/depaper/issues/144) |
 | `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
 | `document_retagger` | [#192](https://github.com/stokaro/depaper/issues/192) |

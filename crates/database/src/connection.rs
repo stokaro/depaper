@@ -38,8 +38,7 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often somebody who waits for a new connection looks for one that is free again.
 const LOOK_FOR_FREE: Duration = Duration::from_millis(100);
 
-/// How long a server may take for the check of a connection that comes back. PostgreSQL has
-/// this limit only for a connection that somebody has asked without an answer.
+/// How long a server may take for the check of a connection that comes back.
 const RETURN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long a server has for its answer when the pool got no connection.
@@ -370,6 +369,16 @@ impl Database {
                             .execute(connection)
                             .await
                             .map(|_| ())
+                    })
+                });
+                // A canceled query can leave an outstanding response. Bound the
+                // wait for it before SQLx checks the connection for reuse.
+                let pool = pool.after_release(|connection: &mut PgConnection, _| {
+                    Box::pin(async move {
+                        timeout(RETURN_TIMEOUT, connection.ping())
+                            .await
+                            .map_err(|_| sqlx::Error::PoolTimedOut)?
+                            .map(|()| true)
                     })
                 });
                 let options = postgres_options(server);

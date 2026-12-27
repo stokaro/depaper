@@ -13143,11 +13143,11 @@
             }
           },
           {
-            "description": "The ID of a user: the documents of this user that others can see through a grant",
+            "description": "Comma-separated owner IDs for documents shared with another user or group",
             "in": "query",
             "name": "shared_by__id",
             "schema": {
-              "type": "integer"
+              "type": "string"
             }
           },
           {
