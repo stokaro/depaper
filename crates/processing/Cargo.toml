@@ -41,8 +41,8 @@ tempfile = "3.23.0"
 thiserror = "2.0.21"
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
-uturis-base = { git = "https://github.com/stokaro/uturis", rev = "59f3c6e7031d0576cbcbd5cdb84e5b9002896358" }
-uturis-picture = { git = "https://github.com/stokaro/uturis", rev = "59f3c6e7031d0576cbcbd5cdb84e5b9002896358" }
+uturis-base = { git = "https://github.com/stokaro/uturis", rev = "1d0c60c93c4e2da6953eb9c3a3038af279263d46" }
+uturis-picture = { git = "https://github.com/stokaro/uturis", rev = "1d0c60c93c4e2da6953eb9c3a3038af279263d46" }
 
 [dev-dependencies]
 base64 = "0.22.1"
