@@ -1512,6 +1512,8 @@ tasks-dismiss-open = The server did not answer, so nobody knows yet whether the 
 
 # One entry. $time tells two entries with the same name apart, for a screen reader.
 task-entry = { $name }, added { $time }
+# Two entries have the same name and the same time. $number is 1 for the older one.
+task-entry-number = { $name }, added { $time }, number { $number }
 # What the task does. $name is for a type that this version does not know.
 task-type =
     { $type ->

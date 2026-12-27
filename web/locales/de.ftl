@@ -1306,6 +1306,7 @@ tasks-dismiss-failed = Es wurde kein Eintrag ausgeblendet.
 tasks-dismiss-open = Der Server hat nicht geantwortet, also weiß noch niemand, ob die Einträge ausgeblendet sind. Die Liste zeigt es, sobald der Server antwortet.
 
 task-entry = { $name }, hinzugefügt { $time }
+task-entry-number = { $name }, hinzugefügt { $time }, Nummer { $number }
 task-type =
     { $type ->
         [consume_file] Import einer Datei
