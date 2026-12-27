@@ -1,9 +1,11 @@
 //! Tells apart what is mounted at one place, now and later.
 
 use std::fs::File;
+use std::os::fd::AsFd;
 use std::path::Path;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::fs::fstatfs;
 
 const TABLE: &str = "/proc/self/mountinfo";
 
@@ -41,6 +43,30 @@ impl MountTable {
         let (_, writer) = std::io::pipe().unwrap();
         Self(Some(std::os::fd::OwnedFd::from(writer).into()))
     }
+}
+
+/// Whether an open file or folder is on a network share, or on a file system that a
+/// program provides. Then the system does not see what others change there, and the times
+/// come from the clock of another computer. Only Linux can tell it.
+pub fn is_remote(file: impl AsFd) -> bool {
+    const REMOTE: [u32; 9] = [
+        0x6969,      // NFS
+        0x517b,      // SMB
+        0xff53_4d42, // CIFS
+        0xfe53_4d42, // SMB2
+        0x0102_1997, // 9P
+        0x00c3_6400, // Ceph
+        0x5346_414f, // AFS
+        0x786f_4256, // shared folders of VirtualBox
+        0x6573_5546, // FUSE, with the shared folders of Docker Desktop
+    ];
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::unnecessary_cast,
+        reason = "the number has 32 bits, in a type that depends on the machine"
+    )]
+    fstatfs(file).is_ok_and(|system| REMOTE.contains(&(system.f_type as u32)))
 }
 
 /// The number of the mount that this path leads to now. Unlike every look at the path

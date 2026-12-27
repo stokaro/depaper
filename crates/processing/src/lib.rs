@@ -9,6 +9,7 @@
 //! argument is [`CHILD_PROCESS`].
 
 mod child;
+mod ending;
 mod error;
 mod folder;
 mod job;
@@ -26,6 +27,7 @@ mod user_arguments;
 
 pub use child::{CHILD_PROCESS, Rights, Stop, child_process};
 pub use depaper_office::{MailLayout, Missing, Names};
+pub use ending::lacks_end;
 pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, remove_leftovers};
 pub use job::{LogoKind, Property};

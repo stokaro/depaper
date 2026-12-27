@@ -30,21 +30,19 @@ fontdb = { version = "0.24.0", default-features = false, features = ["fs"] }
 heic-rs = { version = "=0.1.4", default-features = false, features = ["std"], optional = true }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 jiff = { version = "1.0.3", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
-lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz"] }
 pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 read-fonts = { version = "0.47.0", features = ["agl", "type1"] }
 resvg = { version = "0.51.0", default-features = false, features = ["fontdb", "raster-images"] }
 rustix = { version = "1.1.6", features = ["fs", "param", "process"] }
-ruzstd = "0.9.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.0"
 tempfile = "3.23.0"
 thiserror = "2.0.21"
-tiff = "0.11.3"
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
-weezl = "0.1.12"
+uturis-base = { git = "https://github.com/stokaro/uturis", rev = "59f3c6e7031d0576cbcbd5cdb84e5b9002896358" }
+uturis-picture = { git = "https://github.com/stokaro/uturis", rev = "59f3c6e7031d0576cbcbd5cdb84e5b9002896358" }
 
 [dev-dependencies]
 base64 = "0.22.1"
@@ -53,6 +51,7 @@ deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9
 deckcraft-render = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
 depaper-slide-pdf = { path = "../slide-pdf" }
 depaper-test-documents = { path = "../test-documents" }
+tiff = "0.11.3"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 
 [[test]]

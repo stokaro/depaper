@@ -583,6 +583,13 @@ missing-pictures =
         [one] A picture is not on the pages: { $names }
        *[other] { $count } pictures are not on the pages: { $names }
     }
+# About a scan or a photo. The names are the numbers of the pages.
+damaged-pages =
+    { $count ->
+        [one] The file is damaged. A part of page { $names } is missing or can be wrong, for example a number. Compare it with the original.
+       *[other] The file is damaged. Parts of { $count } pages are missing or can be wrong, for example a number: { $names }. Compare them with the original.
+    }
+missing-last-pages = The file is damaged, and pages can be missing at its end. Compare the document with the original.
 # About a mail. Depaper never loads a picture from an address in it.
 pictures-on-servers =
     { $count ->

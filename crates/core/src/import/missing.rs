@@ -28,6 +28,10 @@ fn text(missing: Missing) -> Text {
         Missing::Pictures(names) => {
             named(names, |count, names| Text::MissingPictures { count, names })
         }
+        Missing::PartsOfPictures(names) => {
+            named(names, |count, names| Text::DamagedPages { count, names })
+        }
+        Missing::LastPictures => Text::MissingLastPages,
         Missing::Slides { count } => Text::MissingSlides { count },
         Missing::DeletedText => Text::MissingDeletedText,
         Missing::CommentsOnlyInText => Text::OnlyTextComments,
@@ -90,6 +94,20 @@ mod tests {
         assert_eq!(texts(&words(2, &["a", "b"])), expected(2, "a, b"));
         assert_eq!(texts(&words(70, &["a", "b"])), expected(70, "a, b, ..."));
         assert_eq!(texts(&words(70, &[])), expected(70, "..."));
+    }
+
+    #[test]
+    fn a_damaged_scan_names_its_pages() {
+        let list = json!([
+            {"kind": "parts_of_pictures", "count": 2, "names": ["1", "4"]},
+            {"kind": "last_pictures"},
+        ]);
+        let names = "1, 4".into();
+        let expected = [
+            Text::DamagedPages { count: 2, names },
+            Text::MissingLastPages,
+        ];
+        assert_eq!(texts(&list), expected);
     }
 
     #[test]

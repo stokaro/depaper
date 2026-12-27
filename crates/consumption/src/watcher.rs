@@ -97,6 +97,8 @@ pub struct Found {
     /// Below the folder.
     pub name: PathBuf,
     pub identity: Identity,
+    /// For so long, the watcher has seen no change of it.
+    pub still: Duration,
 }
 
 /// What the archive does with a file.
@@ -108,6 +110,9 @@ pub enum Answer {
     Later,
     /// It is not the file that the watcher saw.
     HasChanged,
+    /// It ends in the middle. If nobody changes it, the watcher offers it again after this
+    /// time.
+    WithoutEnd(Duration),
     /// The archive cannot take this file, for this reason. Others can be
     /// possible.
     Refused(String),
@@ -226,8 +231,12 @@ pub struct Watcher<A> {
 
 struct File {
     seen: Seen,
+    /// Nobody has changed it since then.
+    since: Instant,
     state: State,
     was_offered: bool,
+    /// The log says that it waits for its end.
+    lacks_end: bool,
     /// How long it waits for its turn the next time.
     turn: Duration,
     /// How often the archive has forgotten it, always with this size and this time.
@@ -588,8 +597,10 @@ impl<A: Archive> Watcher<A> {
             None => {
                 let file = File {
                     seen,
+                    since: now,
                     state: State::Quiet(now),
                     was_offered: false,
+                    lacks_end: false,
                     turn: TURN,
                     changes: 0,
                 };
@@ -603,6 +614,7 @@ impl<A: Archive> Watcher<A> {
                     file.changes = 0;
                 }
                 if !is_same || is_written && is_quiet {
+                    file.since = now;
                     file.state = State::Quiet(now);
                 }
             }
@@ -813,6 +825,7 @@ impl<A: Archive> Watcher<A> {
         let found = Found {
             name: name.into(),
             identity: seen.identity,
+            still: now - file.since,
         };
         let answer = self.archive.offer(&found, !file.was_offered).await?;
         let is_refused = matches!(answer, Answer::Refused(_));
@@ -826,12 +839,26 @@ impl<A: Archive> Watcher<A> {
         file.state = match answer {
             Answer::Taken => State::Offered,
             Answer::Later | Answer::Refused(_) => State::Again(now + file.turn),
-            Answer::HasChanged => State::Quiet(now),
+            Answer::WithoutEnd(wait) => State::Again(now + wait),
+            Answer::HasChanged => {
+                file.since = now;
+                State::Quiet(now)
+            }
         };
         file.turn = match answer {
             Answer::Later | Answer::Refused(_) => (file.turn * 2).min(COMPARISON),
-            Answer::Taken | Answer::HasChanged => TURN,
+            Answer::Taken | Answer::HasChanged | Answer::WithoutEnd(_) => TURN,
         };
+        if let Answer::WithoutEnd(wait) = answer
+            && !std::mem::replace(&mut file.lacks_end, true)
+        {
+            tracing::info!(
+                "{} has no end yet, as if somebody still writes it. Depaper imports it when the \
+                 end is there, or after {} more seconds without a change",
+                escaped(self.settings.folder.join(name).display()),
+                wait.as_secs()
+            );
+        }
         file.was_offered |= matches!(answer, Answer::Taken | Answer::Later);
         if let Answer::Refused(reason) = answer {
             self.pause = now + REFUSAL;

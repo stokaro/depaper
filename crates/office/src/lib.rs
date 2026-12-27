@@ -67,6 +67,11 @@ pub enum Missing {
     Letters(Names),
     /// Pictures that are not on the pages.
     Pictures(Names),
+    /// Pages of a file with pictures, by their numbers. The file is cut or damaged, so a
+    /// part of the picture is missing there, or it can be wrong.
+    PartsOfPictures(Names),
+    /// The list of the pictures in a file is damaged, so there can be more of them.
+    LastPictures,
     /// Slides that the file only names.
     Slides {
         count: u64,
@@ -215,6 +220,16 @@ impl fmt::Display for Missing {
             // The name can be a path on the computer of the author.
             Self::Pictures(Names { count, .. }) => {
                 write!(out, "not on the pages: {}", counted(*count, "picture"))
+            }
+            Self::PartsOfPictures(Names { count, .. }) => {
+                let count = counted(*count, "page");
+                write!(
+                    out,
+                    "damaged in the file, with a part that is missing or can be wrong: {count}"
+                )
+            }
+            Self::LastPictures => {
+                out.write_str("the list of the pictures is damaged, so pages can be missing")
             }
             Self::Slides { count } => {
                 let count = counted(*count, "slide");

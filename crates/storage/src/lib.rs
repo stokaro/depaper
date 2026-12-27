@@ -97,7 +97,7 @@ pub use identity::Identity;
 pub use lock::{LOCK as MEDIA_LOCK, LOCK_LIMIT, LOCK_RETRY, MediaLock};
 pub use marker::ARCHIVE_MARKER;
 pub use media::{Folder, LoadedFile, MediaStore};
-pub use mounts::mount_of;
+pub use mounts::{is_remote, mount_of};
 pub use names::{bundle_name, default_name, extension, new_thumbnail_name, thumbnail_name};
 pub use removal::{Imported, Removed, Why, invented_name, is_removal_name, removal_identity};
 pub use second_name::{Extra, NameRemoved, SecondName};

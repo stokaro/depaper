@@ -159,6 +159,16 @@ A change writes many rows in parts, and PostgreSQL would plan the statements of 
 - **All other work goes first.** The queue starts a new reading only when nothing else waits. So an upload waits for the document that is being read at this moment, and not for the thousand behind it.
 - **An interruption is repeated.** If the server ends during a reading, the task starts again, up to three times. An orderly stop does not count: the same task waits for the next start. Another end counts only if the attempt had its copy of the original. So if the media folder is on a share that hangs, you can stop and start Depaper as often as you want, and the document does not fail because of this. While the share hangs, the reading waits up to its [time limit](settings.md), and no import runs, because an import needs the media folder too. If the disk of the media folder is not mounted, each task fails with this reason and changes nothing, and a command ends. Start the operation again when the folder is back.
 
+#### TIFF files with wrong pages
+
+Before the change for [#439](https://github.com/stokaro/depaper/issues/439), Depaper showed some TIFF files with wrong pixels, for example a fax with a line that ended too early, or a picture with a palette of an old program. The original is right, and only the archive file, the thumbnail and the text can be wrong. A new reading makes all three again, so the text recognition runs again too, and a text that somebody corrected by hand is replaced, as described above.
+
+- **All TIFF files:** `POST /api/documents/reprocess/` with `{"all": true, "filters": {"mime_type": "image/tiff"}}`
+- **Look first:** `GET /api/documents/?mime_type=image/tiff` lists them, and `POST /api/documents/reprocess/` with `{"documents": [15, 27]}` reads some of them. The list in the interface has "Read again" for the selected documents.
+- **Without the server:** `document_archiver --overwrite --document 15` reads one document. Without a number, it reads all documents of the archive, whatever their type is.
+
+If a file is damaged, the task of the new reading says which pages have a part that is missing or can be wrong.
+
 `crates/core/src/renewal` has the work. `storing.rs` puts the files into their places in this order:
 
 1. A note in `depaper_unfinished_removals` says that the new files belong to nobody.

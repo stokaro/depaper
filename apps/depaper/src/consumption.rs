@@ -113,7 +113,7 @@ impl depaper_consumption::Archive for Inbox {
         };
         let shown = escaped(file.path().display());
         let values = || self.values(&found.name);
-        let offered = match self.files.offer(&file, values, is_first).await {
+        let offered = match self.files.offer(&file, values, is_first, found.still).await {
             Ok(offered) => offered,
             Err(error) if error.concerns_all() => return Err(reasons(&error)),
             Err(error) => return Ok(Answer::Refused(reasons(&error))),
@@ -128,6 +128,7 @@ impl depaper_consumption::Archive for Inbox {
             }
             Offered::Later => Answer::Later,
             Offered::HasChanged => Answer::HasChanged,
+            Offered::WithoutEnd(wait) => Answer::WithoutEnd(wait),
             Offered::Known(end) => {
                 match end {
                     Known::Failed => tracing::info!(
