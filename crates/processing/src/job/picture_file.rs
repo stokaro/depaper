@@ -292,7 +292,11 @@ fn add_gaps(not_shown: &[NotShown], height: u32, notes: &mut Vec<String>) -> Res
             (Some(rows), _, _) => format!("{reason}, missing lines: {rows} of {height}"),
             (None, _, Gap::EndMissing) => format!("{reason}, so a part of the picture is missing"),
             (None, _, Gap::Damaged) => {
-                format!("{reason}, so a part of the picture is missing or wrong")
+                let least = match at_least {
+                    0 => String::new(),
+                    rows => format!(", at least {rows} of {height} lines"),
+                };
+                format!("{reason}, so a part of the picture is missing or wrong{least}")
             }
         });
     }
@@ -936,6 +940,12 @@ mod tests {
             let result = add_gaps(&gaps, 100, &mut Vec::new());
             assert_eq!(result.is_err(), is_refused, "{gaps:?}");
         }
+        let mut notes = Vec::new();
+        add_gaps(&[gap(50, None)], 100, &mut notes).unwrap();
+        assert!(
+            notes[0].ends_with("missing or wrong, at least 50 of 100 lines"),
+            "{notes:?}"
+        );
     }
 
     /// Its list is in front of the pixels, so it is still there if the end is missing.
