@@ -45,6 +45,7 @@ mod session;
 mod share_link;
 mod sharing;
 mod sign_in;
+mod statistics;
 mod storage_path;
 mod tag;
 mod task;
@@ -120,6 +121,7 @@ pub use sharing::{
     SharingWay,
 };
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
+pub use statistics::{Characters, Inbox, Statistics};
 pub use storage_path::{StoragePath, StoragePathInput};
 pub use tag::{Tag, TagInput};
 pub use task::{

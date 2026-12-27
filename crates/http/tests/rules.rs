@@ -547,6 +547,7 @@ async fn the_description_is_open_and_complete() {
             "/api/saved_views/{id}/",
             "/api/share_links/",
             "/api/share_links/{id}/",
+            "/api/statistics/",
             "/api/storage_paths/",
             "/api/storage_paths/test/",
             "/api/storage_paths/{id}/",

@@ -5,7 +5,7 @@ mod password;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use depaper_database::sea_query::{Alias, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{
     ClientCertificate, Database, DatabaseSettings, Error, Password, PathColumn, Ptah,
     ServerSettings, SetupLock, System, migrate, path_key, register, settle_encryption,
@@ -72,6 +72,34 @@ pub async fn check_path_keys(database: &Database) -> usize {
         }
     }
     rows.len()
+}
+
+/// No text has a wrong length, because it would stay in the statistics for ever.
+/// The result is the number of files without a length: an older version has written
+/// them, and the server has not counted their texts yet.
+#[allow(dead_code, reason = "not every test file needs it")]
+pub async fn check_lengths(database: &Database) -> usize {
+    let file = |name| Expr::col((Alias::new("depaper_document_files"), Alias::new(name)));
+    let text = |name| Expr::col((Alias::new("depaper_document_texts"), Alias::new(name)));
+    let rows = Query::select()
+        .exprs([file("id"), file("character_count"), text("content")])
+        .from(Alias::new("depaper_document_files"))
+        .left_join(
+            Alias::new("depaper_document_texts"),
+            text("file_id").eq(file("id")),
+        )
+        .take();
+    let mut connection = database.connection().await.unwrap();
+    let rows: Vec<(i64, Option<i64>, Option<String>)> = connection.fetch_all(&rows).await.unwrap();
+    for (id, length, content) in &rows {
+        let expected = content.as_deref().unwrap_or_default().chars().count();
+        if length.is_some() {
+            assert_eq!(*length, i64::try_from(expected).ok(), "file {id}");
+        }
+    }
+    rows.iter()
+        .filter(|(_, length, _)| length.is_none())
+        .count()
 }
 
 /// Creates the tables, or brings them to the newest state, as a server does it

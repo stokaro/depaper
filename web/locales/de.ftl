@@ -213,6 +213,16 @@ dashboard-view-unusable = Diese Ansicht hat Filter, die Depaper nicht verwenden 
 dashboard-no-views = Hier gibt es noch keine gespeicherten Ansichten
 dashboard-no-views-help = Wählen Sie Filter in der Liste der Dokumente, und speichern Sie sie als Ansicht. Schalten Sie dann „Auf der Übersicht zeigen“ ein.
 dashboard-choose-views = Aus Ihren gespeicherten Ansichten wählen
+# On the dashboard, a list of numbers such as "Documents 1,234"
+statistics = Das Archiv in Zahlen
+statistics-failed = Die Zahlen des Archivs konnten nicht geladen werden.
+statistics-serial = Höchste Archivnummer
+statistics-characters = Zeichen in allen Texten
+statistics-types = Arten von Dateien
+# All types that have no line of their own
+statistics-other = Andere
+# For a user with the right to see the statistics of the whole archive
+statistics-whole = Diese Zahlen gelten für das ganze Archiv. Die Listen zeigen nur, was Sie sehen dürfen.
 # For a new user. It goes away when the user has a document and a view.
 dashboard-welcome = Erste Schritte
 dashboard-first-document = Fügen Sie ein Dokument hinzu. Dafür gibt es eine Schaltfläche auf dieser Seite, oder Sie ziehen eine Datei hierher.

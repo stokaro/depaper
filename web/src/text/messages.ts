@@ -167,6 +167,13 @@ export interface Messages {
   'dashboard-no-views': undefined;
   'dashboard-no-views-help': undefined;
   'dashboard-choose-views': undefined;
+  'statistics': undefined;
+  'statistics-failed': undefined;
+  'statistics-serial': undefined;
+  'statistics-characters': undefined;
+  'statistics-types': undefined;
+  'statistics-other': undefined;
+  'statistics-whole': undefined;
   'dashboard-welcome': undefined;
   'dashboard-first-document': undefined;
   'dashboard-first-view': undefined;

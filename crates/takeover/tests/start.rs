@@ -684,9 +684,13 @@ async fn a_full_disk_never_harms_the_old_data() {
 
     // What an earlier attempt left can also be only in the second file. The
     // next attempt fills it again, so there is enough space.
+    // The free space must be less than the 1.6 MB that the check wants without these
+    // files. Together with them, it has to leave room for the empty tables of all
+    // migrations, about 0.9 MB, and for their second file. If the disk is full here
+    // after a new migration, take a larger number.
     let log = directory.path().join("depaper.sqlite3-wal");
     fs::write(&log, vec![0; size as usize]).unwrap();
-    fill(directory.path(), 1_000_000);
+    fill(directory.path(), 1_200_000);
     old.start().await.unwrap().close().await;
 
     // Another program fills the disk at different moments after the check.

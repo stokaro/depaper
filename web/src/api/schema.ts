@@ -785,6 +785,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/statistics/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["statistics_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage_paths/": {
         parameters: {
             query?: never;
@@ -1960,6 +1976,11 @@ export interface components {
             namespace: string;
             prefix: string;
             value: string;
+        };
+        FileTypeCount: {
+            mime_type: string;
+            /** Format: uint64 */
+            mime_type_count: number;
         };
         Group: {
             /** Format: int64 */
@@ -3597,6 +3618,52 @@ export interface components {
         StartedTask: {
             /** @description The number of the new task */
             task_id: string;
+        };
+        /**
+         * @description How much the archive has. Everything counts only what the user can see. A
+         *     superuser and a user with `view_global_statistics` get the numbers of the
+         *     whole archive. Documents in the trash and older versions do not count.
+         */
+        Statistics: {
+            /**
+             * Format: uint64
+             * @description The characters in the texts of all documents
+             */
+            character_count: number;
+            /**
+             * @description Only Depaper has this. False for some time after an update of the server,
+             *     while it still counts the texts of an older version
+             */
+            character_count_is_complete: boolean;
+            /** Format: uint64 */
+            correspondent_count: number;
+            /**
+             * Format: int64
+             * @description The highest archive serial number, or 0 if no document has one
+             */
+            current_asn: number;
+            /** @description The types of the original files, the largest number first */
+            document_file_type_counts: components["schemas"]["FileTypeCount"][];
+            /** Format: uint64 */
+            document_type_count: number;
+            /**
+             * Format: uint64
+             * @description The documents with an inbox tag. Null if there is no such tag.
+             */
+            documents_inbox: number | null;
+            /** Format: uint64 */
+            documents_total: number;
+            /**
+             * Format: int64
+             * @description The first inbox tag, or null
+             */
+            inbox_tag: number | null;
+            /** @description All inbox tags, or null */
+            inbox_tags: number[] | null;
+            /** Format: uint64 */
+            storage_path_count: number;
+            /** Format: uint64 */
+            tag_count: number;
         };
         StoragePath: {
             /**
@@ -8797,6 +8864,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    statistics_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Statistics"];
+                };
             };
             /** @description The request has no success */
             "4XX": {

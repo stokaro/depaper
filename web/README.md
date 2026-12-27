@@ -160,6 +160,7 @@ Reading again has two ends. The task of the request only makes a task for each d
 - **A block shows its documents only with the names of their tags,** because a row can get higher with them. After one second it shows them without. Blocks that appear in the same moment have the height of their documents. One that appears after one below it, or without the names, keeps the height that it had while it was waiting, and scrolls inside if that is too small. `showing()` in `places.ts` decides this.
 - **The blocks load seldom.** After a message about a change, all of them load once, and then not before ten times the time that this took. A tab in the background asks nothing. The rule is the one of the numbers in the navigation.
 - **A block that fails says so itself.** Its question and the ones for the names have the mark `unnoticed`, so that no message above the page moves the others. The message about missing names stands below all blocks.
+- **The numbers of the archive** (`statistics.tsx`) are the last part of the page. They ask for `GET /api/statistics/` when each view has its answer, so they never slow a view down. If they fail, their own place says so.
 - A document that opens from a block remembers the list of the view as it is saved. The usual form and columns of a block are no change of the view.
 - The blocks move with a mouse at their handle (`use-drag.ts`), and with two buttons for the keyboard and for a finger.
 

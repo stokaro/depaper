@@ -102,6 +102,8 @@ So the table has only files that wait, and those that failed or could not be del
 
 **The text is in a table of its own.** It is often larger than all other columns together, and most queries do not need it.
 
+**The length of the text is beside the file.** The statistics need the sum of all lengths. With 100,000 texts of 20,000 letters, that takes 16 to 200 ms with `character_count`, and up to 42 seconds without it, because the database reads all texts. `write_text()` in `crates/core` is the only place that writes a text, and it writes both. A row of an older version has no length. The server counts these texts while it runs, 200 with one statement and with a pause after it, so nobody waits for that at the start.
+
 **The database answers the filters for a part of the text, and not the search index.** This concerns the four filters of `content` in #33, and `search` and `title_content`, which look for the same characters in the title and the text. They use `content_fold`. An index (#48) knows words, so it cannot say whether a text ends with some characters or has them in the middle of a word, and it can be behind the database after a crash. The searches `text`, `query` and `title_search` belong to the index. We measured 100,000 texts of 2,800 characters each, 280 MB together, with a word that no text has:
 
 | | PostgreSQL 18 | MariaDB 12.3 | SQLite |

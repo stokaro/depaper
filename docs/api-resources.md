@@ -125,7 +125,7 @@ A field that only one version has is an `Option` with `skip_serializing_if`. Com
 A path that is not a resource is an `Endpoint`. It must say who may use it:
 
 ```rust
-Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).get("retrieve", statistics)
+Endpoint::new("statistics/", Permission::SignedIn).get("retrieve", retrieve)
 ```
 
 | Permission | Who may use the path |
@@ -156,6 +156,7 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 | `trash_cleanup_enabled` | `settings` in the answer of `GET /api/ui_settings/` | Whether the regular job empties the [trash](trash.md). With `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable`, nothing happens after the days of `trash_delay`, and a client must not say so. |
 | `time_zone` | `settings` in the answer of `GET /api/ui_settings/` | The name of the [time zone of the server](settings.md#time-zone), such as `Europe/Berlin`. The [periods of a query](search.md#query-language), such as `created:"this month"`, begin and end at midnight there. So a client that shows their days calculates them in this zone and not in its own. |
 | `public_address` | `settings` in the answer of `GET /api/ui_settings/` | `PAPERLESS_URL` with the base path, or null without that setting. A client that shows the address of a [share link](share-links.md) begins with it. Without it, the client has only the address in its own browser. |
+| `character_count_is_complete` | the answer of `GET /api/statistics/` | False for some minutes after an update from a version that did not store the length of the texts. The server counts them while it runs, and until then `character_count` has only the sum of those that are counted. |
 | `link_details=true` | `GET` of share links, and of the links to a document | Each link gets `link_details`: whether it works now, who made it, and whether this user may delete it. [Share links](share-links.md#when-a-link-works) has the values. |
 | `is_top=true` | the list of tags | Only the found tags without another found tag above them. The others are in `children`, so each tag is in the answer once. `is_root` is another question: it leaves out a tag whose parent the search does not find, or whose parent the user cannot see. |
 | `expected_ids` | `POST /api/bulk_edit_objects/` with the operation `delete` | Everything that may go, with the tags below the selected ones. If the deletion would take another object, the answer is 409 and nothing changes. The server compares behind the lock of the labels. So a client can ask a person with a number or with names, and nothing else goes away, although somebody can put a tag below a selected one in the meantime. A label that is only here and not in `objects` or below it stays. |

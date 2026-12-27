@@ -437,6 +437,7 @@ async fn run(
             tracing::info!("listening on {}", listener.local_addr()?);
             let archive = imports.archive().clone();
             let live = archive.clone();
+            let texts = archive.clone();
             // No regular job: each run of one writes to the disk, also when there is
             // nothing to forget.
             let forgetting = tokio::spawn(async move { live.forget_live_events().await });
@@ -448,6 +449,7 @@ async fn run(
                     of_learning.learn_when_needed().await;
                 }
             });
+            let counting = tokio::spawn(async move { texts.count_characters().await });
             let last_trash = trash.clone();
             let moves = Moves::new(imports.clone());
             let last_moves = moves.clone();
@@ -491,6 +493,8 @@ async fn run(
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
             learning.abort();
+            // The next start goes on.
+            counting.abort();
             // Their notes stay, and the next start goes on.
             removing.abort();
             moving.abort();

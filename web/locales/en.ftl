@@ -264,6 +264,16 @@ dashboard-view-unusable = This view has filters that Depaper cannot use, so it c
 dashboard-no-views = There are no saved views here yet
 dashboard-no-views-help = Choose filters in the list of the documents and save them as a view. Then switch on "Show it on the dashboard".
 dashboard-choose-views = Choose from your saved views
+# On the dashboard, a list of numbers such as "Documents 1,234"
+statistics = The archive in numbers
+statistics-failed = The numbers of the archive could not be loaded.
+statistics-serial = Highest serial number
+statistics-characters = Letters in all texts
+statistics-types = Types of files
+# All types that have no line of their own
+statistics-other = Others
+# For a user with the right to see the statistics of the whole archive
+statistics-whole = These numbers are for the whole archive. The lists show only what you may see.
 # For a new user. It goes away when the user has a document and a view.
 dashboard-welcome = First steps
 dashboard-first-document = Add a document. You can use the button on this page, or drop a file.
