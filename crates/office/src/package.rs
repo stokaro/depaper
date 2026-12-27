@@ -81,7 +81,7 @@ pub(super) fn without_trailer(path: &Path) -> io::Result<Option<NamedTempFile>> 
     if io::copy(&mut input.take(size), &mut clean)? != size {
         return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
     }
-    if Package::open(clean.path(), None).is_none() {
+    if Package::open(clean.path()).is_none() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "the office ZIP is damaged",
@@ -92,13 +92,12 @@ pub(super) fn without_trailer(path: &Path) -> io::Result<Option<NamedTempFile>> 
 
 pub struct Package {
     archive: Archive,
-    kind: Option<crate::Kind>,
 }
 
 impl Package {
     /// Nothing if it is no ZIP file, or a damaged one. ArcForge opens the
     /// formats of Office 97 too, and many others.
-    pub fn open(file: &Path, kind: Option<crate::Kind>) -> Option<Self> {
+    pub fn open(file: &Path) -> Option<Self> {
         let mut start = [0; 4];
         File::open(file).ok()?.read_exact(&mut start).ok()?;
         if start != *b"PK\x03\x04" {
@@ -109,30 +108,21 @@ impl Package {
             .with_max_memory_bytes(MOST_MEMORY);
         let job = Job::new().with_limits(limits);
         let archive = Archive::open(file, &OpenOptions::default(), &job).ok()?;
-        Some(Self { archive, kind })
+        Some(Self { archive })
     }
 }
 
 use uturis_base::{LimitKind, Stop};
 use uturis_office::package::{Budget, Entry, Failure, Parts, Result};
 
+/// Uturis goes on without a damaged part, and says what is missing. A password is another case:
+/// nobody can read any part then.
 fn failure(error: arcforge_sdk::Error) -> Failure {
     use arcforge_sdk::ErrorCode;
     match error.code() {
         ErrorCode::PasswordRequired | ErrorCode::WrongPassword => Failure::PasswordNeeded,
         _ => Failure::damaged("cannot read the office package"),
     }
-}
-
-// WordCraft draws a DOCX from the original bytes. ArcForge reads its XML
-// separately for comparison. An unreadable comparison part leaves the name
-// in the directory, so Uturis reports NotCompared. Required reads in other
-// formats and all budget, password and checksum errors still fail.
-fn part_failure(kind: Option<crate::Kind>, error: arcforge_sdk::Error) -> Failure {
-    if kind == Some(crate::Kind::Docx) && error.code() == arcforge_sdk::ErrorCode::InvalidArchive {
-        return Failure::MissingPart;
-    }
-    failure(error)
 }
 
 impl Parts for Package {
@@ -176,9 +166,7 @@ impl Parts for Package {
                 .with_max_memory_bytes(MOST_MEMORY),
         );
         let mut copies = self.archive.decoded_cache(1, most, &job).map_err(failure)?;
-        copies
-            .prepare(&[entry.id], &job)
-            .map_err(|error| part_failure(self.kind, error))?;
+        copies.prepare(&[entry.id], &job).map_err(failure)?;
         let mut bytes = Vec::new();
         loop {
             stop.check()?;
@@ -204,34 +192,6 @@ mod tests {
     use depaper_test_documents::office::pack;
 
     #[test]
-    fn only_a_docx_comparison_can_skip_an_unreadable_part() {
-        use crate::Kind;
-        use arcforge_sdk::{Error, ErrorCode};
-        let error = |code| Error::new(code, "part");
-        let invalid = || error(ErrorCode::InvalidArchive);
-        assert!(matches!(
-            part_failure(Some(Kind::Docx), invalid()),
-            Failure::MissingPart
-        ));
-        for kind in [None, Some(Kind::Odt), Some(Kind::Ods)] {
-            assert!(matches!(
-                part_failure(kind, invalid()),
-                Failure::Damaged { .. }
-            ));
-        }
-        for code in [
-            ErrorCode::PasswordRequired,
-            ErrorCode::LimitExceeded,
-            ErrorCode::ChecksumMismatch,
-        ] {
-            assert!(!matches!(
-                part_failure(Some(Kind::Docx), error(code)),
-                Failure::MissingPart
-            ));
-        }
-    }
-
-    #[test]
     fn the_directory_obeys_limits_and_reads_entries_by_id() {
         let bytes = pack(&vec![
             ("word/one.xml".into(), b"first".to_vec()),
@@ -240,7 +200,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("parts.docx");
         std::fs::write(&path, bytes).unwrap();
-        let directory = Package::open(&path, None).unwrap();
+        let directory = Package::open(&path).unwrap();
         let stop = Stop::new();
         let budget = Budget {
             entries: 1,
