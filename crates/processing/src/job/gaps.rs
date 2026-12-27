@@ -62,8 +62,8 @@ struct Look<F> {
     end_of_stream: AhoCorasick,
     protection: AhoCorasick,
     last: Last,
-    /// A reader finds a table through one of the places that the file names.
-    has_end: bool,
+    /// How often the file names the place of a table.
+    ends: u64,
     has_hole: bool,
     /// An object has the key for the content.
     is_protected: bool,
@@ -71,6 +71,7 @@ struct Look<F> {
     objects: u64,
     is_for_the_web: bool,
     pages: Option<u64>,
+    first_table: Option<u64>,
     /// Where the last table of objects begins, and where the file says that it does.
     table: Option<u64>,
     said: Option<u64>,
@@ -120,12 +121,13 @@ impl<F: Read + Seek> Look<F> {
             end_of_stream: words(&["endstream"])?,
             protection: words(&["/Encrypt"])?,
             last: Last::Object,
-            has_end: false,
+            ends: 0,
             has_hole: false,
             is_protected: false,
             objects: 0,
             is_for_the_web: false,
             pages: None,
+            first_table: None,
             table: None,
             said: None,
             no_stream_ends: false,
@@ -159,7 +161,8 @@ impl<F: Read + Seek> Look<F> {
     }
 
     fn table(&mut self, at: u64) {
-        if self.table.is_none() {
+        if self.first_table.is_none() {
+            self.first_table = Some(at);
             self.is_for_the_web = self.objects == 1;
         }
         (self.last, self.table) = (Last::Table, Some(at));
@@ -174,7 +177,10 @@ impl<F: Read + Seek> Look<F> {
         };
         Ok(match self.last {
             Last::Object => true,
-            Last::Table => self.has_end || length.is_some() || self.lacks_key()?,
+            // The place that such a file names first is of no use alone, so a reader makes
+            // the table again.
+            Last::Table if length.is_some() => self.ends != 1,
+            Last::Table => self.ends > 0 || self.lacks_key()?,
             // Some programs take the empty lines at the end away.
             Last::Place => length.is_some_and(|length| length > self.bytes.size + FEW),
         })
@@ -182,7 +188,7 @@ impl<F: Read + Seek> Look<F> {
 
     /// Whether the content is protected, and the words that name its key are gone.
     fn lacks_key(&mut self) -> io::Result<bool> {
-        let (true, Some(table)) = (self.is_protected, self.table) else {
+        let (true, Some(table)) = (self.is_protected, self.first_table) else {
             return Ok(false);
         };
         let Some((at, _)) = self.bytes.find(&self.protection, table, u64::MAX)? else {
@@ -253,7 +259,8 @@ impl<F: Read + Seek> Look<F> {
         let rest = self.bytes.at(after, LONGEST_WORD)?;
         if let (Some(place), _) = digits(rest.trim_ascii_start()) {
             self.said = Some(place);
-            (self.has_end, self.last) = (true, Last::Place);
+            self.ends += 1;
+            self.last = Last::Place;
         }
         Ok(after)
     }
@@ -732,7 +739,12 @@ mod tests {
         for place in [first - 5, first + 6, first + 40, first + 90_000] {
             assert!(gaps(&good[..place]).end, "{place}");
         }
-        assert!(!gaps(&good[..good.len() - 7]).end);
+        let last = position(&good[first + 5..], b"\nxref\n").unwrap() + first + 10;
+        for place in last..=good.len() {
+            assert!(!gaps(&good[..place]).end, "{place}");
+        }
+        let change = b"2 0 obj\n<<>>\nendobj\nxref\n0 1\n";
+        assert!(gaps(&[good.as_slice(), change].concat()).end);
         // Another program has written it in the usual form, and has kept the old length.
         let mut all = objects();
         all.insert(0, b"<</Linearized 1/L 900000/N 3>>".to_vec());
