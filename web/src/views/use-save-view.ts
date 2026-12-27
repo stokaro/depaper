@@ -85,7 +85,7 @@ export function useSaveView(id: number | undefined) {
       notify({
         kind: 'alarm',
         text: text(isAway(error) ? 'view-unanswered' : 'view-not-saved', { name }),
-        ...(!isAway(error) && { details: requestDetails(error, failureText(error)) }),
+        details: requestDetails(error, failureText(error)),
       });
     },
   });

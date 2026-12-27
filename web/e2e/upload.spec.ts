@@ -496,6 +496,16 @@ test.describe('a transfer', () => {
     await gone;
   });
 
+  test('keeps the gateway status when the server may have received the file', async ({ page }) => {
+    await page.route('**/api/documents/post_document/', (route) => route.fulfill({ status: 504 }));
+    await page.goto('dashboard');
+    await choose(page, [file('timeout.pdf')]);
+    const message = page.getByRole('alertdialog').filter({ hasText: 'timeout.pdf' });
+    await expect(message).toContainText('The connection was lost');
+    await message.getByText('Details', { exact: true }).click();
+    await expect(message).toContainText('/paperless/api/documents/post_document/ 504');
+  });
+
   test('that is lost tells so and can be repeated', async ({ page }) => {
     const held = await holdUploads(page);
     await page.goto('dashboard');

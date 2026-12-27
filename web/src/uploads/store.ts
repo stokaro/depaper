@@ -339,7 +339,7 @@ export class UploadStore {
     } else if (kind === 'away' && entry.attempts < automaticAttempts) {
       this.change(entry, { step: 'interrupted' });
     } else if (kind === 'away') {
-      this.finish(entry, 'failed', { kind: 'refused', reason: 'lost' }, true);
+      this.finish(entry, 'failed', { kind: 'refused', reason: 'lost' }, true, error);
     } else if (isIncomplete(error) && entry.attempts < automaticAttempts) {
       this.change(entry, { step: 'queued', sent: 0 });
     } else {

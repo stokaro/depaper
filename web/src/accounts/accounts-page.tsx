@@ -339,7 +339,7 @@ function Deletion({
       notify({
         kind: 'alarm',
         text: text(isUnknown ? 'labels-delete-open' : 'labels-delete-failed'),
-        ...(!isUnknown && { details: requestDetails(error, failureText(error)) }),
+        details: requestDetails(error, failureText(error)),
       });
       await loadAccountsAgain(queries);
     },

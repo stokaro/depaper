@@ -67,7 +67,7 @@ export function useSwitch({
         notify({
           kind: 'alarm',
           text: language.current().text(isUnknown ? 'label-save-open' : 'label-not-saved', { name }),
-          ...(!isUnknown && { details: requestDetails(error, failureText(error)) }),
+          details: requestDetails(error, failureText(error)),
         });
         // After a refusal, the value of the list is still right.
         if (wishes.current.get(id) === sent)

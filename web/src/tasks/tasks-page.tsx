@@ -294,7 +294,7 @@ function useDismissal(queries: QueryClient) {
       notify({
         kind: 'alarm',
         text: text(isUnknown ? 'tasks-dismiss-open' : 'tasks-dismiss-failed'),
-        ...(!isUnknown && { details: requestDetails(error, failureText(error)) }),
+        details: requestDetails(error, failureText(error)),
       });
     },
     onSettled: () => loadTasksAgain(queries),
