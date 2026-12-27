@@ -117,6 +117,16 @@ impl WorkflowWebhook {
 impl WorkflowAction {
     pub const BY_ID: Order<Self> = Order::by("id");
 
+    /// An assignment for a test of what actions do.
+    #[cfg(test)]
+    pub(super) fn assigning(references: References, values: &str) -> Self {
+        Self {
+            references,
+            assign_custom_field_values: Some(values.into()),
+            ..Self::usual()
+        }
+    }
+
     /// The values for the assigned custom fields, with the ID of the field as the key.
     pub fn custom_field_values(&self) -> Value {
         json(self.assign_custom_field_values.as_ref())

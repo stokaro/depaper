@@ -2,12 +2,64 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper stores workflows and does not run them yet.** An installation that comes from paperless-ngx has them turned on, and they do nothing until [#128](https://github.com/stokaro/depaper/issues/128) is done. The log says after the takeover and at each start of the server how many of them wait.
+**Depaper runs workflows for new documents.** These parts are planned:
 
-These parts are planned:
-
-- to run them at the events of a document ([#128](https://github.com/stokaro/depaper/issues/128)), on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206))
+- to run them after a change of a document ([#128](https://github.com/stokaro/depaper/issues/128)), on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206))
+- to send mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), and to remove passwords, read a text with a service and use suggestions of a language model ([#207](https://github.com/stokaro/depaper/issues/207))
 - the page for workflows in the web interface ([#168](https://github.com/stokaro/depaper/issues/168))
+
+The log says at each start of the server how many workflows have an event or an action that is still missing.
+
+## When they run
+
+| `type` of the trigger | Event | |
+| --- | --- | --- |
+| 1, consumption started | A file begins its import, from any source. Its text is not read yet. | built |
+| 2, document added | The import knows everything about the new document: its text, its date, the labels of the [matching rules](matching.md) and the inbox tags. | built |
+| 3, document updated | Somebody has changed a document. | planned |
+| 4, scheduled, and 5, manual | | planned |
+
+- **Nobody sees a new document before its workflows have run.** What they do is a part of the step that creates the document. If a workflow makes it private, it was never public.
+- Workflows run in the order of `order`, and with the same number, the oldest one runs first. Each one sees what the ones before it have changed.
+- One trigger is enough, and all its filters must fit. A trigger without filters is for every document.
+- A new version of a document starts neither of the two events. A document that somebody has made by splitting or joining others starts both, with the source "consumption folder" (1), as in paperless-ngx.
+- A change by a workflow starts no other workflow.
+
+### The filters
+
+- **At the start of an import**, only `sources`, `filter_mailrule`, `filter_filename` and `filter_path` count. Depaper ignores the other ones, because there is no document yet.
+- **For a document**, these four do not count, except for `filter_filename`.
+- `filter_filename` is a pattern for the whole name that the file had when it came. Upper and lower case are the same. `*` stands for any letters, `?` for one, and `[a-c]` for one of some.
+- `filter_path` is a pattern for the whole path in the consumption folder, for example `*/Bank/*`. Upper and lower case are different. An upload has no path, only its name.
+- `match` works like a [matching rule](matching.md). An algorithm without a text fits no document. **If an expression needs too much time, nobody knows whether the workflow is for this document. Then it does not run.** It can be the workflow that makes the document private, so the task of the import says that a workflow is missing, and the log has its name. An old installation can have an expression that Depaper cannot search for. Such a workflow never runs, and the log names it at each start of the server.
+- `filter_has_not_correspondents` and its like also let documents pass that have no correspondent.
+
+### The actions
+
+| `type` | Action | |
+| --- | --- | --- |
+| 1 | assign | built |
+| 2 | remove | built |
+| 6 | move to trash | built for "document added" |
+| 3, 4 | send a mail, send a webhook | planned |
+| 5, 7, 8 | remove passwords, read a text with a service, use suggestions | planned |
+
+- **Assign:** the title, the correspondent, the type, the storage path and the owner replace the old value. Tags come with their parent tags. Tags, rights and custom fields are added to the ones that are there. A custom field keeps its value if the action has none for it.
+- **Remove:** everything of a kind, or only the values in the list. With a tag, the tags below it go too. "All permissions" leaves the owner. **Without an owner, everybody with the right to view documents sees the document.**
+- **At the start of an import**, the values of the workflows win over those of the upload or of the mail rule. "Remove" takes only away what another workflow has assigned in this import. The tags of an upload stay.
+- **A title** can have 127 characters at the start of an import and 128 later. The rest is cut. A template sees what its own action has assigned, and everything before it. If a template fails or gives an empty text, the old title stays, and the log has the reason. At the start of an import, only the last template counts, and the document gets the name of its file then. An empty text counts as a template that fails, unlike in paperless-ngx.
+- **A user who gets documents from a workflow cannot be deleted**, also if the workflow is turned off. Without the user, the next documents would be there for everybody. If an old database names a user who does not exist, an upload stays with its sender, and a file from the consumption folder is not imported and stays where it is.
+- **"Move to trash" is always the last step** of its workflow, wherever it is in the list. No later workflow runs for the document.
+
+**If a workflow has an action that Depaper does not have yet, the other ones run.** There is one exception: "move to trash" does not run then. Somebody who sends a document away and then removes it would only lose it. The log names each such action once after a start of the server. At the start of an import, "move to trash" would delete the only copy of a file, so Depaper leaves it out too and imports the file ([#207](https://github.com/stokaro/depaper/issues/207)).
+
+### Who learns of it
+
+- The history of a document has the values without a user.
+- The log has a line for each run, with the workflow and the document.
+- If a workflow gives a document to somebody else, **the task of the import stays with the user who has sent the file**. A file from the consumption folder has no such user. Its task follows the owner of the document, and other users do not see it any more.
+- **Until a workflow has given the file an owner, everybody who may see tasks sees its task with its name.** With "consumption started", this is until the import begins, and no message goes out before that. With "document added", it is nearly the whole import, and everybody with the right to view documents hears the steps. So use "consumption started" for files whose names are private.
+- The [messages about an import](live-connection.md) go to the owner of the document and to everybody with a right for it, as soon as a workflow has decided this. The user who has sent the file still hears how the import goes on and that it has ended, but not who has the document.
 
 ## Reading them
 
@@ -64,7 +116,7 @@ An action can have passwords for protected files (`passwords`), and a webhook ca
 
 ## Placeholders
 
-The title that an action assigns, the subject and the text of a mail, and the body and the values of the parameters of a webhook are templates: `{{ created_year }}-{{ created_month }} {{ correspondent }}`. **The server checks a title when somebody saves it. It fills in the templates when workflows run ([#128](https://github.com/stokaro/depaper/issues/128)).** Everything else in an action, such as the recipients, the address and the headers, is plain text.
+The title that an action assigns, the subject and the text of a mail, and the body and the values of the parameters of a webhook are templates: `{{ created_year }}-{{ created_month }} {{ correspondent }}`. **The server checks a title when somebody saves it.** Everything else in an action, such as the recipients, the address and the headers, is plain text.
 
 The language is the one of the [names for files](file-names.md), with the same filters. The variables are others:
 

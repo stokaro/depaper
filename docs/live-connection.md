@@ -30,7 +30,7 @@ Each message is an object with a `type` and, except for the first one here, with
 | Type | When | Who gets it |
 | --- | --- | --- |
 | `heartbeat` | at once, and then every 30 seconds | every connection |
-| `status_update` | at each step of an import | who can see the new document. Before it exists: the owner of the import, superusers, and for an import without an owner everybody with the permission to view documents |
+| `status_update` | at each step of an import | who can see the new document. Before it exists: the owner of the import, superusers, and for an import without an owner everybody with the permission to view documents. As soon as a [workflow](workflows.md#who-learns-of-it) has given the document an owner or rights: the people who will see it, and the user who has sent the file |
 | `document_updated` | after a change of a document, also when the change of another object caused it: a tag that gets a parent gives it to all of its documents, a link between two documents changes both, and a custom field or a choice that is deleted takes the values with it. A document that comes back from the trash, or loses a link because the other document goes for good, counts as changed too | who can see the document |
 | `documents_deleted` | after a move to the trash | who could see the document |
 | `bulk_operation_status` | at the end of an [operation for many documents](documents.md#many-documents-at-once) or for [pages](documents.md#changes-of-the-pages), in the transaction of the change | who started the operation |
@@ -72,7 +72,7 @@ The server looks up the rights when it sends the message, and not when the conne
 - There is exactly one message with `SUCCESS` or `FAILED`. When it arrives, the API already shows the document and the result of the task. The task has the reason in words.
 - When the server stops during an import, another task does the work again ([imports.md](imports.md#a-stop-at-any-moment)). The first task then has no last message. The next one starts with `new_file`, and `next_task_id` of the first one leads to it.
 - For a new version of a document, `document_id` is the ID of the version. Only the user who sent it and superusers get the messages of this import. Everybody else who can see the document gets `document_updated` at its end, with the ID of the document.
-- `document_id` is `null` for an owner who may not see the document, for example without the permission to view documents.
+- `document_id` is `null` for a user who has sent the file and may not see the document, for example without the permission to view documents, or because a workflow has given it to somebody else. `owner_id` is this user then, and nothing says who has the document.
 - Whether a document with the same content or number is in the trash is said only to an owner who can see that document.
 
 ### `document_updated` and `documents_deleted`

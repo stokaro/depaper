@@ -31,6 +31,7 @@ mod moves;
 mod object;
 mod pages;
 mod password;
+mod pattern;
 mod persistence;
 mod preferences;
 mod queue;

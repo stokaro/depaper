@@ -7,6 +7,7 @@ mod change;
 pub(crate) mod creation;
 pub(crate) mod custom_field;
 mod facts;
+mod field_fit;
 mod field_query;
 mod filter;
 pub(crate) mod holders;

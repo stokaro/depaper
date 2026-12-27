@@ -35,22 +35,24 @@ use super::dates;
 use super::duplicate::{self, Match};
 use super::folder::{self, Known};
 use super::made::{self, VERSION_BEFORE_EDIT};
+use super::missing::workflows as missing_workflows;
 use super::notes::{self, Left, Note, OwnFile, StoredFiles};
 use super::place::{FolderFile, Place, in_folder};
 use super::shares::{At, NoAnswer, Visit};
 use super::target::{ImportTarget, sender};
 use super::values::title;
+use super::workflows::{Started, is_user};
 use super::{Imports, Inner, blocking, progress};
 use crate::automatic::{AutomaticLabels, Reader};
 use crate::configuration::{Effect, Saved};
 use crate::document::creation::{
-    ArchiveCopy, FileNotes, NewDocument, NewFile, create_document, viewer_of_new,
+    ArchiveCopy, FileNotes, NewDocument, NewFile, NewOwner, create_document, viewer_of_new,
 };
 use crate::document::holders::{Asker, OldNames, Question};
 use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
-use crate::mails::{self, FileEnd};
+use crate::mails::{self, FileEnd, StoredFile};
 use crate::matching::LabelRules;
 use crate::pages::{self, Part, Settled};
 use crate::persistence::{GaveUp, Tries, concerns_all, persist};
@@ -77,12 +79,12 @@ const LAST_WORDS: Duration = Duration::from_secs(1);
 const MOST_SKIPPED: usize = 100_000;
 
 /// Why an import ended without a document.
-enum End {
+pub(super) enum End {
     /// The step is the last message for the browsers.
     Failed(Failure, Fate, ImportStep),
-    /// Somebody has removed the document with the same content for good. So the
-    /// file is perhaps the only copy, and its import begins again.
-    IsNew,
+    /// Something that the import has relied on is not true any more, so it begins
+    /// again. The words are for the log.
+    Again(&'static str),
     /// The server stops, the time is over, or another server has the work now.
     /// The queue finds the words for the record.
     Stopped,
@@ -95,7 +97,7 @@ enum End {
 /// their copy after the answer to the upload. So the file goes only when the
 /// archive has it. No error of an engine is a reason: another version or
 /// another setting can perhaps read a file that looks damaged today.
-enum Fate {
+pub(super) enum Fate {
     /// It stays, and the record says where.
     Stays,
     /// The archive has a file with the same content, which has this checksum. The
@@ -187,7 +189,8 @@ impl Work for Imports {
         if let Some(part) = mails::part_of(task) {
             mails::settle(connection, part, FileEnd::Failed(words)).await?;
         }
-        progress::end(connection, task, ImportStep::Failed, None).await
+        let people = progress::people(connection, task).await?;
+        progress::end(connection, task, people, ImportStep::Failed, None).await
     }
 
     async fn counts(
@@ -245,14 +248,10 @@ impl Imports {
                 }
                 end => end,
             };
-            if !matches!(end, Err(End::IsNew)) {
+            let Err(End::Again(reason)) = end else {
                 break end;
-            }
-            tracing::info!(
-                task = task.task_id,
-                "a document with the same content was just removed for good, so the import begins \
-                 again"
-            );
+            };
+            tracing::info!(task = task.task_id, "{reason}, so the import begins again");
         };
         match end {
             Ok(outcome) => {
@@ -263,7 +262,7 @@ impl Imports {
                 self.tidy_up(stop).await;
                 Err(failure.into())
             }
-            Err(End::IsNew) => unreachable!("the import began again"),
+            Err(End::Again(_)) => unreachable!("the import began again"),
             Err(end @ (End::Stopped | End::FolderIsAway)) => {
                 // The note about the files can be gone already, when another
                 // server took this one for dead.
@@ -286,7 +285,13 @@ impl Imports {
     ) -> Result<Outcome, End> {
         let name = file_name(task);
         self.remove_traces(task, &name, stop, traces).await?;
-        let target = ImportTarget::of_task(task);
+        let mut target = ImportTarget::of_task(task);
+        // Before anybody hears of the file, also of one that the archive has already.
+        let started = match &mut target {
+            ImportTarget::Document(values) => self.start_workflows(task, &name, values).await?,
+            // A new version starts none of these.
+            ImportTarget::Version { .. } => Started::default(),
+        };
         self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
@@ -359,9 +364,12 @@ impl Imports {
             text,
         };
         let mut new = match target {
-            ImportTarget::Document(values) => New::Document(NewDocument {
+            ImportTarget::Document(values) => New::Document(Box::new(NewDocument {
                 id: 0,
-                title: title(values.title.as_deref(), &name),
+                title: {
+                    let given = self.first_title(task, &name, &started, &values).await?;
+                    title(given.as_deref(), &name)
+                },
                 created: date.unwrap_or_else(|| dates::day_of(file_time, zone)),
                 correspondent_id: values.correspondent_id,
                 document_type_id: values.document_type_id,
@@ -371,14 +379,19 @@ impl Imports {
                 custom_fields: values.custom_fields,
                 grants: values.grants,
                 file: new_file,
-            }),
-            ImportTarget::Version { document, label } => New::Version(NewVersion {
+                owner: started.owner,
+                runs: started.runs,
+                has_inbox_tags: false,
+                goes_to_trash: false,
+                unanswered: 0,
+            })),
+            ImportTarget::Version { document, label } => New::Version(Box::new(NewVersion {
                 id: 0,
                 document_id: document,
                 label,
                 number: 0,
                 file: new_file,
-            }),
+            })),
         };
         if let New::Document(new) = &mut new {
             self.add_fitting(task, &name, new, stop).await?;
@@ -392,13 +405,31 @@ impl Imports {
         if turn.is_some() && stop.is_stopped() {
             return Err(End::Stopped);
         }
+        let before = match &mut new {
+            New::Document(new) => Some(new.without_text()),
+            New::Version(_) => None,
+        };
         let outcome = loop {
-            if let (Some(part), New::Document(new)) = (pages::part_of(task), &mut new) {
-                new.archive_serial_number = self.number_for(task, &name, part).await?;
+            let id = self.free_number(task, &name, &contents).await?;
+            if let (Some(before), New::Document(new)) = (&before, &mut new) {
+                new.go_back_to(before);
+                if let Some(part) = pages::part_of(task) {
+                    new.archive_serial_number = self.number_for(task, &name, part).await?;
+                }
+                // Each try has another number, which a title can have in it.
+                self.run_workflows(task, &name, id, new, stop).await?;
             }
-            self.store(task, &name, &contents, &mut new, stop, traces)
+            self.store(task, &name, id, &contents, &mut new, stop, traces)
                 .await?;
-            let outcome = outcome(new.id(), &missing);
+            let mut outcome = outcome(new.id(), &missing);
+            if let New::Document(new) = &new
+                && new.unanswered > 0
+            {
+                let list = serde_json::to_value(&missing).unwrap_or_default();
+                let mut list = list.as_array().cloned().unwrap_or_default();
+                list.push(missing_workflows(new.unanswered));
+                outcome = outcome.with("missing", list);
+            }
             let committed = self.commit(task, &new, &outcome, &file, &lost, traces);
             if committed.await? {
                 break outcome;
@@ -412,9 +443,9 @@ impl Imports {
         let file = escaped(&name);
         match new {
             New::Document(_) => tracing::info!(document = id, %file, "imported a document"),
-            New::Version(NewVersion { document_id, .. }) => {
+            New::Version(new) => {
                 tracing::info!(
-                    document = document_id,
+                    document = new.document_id,
                     version = id,
                     %file,
                     "added a version to a document"
@@ -439,7 +470,8 @@ impl Imports {
         let database = self.0.archive.database();
         let rules = self.persist(task, name, || async {
             let mut connection = database.connection().await?;
-            let owner = progress::owner(&mut connection, task).await?;
+            let owner = new.owner;
+            let owner = owner.or(progress::owner(&mut connection, task).await?);
             let Some(viewer) = viewer_of_new(&mut connection, owner).await? else {
                 return Ok(None);
             };
@@ -1047,18 +1079,19 @@ impl Imports {
         read.map_err(|error| self.cannot_store(name, &depaper_storage::Error::ReadSource(error)))
     }
 
-    /// Stores the files under a new number, and writes the number and the names
+    /// Stores the files under this new number, and writes the number and the names
     /// into the new document or version.
+    #[expect(clippy::too_many_arguments, reason = "one step of a longer function")]
     async fn store(
         &self,
         task: &Running,
         name: &str,
+        id: i64,
         contents: &Arc<Contents>,
         new: &mut New,
         stop: &Stop,
         traces: &mut Traces,
     ) -> Result<(), End> {
-        let id = self.free_number(task, name, contents).await?;
         let naming = self.naming(task, name, new, id).await?;
         let version = naming.version();
         let mut runner = Runner::new(self.0.processing.own_program().into());
@@ -1180,6 +1213,7 @@ impl Imports {
                 New::Document(new) => {
                     let mut connection = database.connection().await?;
                     let owner = progress::owner(&mut connection, task).await?;
+                    let owner = new.owner.or(owner);
                     let naming = Naming::of_new(&mut connection, names, time_zone, new, owner);
                     Ok(Some(naming.await?.with_id(id)))
                 }
@@ -1371,6 +1405,9 @@ impl Imports {
             }
             Err(Refused::Number(number, problem)) => Err(number_refused(&name, number, problem)),
             Err(Refused::Version) => Err(no_version(&name)),
+            Err(Refused::Owner) => Err(End::Again(
+                "the user who gets the new document from a workflow was just deleted",
+            )),
             Err(Refused::EditedVersionChanged) => Err(edited_version_changed(&name)),
             Err(Refused::Database(_) | Refused::Duplicate(_)) => unreachable!("it was repeated"),
         }
@@ -1439,6 +1476,12 @@ impl Imports {
                         Settled::OtherNumber => return Err(Refused::OtherNames),
                     }
                 }
+                if let NewOwner::Chosen(Some(owner)) = new.owner
+                    && !is_user(&mut transaction, owner).await?
+                {
+                    return Err(Refused::Owner);
+                }
+                let owner = new.owner.or(owner);
                 let actor = Actor::system();
                 let mut change = archive.change(&mut transaction, &actor);
                 if let Err(problem) = create_document(&mut change, new, owner, &reader).await? {
@@ -1475,11 +1518,30 @@ impl Imports {
             }
         }
         if let Some(part) = mails::part_of(task) {
-            let end = FileEnd::Stored(&file.checksum);
-            mails::settle(&mut transaction, part, end).await?;
+            let checksum = file.checksum.clone();
+            let stored = match new {
+                New::Document(new) => match new.owner {
+                    NewOwner::Chosen(Some(owner)) => StoredFile::Given {
+                        checksum,
+                        document: new.id,
+                        owner,
+                    },
+                    NewOwner::Chosen(None) | NewOwner::OfTask => StoredFile::Seen(checksum),
+                },
+                New::Version(_) => StoredFile::Seen(checksum),
+            };
+            mails::settle(&mut transaction, part, FileEnd::Stored(&stored)).await?;
         }
+        let people = progress::people(&mut transaction, task).await?;
         task.succeed(&mut transaction, &outcome).await?;
-        progress::end(&mut transaction, task, ImportStep::Finished, Some(id)).await?;
+        progress::end(
+            &mut transaction,
+            task,
+            people,
+            ImportStep::Finished,
+            Some(id),
+        )
+        .await?;
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
         archive.ring();
@@ -1513,7 +1575,9 @@ impl Imports {
             let mut transaction = database.begin().await?;
             if let Some((place, identity, _, found)) = source.clone() {
                 if !found.is_still_there(&mut transaction).await? {
-                    return Ok(End::IsNew);
+                    // So the file is perhaps the only copy.
+                    let reason = "a document with the same content was just removed for good";
+                    return Ok(End::Again(reason));
                 }
                 // An attempt that has stored files has a note already.
                 let note = notes::of_task(&mut transaction, task.id).await?;
@@ -1542,6 +1606,8 @@ impl Imports {
             }
             if let Some(part) = mails::part_of(task) {
                 let owner = progress::owner(&mut transaction, task).await?;
+                let stored = source.as_ref().map(|(_, _, checksum, _)| checksum.clone());
+                let stored = StoredFile::Seen(stored.unwrap_or_default());
                 let end = match &source {
                     // The archive has the content, and the mail can go. But the trash gets
                     // empty one day, and a document that the owner of the mail cannot see
@@ -1551,7 +1617,7 @@ impl Imports {
                         let is_stored = is_stored.await?;
                         let reader = Actor::for_messages(&mut transaction, owner).await?;
                         match found.step(&mut transaction, &reader).await? {
-                            _ if is_stored => FileEnd::Stored(checksum),
+                            _ if is_stored => FileEnd::Stored(&stored),
                             ImportStep::DocumentAlreadyExistsInTrash => {
                                 FileEnd::Failed("The archive has this file only in the trash.")
                             }
@@ -1563,12 +1629,13 @@ impl Imports {
                 };
                 mails::settle(&mut transaction, part, end).await?;
             }
+            let people = progress::people(&mut transaction, task).await?;
             match task.fail(&mut transaction, &failure).await {
                 Ok(()) => {}
                 Err(depaper_tasks::Error::Lost) => return Ok(End::Stopped),
                 Err(depaper_tasks::Error::Database(error)) => return Err(error.into()),
             }
-            progress::end(&mut transaction, task, step, None).await?;
+            progress::end(&mut transaction, task, people, step, None).await?;
             transaction.commit().await?;
             self.0.archive.ring();
             if let Some((place, _, checksum, _)) = &source {
@@ -1577,6 +1644,39 @@ impl Imports {
             Ok(End::Failed(failure.clone(), Fate::Stays, step))
         });
         Err(end.await?)
+    }
+
+    /// Whether the archive still has an imported file of a mail, as [`StoredFile`] says.
+    pub(crate) async fn has_stored(
+        &self,
+        connection: &mut Connection,
+        owner: Option<i64>,
+        file: &StoredFile,
+    ) -> Result<bool, Error> {
+        let (StoredFile::Seen(checksum) | StoredFile::Given { checksum, .. }) = file;
+        if self.is_stored_for(connection, owner, checksum).await? {
+            return Ok(true);
+        }
+        let StoredFile::Given {
+            document, owner, ..
+        } = file
+        else {
+            return Ok(false);
+        };
+        let given = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new("depaper_documents"))
+            .and_where(Expr::col(Alias::new("id")).eq(*document))
+            .and_where(Expr::col(Alias::new("owner_id")).eq(*owner))
+            .take();
+        let given: Option<(i64,)> = connection.fetch_optional(&given).await?;
+        if given.is_none() {
+            return Ok(false);
+        }
+        let mut found = duplicate::find(connection, checksum).await?;
+        found.retain(|found| !found.is_in_trash && found.id == *document);
+        let has_file = |found: &Match, media: &MediaStore| found.has_file(media);
+        Ok(self.first_with(found, has_file).await.0.is_some())
     }
 
     /// Whether a document outside of the trash has a file with this content, and the
@@ -1600,7 +1700,7 @@ impl Imports {
 
     /// Repeats a step while the database does not answer, until the import has
     /// to stop. A refusal of the database is an end after some attempts.
-    async fn persist<T, F>(
+    pub(super) async fn persist<T, F>(
         &self,
         task: &Running,
         name: &str,
@@ -1986,8 +2086,8 @@ fn bases(
 
 /// What the last transaction writes.
 enum New {
-    Document(NewDocument),
-    Version(NewVersion),
+    Document(Box<NewDocument>),
+    Version(Box<NewVersion>),
 }
 
 impl New {
@@ -2057,6 +2157,8 @@ enum Refused {
     Number(i64, NumberProblem),
     /// The document cannot get a version now.
     Version,
+    /// The user who should get the document is gone.
+    Owner,
     /// The pages came from a version that stopped being current.
     EditedVersionChanged,
     /// The files need other names: another version has the number that is in
@@ -2303,7 +2405,7 @@ fn not_stored(name: &str, error: &Error) -> End {
 }
 
 /// The server is the reason. Nobody should think that the file is bad.
-fn broken(name: &str, message: &str) -> End {
+pub(super) fn broken(name: &str, message: &str) -> End {
     let message =
         format!("{message} The file is not the reason. An administrator has to repair this first.");
     let failure = failure("InstallationError", name, message);

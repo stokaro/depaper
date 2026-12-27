@@ -90,6 +90,16 @@ async fn definitions(
 }
 
 impl Definition {
+    #[cfg(test)]
+    pub fn new(id: i64, data_type: DataType) -> Self {
+        Self {
+            id,
+            name: format!("Field {id}"),
+            data_type: Some(data_type),
+            choices: Vec::new(),
+        }
+    }
+
     /// Reads a value in the form of the API. Null means that the field has no
     /// value, and every type allows it. The error is a sentence for the user.
     /// Whether linked documents exist is the business of the caller.
@@ -749,7 +759,9 @@ pub(super) async fn write_part<'a>(
                 let of_documents = of_documents(change.connection.system(), &documents, field.id);
                 let update = Query::update()
                     .table(Alias::new(VALUES))
-                    .values(columns(field, value).map(|(name, value)| (Alias::new(name), value)))
+                    .values(
+                        columns(Some(field), value).map(|(name, value)| (Alias::new(name), value)),
+                    )
                     .and_where(of_documents)
                     .take();
                 change.connection.execute(&update).await?;
@@ -790,17 +802,19 @@ fn of_document(document: i64, field: i64) -> Expr {
 }
 
 /// The columns for a value. A link has a table of its own.
-fn columns(field: &Definition, value: Option<&CustomValue>) -> [(&'static str, Expr); 7] {
+pub(super) fn columns(
+    field: Option<&Definition>,
+    value: Option<&CustomValue>,
+) -> [(&'static str, Expr); 7] {
+    let data_type = field.and_then(|field| field.data_type);
     let (mut text, mut forms) = (None, None);
     let (mut number, mut date, mut boolean) = (None, None, None);
     match value {
         None | Some(CustomValue::Documents(_)) => {}
         Some(CustomValue::Text(value)) => {
             text = Some(value.as_str());
-            forms = field
-                .data_type
-                .and_then(|data_type| folded_value(data_type.name(), value));
-            if field.data_type == Some(DataType::Monetary) {
+            forms = data_type.and_then(|data_type| folded_value(data_type.name(), value));
+            if data_type == Some(DataType::Monetary) {
                 number = amount_in(value);
             }
         }
@@ -830,7 +844,7 @@ async fn add_rows(
     value: Option<&CustomValue>,
     added_at: i64,
 ) -> Result<(), Error> {
-    let (names, values): (Vec<_>, Vec<_>) = columns(field, value).into_iter().unzip();
+    let (names, values): (Vec<_>, Vec<_>) = columns(Some(field), value).into_iter().unzip();
     let names = ["document_id", "field_id", "added_at"]
         .into_iter()
         .chain(names);

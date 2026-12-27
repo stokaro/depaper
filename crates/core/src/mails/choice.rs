@@ -5,27 +5,13 @@ use depaper_processing::MailFile;
 use super::known::sum;
 use crate::MailRule;
 use crate::import::clean_name;
+use crate::pattern::Pattern;
 
 /// The patterns of a rule for the names of files.
 #[derive(Debug, Default)]
 pub(super) struct Patterns {
-    include: Vec<Vec<Sign>>,
-    exclude: Vec<Vec<Sign>>,
-}
-
-/// One place of a pattern.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Sign {
-    /// `*`: any letters, also none.
-    Any,
-    /// `?`: one letter.
-    One,
-    /// `[a-c]`, or `[!a-c]` for a letter that is not one of them.
-    OneOf {
-        ranges: Vec<(char, char)>,
-        is_other: bool,
-    },
-    Letter(char),
+    include: Vec<Pattern>,
+    exclude: Vec<Pattern>,
 }
 
 impl Patterns {
@@ -36,7 +22,7 @@ impl Patterns {
             let patterns = patterns
                 .map(str::trim)
                 .filter(|pattern| !pattern.is_empty());
-            patterns.map(signs).collect()
+            patterns.map(Pattern::without_case).collect()
         };
         Self {
             include: list(&rule.filter_attachment_filename_include),
@@ -45,8 +31,7 @@ impl Patterns {
     }
 
     pub fn fit(&self, name: &str) -> bool {
-        let name: Vec<_> = lower(name).collect();
-        let fits = |patterns: &[Vec<Sign>]| patterns.iter().any(|pattern| fits(pattern, &name));
+        let fits = |patterns: &[Pattern]| patterns.iter().any(|pattern| pattern.fits(name));
         (self.include.is_empty() || fits(&self.include)) && !fits(&self.exclude)
     }
 }
@@ -55,92 +40,6 @@ impl Patterns {
 pub(super) fn is_wanted(rule: &MailRule, patterns: &Patterns, file: &MailFile) -> bool {
     let is_part = rule.attachment_type != MailRule::ALL_FILES && !file.is_attached;
     !is_part && patterns.fit(&clean_name(&file.name))
-}
-
-fn lower(text: &str) -> impl Iterator<Item = char> {
-    text.chars().flat_map(char::to_lowercase)
-}
-
-fn signs(pattern: &str) -> Vec<Sign> {
-    let letters: Vec<_> = lower(pattern).collect();
-    let mut signs = Vec::new();
-    let mut rest = &letters[..];
-    while let Some((letter, behind)) = rest.split_first() {
-        rest = behind;
-        signs.push(match letter {
-            '*' => Sign::Any,
-            '?' => Sign::One,
-            '[' => match choice(behind) {
-                Some((sign, behind)) => {
-                    rest = behind;
-                    sign
-                }
-                // Without its end, it is a letter like others.
-                None => Sign::Letter('['),
-            },
-            letter => Sign::Letter(*letter),
-        });
-    }
-    // Several of them in a row are one, and would only cost time.
-    signs.dedup_by(|next, sign| *next == Sign::Any && *sign == Sign::Any);
-    signs
-}
-
-/// The letters behind `[`, and what follows after `]`. The first letter can be a `]`.
-fn choice(letters: &[char]) -> Option<(Sign, &[char])> {
-    let is_other = letters.first() == Some(&'!');
-    let letters = &letters[usize::from(is_other)..];
-    let end = letters.iter().skip(1).position(|letter| *letter == ']')? + 1;
-    let mut inner = &letters[..end];
-    let mut ranges = Vec::new();
-    loop {
-        inner = match inner {
-            [] => break,
-            [first, '-', last, rest @ ..] => {
-                ranges.push((*first, *last));
-                rest
-            }
-            [letter, rest @ ..] => {
-                ranges.push((*letter, *letter));
-                rest
-            }
-        };
-    }
-    Some((Sign::OneOf { ranges, is_other }, &letters[end + 1..]))
-}
-
-/// The time grows with the product of both lengths, and not faster.
-fn fits(pattern: &[Sign], name: &[char]) -> bool {
-    let (mut sign, mut letter) = (0, 0);
-    // Where the last `*` is, and how many letters it takes.
-    let mut last = None;
-    while letter < name.len() {
-        let is_same = match pattern.get(sign) {
-            Some(Sign::Any) => {
-                last = Some((sign, letter));
-                sign += 1;
-                continue;
-            }
-            Some(Sign::One) => true,
-            Some(Sign::Letter(one)) => *one == name[letter],
-            Some(Sign::OneOf { ranges, is_other }) => {
-                let mut ranges = ranges.iter();
-                ranges.any(|(first, last)| (first..=last).contains(&&name[letter])) != *is_other
-            }
-            None => false,
-        };
-        if is_same {
-            sign += 1;
-            letter += 1;
-            continue;
-        }
-        let Some((place, taken)) = last else {
-            return false;
-        };
-        last = Some((place, taken + 1));
-        (sign, letter) = (place + 1, taken + 1);
-    }
-    pattern[sign..].iter().all(|sign| *sign == Sign::Any)
 }
 
 /// What the rule says about the files. With another sum, it can want other ones.
@@ -163,7 +62,7 @@ mod tests {
             let patterns = text.split(',').map(str::trim);
             patterns
                 .filter(|pattern| !pattern.is_empty())
-                .map(signs)
+                .map(Pattern::without_case)
                 .collect()
         };
         Patterns {

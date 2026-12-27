@@ -23,6 +23,7 @@ mod shares;
 mod target;
 mod values;
 mod work;
+mod workflows;
 
 use std::collections::HashSet;
 use std::io;
@@ -65,7 +66,7 @@ use removals::{Removals, Superfluous};
 use shares::Shares;
 pub use target::ImportTarget;
 pub use values::ImportValues;
-pub(crate) use values::clean_name;
+pub(crate) use values::{clean_name, stem};
 pub(crate) use work::{about_pixels, is_about_the_name, outcome, read_file, tell_log};
 
 /// How many imports of one user can wait. Each has a file on the disk.

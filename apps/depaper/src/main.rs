@@ -427,6 +427,7 @@ async fn run(
             let imports = engines
                 .imports(archive, settings, old_files.clone())
                 .await?;
+            checks::workflows_with_mistakes(&imports).await?;
             let trash = trash(settings, &imports, old_files);
             jobs::announce_removal(settings, &trash).await;
             let jobs = jobs::jobs(settings, imports.archive(), &trash);

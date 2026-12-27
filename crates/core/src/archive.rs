@@ -16,6 +16,7 @@ use crate::password::Passwords;
 use crate::search::SearchIndex;
 use crate::secret::{Seal, key_of_model};
 use crate::templates::Templates;
+use crate::workflow::run::Reported;
 use crate::{Actor, Error};
 
 /// How long the database may work on one statement of a list.
@@ -43,6 +44,7 @@ pub struct Archive {
     tasks: Bell,
     moves: Signal,
     templates: Templates,
+    left_out: Reported,
 }
 
 impl Archive {
@@ -65,6 +67,7 @@ impl Archive {
             tasks: Bell::default(),
             moves: Signal::default(),
             templates: Templates::default(),
+            left_out: Reported::default(),
         }
     }
 
@@ -233,6 +236,11 @@ impl Archive {
 
     pub(crate) fn moves(&self) -> &Signal {
         &self.moves
+    }
+
+    /// The actions of workflows that the log has named as missing.
+    pub(crate) fn left_out(&self) -> &Reported {
+        &self.left_out
     }
 
     pub(crate) fn templates(&self) -> &Templates {

@@ -150,16 +150,21 @@ fn extension(name: &str) -> Option<&str> {
     (!stem.is_empty()).then_some(extension)
 }
 
+/// The name of a file without its extension.
+pub(crate) fn stem(name: &str) -> &str {
+    match extension(name) {
+        Some(extension) => &name[..name.len() - extension.len() - 1],
+        None => name,
+    }
+}
+
 /// The most characters of the title of a new document.
 const LONGEST_TITLE: usize = 127;
 
 /// The title from the source of the file, or the file name without its
 /// extension.
 pub(super) fn title(given: Option<&str>, file_name: &str) -> String {
-    let stem = match extension(file_name) {
-        Some(extension) => &file_name[..file_name.len() - extension.len() - 1],
-        None => file_name,
-    };
+    let stem = stem(file_name);
     let title = given.filter(|title| !title.is_empty()).unwrap_or(stem);
     title.chars().take(LONGEST_TITLE).collect()
 }

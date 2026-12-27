@@ -113,6 +113,24 @@ fn in_clear(value: &Value) -> String {
 }
 
 on_every_system! {
+    async fn a_workflow_waits_for_what_depaper_does_not_have(database: TestDatabase) {
+        let test = with_key(database).await;
+        for (id, is_enabled) in [(1, true), (2, true), (3, true), (4, false)] {
+            let number = id;
+            let id = id.to_string();
+            workflow(&test, number, &id, 0, is_enabled).await;
+            // Each of the others has something that waits: an event, or a mail.
+            trigger(&test, number, &id, 0, if number == 2 { 3 } else { 2 }).await;
+            trigger(&test, number + 10, &id, 1, 1).await;
+            action(&test, number, &id, 0).await;
+        }
+        trigger(&test, 20, "NULL", 0, 3).await;
+        test.sql("UPDATE depaper_workflow_actions SET kind = 1").await;
+        assert_eq!(test.archive.waiting_workflows().await.unwrap(), 1);
+        test.sql("UPDATE depaper_workflow_actions SET kind = 3 WHERE id > 2").await;
+        assert_eq!(test.archive.waiting_workflows().await.unwrap(), 2);
+    }
+
     async fn a_workflow_has_its_parts_in_their_order(database: TestDatabase) {
         let test = with_key(database).await;
         for (id, name, position, is_enabled) in [
@@ -150,7 +168,6 @@ on_every_system! {
         let with = |kind| vec![Workflow::with_trigger(kind)];
         assert_eq!(names(&test, with(2)).await, ["Middle", "Last"]);
         assert_eq!(names(&test, with(4)).await, [""; 0]);
-        assert_eq!(test.archive.enabled_workflows().await.unwrap(), 3);
 
         let last = test.archive.get::<Workflow>(&test.system, 1, false).await.unwrap().object;
         let ids: Vec<_> = last.triggers.iter().map(|trigger| trigger.id).collect();

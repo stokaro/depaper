@@ -22,6 +22,18 @@ const KINDS: [Kind; 4] = [
     Kind::StoragePath,
 ];
 
+/// What each rule says about this text, see [`LabelRules::search`].
+pub(crate) fn search(
+    rules: &Rules,
+    text: &str,
+    own: &Path,
+    limit: Limit,
+    stop: &Stop,
+) -> (Vec<Answer>, Option<depaper_matching::Error>) {
+    let runner = Runner::new(own.into(), limit, stop.clone());
+    rules.search(text, &runner)
+}
+
 /// The objects that fit a text: first those with a rule, each kind in the order of the
 /// names, and then those of the automatic matching, the most probable one first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -119,8 +131,7 @@ impl LabelRules {
     /// are not complete.
     pub fn search(&self, text: &str, own: &Path, limit: Limit, stop: &Stop) -> Answers {
         let time = limit.for_each;
-        let runner = Runner::new(own.into(), limit, stop.clone());
-        let (answers, error) = self.rules.search(text, &runner);
+        let (answers, error) = search(&self.rules, text, own, limit, stop);
         Answers {
             answers,
             error,

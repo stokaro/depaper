@@ -166,7 +166,36 @@ impl Archive {
     /// The titles of the found documents.
     async fn found(&self, query: &Value) -> Result<String, Error> {
         let order = vec![Document::BY_ID];
-        self.list(&self.test.system, Some(query), order).await
+        let found = self.list(&self.test.system, Some(query), order).await;
+        // A workflow asks about one document, with its values in the memory.
+        assert_eq!(
+            format!("{:?}", self.fitting(query).await),
+            format!("{found:?}"),
+            "{query}"
+        );
+        found
+    }
+
+    async fn fitting(&self, query: &Value) -> Result<String, Error> {
+        let system = &self.test.system;
+        let mut titles = Vec::new();
+        for id in &self.documents {
+            let opened = self.test.archive.open::<Document>(system, *id).await?;
+            let document = &opened.current().object;
+            let values = document.custom_fields.iter();
+            let values: Vec<_> = values
+                .map(|field| (field.field_id, field.value.clone()))
+                .collect();
+            let query = FieldQuery::read(&query.to_string())?;
+            let mut connection = self.test.database.connection().await?;
+            if query
+                .fits(system, &mut connection, today(), &values)
+                .await?
+            {
+                titles.push(document.title.clone());
+            }
+        }
+        Ok(titles.join(" "))
     }
 
     async fn check(&self, cases: &[(Value, &str)]) {
@@ -180,6 +209,102 @@ impl Archive {
         match self.found(query).await {
             Err(Error::WrongQuery(problem)) => (problem.path, problem.message),
             other => panic!("{query}: {other:?}"),
+        }
+    }
+}
+
+/// Numbers that look random, and are the same in each run.
+struct Dice(u64);
+
+impl Dice {
+    fn throw(&mut self, sides: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.0 >> 33).unwrap() % sides
+    }
+
+    fn pick<T: Clone>(&mut self, list: &[T]) -> T {
+        list[self.throw(list.len())].clone()
+    }
+
+    /// Mostly an operator and a value for this type.
+    fn condition(&mut self, documents: &[i64]) -> Value {
+        const TEXT: &[&str] = &["exact", "in", "icontains", "istartswith", "iendswith"];
+        const NUMBER: &[&str] = &["exact", "in", "gt", "gte", "lt", "lte", "range"];
+        const DAY: &[&str] = &["exact", "gt", "lte", "range", "year__exact", "week_day__in"];
+        let link = |place: usize| documents[place % documents.len()];
+        let (field, _) = self.pick(&TYPES);
+        let (operators, values) = match self.pick(&TYPES[..]) {
+            // Any type can get what belongs to another one.
+            ("Choice", _) => (TEXT, vec![json!(5), json!(true), json!("x"), Value::Null]),
+            _ => match field {
+                "Day" => (
+                    DAY,
+                    vec![
+                        json!("2024-03-05"),
+                        json!("-1 year"),
+                        json!(2026),
+                        json!("today"),
+                    ],
+                ),
+                "Done" => (
+                    &["exact", "in"][..],
+                    vec![json!(true), json!("no"), json!(1)],
+                ),
+                "Number" | "Weight" => {
+                    (NUMBER, vec![json!(5), json!(-2.25), json!("10"), json!(0)])
+                }
+                "Amount" => (
+                    NUMBER,
+                    vec![json!("EUR11.10"), json!(9.99), json!("USD100"), json!(-5)],
+                ),
+                "Choice" => (
+                    &["exact", "in"][..],
+                    vec![json!("Zulu"), json!("id of mike"), json!("x")],
+                ),
+                "Links" => {
+                    let [one, two] = [self.throw(7), self.throw(7)].map(link);
+                    (
+                        &["contains", "exact"][..],
+                        vec![json!([one]), json!([one, two]), json!([])],
+                    )
+                }
+                _ => (
+                    TEXT,
+                    vec![
+                        json!("Hello World"),
+                        json!("HELLO"),
+                        json!("ärger"),
+                        json!(""),
+                        json!("t"),
+                    ],
+                ),
+            },
+        };
+        let operator = match self.throw(6) {
+            0 => "exists",
+            1 => "isnull",
+            _ => self.pick(operators),
+        };
+        let value = match operator {
+            "exists" | "isnull" => json!(self.throw(2) == 0),
+            "in" | "range" | "week_day__in" => json!([self.pick(&values), self.pick(&values)]),
+            _ => self.pick(&values),
+        };
+        json!([field, operator, value])
+    }
+
+    fn query(&mut self, levels: usize, documents: &[i64]) -> Value {
+        match self.throw(if levels == 0 { 3 } else { 6 }) {
+            0..=2 => self.condition(documents),
+            3 => json!(["NOT", self.query(levels - 1, documents)]),
+            word => {
+                let word = ["AND", "OR"][word - 4];
+                let queries = [(); 2].map(|()| self.query(levels - 1, documents));
+                json!([word, queries])
+            }
         }
     }
 }
@@ -471,6 +596,22 @@ on_every_system! {
         let query = json!(["Number", "gt", 4]);
         let list = archive.list(&ben, Some(&query), Vec::new()).await;
         assert!(matches!(list, Err(Error::WrongQuery(_))), "{list:?}");
+    }
+
+    /// `found` compares the list with the answer for each document. Most random queries
+    /// are wrong for their field, and then both ways must say the same too.
+    async fn random_queries_have_the_same_answer_for_one_document(database: TestDatabase) {
+        let archive = Archive::new(database).await;
+        let mut dice = Dice(2026);
+        let (mut good, mut with_some) = (0, 0);
+        for _ in 0..1000 {
+            let query = dice.query(2, &archive.documents);
+            if let Ok(found) = archive.found(&query).await {
+                good += 1;
+                with_some += i32::from(!found.is_empty());
+            }
+        }
+        assert!(good > 400 && with_some > 250, "{good} {with_some}");
     }
 }
 

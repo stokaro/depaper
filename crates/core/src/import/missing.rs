@@ -2,14 +2,27 @@
 
 use depaper_processing::{Missing, Names};
 use depaper_texts::Text;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The texts for the list in the record of an import. A later version can have
 /// written a kind that this one does not know, and that one is left out.
 pub fn texts(list: &Value) -> Vec<Text> {
-    let list = list.as_array().into_iter().flatten().cloned();
-    let known = list.filter_map(|part| serde_json::from_value(part).ok());
-    known.map(text).collect()
+    let list = list.as_array().into_iter().flatten();
+    let known = list.filter_map(|part| match part["kind"] == WORKFLOWS {
+        true => Some(Text::MissingWorkflows {
+            count: part["count"].as_u64()?,
+        }),
+        false => serde_json::from_value(part.clone()).ok().map(text),
+    });
+    known.collect()
+}
+
+const WORKFLOWS: &str = "workflows";
+
+/// The part of the list about workflows that perhaps should have run. It has no names: the
+/// reader of a task may not see workflows.
+pub(super) fn workflows(count: usize) -> Value {
+    json!({"kind": WORKFLOWS, "count": count})
 }
 
 fn text(missing: Missing) -> Text {

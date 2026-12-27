@@ -1,0 +1,186 @@
+# Workflows for new documents (#128, #129). Most workflows here only give a tag of their own, so the
+# tags of the document say which ones ran. Each case removes its objects again. The change of a
+# shared workflow at the end changes nothing. v3.6.3 removes the triggers and actions of the
+# deleted workflows then.
+
+- case: filters of a new document
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Run sent", matching_algorithm: 0}, name: {"tag.sent": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run other", matching_algorithm: 0}, name: {"tag.other": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run every", matching_algorithm: 0}, name: {"tag.every": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run every", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2}], actions: [{type: 1, assign_tags: ["{tag.every}"]}]}, name: {"workflow.every": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run word", matching_algorithm: 0}, name: {"tag.word": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run word", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, matching_algorithm: 1, match: "electricity"}], actions: [{type: 1, assign_tags: ["{tag.word}"]}]}, name: {"workflow.word": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run otherword", matching_algorithm: 0}, name: {"tag.otherword": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run otherword", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, matching_algorithm: 1, match: "water"}], actions: [{type: 1, assign_tags: ["{tag.otherword}"]}]}, name: {"workflow.otherword": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run ignored", matching_algorithm: 0}, name: {"tag.ignored": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run ignored", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, matching_algorithm: 0, match: "water"}], actions: [{type: 1, assign_tags: ["{tag.ignored}"]}]}, name: {"workflow.ignored": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run empty", matching_algorithm: 0}, name: {"tag.empty": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run empty", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, matching_algorithm: 1, match: ""}], actions: [{type: 1, assign_tags: ["{tag.empty}"]}]}, name: {"workflow.empty": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run expression", matching_algorithm: 0}, name: {"tag.expression": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run expression", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, matching_algorithm: 4, match: "meter \\d+", is_insensitive: true}], actions: [{type: 1, assign_tags: ["{tag.expression}"]}]}, name: {"workflow.expression": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run case", matching_algorithm: 0}, name: {"tag.case": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run case", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, matching_algorithm: 3, match: "Electricity", is_insensitive: false}], actions: [{type: 1, assign_tags: ["{tag.case}"]}]}, name: {"workflow.case": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run name", matching_algorithm: 0}, name: {"tag.name": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run name", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "FILTER*"}], actions: [{type: 1, assign_tags: ["{tag.name}"]}]}, name: {"workflow.name": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run part", matching_algorithm: 0}, name: {"tag.part": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run part", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "ilter"}], actions: [{type: 1, assign_tags: ["{tag.part}"]}]}, name: {"workflow.part": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run letters", matching_algorithm: 0}, name: {"tag.letters": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run letters", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "[ef]ilt?rs.txt"}], actions: [{type: 1, assign_tags: ["{tag.letters}"]}]}, name: {"workflow.letters": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run path", matching_algorithm: 0}, name: {"tag.path": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run path", order: 1, triggers: [{filter_mailrule: null, sources: [1], type: 2, filter_path: "/nowhere/*"}], actions: [{type: 1, assign_tags: ["{tag.path}"]}]}, name: {"workflow.path": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run one", matching_algorithm: 0}, name: {"tag.one": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run one", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_tags: ["{tag.sent}", "{tag.other}"]}], actions: [{type: 1, assign_tags: ["{tag.one}"]}]}, name: {"workflow.one": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run allbut", matching_algorithm: 0}, name: {"tag.allbut": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run allbut", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_all_tags: ["{tag.sent}", "{tag.other}"]}], actions: [{type: 1, assign_tags: ["{tag.allbut}"]}]}, name: {"workflow.allbut": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run all", matching_algorithm: 0}, name: {"tag.all": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run all", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_all_tags: ["{tag.sent}"]}], actions: [{type: 1, assign_tags: ["{tag.all}"]}]}, name: {"workflow.all": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run not", matching_algorithm: 0}, name: {"tag.not": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run not", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_not_tags: ["{tag.other}"]}], actions: [{type: 1, assign_tags: ["{tag.not}"]}]}, name: {"workflow.not": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run notsent", matching_algorithm: 0}, name: {"tag.notsent": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run notsent", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_not_tags: ["{tag.sent}"]}], actions: [{type: 1, assign_tags: ["{tag.notsent}"]}]}, name: {"workflow.notsent": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run sender", matching_algorithm: 0}, name: {"tag.sender": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run sender", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_correspondent: "{correspondent.finch}"}], actions: [{type: 1, assign_tags: ["{tag.sender}"]}]}, name: {"workflow.sender": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run anysender", matching_algorithm: 0}, name: {"tag.anysender": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run anysender", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_any_correspondents: ["{correspondent.finch}"]}], actions: [{type: 1, assign_tags: ["{tag.anysender}"]}]}, name: {"workflow.anysender": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run notsender", matching_algorithm: 0}, name: {"tag.notsender": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run notsender", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_not_correspondents: ["{correspondent.finch}"]}], actions: [{type: 1, assign_tags: ["{tag.notsender}"]}]}, name: {"workflow.notsender": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run type", matching_algorithm: 0}, name: {"tag.type": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run type", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_document_type: "{document_type.invoice}"}], actions: [{type: 1, assign_tags: ["{tag.type}"]}]}, name: {"workflow.type": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run nottype", matching_algorithm: 0}, name: {"tag.nottype": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run nottype", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_not_document_types: ["{document_type.invoice}"]}], actions: [{type: 1, assign_tags: ["{tag.nottype}"]}]}, name: {"workflow.nottype": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run field", matching_algorithm: 0}, name: {"tag.field": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run field", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_custom_field_query: "[\"Pages\", \"gt\", 5]"}], actions: [{type: 1, assign_tags: ["{tag.field}"]}]}, name: {"workflow.field": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run nofield", matching_algorithm: 0}, name: {"tag.nofield": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run nofield", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_custom_field_query: "[\"Pages\", \"gt\", 9]"}], actions: [{type: 1, assign_tags: ["{tag.nofield}"]}]}, name: {"workflow.nofield": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run noexists", matching_algorithm: 0}, name: {"tag.noexists": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run noexists", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_custom_field_query: "[\"Pages\", \"exists\", false]"}], actions: [{type: 1, assign_tags: ["{tag.noexists}"]}]}, name: {"workflow.noexists": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run both", matching_algorithm: 0}, name: {"tag.both": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run both", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, matching_algorithm: 1, match: "electricity", filter_has_tags: ["{tag.other}"]}], actions: [{type: 1, assign_tags: ["{tag.both}"]}]}, name: {"workflow.both": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "filters.txt", pages: ["The electricity meter 4711"]}, tags: "{tag.sent}", correspondent: "{correspondent.finch}", custom_fields: "{\"{custom_field.pages}\": 7}"}, name: {"task.filters": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.filters}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.filters": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.filters}/", only: ["tags", "correspondent"]}
+    - {request: "DELETE /api/documents/{document.filters}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.filters}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.every}/"}
+    - {request: "DELETE /api/workflows/{workflow.word}/"}
+    - {request: "DELETE /api/workflows/{workflow.otherword}/"}
+    - {request: "DELETE /api/workflows/{workflow.ignored}/"}
+    - {request: "DELETE /api/workflows/{workflow.empty}/"}
+    - {request: "DELETE /api/workflows/{workflow.expression}/"}
+    - {request: "DELETE /api/workflows/{workflow.case}/"}
+    - {request: "DELETE /api/workflows/{workflow.name}/"}
+    - {request: "DELETE /api/workflows/{workflow.part}/"}
+    - {request: "DELETE /api/workflows/{workflow.letters}/"}
+    - {request: "DELETE /api/workflows/{workflow.path}/"}
+    - {request: "DELETE /api/workflows/{workflow.one}/"}
+    - {request: "DELETE /api/workflows/{workflow.allbut}/"}
+    - {request: "DELETE /api/workflows/{workflow.all}/"}
+    - {request: "DELETE /api/workflows/{workflow.not}/"}
+    - {request: "DELETE /api/workflows/{workflow.notsent}/"}
+    - {request: "DELETE /api/workflows/{workflow.sender}/"}
+    - {request: "DELETE /api/workflows/{workflow.anysender}/"}
+    - {request: "DELETE /api/workflows/{workflow.notsender}/"}
+    - {request: "DELETE /api/workflows/{workflow.type}/"}
+    - {request: "DELETE /api/workflows/{workflow.nottype}/"}
+    - {request: "DELETE /api/workflows/{workflow.field}/"}
+    - {request: "DELETE /api/workflows/{workflow.nofield}/"}
+    - {request: "DELETE /api/workflows/{workflow.noexists}/"}
+    - {request: "DELETE /api/workflows/{workflow.both}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.sent}", "{tag.other}", "{tag.every}", "{tag.word}", "{tag.otherword}", "{tag.ignored}", "{tag.empty}", "{tag.expression}", "{tag.case}", "{tag.name}", "{tag.part}", "{tag.letters}", "{tag.path}", "{tag.one}", "{tag.allbut}", "{tag.all}", "{tag.not}", "{tag.notsent}", "{tag.sender}", "{tag.anysender}", "{tag.notsender}", "{tag.type}", "{tag.nottype}", "{tag.field}", "{tag.nofield}", "{tag.noexists}", "{tag.both}"], object_type: "tags", operation: "delete"}}
+- case: the start of an import
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Run sent", matching_algorithm: 0}, name: {"tag.sent": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run taken", matching_algorithm: 0}, name: {"tag.taken": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run startevery", matching_algorithm: 0}, name: {"tag.startevery": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run startevery", order: 5, triggers: [{filter_mailrule: null, sources: [], type: 1}], actions: [{type: 1, assign_tags: ["{tag.startevery}"]}]}, name: {"workflow.startevery": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run api", matching_algorithm: 0}, name: {"tag.api": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run api", order: 5, triggers: [{filter_mailrule: null, sources: [2], type: 1}], actions: [{type: 1, assign_tags: ["{tag.api}"]}]}, name: {"workflow.api": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run folder", matching_algorithm: 0}, name: {"tag.folder": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run folder", order: 5, triggers: [{filter_mailrule: null, sources: [1, 3, 4], type: 1}], actions: [{type: 1, assign_tags: ["{tag.folder}"]}]}, name: {"workflow.folder": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run startname", matching_algorithm: 0}, name: {"tag.startname": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run startname", order: 5, triggers: [{filter_mailrule: null, sources: [], type: 1, filter_filename: "*.TXT"}], actions: [{type: 1, assign_tags: ["{tag.startname}"]}]}, name: {"workflow.startname": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run othername", matching_algorithm: 0}, name: {"tag.othername": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run othername", order: 5, triggers: [{filter_mailrule: null, sources: [], type: 1, filter_filename: "*.pdf"}], actions: [{type: 1, assign_tags: ["{tag.othername}"]}]}, name: {"workflow.othername": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run nothing", matching_algorithm: 0}, name: {"tag.nothing": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run nothing", order: 5, triggers: [{filter_mailrule: null, sources: [], type: 1, matching_algorithm: 1, match: "water", filter_has_tags: ["{tag.taken}"]}], actions: [{type: 1, assign_tags: ["{tag.nothing}"]}]}, name: {"workflow.nothing": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run late", order: 2, triggers: [{filter_mailrule: null, sources: [], type: 1}], actions: [{type: 1, assign_correspondent: "{correspondent.finch}", assign_title: "{{ correspondent }} / {{ original_filename }} / {{ custom_fields | get_cf_value('Pages', '-') }}"}]}, name: {"workflow.late": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run early", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 1}], actions: [{type: 1, assign_correspondent: "{correspondent.energy}", assign_document_type: "{document_type.invoice}", assign_tags: ["{tag.taken}"], assign_custom_fields: ["{custom_field.pages}"], assign_custom_fields_values: {"{custom_field.pages}": 3}, assign_view_users: ["{user.viewer}"], assign_change_groups: ["{group.garden}"]}]}, name: {"workflow.early": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run remove", order: 3, triggers: [{filter_mailrule: null, sources: [], type: 1}], actions: [{type: 2, remove_tags: ["{tag.taken}", "{tag.sent}"], remove_document_types: ["{document_type.invoice}"]}]}, name: {"workflow.remove": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "start.txt", pages: ["The electricity meter 4712"]}, title: "From the form", tags: "{tag.sent}", correspondent: "{correspondent.energy}"}, name: {"task.start": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.start}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.start": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.start}/?full_perms=true", only: ["title", "tags", "correspondent", "document_type", "storage_path", "custom_fields", "owner", "permissions"]}
+    - {request: "DELETE /api/documents/{document.start}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.start}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.startevery}/"}
+    - {request: "DELETE /api/workflows/{workflow.api}/"}
+    - {request: "DELETE /api/workflows/{workflow.folder}/"}
+    - {request: "DELETE /api/workflows/{workflow.startname}/"}
+    - {request: "DELETE /api/workflows/{workflow.othername}/"}
+    - {request: "DELETE /api/workflows/{workflow.nothing}/"}
+    - {request: "DELETE /api/workflows/{workflow.late}/"}
+    - {request: "DELETE /api/workflows/{workflow.early}/"}
+    - {request: "DELETE /api/workflows/{workflow.remove}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.sent}", "{tag.taken}", "{tag.startevery}", "{tag.api}", "{tag.folder}", "{tag.startname}", "{tag.othername}", "{tag.nothing}"], object_type: "tags", operation: "delete"}}
+- case: a start with a title that fails
+  version: 10
+  steps:
+    - {request: POST /api/workflows/, json: {name: "Run good", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 1}], actions: [{type: 1, assign_title: "Good"}]}, name: {"workflow.good": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run bad", order: 2, triggers: [{filter_mailrule: null, sources: [], type: 1, filter_filename: "bad*"}], actions: [{type: 1, assign_title: "{{ created_year }}"}]}, name: {"workflow.bad": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "good.txt", pages: ["The electricity meter 4713"]}, title: "From the form"}, name: {"task.good": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.good}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.good": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.good}/", only: ["title"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "bad.txt", pages: ["The electricity meter 4714"]}, title: "From the form"}, name: {"task.bad": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.bad}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.bad": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.bad}/", only: ["title"]}
+    - {request: "DELETE /api/documents/{document.good}/"}
+    - {request: "DELETE /api/documents/{document.bad}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.good}", "{document.bad}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.good}/"}
+    - {request: "DELETE /api/workflows/{workflow.bad}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+- case: actions for a new document
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Run above", matching_algorithm: 0}, name: {"tag.above": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run below", matching_algorithm: 0, parent: "{tag.above}"}, name: {"tag.below": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run arrived", matching_algorithm: 0, is_inbox_tag: true}, name: {"tag.arrived": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run sent", matching_algorithm: 0}, name: {"tag.sent": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run seen", matching_algorithm: 0}, name: {"tag.seen": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run missed", matching_algorithm: 0}, name: {"tag.missed": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run assign", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "act*"}], actions: [{type: 1, assign_tags: ["{tag.below}"], assign_correspondent: "{correspondent.finch}", assign_custom_fields: ["{custom_field.pages}"], assign_view_users: ["{user.viewer}"], assign_title: "{{ correspondent }} {{ created_year }}-{{ created_month }} {{ doc_title }}{{ filename }} {{ custom_fields | get_cf_value('Pages', '-') }}"}, {type: 1, assign_title: "{{ custom_fields['Nothing'].value }}"}]}, name: {"workflow.assign": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run follows", order: 2, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_has_all_tags: ["{tag.above}", "{tag.arrived}"], filter_has_correspondent: "{correspondent.finch}"}], actions: [{type: 1, assign_tags: ["{tag.seen}"], assign_owner: "{user.editor}"}, {type: 2, remove_tags: ["{tag.arrived}"], remove_correspondents: ["{correspondent.energy}"]}]}, name: {"workflow.follows": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run takes", order: 3, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "*less*"}], actions: [{type: 2, remove_all_tags: true, remove_all_correspondents: true, remove_all_custom_fields: true, remove_all_permissions: true, remove_all_owners: true}]}, name: {"workflow.takes": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "act.txt", pages: ["The electricity meter 4715 on 2021-04-03"]}, created: "2021-04-03", tags: "{tag.sent}", custom_fields: "{\"{custom_field.pages}\": 7}"}, name: {"task.act": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.act}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.act": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.act}/?full_perms=true", only: ["title", "tags", "correspondent", "document_type", "storage_path", "custom_fields", "owner", "permissions"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "actless.txt", pages: ["The electricity meter 4716"]}, created: "2021-05-06", tags: "{tag.sent}", custom_fields: "{\"{custom_field.pages}\": 7}"}, name: {"task.actless": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.actless}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.actless": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.actless}/?full_perms=true", only: ["title", "tags", "correspondent", "document_type", "storage_path", "custom_fields", "owner", "permissions"]}
+    - {request: "DELETE /api/documents/{document.act}/"}
+    - {request: "DELETE /api/documents/{document.actless}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.act}", "{document.actless}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.assign}/"}
+    - {request: "DELETE /api/workflows/{workflow.follows}/"}
+    - {request: "DELETE /api/workflows/{workflow.takes}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.above}", "{tag.below}", "{tag.arrived}", "{tag.sent}", "{tag.seen}", "{tag.missed}"], object_type: "tags", operation: "delete"}}
+- case: the trash for a new document
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Run missed", matching_algorithm: 0}, name: {"tag.missed": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run trash", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "away*"}], actions: [{type: 6}, {type: 1, assign_title: "Thrown away"}]}, name: {"workflow.trash": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run never", order: 2, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "away*"}], actions: [{type: 1, assign_tags: ["{tag.missed}"]}]}, name: {"workflow.never": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "away.txt", pages: ["The electricity meter 4717"]}}, name: {"task.away": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.away}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status"], name: {"document.away": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.away}/"}
+    - {request: GET /api/trash/, only: ["count", "results[].title", "results[].tags"]}
+    - {request: POST /api/trash/, json: {documents: ["{document.away}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.trash}/"}
+    - {request: "DELETE /api/workflows/{workflow.never}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.missed}"], object_type: "tags", operation: "delete"}}

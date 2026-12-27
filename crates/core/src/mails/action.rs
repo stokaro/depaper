@@ -13,7 +13,7 @@ use depaper_mail::{Deleted, Mailbox, MailboxError, is_keyword};
 use super::choice::sum_of_choice;
 use super::files::owner_of;
 use super::known::{letter_of, no_date};
-use super::row::{LOST, MailEnd, RECORDS, WORK, about_lost, finish, list};
+use super::row::{LOST, MailEnd, RECORDS, StoredFile, WORK, about_lost, finish, list};
 use super::{Mailroom, NO_LOGIN, Tried, Trouble};
 use crate::mail_rule::{APPLE, keywords_of};
 use crate::object::repeated;
@@ -273,11 +273,18 @@ impl Mailroom {
     /// mail.
     async fn has_all(&self, owner: Option<i64>, mail: &Due) -> Result<bool, Error> {
         let mut connection = self.archive().database().connection().await?;
-        for checksum in list(mail.stored_files.as_deref()) {
-            let has_it = self
+        // A list that nobody can read must not look like one without files.
+        let files = mail.stored_files.as_deref();
+        let files = files.and_then(|files| serde_json::from_str::<Vec<StoredFile>>(files).ok());
+        let Some(files) = files else {
+            return Ok(false);
+        };
+        for file in &files {
+            if !self
                 .imports
-                .is_stored_for(&mut connection, owner, &checksum);
-            if !has_it.await? {
+                .has_stored(&mut connection, owner, file)
+                .await?
+            {
                 return Ok(false);
             }
         }

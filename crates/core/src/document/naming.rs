@@ -9,19 +9,23 @@ use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Database, folded_path};
-use depaper_file_names::{self as file_names, CustomField, Label, Refusal, Runner, check_length};
+use depaper_file_names::{
+    self as file_names, CustomField, DocumentPlaceholders, Label, Placeholders, Refusal, Runner,
+    check_length,
+};
 use depaper_storage::{Error as StorageError, Folder, MediaLock, default_name, extension};
 use jiff::{Timestamp, civil, tz::TimeZone};
 
-use super::creation::{NewDocument, inbox_tags_for};
+use super::creation::{NewDocument, inbox_tags_for, read_values};
 use super::custom_field::{Definition, read_fields};
 use super::holders::{Holder, Question};
 use super::parts::{CustomValue, texts};
 use super::{Document, DocumentDetails, Text};
 use crate::access::unknown;
-use crate::import::blocking;
+use crate::import::{blocking, stem};
 use crate::object::{one, visible};
 use crate::tree::Tree;
+use crate::workflow::run::Subject;
 use crate::{
     Action, Actor, Archive, Date, Error, FilePlace, Found, Imports, Kind, Problems, Reading, Right,
     SharingDetails, moves, now, reasons,
@@ -70,7 +74,9 @@ impl Naming {
         owner: Option<i64>,
     ) -> Result<Self, Error> {
         let mut tags = new.tags.clone();
-        tags.extend(inbox_tags_for(connection, owner).await?);
+        if !new.has_inbox_tags {
+            tags.extend(inbox_tags_for(connection, owner).await?);
+        }
         let tree = Actor::system().visible(Kind::Tag);
         let tree = Tree::read(connection, tree, Kind::Tag).await?;
         let above: Vec<_> = tags.iter().flat_map(|tag| tree.ancestors(*tag)).collect();
@@ -79,17 +85,13 @@ impl Naming {
         tags.dedup();
         let ids: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
         let fields = read_fields(connection, &ids).await?;
-        let values = new.custom_fields.iter().filter_map(|(id, value)| {
-            let value = fields.get(id)?.read(value).unwrap_or_default();
-            Some((*id, value))
-        });
         let related = Related {
             owner,
             correspondent: new.correspondent_id,
             document_type: new.document_type_id,
             storage_path: new.storage_path_id,
             tags,
-            custom_fields: values.collect(),
+            custom_fields: read_values(connection, &new.custom_fields).await?,
         };
         let file = &new.file;
         let time = moment(now());
@@ -313,10 +315,86 @@ async fn data(
 async fn with_names(
     connection: &mut Connection,
     reader: &Actor,
-    mut values: file_names::Document,
+    values: file_names::Document,
     related: Related,
     fields: &BTreeMap<i64, Definition>,
 ) -> Result<file_names::Document, Error> {
+    let names = seen(connection, reader, related, fields).await?;
+    Ok(file_names::Document {
+        owner: names.owner,
+        correspondent: names.correspondent,
+        document_type: names.document_type,
+        storage_path: names.storage_path,
+        tags: names.tags,
+        custom_fields: names.custom_fields,
+        ..values
+    })
+}
+
+/// The records of [`Related`] that the reader can see, with their names.
+#[derive(Default)]
+struct Seen {
+    owner: Option<Label>,
+    correspondent: Option<Label>,
+    document_type: Option<Label>,
+    storage_path: Option<(Label, String)>,
+    tags: Vec<Label>,
+    custom_fields: Vec<CustomField>,
+}
+
+/// What the templates of workflows see of a new document. `created` is not known at the start
+/// of an import, and `id` neither.
+pub(crate) async fn placeholders(
+    connection: &mut Connection,
+    time_zone: &TimeZone,
+    subject: &Subject,
+    file_name: &str,
+    created_and_id: Option<(Date, i64)>,
+) -> Result<Placeholders, Error> {
+    let ids: Vec<_> = subject.fields.iter().map(|(id, _)| *id).collect();
+    let fields = read_fields(connection, &ids).await?;
+    let related = Related {
+        owner: subject.owner,
+        correspondent: subject.correspondent,
+        document_type: subject.document_type,
+        storage_path: None,
+        tags: Vec::new(),
+        custom_fields: subject.fields.clone(),
+    };
+    let names = seen(connection, &Actor::system(), related, &fields).await?;
+    let name = |label: Option<Label>| label.map(|label| label.name).unwrap_or_default();
+    let added = moment(now());
+    let stem = stem(file_name);
+    Ok(Placeholders {
+        correspondent: name(names.correspondent),
+        document_type: name(names.document_type),
+        owner_username: name(names.owner),
+        added: time_zone.to_datetime(added),
+        added_offset: time_zone.to_offset(added).seconds(),
+        created: created_and_id.map(|(created, _)| day(created)),
+        original_filename: stem.into(),
+        // At the start, the file has no other name. Later, it does not have its name in the
+        // media folder yet.
+        filename: match created_and_id {
+            None => stem.into(),
+            Some(_) => String::new(),
+        },
+        custom_fields: names.custom_fields,
+        // The title and the address are empty here, as in v3.6.3.
+        document: created_and_id.map(|(_, id)| DocumentPlaceholders {
+            id: id.to_string(),
+            ..DocumentPlaceholders::default()
+        }),
+    })
+}
+
+async fn seen(
+    connection: &mut Connection,
+    reader: &Actor,
+    related: Related,
+    fields: &BTreeMap<i64, Definition>,
+) -> Result<Seen, Error> {
+    let mut values = Seen::default();
     let first = |labels: Vec<Label>| labels.into_iter().next();
     let ids = related.correspondent;
     values.correspondent = first(labels(connection, reader, Kind::Correspondent, ids).await?);

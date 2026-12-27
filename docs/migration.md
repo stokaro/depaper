@@ -6,7 +6,7 @@
 
 ## Before you begin
 
-**Do your workflows set the owner or the rights of documents?** Then wait: [Depaper does not run workflows yet](#workflows), and new documents would be visible to more people than now.
+**Do your workflows set the owner or the rights of documents after a change?** Then wait: [Depaper runs workflows only for new documents](#workflows), and a changed document could be visible to more people than now.
 
 1. Wait until paperless-ngx has no running and no waiting task. The history of tasks and waiting uploads are not taken over.
 2. Stop its containers.
@@ -46,9 +46,18 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 ## Workflows
 
-**Your workflows come along, and Depaper does not run them yet** ([#128](https://github.com/stokaro/depaper/issues/128)). They stay turned on, and new documents get no tags, no owner and no rights from them. No workflow sends a mail or a webhook either. The log says how many of them wait. [workflows.md](workflows.md) has what works.
+**Your workflows come along, and Depaper runs them for new documents.** The triggers "consumption started" and "document added" work, with the actions "assign", "remove" and "move to trash". So a new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
 
-**If your workflows set the owner or the rights of documents, wait with the change to Depaper until it runs them.** A file from the consumption folder has no owner, and then everybody with the right to view documents sees it. An upload belongs to the user who sent it, and nobody else gets a right for it. In paperless-ngx, your workflows change that for each new document, and in Depaper nothing does it yet.
+These parts do not work yet:
+
+- **"Document updated"** ([#128](https://github.com/stokaro/depaper/issues/128)). **If such a workflow sets the owner or the rights of documents, wait with the change to Depaper.** For example, a workflow can take a document away from a group when somebody gives it the tag `Private`. In Depaper, this document stays visible to the group.
+- Workflows on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206)).
+- Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
+- "Move to trash" for "consumption started". Depaper imports the file.
+
+The log says at each start how many workflows have such a part, and it names each action that is left out.
+
+**A user who gets documents from a workflow cannot be deleted.** Change the workflow first, or set the account inactive.
 
 ## Passwords of mail accounts and workflows
 
