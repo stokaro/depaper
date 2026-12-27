@@ -8,6 +8,7 @@ use depaper_database::{Connection, Database, Presence, escaped};
 use tokio::sync::{Notify, watch};
 use tokio::task::{JoinError, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until};
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::claim::{self, Rest, Started};
@@ -24,6 +25,23 @@ const CARE: Duration = Duration::from_secs(5);
 
 /// How long the queue waits after a failure of the database.
 const PAUSE: Duration = Duration::from_secs(2);
+
+/// Says why the work has failed in the log of this work, because the reason belongs there. The
+/// log of the queue has the rest.
+macro_rules! tell_failure {
+    ($kind:expr, $($words:tt)*) => {
+        match $kind {
+            Kind::ConsumeFile => tracing::warn!(target: "paperless.consumer", $($words)*),
+            Kind::MailFetch => tracing::warn!(target: "paperless.mail", $($words)*),
+            _ => tracing::warn!($($words)*),
+        }
+    };
+}
+
+/// The log files name the task in each line of its work.
+fn span_of(task: &Task) -> tracing::Span {
+    tracing::info_span!("task", id = task.task_id)
+}
 
 /// The tasks that the queue does not take in their usual order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -511,10 +529,12 @@ impl<W: Work> Queue<W> {
             return Ok(());
         };
         self.work.clean_up();
+        let _span = span_of(&task).entered();
         if rest == Rest::SameTask {
             tracing::info!(task = task.task_id, "a task waits in the queue again");
         } else {
-            tracing::warn!(
+            tell_failure!(
+                task.kind,
                 task = task.task_id,
                 kind = task.kind.name(),
                 attempt = task.attempt,
@@ -528,6 +548,7 @@ impl<W: Work> Queue<W> {
 
     fn start(&mut self, task: Task) {
         self.kinds.insert(task.id, task.kind);
+        let span = span_of(&task);
         let (stop, stopped) = watch::channel(false);
         let running = Running {
             task,
@@ -543,7 +564,7 @@ impl<W: Work> Queue<W> {
             held: self.keeper.watch(),
             end: self.end.subscribe(),
         };
-        self.running.spawn(supervisor.run());
+        self.running.spawn(supervisor.run().instrument(span));
     }
 }
 
@@ -574,7 +595,7 @@ impl<W: Work> Supervisor<W> {
         // A panic ends only this inner task.
         let mut run = tokio::spawn({
             let (work, running) = (self.work.clone(), self.running.clone());
-            async move { work.run(running).await }
+            async move { work.run(running).await }.in_current_span()
         });
         let time_limit = Cause::TimeLimit(self.limits.time);
         let cause = tokio::select! {
@@ -689,7 +710,8 @@ fn log_end(task: &Task, start: Instant, end: &Result<Outcome, Failure>) {
         Ok(_) => tracing::info!(task = task.task_id, seconds, "a task succeeded"),
         Err(failure) => {
             let reason = failure.message();
-            tracing::warn!(
+            tell_failure!(
+                task.kind,
                 task = task.task_id,
                 seconds,
                 "a task failed: {}",

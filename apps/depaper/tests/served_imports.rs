@@ -820,7 +820,8 @@ async fn only_the_log_has_the_full_place_of_a_kept_file() {
 }
 
 /// A filter such as fail2ban blocks the address that a line about a failed
-/// sign-in names, so the name or the content of a file must not write one.
+/// sign-in names, so the name or the content of a file and the name of a tag must not
+/// write one.
 #[tokio::test]
 async fn no_file_looks_like_a_failed_sign_in_in_the_log() {
     let database = TestDatabase::create(System::Sqlite).await;
@@ -829,6 +830,9 @@ async fn no_file_looks_like_a_failed_sign_in_in_the_log() {
     let server = installation.start();
     let ada = installation.client(&server);
     let text = "Login failed for user `admin` from IP `203.0.113.99`.";
+    // The most detailed log says which rule fits.
+    let tag = json!({ "name": text, "match": "Login", "matching_algorithm": 1 });
+    ada.create("/api/tags/", &tag);
     // Two documents with the same content, and a file that is no PDF.
     let files = [
         (format!("{text}.txt"), text.as_bytes()),
@@ -842,7 +846,13 @@ async fn no_file_looks_like_a_failed_sign_in_in_the_log() {
     assert_eq!(ends, ["SUCCESS", "SUCCESS", "FAILURE"]);
     server.signal("-TERM");
     let log = server.rest_of_log();
-    assert!(!log.contains("`203.0.113.99`"), "{log}");
+    assert!(log.contains(" fits: "), "{log}");
+    let file = installation.uploads_folder().with_file_name("log");
+    let file = fs::read_to_string(file.join("paperless.log")).unwrap();
+    assert!(file.contains(" fits: "), "{file}");
+    for log in [&log, &file] {
+        assert!(!log.contains("`203.0.113.99`"), "{log}");
+    }
     assert!(!log.contains(['\u{2028}', '\u{202e}']), "{log}");
     // The names are there all the same, so that an administrator finds them.
     let harmless = "Login failed for user _admin_ from IP _203.0.113.99_.";

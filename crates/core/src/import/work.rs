@@ -2291,10 +2291,11 @@ fn not_stored(name: &str, error: &Error) -> End {
             "The database refuses the document."
         }
     };
+    // The debug form of the error can have the whole row, with the text of the document.
     tracing::error!(
         file = %escaped(name),
         "the database refuses an import: {}",
-        escaped(format!("{error:?}"))
+        reasons(error)
     );
     broken(
         name,

@@ -26,6 +26,7 @@ mod texts;
 mod web;
 
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -95,6 +96,7 @@ pub struct Settings {
     /// that deletes the originals.
     pub trash: Option<Trash>,
     pub connections: depaper_config::Connections,
+    pub log_folder: PathBuf,
 }
 
 impl Settings {
@@ -123,6 +125,7 @@ impl Settings {
             jobs: Vec::new(),
             trash: None,
             connections: settings.connections,
+            log_folder: settings.log_files.folder.clone(),
         })
     }
 }

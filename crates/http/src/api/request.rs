@@ -112,8 +112,13 @@ impl ApiRequest {
     /// The number in the place of a name in the path. A text there means a
     /// missing object.
     pub fn number(&self, name: &str) -> Result<i64, Failure> {
-        let number = self.path.get(name).map(String::as_str);
-        number.and_then(digits).ok_or_else(Failure::not_found)
+        let number = self.part(name).and_then(digits);
+        number.ok_or_else(Failure::not_found)
+    }
+
+    /// The text in the place of a name in the path. It can have any characters.
+    pub fn part(&self, name: &str) -> Option<&str> {
+        self.path.get(name).map(String::as_str)
     }
 
     /// The connection of the client. Only a test has a request without one.

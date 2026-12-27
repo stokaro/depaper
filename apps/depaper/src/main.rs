@@ -137,6 +137,14 @@ impl Command {
         )
     }
 
+    /// The other commands change nothing, or nobody has checked the folders for them.
+    fn writes_log_files(&self) -> bool {
+        matches!(
+            self,
+            Self::Serve | Self::Migrate { .. } | Self::Maintenance(_)
+        )
+    }
+
     fn is_about_the_server(&self) -> bool {
         matches!(
             self,
@@ -270,6 +278,9 @@ fn main() -> ExitCode {
     if step == Step::Work {
         log::start(result.is_ok() && settings.debug);
     }
+    if !command.writes_log_files() {
+        log::without_files();
+    }
     if !command.is_part_of_the_image() {
         for note in notes {
             tracing::info!("{note}");
@@ -296,6 +307,10 @@ fn main() -> ExitCode {
             Some(found) => findings.errors.extend(found.errors),
             None => checks::folders(&settings, responsible, &mut findings),
         }
+        // In the container, a later step can still correct the folder.
+        if matches!(command, Command::Check) && step == Step::Work {
+            checks::log_folder(&settings, &mut findings);
+        }
         let is_server = command.is_about_the_server();
         checks::installation(
             &settings,
@@ -315,6 +330,11 @@ fn main() -> ExitCode {
     }
     for error in &errors {
         tracing::error!("{error}");
+    }
+    // Only now it is sure that the data folder is the right one. A wrong path must not become
+    // a new folder with an empty archive.
+    if errors.is_empty() && command.writes_log_files() {
+        log::open_files(&settings.log_files);
     }
     let result = match (command, container) {
         (command, _) if !errors.is_empty() => {

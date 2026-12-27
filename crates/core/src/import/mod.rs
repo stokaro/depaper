@@ -814,9 +814,10 @@ impl Received {
     }
 }
 
-/// Runs work that blocks on a thread for it.
+/// Runs work that blocks on a thread for it. The log names the task there too.
 pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    match tokio::task::spawn_blocking(work).await {
+    let span = tracing::Span::current();
+    match tokio::task::spawn_blocking(move || span.in_scope(work)).await {
         Ok(result) => result,
         Err(error) => match error.try_into_panic() {
             Ok(panic) => resume_unwind(panic),

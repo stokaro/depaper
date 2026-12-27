@@ -17,6 +17,7 @@ mod installation;
 mod migration;
 mod presence;
 mod ptah;
+mod reason;
 mod refill;
 mod settings;
 mod setup_lock;
@@ -36,6 +37,7 @@ pub use installation::{Attempt, Installation, Takeover, installation, register};
 pub use migration::{is_migrated, migrate};
 pub use presence::Presence;
 pub use ptah::{Outcome, Ptah};
+pub use reason::Reason;
 pub use sea_query;
 pub use settings::{
     ClientCertificate, Connections, DatabaseSettings, Encryption, Password, ServerSettings,
