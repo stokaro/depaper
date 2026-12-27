@@ -5,7 +5,7 @@ use std::time::Duration;
 use depaper_database::{Connection, Database};
 use depaper_tasks::Bell;
 use ring::hmac;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::{Mutex, Notify, Semaphore};
 use tokio::time::timeout;
 
 use crate::automatic::AutomaticMatching;
@@ -45,6 +45,7 @@ pub struct Archive {
     moves: Signal,
     templates: Templates,
     left_out: Reported,
+    workflow_bell: Arc<Notify>,
 }
 
 impl Archive {
@@ -68,6 +69,7 @@ impl Archive {
             moves: Signal::default(),
             templates: Templates::default(),
             left_out: Reported::default(),
+            workflow_bell: Arc::default(),
         }
     }
 
@@ -236,6 +238,11 @@ impl Archive {
 
     pub(crate) fn moves(&self) -> &Signal {
         &self.moves
+    }
+
+    /// It rings after each commit, see `ring`.
+    pub(crate) fn workflow_bell(&self) -> &Notify {
+        &self.workflow_bell
     }
 
     /// The actions of workflows that the log has named as missing.

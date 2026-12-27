@@ -319,7 +319,7 @@ A change of a field can change documents:
 
 The documents stay and lose the correspondent, the type, the storage path or the tag. Each one gets an entry in the history and a mark for the index. `modified_at` does not change, as in the reference.
 
-A workflow with the deleted object in a filter is turned off, because without this filter it would act on more documents than before. An action of a workflow loses the object and goes on. The user learns of it with #128. Until then it is a warning in the log.
+A workflow with the deleted object in a filter is turned off, because without this filter it would act on more documents than before. An action of a workflow loses the object and goes on. The log has a warning. The web interface does not say it yet.
 
 ## Suggestions
 
@@ -382,6 +382,8 @@ Whoever changes something that the index has calls `search::update_later`: the f
 The name of a stored file can contain the title, the date, the correspondent, the type, the tags, the custom fields and the storage path. [file-names.md](file-names.md#when-files-get-new-names) says which changes move the files, and in which steps.
 
 Whoever writes a function that changes one of these values calls `moves::mark` in the transaction of the change, and `Archive::follow_names` after the commit. The order for a change is: the database, the files, the workflows, the index, and the live message to the clients. Files come after the commit, because a transaction can be taken back and a move on the disk cannot. No transaction is open while files move, because it would hold up all other writers.
+
+**A function with which a user changes documents also calls `workflow::run::start_later`** in the same transaction, so that the [workflows for changed documents](workflows.md#after-a-change) run. A change by a workflow must not call it, or two workflows could start each other for ever. So it is not a part of `touch`.
 
 The path of a document can change between the moment when a function reads it and the moment when it opens the file. So everything that opens a stored file does it with `Archive::open_version`, which asks the database again and follows the note of a move. `MediaStore::open` alone is wrong for a stored document.
 

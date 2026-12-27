@@ -6,8 +6,6 @@
 
 ## Before you begin
 
-**Do your workflows set the owner or the rights of documents after a change?** Then wait: [Depaper runs workflows only for new documents](#workflows), and a changed document could be visible to more people than now.
-
 1. Wait until paperless-ngx has no running and no waiting task. The history of tasks and waiting uploads are not taken over.
 2. Stop its containers.
 3. Copy the volumes with the data folder, the media folder and the database. This is the way back to exactly this moment.
@@ -46,11 +44,10 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 ## Workflows
 
-**Your workflows come along, and Depaper runs them for new documents.** The triggers "consumption started" and "document added" work, with the actions "assign", "remove" and "move to trash". So a new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
+**Your workflows come along, and Depaper runs them for new documents and after changes.** The triggers "consumption started", "document added" and "document updated" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
 
 These parts do not work yet:
 
-- **"Document updated"** ([#128](https://github.com/stokaro/depaper/issues/128)). **If such a workflow sets the owner or the rights of documents, wait with the change to Depaper.** For example, a workflow can take a document away from a group when somebody gives it the tag `Private`. In Depaper, this document stays visible to the group.
 - Workflows on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206)).
 - Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
 - "Move to trash" for "consumption started". Depaper imports the file.

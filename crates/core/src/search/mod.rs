@@ -45,8 +45,18 @@ pub(crate) async fn update_later(
     connection: &mut Connection,
     documents: SelectStatement,
 ) -> Result<(), Error> {
+    stamp(connection, STAMPS, documents).await
+}
+
+/// Writes a new stamp for each of these documents into a table that has one row for a
+/// document. The stamp of a document only goes up.
+pub(crate) async fn stamp(
+    connection: &mut Connection,
+    table: &'static str,
+    documents: SelectStatement,
+) -> Result<(), Error> {
     let (id, stamp) = (Alias::new("id"), Alias::new("stamp"));
-    let (table, changed) = (Alias::new(STAMPS), Alias::new("changed"));
+    let (table, changed) = (Alias::new(table), Alias::new("changed"));
     // The first part finds nothing. It only gives the column a name.
     let mut ids = Query::select()
         .expr_as(Expr::val(0_i64), id.clone())

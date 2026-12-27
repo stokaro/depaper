@@ -239,6 +239,11 @@ impl Imports {
         &self.0.processing
     }
 
+    /// The program that starts itself for templates and expressions.
+    pub(crate) fn own_program(&self) -> &Path {
+        self.0.processing.own_program()
+    }
+
     pub(crate) fn settings(&self) -> &ImportSettings {
         &self.0.settings
     }

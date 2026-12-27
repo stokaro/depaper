@@ -34,7 +34,7 @@ use commands::{Chosen, StopSignal, Work};
 use container::{Start, Step};
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_consumption::Away;
-use depaper_core::{Archive, Imports, Moves, OldFiles, Renewals, Trash, reasons};
+use depaper_core::{Archive, Imports, Moves, OldFiles, Renewals, Trash, WorkflowRuns, reasons};
 use depaper_database::Ptah;
 use depaper_http::WebFiles;
 use depaper_processing::CHILD_PROCESS;
@@ -491,6 +491,8 @@ async fn run(
                 renewals.run().await;
             });
             let moving = tokio::spawn(async move { moves.run().await });
+            let runs = WorkflowRuns::new(imports.clone());
+            let running = tokio::spawn(async move { runs.run().await });
             let mut watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
             let mut away = None;
             let stop = async {
@@ -519,6 +521,8 @@ async fn run(
             // Their notes stay, and the next start goes on.
             removing.abort();
             moving.abort();
+            // What waits is in the database.
+            running.abort();
             // A file is in the queue, or the next start finds it in the folder.
             if let Some(watching) = watching {
                 watching.abort();
