@@ -457,6 +457,17 @@ test('a user gets rights with taps, and "Save" is always in sight', async ({ pag
   expect(user_permissions).toContain('view_note');
 });
 
+test('the lines of a log wrap, and fill the window', async ({ page }) => {
+  await page.goto('logs');
+  const lines = page.getByRole('region', { name: /^Lines of/ });
+  await expect(lines.getByText('waiting for work')).toBeInViewport();
+  await staysInWidth(page);
+  expect(await lines.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  // Only the lines scroll, and not the page around them too.
+  const content = page.getByRole('main');
+  expect(await content.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThan(2);
+});
+
 test.describe('in a window of 320 pixels', () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: 'de-DE' });
 

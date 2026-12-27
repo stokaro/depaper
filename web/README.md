@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, the log files, and the settings of a user.
 
 ## Work on it
 
@@ -317,6 +317,16 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **The table is one stop for the Tab key**, and the arrow keys go from box to box. The name of each box has its row and its column. On a phone, there are no columns, and each box has its word beside it.
 - **A new password ends all sessions of the account.** For the own account, the page leads to the sign-in. After a lost answer, nobody can read whether the server has the password, so the dialog sends it again.
 - The code of an app after the password goes away at once, and not with "Save".
+
+### Log files
+
+`src/logs/` has the page with the lines of the [log files](../docs/logs.md).
+
+- **Only the end of the file comes again and again.** The page asks for 200 lines every five seconds, and `joined()` puts them behind the ones that it has. If the two do not touch, it looks 5,000 lines back. If nothing fits there either, for example because the file is a new one, one number is left out, and whoever reads sees that lines can be missing there.
+- **Each line has a number**, which it keeps while the oldest ones go. So a line stays the same element, and a selection in it stays too.
+- **Whoever scrolls up reads something.** The page then holds these lines, and nothing moves, also when the file turns over. At their end, the new ones come behind them, and the user goes on reading. Only at the newest line, the view follows again.
+- **All lines are in the page**, also the ones out of sight, so that the search of the browser finds them.
+- The area has no role that reads new lines out. A screen reader would never be silent.
 
 ### Tags, correspondents and document types
 
