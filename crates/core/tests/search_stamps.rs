@@ -18,7 +18,7 @@ use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
-    DocumentInput, DocumentType, Editable, Group, GroupInput, LabelSelection, MailAccount,
+    DocumentInput, DocumentType, Editable, Error, Group, GroupInput, LabelSelection, MailAccount,
     MailAccountInput, MailRule, MailRuleInput, NewPassword, NoteInput, SavedView, SavedViewInput,
     Secret, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, User, UserInput,
 };
@@ -266,11 +266,12 @@ const OTHER_FUNCTIONS: &[&str] = &[
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 12] = [
+const FOR_DOCUMENTS: [&str; 13] = [
     "Imports::start_version_merge",
     "Archive::add_note",
     "Archive::delete_note",
     "Opened::change",
+    "Opened::save_if",
     "Archive::start_bulk_edit",
     "Archive::delete_labels",
     "Archive::label_version",
@@ -708,6 +709,26 @@ async fn every_change_of_a_document_has_a_stamp() {
             "Opened::save Tag",
             save::<Tag>(test, child, tag("b", Some(Some(parent)))),
             first,
+        ),
+        (
+            "Opened::save_if",
+            Box::pin(async {
+                let before = stamps(test).await;
+                let opened = test.archive.open::<Tag>(&test.system, child).await.unwrap();
+                let sharing = SharingInput::default();
+                let refused = opened
+                    .save_if(
+                        tag("c", Some(None)),
+                        sharing,
+                        Default::default(),
+                        false,
+                        |_| Err(Error::ChangedMeanwhile),
+                    )
+                    .await;
+                assert!(matches!(refused, Err(Error::ChangedMeanwhile)));
+                assert_eq!(stamps(test).await, before);
+            }),
+            no_document,
         ),
         ("Archive::delete Tag", delete::<Tag>(test, parent), first),
         (

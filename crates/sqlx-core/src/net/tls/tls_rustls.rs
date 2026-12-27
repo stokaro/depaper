@@ -279,8 +279,8 @@ fn import_root_certs() -> RootCertStore {
     let mut root_cert_store = RootCertStore::empty();
 
     let load_results = rustls_native_certs::load_native_certs();
-    for e in load_results.errors {
-        log::warn!("Error loading native certificates: {e:?}");
+    if !load_results.errors.is_empty() {
+        log::warn!("Some native certificates could not be loaded");
     }
     for cert in load_results.certs {
         if let Err(e) = root_cert_store.add(cert) {
