@@ -698,6 +698,14 @@ unknown-charsets =
         [one] Letters of this mail can be wrong, because Depaper cannot read its character set: { $names }
        *[other] Letters of this mail can be wrong, because Depaper cannot read its character sets: { $names }
     }
+# The three about a PDF file. The original is damaged too, so nobody can compare with it.
+ends-too-early = The file ends too early, so pages or parts of them can be missing. Compare the document with the paper, or with another copy of the file.
+damaged-pdf = The file is damaged, so pages or parts of them can be missing or wrong. Compare the document with the paper, or with another copy of the file.
+unreadable-pages =
+    { $found ->
+        [one] The file says that it has { $said } pages, but only 1 of them can be read.
+       *[other] The file says that it has { $said } pages, but only { $found } of them can be read.
+    }
 missing-not-known = Depaper could not check whether the document has all words of the file.
 missing-other = Depaper could not read all of the file, so something can be missing or look different. Compare the pages with the original.
 only-text-comments = The comments are only in the text, and not on the pages.

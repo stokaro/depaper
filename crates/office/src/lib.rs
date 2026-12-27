@@ -174,6 +174,15 @@ pub enum Missing {
     },
     /// Character sets of a mail that Depaper cannot read, or not all of it.
     Charsets(Names),
+    /// A PDF file ends too early, so its last pages or their contents can be missing.
+    EndOfPdf,
+    /// Something in the middle of a PDF file is missing.
+    PartsOfPdf,
+    /// A PDF file names more pages than anybody can read.
+    PagesOfPdf {
+        said: u64,
+        found: u64,
+    },
     /// Nobody could look whether words are lost.
     NotCompared,
     /// Something that only a sentence of a library describes. The sentence can
@@ -340,6 +349,15 @@ impl fmt::Display for Missing {
                     out,
                     "not known, so letters of the mail can be wrong: {count}"
                 )
+            }
+            Self::EndOfPdf => {
+                out.write_str("the file ends too early, so pages or parts of them can be missing")
+            }
+            Self::PartsOfPdf => out.write_str(
+                "bytes are missing in the file, so pages or parts of them can be missing or wrong",
+            ),
+            Self::PagesOfPdf { said, found } => {
+                write!(out, "the file names {said} pages, and {found} can be read")
             }
             Self::NotCompared => out.write_str(
                 "nobody knows whether words are missing, because the file cannot be read for the \

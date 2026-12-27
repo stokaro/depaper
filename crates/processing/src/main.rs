@@ -138,6 +138,7 @@ fn process(
         "media_type": identified.media_type,
         "page_count": processed.page_count,
         "has_archive": has_archive,
+        "missing": processed.missing,
         "report": processed.report,
     }))
 }

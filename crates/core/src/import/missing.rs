@@ -72,6 +72,9 @@ fn text(missing: Missing) -> Text {
             named(names, |count, names| Text::UnknownCharsets { count, names })
         }
         Missing::DamagedParts { count } => Text::MissingParts { count },
+        Missing::EndOfPdf => Text::EndsTooEarly,
+        Missing::PartsOfPdf => Text::DamagedPdf,
+        Missing::PagesOfPdf { said, found } => Text::UnreadablePages { said, found },
         Missing::NotCompared => Text::MissingNotKnown,
         Missing::Other => Text::MissingOther,
     }
@@ -106,6 +109,21 @@ mod tests {
         let expected = [
             Text::DamagedPages { count: 2, names },
             Text::MissingLastPages,
+        ];
+        assert_eq!(texts(&list), expected);
+    }
+
+    #[test]
+    fn a_damaged_pdf_says_what_is_lost() {
+        let list = json!([
+            {"kind": "end_of_pdf"},
+            {"kind": "parts_of_pdf"},
+            {"kind": "pages_of_pdf", "said": 4, "found": 2},
+        ]);
+        let expected = [
+            Text::EndsTooEarly,
+            Text::DamagedPdf,
+            Text::UnreadablePages { said: 4, found: 2 },
         ];
         assert_eq!(texts(&list), expected);
     }
