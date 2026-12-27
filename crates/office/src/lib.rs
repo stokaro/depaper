@@ -22,23 +22,22 @@ fn mail_file<T>(file: &Path, work: impl FnOnce(Input<'_>) -> Result<T>) -> Resul
     work(Input::new(&bytes, &limits, &stop)?)
 }
 
-fn office_file<T>(
-    file: &Path,
-    kind: Option<Kind>,
-    work: impl FnOnce(Input<'_>) -> Result<T>,
-) -> Result<T> {
+fn office_file<T>(file: &Path, work: impl FnOnce(Input<'_>) -> Result<T>) -> Result<T> {
     let clean = package::without_trailer(file)?;
     let path = clean.as_ref().map_or(file, tempfile::NamedTempFile::path);
     let stop = Stop::new();
     let limits = Limits::none();
     let bytes = uturis_office::read_file(&mut File::open(path)?, &limits, &stop)?;
     let input = Input::new(&bytes, &limits, &stop)?;
-    let Some(directory) = package::Package::open(path, kind) else {
+    let Some(directory) = package::Package::open(path) else {
         return work(input);
     };
-    // A single content.xml may use the whole OpenDocument XML allowance.
+    // Each reader has a limit for the part that it asks for, and says so in the report. The
+    // child process has the limit for all of them together. A limit here would refuse a file
+    // because of one large part that nobody needs.
     let budget = Budget {
-        part: 256 << 20,
+        part: u64::MAX,
+        total: u64::MAX,
         ..Budget::default()
     };
     let parts =
@@ -53,9 +52,7 @@ fn office_file<T>(
 /// The file is damaged, is no file of this kind, is too old, or needs a
 /// password.
 pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
-    office_file(file, Some(kind), |input| {
-        uturis_office::convert(input, kind)
-    })
+    office_file(file, |input| uturis_office::convert(input, kind))
 }
 
 /// Reads a mail and draws it. Times are shown in `zone`.
@@ -97,14 +94,12 @@ pub fn mail_properties(file: &Path, zone: &TimeZone) -> Vec<HeaderLine> {
 /// words, and others. A file that nobody can read has an empty list.
 #[must_use]
 pub fn properties(file: &Path) -> Vec<Property> {
-    office_file(file, None, uturis_office::properties).unwrap_or_default()
+    office_file(file, uturis_office::properties).unwrap_or_default()
 }
 
 /// Looks into a file for which `file` has no clear answer. The result is
 /// nothing if it is no office file.
 #[must_use]
 pub fn recognize(file: &Path) -> Option<Recognized> {
-    office_file(file, None, uturis_office::recognize)
-        .ok()
-        .flatten()
+    office_file(file, uturis_office::recognize).ok().flatten()
 }

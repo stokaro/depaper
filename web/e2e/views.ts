@@ -743,6 +743,23 @@ const documentViews: View[] = [
     accepted: behindOpenChoices,
   },
   {
+    name: 'the log files, after the user has scrolled up',
+    prepare: async (page) => {
+      await page.goto('logs');
+      const lines = page.getByRole('region', { name: /^Lines of/ });
+      await expect(lines.getByText('waiting for work')).toBeInViewport();
+      await lines.evaluate((element) => element.scrollBy({ top: -60 }));
+      await expect(page.getByRole('button', { name: 'Go to the newest line' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a log without a file',
+    prepare: async (page) => {
+      await page.goto('logs?log=celery');
+      await expect(page.getByText('This log has no lines yet.')).toBeVisible();
+    },
+  },
+  {
     name: 'the empty trash, and a server that does not empty it by itself',
     prepare: async (page) => {
       await ownTrash(page, 0, { ofServer: { trash_cleanup_enabled: false } });

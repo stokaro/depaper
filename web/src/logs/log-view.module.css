@@ -1,0 +1,60 @@
+/* It takes the rest of the window. In a low one, the page around it scrolls too. */
+.frame {
+  position: relative;
+  display: grid;
+  flex: 1 1 16rem;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 16rem;
+}
+
+/* It is dark in both themes, as a terminal. The tokens follow the scheme of the element. */
+.area {
+  padding: var(--space-3);
+  overflow: auto;
+  color-scheme: dark;
+  background: var(--steel);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.debug {
+  color: var(--ink-soft);
+}
+
+.info {
+  color: var(--press);
+}
+
+.warning {
+  color: var(--manila);
+}
+
+.error {
+  color: var(--alarm);
+}
+
+.critical {
+  background: var(--alarm);
+  color: var(--on-press);
+}
+
+/* It is a word of the page, and not a line of the file. */
+.gap {
+  margin: var(--space-2) 0;
+  padding-block: var(--space-1);
+  border-block: 1px dashed var(--edge);
+  color: var(--ink-soft);
+  font-family: var(--font);
+  text-align: center;
+}
+
+.toEnd {
+  position: absolute;
+  inset-block-end: var(--space-3);
+  inset-inline-end: var(--space-6);
+}

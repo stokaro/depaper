@@ -1397,6 +1397,17 @@ task-number = ID der Aufgabe
 task-input = Eingabe
 task-result = Ergebnis
 
+## Log files
+
+logs-limit = Zeilen
+logs-live = Alle fünf Sekunden neue Zeilen laden
+logs-lines = Zeilen von { $name }
+logs-to-end = Zur neuesten Zeile
+logs-gap = Hier fehlen vielleicht Zeilen.
+logs-file-empty = Diese Datei ist leer.
+logs-none = Dieses Protokoll hat noch keine Zeilen.
+logs-none-help = Der Server legt die Datei mit der ersten Meldung an.
+
 ## Trash
 
 # Below the heading. $days is the setting of the server.
