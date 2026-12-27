@@ -183,7 +183,7 @@ pub fn header(content: &[u8]) -> Result<Vec<(String, String)>> {
     Ok(lines)
 }
 
-fn open(content: &[u8]) -> Result<Message<'_>> {
+pub(super) fn open(content: &[u8]) -> Result<Message<'_>> {
     let message = MessageParser::default().parse(content);
     let message = message.filter(|message| message.headers().has_known());
     message.ok_or(Error::Unreadable(Damage::NoMail))
@@ -204,7 +204,7 @@ fn charset(header: &Header<'_>) -> Option<String> {
     Some(unknown.to_ascii_lowercase())
 }
 
-fn raw(header: &Header<'_>) -> String {
+pub(super) fn raw(header: &Header<'_>) -> String {
     let value = String::from_utf8_lossy(header.raw_value());
     value.trim().to_owned()
 }
@@ -213,7 +213,7 @@ fn raw(header: &Header<'_>) -> String {
 /// letters of Windows into it. Some scripts forget the empty line after it, and the
 /// parser would drop the words up to the next one. A line without a name can also be in
 /// the middle of it, and the lines after it still count.
-fn with_readable_header(content: &[u8]) -> Cow<'_, [u8]> {
+pub(super) fn with_readable_header(content: &[u8]) -> Cow<'_, [u8]> {
     let last_known = last_known_line(content);
     let mut header = Vec::new();
     let mut end = 0;
@@ -339,7 +339,7 @@ fn is_plain(part: &MessagePart<'_>) -> bool {
 
 /// Parts for programs, which no person has attached: a signature, what a server says
 /// about a mail that did not arrive, and other forms of the same message.
-fn is_technical(part: &MessagePart<'_>) -> bool {
+pub(super) fn is_technical(part: &MessagePart<'_>) -> bool {
     const TYPES: [&str; 10] = [
         "application/pgp-encrypted",
         "application/pgp-signature",
@@ -493,7 +493,7 @@ fn with_high_bits(content: &[u8], begin: &[u8], end: &[u8]) -> Vec<u8> {
 
 /// `Tue, 3 Feb 2026 11:00:00 +0100`. The day of the week, the seconds and the zone
 /// can be missing.
-fn date(text: &str) -> Option<When> {
+pub(super) fn date(text: &str) -> Option<When> {
     const MONTHS: [&str; 12] = [
         "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
     ];
@@ -571,6 +571,15 @@ impl When {
         time.map_or(self.time, |time| zone.to_datetime(time))
     }
 
+    /// The point in time. `zone` is the one of the server.
+    pub fn microseconds(&self, zone: &TimeZone) -> Option<i64> {
+        let time = match self.offset {
+            Some(offset) => offset.to_timestamp(self.time),
+            None => zone.to_ambiguous_timestamp(self.time).compatible(),
+        };
+        time.ok().map(|time| time.as_microsecond())
+    }
+
     /// As a point in time, or without a zone.
     pub fn text(&self) -> String {
         match self.offset.map(|offset| offset.to_timestamp(self.time)) {
@@ -601,7 +610,7 @@ impl When {
 
 /// Long lines of a header go on in the next line, and nothing else in it needs a
 /// sign without a letter.
-fn one_line(text: &str) -> String {
+pub(super) fn one_line(text: &str) -> String {
     let text = text.replace(['\r', '\n', '\t'], " ");
     let text: String = text.chars().filter(|sign| !sign.is_control()).collect();
     text.trim().into()
