@@ -202,6 +202,22 @@ test.describe('a mail that does not leave', () => {
     });
   }
 
+  test('shows the server limit for all attachments together and keeps the message', async ({ page }) => {
+    const reason = 'These documents are too large for a mail. All files together can have up to 100 MiB.';
+    await page.route('**/api/documents/email/', (route) =>
+      route.fulfill({ status: 400, json: { documents: [reason] } }),
+    );
+    await select(page, three);
+    await openForSelection(page);
+    const dialog = writing(page);
+    await write(dialog);
+    await button(dialog, 'Send').click();
+    await expect(dialog.getByRole('alert')).toContainText(reason);
+    await expect(field(dialog, 'To')).toHaveValue('ada@example.org');
+    await expect(field(dialog, 'Subject')).toHaveValue('The contract');
+    await expect(field(dialog, 'Message')).toHaveValue('Hello,\n\nAda');
+  });
+
   test('keeps everything that the user has written', async ({ page }) => {
     await openForDocument(page, 101);
     const dialog = writing(page);
