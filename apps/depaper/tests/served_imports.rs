@@ -837,7 +837,7 @@ async fn no_file_looks_like_a_failed_sign_in_in_the_log() {
     let files = [
         (format!("{text}.txt"), text.as_bytes()),
         (format!("a\u{2028}{text}\u{202e}.txt"), text.as_bytes()),
-        (format!("{text}.pdf"), b"\0\x01\x02\0"),
+        (format!("{text}.pdf"), b"\0\xfe\x02\0"),
     ];
     let ends = files.map(|(name, content)| {
         let task = ada.upload(&name, content).unwrap();

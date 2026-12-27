@@ -24,7 +24,8 @@ async fn upload_with_key(user: &User<'_>, key: impl AsRef<[u8]>, parts: &[Part<'
 /// Bytes without any order, so no program knows a type for them.
 fn noise() -> Vec<u8> {
     let bytes = (1..600u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 13).to_le_bytes()[0]);
-    [0, 1, 2, 0].into_iter().chain(bytes).collect()
+    // The prefix 00 01 02 00 identifies a PNF file to file 5.41.
+    [0, 254, 2, 0].into_iter().chain(bytes).collect()
 }
 
 /// The records of all tasks, as the queue sees them.
