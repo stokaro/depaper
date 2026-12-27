@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Label as FieldLabel, Input, SearchField } from 'react-aria-components';
 import { useLanguage } from '../text/language.tsx';
 import fieldStyles from './fields.module.css';
@@ -30,10 +30,16 @@ export function SearchFilter({
   /** What the address has, or will have in a moment. */
   const reported = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Another filter can change the address while this field waits for the next key.
+  const change = useRef(onChange);
+  useLayoutEffect(() => {
+    change.current = onChange;
+  }, [onChange]);
   useEffect(() => () => clearTimeout(timer.current), []);
   // The way back in the history changes the address too.
   useEffect(() => {
     if (value === reported.current) return;
+    clearTimeout(timer.current);
     reported.current = value;
     setTyped(value);
   }, [value]);
@@ -41,7 +47,7 @@ export function SearchFilter({
     clearTimeout(timer.current);
     if (next.trim() === reported.current) return;
     reported.current = next.trim();
-    onChange(next);
+    change.current(next);
   };
   return (
     <SearchField

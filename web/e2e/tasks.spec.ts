@@ -129,6 +129,21 @@ test('a search counts for all groups, begins with three letters, and Escape ends
   await expect(entries(page)).toHaveCount(17);
 });
 
+test('a delayed search keeps the field selected after typing', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('tasks');
+  await expect(entries(page)).toHaveCount(17);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await search(page).fill('password');
+  await choose(page, 'Search in', 'Result');
+  await expect(page).toHaveURL(/in=result/);
+  await page.clock.runFor(500);
+  await page.clock.resume();
+  await expect(page).toHaveURL(/text=password/);
+  await expect(page).toHaveURL(/in=result/);
+  await expect(entries(page)).toContainText('Fetching mail');
+});
+
 test('a type without a task cannot be chosen', async ({ page }) => {
   await page.goto('tasks');
   await button(page, /Type$/).click();
