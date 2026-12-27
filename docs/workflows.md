@@ -39,8 +39,9 @@ The workflows run soon after the change, in the background. The answer to the re
 | | a link from another document to this one, and a custom field or a choice of it that goes away |
 
 - **Several changes before the run are one event.** The workflows see the document as it is then.
-- **No change is lost.** The event is saved together with the change, and the next start of the server goes on with it. If somebody changes the document during the run, the workflows run again for the new state. If the document goes to the trash before the run, the event waits, and the workflows run as soon as somebody restores the document.
-- Everything that the workflows change comes in one step. Nobody sees the new owner together with the old rights. If one workflow has a problem, the other ones do not run for the document either, and the log has an error.
+- **The event survives a restart.** The server saves it with the change. If somebody changes the document during the run, the workflows run again for the new state. If the document goes to the trash before the run, the event waits until somebody restores the document.
+- **The changes take effect together.** Nobody sees the new owner with the old rights. A rule that cannot be evaluated skips that workflow. A failed title template leaves the last successful title in place. The log gives the reason in each case.
+- If the worker cannot process one document after three attempts, it logs the error and drops that event. A later change can start a new run. If the problem affects the whole archive, the worker waits and tries again.
 - **The newest change comes first.** After a change of thousands of documents, their workflows need minutes. Somebody who changes one document in this time does not wait for them. Imports go on beside this work.
 - Between the change and the run, other users see the document as the change has left it.
 - **The workflows count as they are at the run.** If somebody turns one off or changes it while documents wait, it does not run, or it runs in its new form.

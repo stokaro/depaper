@@ -11,7 +11,9 @@ use super::tags::{TagInput, Tags};
 use super::{Document, DocumentDetails, Text};
 use crate::history::{NOTHING, UPDATE};
 use crate::live::Event;
-use crate::object::{Change, existing, lock, lock_rows, new_owner, repeated, to_change, written};
+use crate::object::{
+    Change, existing, lock, lock_rows, new_owner, one, repeated, to_change, visible, written,
+};
 use crate::tree::Tree;
 use crate::workflow::run::start_later;
 use crate::{
@@ -81,8 +83,11 @@ impl Opened<'_, Document> {
             if modified_at(&mut connection, id).await? == Some(known) {
                 return Ok(None);
             }
-            let again = written(&mut connection, &reading, id).await?;
-            Ok::<_, Error>(Some(again))
+            // A workflow or another editor can have made the document private while
+            // the files moved. Only the original write may show it one last time.
+            let rows = visible::<Document>(self.actor);
+            let again = one(&mut connection, &reading, id, rows).await?;
+            Ok::<_, Error>(Some(Written::Shown(again)))
         };
         // The change is final, so a problem is no error for the client: somebody
         // has moved the document to the trash, or the database is busy.
