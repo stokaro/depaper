@@ -793,7 +793,6 @@ export interface Messages {
   'matching-none-help': undefined;
   'matching-pattern': undefined;
   'matching-ignore-case': undefined;
-  'matching-planned': undefined;
   'tasks-tab': { name: string | number; count: string | number };
   'tasks-all': undefined;
   'tasks-attention': undefined;

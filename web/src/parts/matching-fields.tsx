@@ -2,7 +2,6 @@ import { useLanguage } from '../text/language.tsx';
 import { CheckField } from './check-field.tsx';
 import { TextInputField } from './fields.tsx';
 import { type Matching, matchingRules, ruleOf } from './matching.ts';
-import { Message } from './message.tsx';
 import { SelectField } from './select-field.tsx';
 
 /**
@@ -56,8 +55,6 @@ export function MatchingFields({
           />
         </>
       )}
-      {/* The automatic rule comes with #104, and then this goes away. */}
-      {rule?.id === 6 && <Message kind="info">{text('matching-planned')}</Message>}
     </>
   );
 }
