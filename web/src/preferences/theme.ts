@@ -91,9 +91,14 @@ const tokens = ['--press', '--press-strong', '--on-press'];
 export function applyTheme(stored: Json, { style, dataset }: HTMLElement = document.documentElement): void {
   const followsSystem = readPreference(stored, 'dark_mode.use_system');
   const theme = readPreference(stored, 'dark_mode.enabled') ? 'dark' : 'light';
-  style.colorScheme = followsSystem ? '' : theme;
-  // For style sheets that change more than colors.
+  // tokens.css has the rest. The server writes the same into index.html.
   dataset.theme = followsSystem ? 'system' : theme;
+  // The page has a light and a dark color for the bar that a phone draws above it, in this order.
+  document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((bar, place) => {
+    const mode = place === 0 ? 'light' : 'dark';
+    const chosen = mode === theme ? 'all' : 'not all';
+    bar.media = followsSystem ? `(prefers-color-scheme: ${mode})` : chosen;
+  });
   const own = ownColor(readPreference(stored, 'theme.color'));
   for (const token of tokens) {
     if (own[token]) style.setProperty(token, own[token]);

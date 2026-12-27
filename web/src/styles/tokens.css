@@ -63,6 +63,15 @@
   --pulse: 1.2s;
 }
 
+/* The user has chosen a mode. The server writes it into the page, so that nothing is white before the start. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 /* A user can switch off movements in the system. With the time 0, an animation does not run. */
 @media (prefers-reduced-motion: reduce) {
   :root {

@@ -406,7 +406,7 @@ pub struct BasePath(String);
 /// The first parts of the addresses that Depaper has itself: the server, the
 /// interface, and what the open tasks add. If a proxy removes a base path with
 /// such a start, `/documents/5` has two meanings.
-const OWN_ADDRESSES: [&str; 37] = [
+const OWN_ADDRESSES: [&str; 39] = [
     // The server.
     "accounts",
     "admin",
@@ -415,9 +415,11 @@ const OWN_ADDRESSES: [&str; 37] = [
     "favicon.ico",
     "healthz",
     "icon.svg",
+    "icons",
     "index.html",
     "licenses",
     "logo",
+    "manifest.webmanifest",
     "share",
     "static",
     "ws",

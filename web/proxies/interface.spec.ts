@@ -156,6 +156,23 @@ for (const { name, base } of places) {
       });
     });
 
+    test('a dark page is dark before it has started, also in a light system', async ({ page, request }) => {
+      const user = await newUser(request, base, mine);
+      const data = { settings: { dark_mode: { use_system: false, enabled: true } } };
+      const saved = await request.post(settings, { headers: headersOf(user), data });
+      expect(saved.status()).toBe(200);
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.goto(`${base}/dashboard`);
+      await signIn(page, user);
+      await expect(userMenu(page)).toBeVisible();
+      await page.route(/\/assets\/.*\.js$/, (route) => route.abort());
+      await page.reload();
+      await expect(page.getByText('Loading')).toBeVisible();
+      await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(18, 24, 28)');
+      // The browser takes this one as long as it waits for the styles.
+      await expect(page.locator('meta[name=color-scheme]')).toHaveAttribute('content', 'dark');
+    });
+
     test('one save on the settings page stores the changes of all its parts', async ({ page, request }) => {
       const user = await newUser(request, base, [...mine, 'view_user', 'view_group']);
       const own = headersOf(user);

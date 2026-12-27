@@ -228,6 +228,19 @@ async fn the_logo_replaces_the_name() {
 
     let server = server_with(&[title, ("PAPERLESS_APP_LOGO", "/logo/a.png")]).await;
     let page = server.get(LOGIN).send().await;
+    assert!(
+        !page.text.contains("<img"),
+        "without its file, there is no picture"
+    );
+    assert!(
+        page.text.contains(r#"<p class="name">"#),
+        "{}",
+        page.content()
+    );
+    let logos = server.folder.path().join("media/logo");
+    std::fs::create_dir(&logos).unwrap();
+    std::fs::write(logos.join("a.png"), "a picture").unwrap();
+    let page = server.get(LOGIN).send().await;
     let logo = format!(r#"<img class="logo" src="/logo/a.png" alt="{escaped}" />"#);
     assert!(page.text.contains(&logo), "{}", page.content());
     assert!(

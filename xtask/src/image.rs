@@ -92,6 +92,9 @@ const WEB_FOLDER: &str = "usr/local/lib/depaper/web/";
 const WEB: [&str; 13] = [
     "bcmap", "css", "html", "icc", "js", "md", "mjs", "pfb", "svg", "ttf", "txt", "wasm", "woff2",
 ];
+/// Only the icons for a home screen are PNG files. Such a file at another place, for
+/// example of a package, does not belong into the image.
+const WEB_ICONS: &str = "/web/icons/";
 
 /// Says why a license is not allowed.
 pub fn check_license(text: &str) -> Result<()> {
@@ -353,6 +356,7 @@ fn is_for_the_web(path: &Path) -> bool {
         _ => path,
     };
     match path.extension().and_then(|kind| kind.to_str()) {
+        Some("png") => path.to_string_lossy().contains(WEB_ICONS),
         Some(kind) => WEB.contains(&kind),
         None => {
             let name = path.file_name().and_then(|name| name.to_str());
@@ -551,6 +555,8 @@ mod tests {
             ("bash.gz", false),
             ("pdf/cmaps/LICENSE.gz", true),
             ("tool.so", false),
+            ("lib/web/icons/192.png", true),
+            ("lib/web/assets/192.png", false),
         ] {
             assert_eq!(is_for_the_web(Path::new(name)), is_allowed, "{name}");
         }

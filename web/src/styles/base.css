@@ -58,8 +58,34 @@ input {
   color: var(--ink-soft);
 }
 
+/* Only index.html has it. The interface takes its place when it starts. */
+.slow {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  max-width: 32rem;
+  padding-inline: var(--space-6);
+  visibility: hidden;
+  animation: show-late 0s 10s forwards;
+}
+
+.slow button {
+  min-height: var(--control);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+@keyframes show-late {
+  to {
+    visibility: visible;
+  }
+}
+
 @media (scripting: none) {
-  .loading {
+  .loading,
+  .slow {
     display: none;
   }
 }

@@ -28,6 +28,11 @@ it('a readable color stays as it is', () => {
 it('the color of the product is the one of the style sheet', () => {
   const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
   expect(tokens).toContain(`--press: light-dark(${productColor}, `);
+  // The first page has these two before any style. The light one must come first, see `applyTheme`.
+  const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const bars = [...page.matchAll(/media="\(prefers-color-scheme: (\w+)\)" content="(#\w+)"/g)];
+  expect(bars.map(([, mode]) => mode)).toEqual(['light', 'dark']);
+  expect(tokens).toContain(`--steel: light-dark(${bars.map(([, , color]) => color).join(', ')});`);
 });
 
 it('the text on a tag is readable on every color', () => {

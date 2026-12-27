@@ -9,6 +9,7 @@ mod connections;
 mod cookies;
 mod forms;
 mod front;
+mod home_screen;
 mod limit;
 mod live;
 mod new_password;
@@ -280,10 +281,12 @@ fn router_for(state: &Arc<State>) -> Router {
     let checks = Arc::new(OneAtATime::new());
     let (for_logo, for_web) = (Arc::clone(state), Arc::clone(state));
     let (for_old, for_live) = (Arc::clone(state), Arc::clone(state));
+    let for_manifest = Arc::clone(state);
     let logo = move |request: Request| {
         let state = Arc::clone(&for_logo);
         async move { web::logo(&state, request).await }
     };
+    let manifest = async move || home_screen::manifest(&for_manifest).await;
     let address = format!("{}/logo/", state.base());
     let to_logo = async move || redirect(&address);
     let others = move |request: Request| async move { web::answer(&for_web, request).await };
@@ -301,6 +304,7 @@ fn router_for(state: &Arc<State>) -> Router {
         .route("/logo/{*name}", get(logo))
         .route("/logo", get(to_logo))
         .route("/favicon.ico", get(web::icon))
+        .route("/manifest.webmanifest", get(manifest))
         .route(live::PATH, any(live))
         .route("/fetch/{name}/{id}", get(old))
         .merge(sign_in::router(state))

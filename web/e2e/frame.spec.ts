@@ -320,6 +320,50 @@ test.describe('the bar at the top', () => {
     await endsAt(page, 'dashboard');
   });
 
+  for (const width of [1440, 390]) {
+    test(`shows a wide logo whole, and shortens only a long title, at ${width} pixels`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.route('**/logo/wide.svg', (route) =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="100"><path d="M0 0h1200v100H0z"/></svg>',
+        }),
+      );
+      // The longest one that the configuration takes.
+      const title = 'Papers of the family Example and of their garden';
+      expect(title).toHaveLength(48);
+      await asUser(page, { settings: { app_title: title, app_logo: '/logo/wide.svg' } });
+      await page.goto('dashboard');
+      const bar = page.getByRole('banner');
+      const logo = bar.locator('img');
+      await expect(logo).toBeInViewport({ ratio: 1 });
+      const box = await logo.boundingBox();
+      if (!box) throw new Error('The logo has no place');
+      // Either the picture has its own form, or it keeps it inside of its place.
+      expect(await logo.evaluate((image) => getComputedStyle(image).objectFit)).toBe('contain');
+      expect(box.width).toBeGreaterThan(90);
+      await expect(page).toHaveTitle(`Dashboard – ${title}`);
+      await expect(bar.getByRole('button', { name: /your account/ })).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test.describe('with a logo that is gone', () => {
+    test.use({ expectedMessages: [/404/] });
+
+    test('has the mark and the title', async ({ page }) => {
+      await page.route('**/logo/gone.svg', (route) => route.fulfill({ status: 404 }));
+      await asUser(page, { settings: { app_title: 'Family papers', app_logo: '/logo/gone.svg' } });
+      await page.goto('dashboard');
+      const brand = page.getByRole('banner').getByRole('link', { name: /Family papers/ });
+      await expect(brand.locator('img')).toHaveCount(0);
+      await expect(brand.locator('svg')).toBeVisible();
+      await expect(brand).toContainText('Family papers');
+    });
+  });
+
   test('opens the account, the settings and the help about the keyboard', async ({ page }) => {
     await page.goto('dashboard');
     const menu = page.getByRole('button', { name: /Anna.*your account/ });

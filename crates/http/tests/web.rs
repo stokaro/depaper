@@ -2,10 +2,13 @@
 
 mod common;
 
+use std::path::Path;
+
 use common::browser::{Browser, LOGIN, web_folder};
 use common::{Answer, Server, TestDatabase};
 use depaper_database::System;
 use depaper_http::WebFiles;
+use serde_json::json;
 
 const FILE: &str = "/assets/index-a1.js";
 
@@ -76,6 +79,7 @@ async fn a_page_is_for_users_who_are_signed_in() {
         // No blob: the interface prints without a frame.
         "frame-src 'self';",
         "frame-ancestors 'self'",
+        "manifest-src 'self';",
     ] {
         assert!(policy.contains(part), "{policy}");
     }
@@ -120,6 +124,7 @@ async fn files_are_for_everybody() {
         ("/assets/pdf/6/LICENSE", "application/octet-stream", long),
         ("/licenses/font.txt", "text/plain; charset=utf-8", short),
         ("/icon.svg", "image/svg+xml", short),
+        ("/icons/192.png", "image/png", short),
         (
             "/static/assets/index-a1.js",
             "text/javascript; charset=utf-8",
@@ -330,6 +335,120 @@ async fn the_icon_is_for_everybody() {
     );
     // The start of the format, and three pictures.
     assert!(answer.content.starts_with(&[0, 0, 1, 0, 3, 0]));
+}
+
+/// A home screen shows it, and nobody has to sign in for it.
+#[tokio::test]
+async fn the_manifest_has_the_title_and_the_path_of_the_installation() {
+    const MANIFEST: &str = "/manifest.webmanifest";
+    let manifest = async |server: &Server| server.get(MANIFEST).send().await;
+    let plain = server(&[]).await;
+    let answer = manifest(&plain).await;
+    let icon = |name: &str, sizes: &str, purpose: &str| {
+        let src = format!("/icons/{name}.png");
+        json!({ "src": src, "sizes": sizes, "type": "image/png", "purpose": purpose })
+    };
+    // Everybody can read this, so it has no version and nothing about users.
+    let expected = json!({
+        "name": "Depaper",
+        "short_name": "Depaper",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#dfe5e9",
+        "theme_color": "#dfe5e9",
+        "icons": [
+            icon("192", "192x192", "any"),
+            icon("512", "512x512", "any"),
+            icon("round-512", "512x512", "maskable"),
+        ],
+    });
+    assert_eq!(answer.ok(), &expected);
+    let public = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/public");
+    for icon in answer.json["icons"].as_array().unwrap() {
+        let name = icon["src"].as_str().unwrap().trim_start_matches('/');
+        assert!(public.join(name).is_file(), "{name}");
+    }
+    assert_eq!(answer.header("content-type"), "application/manifest+json");
+    assert_eq!(answer.header("cache-control"), "no-cache");
+    assert_eq!(answer.header("x-version"), "");
+    assert!(answer.cookies().is_empty());
+
+    let long = "Ä".repeat(1000);
+    for title in [
+        r#"The "Smith" \ family"#,
+        "</script><b>&amp;",
+        long.as_str(),
+    ] {
+        let variables = [
+            ("PAPERLESS_APP_TITLE", title),
+            ("PAPERLESS_FORCE_SCRIPT_NAME", "/papers"),
+        ];
+        let answer = manifest(&server(&variables).await).await;
+        assert_eq!(answer.ok()["name"], title);
+        assert_eq!(answer.json["short_name"], title);
+        assert_eq!(answer.json["start_url"], "/papers/");
+        assert_eq!(answer.json["scope"], "/papers/");
+        assert_eq!(answer.json["icons"][0]["src"], "/papers/icons/192.png");
+    }
+
+    // The configuration page wins over the environment.
+    let server = server(&[("PAPERLESS_APP_TITLE", "Environment")]).await;
+    let admin = server.superuser("admin").await;
+    let path = "/api/config/1/";
+    let saved = admin.send("PATCH", path, json!({ "app_title": "Our papers" }));
+    saved.await.ok();
+    assert_eq!(manifest(&server).await.ok()["name"], "Our papers");
+}
+
+/// Without this, a dark interface would begin with a white page.
+#[tokio::test]
+async fn the_page_begins_in_the_mode_of_the_user() {
+    let Installation {
+        server,
+        folder: _folder,
+    } = installation(&[]).await;
+    let user = server
+        .user("anna", &["view_uisettings", "add_uisettings"])
+        .await;
+    let browser = Browser::new(&server);
+    browser.sign_in(LOGIN, "anna", &user.password).await;
+    let modes = [
+        (json!({}), "<html lang=\"en\">", "light dark"),
+        (
+            json!({ "use_system": false, "enabled": true }),
+            "<html lang=\"en\" data-theme=\"dark\">",
+            "dark",
+        ),
+        (
+            json!({ "use_system": false, "enabled": false }),
+            "<html lang=\"en\" data-theme=\"light\">",
+            "light",
+        ),
+        (
+            json!({ "use_system": true }),
+            "<html lang=\"en\">",
+            "light dark",
+        ),
+    ];
+    for (stored, root, scheme) in modes {
+        let settings = json!({ "settings": { "dark_mode": stored } });
+        user.send("POST", "/api/ui_settings/", settings).await.ok();
+        let page = browser.get("/documents").await;
+        assert!(page.text.contains(root), "{}", page.text);
+        let scheme = format!(r#"<meta name="color-scheme" content="{scheme}" />"#);
+        assert!(page.text.contains(&scheme), "{}", page.text);
+        // The bar of a phone has the same mode.
+        for (mode, color) in [("light", "#dfe5e9"), ("dark", "#12181c")] {
+            let media = match () {
+                () if scheme.contains("light dark") => format!("(prefers-color-scheme: {mode})"),
+                () if scheme.contains(mode) => "all".into(),
+                () => "not all".into(),
+            };
+            let bar = format!(r#"media="{media}" content="{color}""#);
+            assert!(page.text.contains(&bar), "{bar}: {}", page.text);
+        }
+    }
 }
 
 #[tokio::test]

@@ -594,6 +594,9 @@ async fn the_page_has_the_name_and_the_logo_of_the_installation() {
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless"),
     ];
     let server = server_with(&variables).await;
+    let logos = server.folder.path().join("media/logo");
+    std::fs::create_dir(&logos).unwrap();
+    std::fs::write(logos.join("a.png"), "a picture").unwrap();
     let page = server.get(LOGIN).send().await;
     assert!(
         page.text.contains("· Archive &lt;1&gt;</title>"),

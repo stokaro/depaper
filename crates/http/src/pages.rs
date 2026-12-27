@@ -13,6 +13,7 @@ use crate::api::Failure;
 use crate::random::random_text;
 use crate::sign_in;
 use crate::texts::{self, Language, Text};
+use crate::web;
 
 const TOKENS: &str = include_str!("../../../web/src/styles/tokens.css");
 const STYLE: &str = include_str!("page.css");
@@ -153,7 +154,12 @@ impl Page {
             tracing::error!(%error, "the title and the logo cannot be read");
             Default::default()
         });
-        self.answer_as(state, headers, status, appearance)
+        // A name without its file would be the sign for a broken picture.
+        let logo = match web::logo_file(state, &appearance).await {
+            Some(_) => state.logo(appearance.logo.as_deref()),
+            None => None,
+        };
+        self.answer_as(state, headers, status, &appearance, logo)
     }
 
     fn answer_as(
@@ -161,10 +167,10 @@ impl Page {
         state: &State,
         headers: &HeaderMap,
         status: StatusCode,
-        appearance: Appearance,
+        appearance: &Appearance,
+        logo: Option<String>,
     ) -> Response {
-        let title = state.title_of(&appearance);
-        let logo = state.logo(appearance.logo.as_deref());
+        let title = state.title_of(appearance);
         let logo = logo.map(|logo| with_base(state.base(), logo));
         let Some(nonce) = random_text() else {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -371,8 +377,8 @@ pub(crate) fn server_problem(state: &State, headers: &HeaderMap, failure: Failur
         links: vec![(sign_in::start(state), Text::ToSignIn)],
         ..Page::new(Text::Problem)
     };
-    // The database can be the reason, so the page does not ask it for the title.
-    let page = page.answer_as(state, headers, parts.status, Appearance::default());
+    // The database can be the reason, so the page does not ask it for the title and the logo.
+    let page = page.answer_as(state, headers, parts.status, &Appearance::default(), None);
     let (page_parts, page) = page.into_parts();
     texts::forget(&mut parts.extensions);
     parts.headers.remove(CONTENT_LENGTH);
