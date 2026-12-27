@@ -675,7 +675,10 @@ fn root_uses_nothing_from_the_configuration_file() {
         settings.app_logo.as_deref(),
         Some("from the configuration file")
     );
-    assert_eq!(settings.directories.media, Path::new("/etc"));
+    assert_eq!(
+        settings.directories.media,
+        Path::new("/etc").canonicalize().unwrap()
+    );
     let names = ["DEPAPER_CONTAINER", "USERMAP_GID", "USERMAP_UID"];
     for (warning, name) in loaded.warnings.iter().zip(names) {
         assert!(warning.starts_with(name), "{warning}");
