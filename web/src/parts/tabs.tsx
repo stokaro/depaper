@@ -56,7 +56,10 @@ export function Tabs({ label, children }: { label: string; children: ReactNode }
       className={styles.tabs}
       aria-label={label}
       tabIndex={-1}
-      onFocus={(event) => showOpen(event.currentTarget)}
+      onFocus={(event) => {
+        // A tap can focus the navigation before the click. Do not move the link under the finger.
+        if (event.target.matches('a:focus-visible')) showOpen(event.currentTarget);
+      }}
     >
       {children}
     </nav>
