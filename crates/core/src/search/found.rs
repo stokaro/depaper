@@ -111,7 +111,7 @@ impl Archive {
         actor.require(Right::To(Action::View, Kind::Document))?;
         let search_index = self.search_index().ok_or(Error::NoSearch)?;
         let sees_notes = actor.may(Right::To(Action::View, Kind::Note));
-        let search = Arc::new(search_index.read(text, sees_notes)?);
+        let search = Arc::new(search_index.read(actor, text)?);
         let (index, mut warning) = search_index.settle(self).await?;
         // The work before the search needs memory for each document too.
         let turn = search_index.0.turns.take(actor.user_id()).await?;
@@ -250,7 +250,7 @@ impl Archive {
 }
 
 impl SearchIndex {
-    fn read(&self, text: &SearchText, sees_notes: bool) -> Result<Search, Error> {
+    fn read(&self, reader: &Actor, text: &SearchText) -> Result<Search, Error> {
         let words = text.words.as_ref();
         let texts = words.map(|(words, _)| words).into_iter().chain(&text.query);
         for text in texts {
@@ -265,7 +265,8 @@ impl SearchIndex {
             let context = Context {
                 language: self.0.language,
                 now,
-                sees_notes,
+                sees_notes: reader.may(Right::To(Action::View, Kind::Note)),
+                sees_custom_fields: reader.may(Right::To(Action::View, Kind::CustomField)),
                 is_tolerant: self.0.least_relation.is_some(),
             };
             Search::of_query(query, &context).map_err(|texts| {

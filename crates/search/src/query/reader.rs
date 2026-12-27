@@ -200,7 +200,7 @@ impl<'a> Lexer<'a, '_> {
             None => Ok(phrase(Places::Usual, inside, reach, self.context)),
             Some((_, Field::Text(field))) => Ok(self.visible(
                 field,
-                phrase(Places::One(field), inside, reach, self.context),
+                phrase(self.places(field), inside, reach, self.context),
             )),
             Some((name, field)) => self.plain_value(name, field, inside, true).map(Some),
         };
@@ -297,7 +297,7 @@ impl<'a> Lexer<'a, '_> {
             None => Ok(term(Places::Usual, text, context)),
             Some((name, Field::Text(field))) => {
                 match field.allows_patterns() || !Pattern::has_wildcard(text) {
-                    true => Ok(self.visible(field, term(Places::One(field), text, context))),
+                    true => Ok(self.visible(field, term(self.places(field), text, context))),
                     false => Err(Text::QueryWildcard {
                         field: name.into(),
                         text: text.into(),
@@ -324,6 +324,14 @@ impl<'a> Lexer<'a, '_> {
             }
             Field::Date(field) => values::date(name, field, text, &self.context.now, is_quoted),
             Field::Checksum | Field::Text(_) => Ok(Node::Checksum(Pattern::read(text, None))),
+        }
+    }
+
+    /// Where the search looks for a field that somebody names.
+    fn places(&self, field: TextField) -> Places {
+        match field == TextField::CustomValue && self.context.sees_custom_fields {
+            true => Places::CustomValues,
+            false => Places::One(field),
         }
     }
 
@@ -666,6 +674,7 @@ mod tests {
             language: Some(Language::English),
             now: "2026-05-06T10:20:30+02:00[Europe/Berlin]".parse().unwrap(),
             sees_notes: true,
+            sees_custom_fields: true,
             is_tolerant: false,
         }
     }
@@ -682,6 +691,7 @@ mod tests {
             Node::Term(places, term) => {
                 let mut text = match places {
                     Places::Usual => String::new(),
+                    Places::CustomValues => "CustomValues:".into(),
                     Places::One(field) => format!("{field:?}:"),
                 };
                 match term {
@@ -955,6 +965,23 @@ mod tests {
         ] {
             assert_eq!(read(query, &context).unwrap(), Node::Nothing, "{query}");
         }
+    }
+
+    #[test]
+    fn labels_of_choices_need_the_permission() {
+        let places = |sees_custom_fields| {
+            let context = Context {
+                sees_custom_fields,
+                is_tolerant: false,
+                ..context()
+            };
+            match read("custom_fields:a", &context).unwrap() {
+                Node::Term(places, _) => places,
+                node => panic!("{node:?}"),
+            }
+        };
+        assert_eq!(places(true), Places::CustomValues);
+        assert_eq!(places(false), Places::One(TextField::CustomValue));
     }
 
     #[test]

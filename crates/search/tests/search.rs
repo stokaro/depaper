@@ -3,7 +3,7 @@
 mod common;
 
 use common::{TestIndex, entry, index};
-use depaper_search::{Context, Entry, Language, Named, Names, Search, Within};
+use depaper_search::{Context, CustomText, Entry, Language, Named, Names, Search, Within};
 
 fn sorted(mut ids: Vec<i64>) -> Vec<i64> {
     ids.sort_unstable();
@@ -31,7 +31,10 @@ fn archive() -> TestIndex {
             correspondent: Some(2),
             document_type: Some(1),
             created: may_2026,
-            custom_fields: vec![(1, "K-1312/B".into())],
+            custom_fields: vec![
+                (1, CustomText::Value("K-1312/B".into())),
+                (2, CustomText::Label("policy gold".into())),
+            ],
             barcodes: vec![("4006381333931".into(), "EAN13".into())],
             ..entry(2, "fox", "The quick brown foxes jump over the garden fence")
         },
@@ -83,6 +86,9 @@ fn queries_find_documents() {
         ("zebra", &[]),
         ("notes.user:alice", &[1]),
         ("custom_fields:1312", &[2]),
+        ("custom_fields.value:\"policy gold\"", &[2]),
+        ("custom_fields.value:(gold 1312)", &[2]),
+        ("custom_fields:1312 NOT custom_fields:gold", &[]),
         ("custom_fields.name:contract", &[2]),
         ("barcodes:4006381333931", &[2]),
         ("barcodes.format:ean13", &[2]),
@@ -284,6 +290,7 @@ fn the_day_of_the_question_counts() {
             language: None,
             now: now.parse().unwrap(),
             sees_notes: true,
+            sees_custom_fields: true,
             is_tolerant: false,
         };
         let search = Search::of_query(query, &context).unwrap();

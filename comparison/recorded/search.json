@@ -1507,5 +1507,1249 @@
         ]
       }
     ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=-custom_fields.name:amount custom_fields.name:reference": {
+    "checksum": "73fd56e3ab01f00b",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].title": [
+                "Electricity April 2019",
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=NOT custom_fields:open custom_fields.name:state": {
+    "checksum": "2397956cca5413b2",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Tax notice 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_field:0317": {
+    "checksum": "73b6fc2fcbb3b5ac",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.name:\"related documents\"": {
+    "checksum": "f68a4124191f30c1",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Annual report 2017"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.name:amount": {
+    "checksum": "1afe17815efdcf34",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "results[].title": [
+                "Electricity April 2019",
+                "Electricity March 2019",
+                "Payslip January 2021"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].title": [
+                "Electricity April 2019",
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.name:remark": {
+    "checksum": "5901667296432694",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Annual report 2017"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.name:state custom_fields.value:0317": {
+    "checksum": "0c480e82af7bc72e",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.value:2019-0317": {
+    "checksum": "e777b64a41c17334",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:\"lines of\"": {
+    "checksum": "17b4c6aac2b16608",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Annual report 2017"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:0317": {
+    "checksum": "152e3909feeb9b89",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:160.5": {
+    "checksum": "6a40f955a2f3fdda",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Payslip January 2021"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:2": {
+    "checksum": "0a1ff494d830bee8",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:2019": {
+    "checksum": "716c39dd4f2f5610",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].title": [
+                "Electricity April 2019",
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:2019-04-16": {
+    "checksum": "539efe9f7a03cd10",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:47/113/0815": {
+    "checksum": "d40bd872cafd0601",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Tax notice 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:98.40": {
+    "checksum": "b34c7a0991d261e2",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:EUR98.40": {
+    "checksum": "dda8fec74256a295",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:done": {
+    "checksum": "c60d28edd28b1c9a",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Tax notice 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:example.org": {
+    "checksum": "3aff9bf8fe940c38",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:false": {
+    "checksum": "5df9b36ca88ff331",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity April 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:open": {
+    "checksum": "5a59f0312f9eb31e",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:true": {
+    "checksum": "c41a0dc427d0a217",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields:{document.manual}": {
+    "checksum": "9cd1de25807dedb5",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Annual report 2017"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=note:transfer": {
+    "checksum": "0c7df6fc9ff27bba",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes.note:\"bank transfer\"": {
+    "checksum": "e5ea6e6612363ea0",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes.note:\"transfer bank\"": {
+    "checksum": "95f831ad91559aed",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes.user:admin": {
+    "checksum": "102c7af2659bebfc",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes.user:editor": {
+    "checksum": "ae83f65340f70c3c",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes:longer": {
+    "checksum": "674a443c1dec70df",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes:paid notes.user:editor": {
+    "checksum": "48a03f18158a8751",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes:transfer": {
+    "checksum": "b4798e5490cd4124",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=notes:transfers": {
+    "checksum": "56a73014acddd7a6",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "results[].title": [
+                "Electricity March 2019"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=num_notes:1": {
+    "checksum": "ee4c523c683e7d70",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].title": [
+                "Electricity March 2019",
+                "Rental contract"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/notes and custom fields: GET /api/documents/?ordering=title&query=transfer": {
+    "checksum": "4017cf3d81650cd5",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "results[].title": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=barcodes.format:qr*": {
+    "checksum": "19afd17ab1ad2a09",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=barcodes:*": {
+    "checksum": "d0a56aab23d397f7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=custom_fields.name:am*": {
+    "checksum": "cd949c83a523a240",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=custom_fields.value:[1 to 5]": {
+    "checksum": "2efe150d39245bfa",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=custom_fields:*": {
+    "checksum": "447c62063cdce42e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=notes.user:*": {
+    "checksum": "1c516d530271478e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=notes:*": {
+    "checksum": "e57a58d3de78023a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/patterns and ranges in notes and custom fields: GET /api/documents/?query=notes:trans*": {
+    "checksum": "0605685cca6fa69d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "query": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/the passage of a note: GET /api/documents/?query=notes:longer": {
+    "checksum": "ec4fe2cc16892fb1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].__search_hit__.note_highlights": [
+                "Ask for a *<b>longer</b>* notice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "search/the passage of a note: GET /api/documents/?query=notes:transfer": {
+    "checksum": "aaf4a99e3bb67b3f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].__search_hit__.note_highlights": [
+                "Paid by bank <b>transfer</b>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   }
 }

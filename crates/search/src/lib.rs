@@ -24,5 +24,5 @@ pub use language::Language;
 pub use names::Names;
 pub use passage::Passages;
 pub use query::{Context, LONGEST, Named, Search, Within};
-pub use schema::Entry;
+pub use schema::{CustomText, Entry};
 pub use text::for_each_word;

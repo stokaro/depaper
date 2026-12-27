@@ -84,11 +84,31 @@ A word without a field looks in the title, in the text, and in the names of the 
 | `title`, `content` | |
 | `correspondent`, `type` or `document_type`, `tag`, `path` or `storage_path` | names |
 | `notes`, `notes.user`, `num_notes` | text, name of the author, and number of the notes |
-| `custom_fields`, `custom_fields.name` | values and names of custom fields. A choice counts with its label |
+| `custom_fields`, `custom_fields.name` | [values and names](#notes-custom-fields-and-barcodes) of custom fields |
 | `barcodes`, `barcodes.format` | |
 | `original_filename`, `checksum` | of the first file |
 | `asn`, `page_count` | |
 | `created`, `added`, `modified` | in the time zone of the server |
+
+### Notes, custom fields and barcodes
+
+A word without the name of a field never looks there. `notes`, `custom_fields` and `barcodes` are short forms of `notes.note`, `custom_fields.value` and `barcodes.value`.
+
+| Type of the custom field | What a query finds |
+| --- | --- |
+| choice | the label |
+| date | the day as `2026-05-06`, and each of its parts |
+| amount | the value with its currency, as `EUR12.34` |
+| yes or no | `true` or `false` |
+| number | its digits |
+| link to documents | their IDs |
+| text, web address | the words |
+
+- **The two parts of a query do not belong together.** `custom_fields.name:Insurance custom_fields.value:1312` also finds a document where 1312 is the value of another field. For exact questions, and for amounts above or below a number, there is the filter [`custom_field_query`](documents.md#queries-for-custom-fields).
+- A field without a value is not found by its name.
+- Patterns such as `notes:zeb*`, `*` alone and ranges are refused here. `num_notes:[1 to]` finds all documents with notes.
+- The format of a barcode is one word, such as `Code128` or `QRCode`. The barcodes are the ones of the newest version.
+- `note:` and `custom_field:` were names in version 2 of paperless-ngx. They are only words now.
 
 ### Dates
 
@@ -177,6 +197,9 @@ The index has no permissions. For each search, the database says which documents
 
 The index has no names of labels, users and custom fields either, only their IDs. The search reads the names that the user can see. So a new name counts at once, also for 100,000 documents, and nobody finds a document by the name of a tag that is hidden from him.
 
+- **Notes** need the permission to view notes. Without it, each part of a query with `notes`, `notes.user` or `num_notes` finds nothing, and no answer has a passage of a note.
+- **The names of custom fields and the labels of choices** need the permission to view custom fields. The document itself shows only their IDs to the others. All other values are on the document, so everybody who sees it can find them.
+
 One thing is left: the words of all documents are in the same lists. A search for a word in many hidden documents takes a little longer than one for a word that nobody uses. We measured less than half a millisecond for 100,000 documents. A search that needs almost 10 seconds can also be refused because of hidden documents.
 
 ## How the index follows the database
@@ -231,6 +254,8 @@ We measured an archive with 100,000 documents of 2,000 words each in SQLite, on 
 | `query=*ba*` | 0.7 to 0.9 s | 0.8 to 1 s |
 | `text`, a part of a word | 0.6 s | 1.3 to 1.9 s |
 | First search after a change of a title | 0.1 s | 0.05 s, but two of five did not find the change |
+
+These numbers are from before the index had the words as they are, which complete a word while somebody types. They make the index about a quarter larger, and a new one takes about a third longer.
 
 We measured the tolerance for [typing errors](#typing-errors) without the database, with 100,000 made-up documents of 2,000 words from a list of 300,000, on 6 cores with ARM:
 
