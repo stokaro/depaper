@@ -18,6 +18,7 @@ import {
   type TextMode,
   writeText,
 } from './choices.ts';
+import { useCompletion } from './completion.tsx';
 import styles from './text-filter.module.css';
 
 /** Milliseconds after the last key, until the list follows. */
@@ -114,6 +115,10 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
     if (mode !== 'duplicates') requestAnimationFrame(() => input.current?.focus());
   };
 
+  const completion = useCompletion(choice.value, choice.mode === 'query', (value) =>
+    setChoice({ ...choice, value }),
+  );
+
   if (choice.mode === 'similar') {
     return <Similar id={Number(choice.value)} onRemove={() => change({ ...nothing })} />;
   }
@@ -202,14 +207,21 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
           type={mode === 'serial' ? 'text' : 'search'}
           inputMode={mode === 'serial' ? 'numeric' : 'search'}
           value={value}
+          {...completion.field}
           onChange={(typed) => {
+            completion.reset();
             const next = mode === 'serial' ? typed.replace(/\D/g, '').slice(0, 10) : typed;
             setChoice({ ...choice, value: next });
             // Nothing is ever unclear about an empty field.
             if (!next) send({ ...choice, value: next }, false);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') send(choice, false);
+            if (completion.onKey(event)) return;
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Enter') {
+              completion.close();
+              send(choice, false);
+            }
             if (event.key !== 'Escape') return;
             if (value) change({ ...choice, value: '' });
             else input.current?.blur();
@@ -217,6 +229,7 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
         >
           <Input
             ref={input}
+            {...completion.input}
             className={styles.input ?? ''}
             placeholder={text(mode === 'query' ? 'search-query-hint' : 'search-hint')}
             {...(value && { dir: 'auto' })}
@@ -233,6 +246,7 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
           }}
         />
       )}
+      {completion.popup}
       <span id={hintId} role="status" className={isShort ? styles.hint : styles.unseen}>
         {isShort && text('search-short')}
       </span>

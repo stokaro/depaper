@@ -420,6 +420,8 @@ texts! {
 
     // The search.
     "two-searches" => TwoSearches,
+    "search-term-missing" => SearchTermMissing,
+    "search-query-short" => SearchQueryShort,
     "search-too-long" => SearchTooLong { characters: usize },
     "search-too-slow" => SearchTooSlow,
     "index-checked" => IndexChecked,

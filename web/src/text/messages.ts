@@ -1270,4 +1270,19 @@ export interface Messages {
   'view-delete-others': { count: number };
   'view-delete-unknown': undefined;
   'view-deleted': { name: string | number };
+  'global-search': undefined;
+  'global-search-list': undefined;
+  'global-search-users': undefined;
+  'global-search-groups': undefined;
+  'global-search-mail-accounts': undefined;
+  'global-search-mail-rules': undefined;
+  'global-search-wait': undefined;
+  'global-search-empty': undefined;
+  'global-search-failed': undefined;
+  'global-search-count': { count: number };
+  'global-search-edit': { name: string | number };
+  'global-search-download': { name: string | number };
+  'global-search-rename': { group: string | number };
+  'search-completions': undefined;
+  'search-completion-count': { count: number };
 }

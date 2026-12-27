@@ -85,6 +85,7 @@ export function Frame() {
   const [isArranging, setIsArranging] = useState(false);
   const myself = useMyself();
   const list = useListAddress();
+  const focusSearch = useRef<() => void>(null);
   const byKey = (to: string) => () => navigate(to, { state: { byKey: true } });
   useKeysEverywhere(text('keys-everywhere'), [
     { key: 'h', meaning: text('title-dashboard'), run: byKey('/dashboard') },
@@ -94,6 +95,7 @@ export function Frame() {
       meaning: text('title-settings'),
       run: byKey('/settings'),
     },
+    { key: '/', meaning: text('global-search'), run: () => focusSearch.current?.() },
     { key: '?', meaning: text('key-list-meaning'), run: () => setIsKeyboardOpen(true) },
   ]);
   const isLoading = useNavigation().state !== 'idle';
@@ -128,6 +130,7 @@ export function Frame() {
           {text('skip-to-content')}
         </a>
         <TopBar
+          focusSearch={focusSearch}
           onKeyboard={() => setIsKeyboardOpen(true)}
           onMenu={hasDrawer ? () => setIsMenuOpen(true) : undefined}
           actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}

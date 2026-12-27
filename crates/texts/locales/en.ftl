@@ -767,6 +767,8 @@ job-planned = This version of Depaper cannot do this work yet.
 
 # `text` and `title_search` are names of parameters.
 two-searches = `text` and `title_search` do not work together. Use one of them.
+search-term-missing = Send the term parameter.
+search-query-short = Enter at least three characters.
 search-too-long = The text of a search can have at most { $characters } characters.
 search-too-slow = This search takes too long. Use fewer words, or fewer of the wildcards * and ?.
 # The next four are above the found documents.

@@ -2305,3 +2305,25 @@ view-delete-others =
     }
 view-delete-unknown = Depaper could not find out who else has this view. They lose it too.
 view-deleted = Deleted: the view "{ $name }"
+
+global-search = Search the archive
+global-search-list = Show all matching documents
+global-search-users = Users
+global-search-groups = Groups
+global-search-mail-accounts = Mail accounts
+global-search-mail-rules = Mail rules
+global-search-wait = Searching…
+global-search-empty = No matches.
+global-search-failed = Search could not finish.
+global-search-count = { $count ->
+    [one] One match.
+   *[other] { $count } matches.
+  }
+global-search-edit = Edit { $name }
+global-search-download = Download { $name }
+global-search-rename = Change name in { $group }
+search-completions = Word suggestions
+search-completion-count = { $count ->
+    [one] One word suggestion.
+   *[other] { $count } word suggestions.
+  }

@@ -198,6 +198,10 @@ function createOne(archive: Archive): Api {
         return listAnswer(trash.list(reader.id, reader.rights, url.searchParams), url);
       return trash.change(reader.id, reader.rights, (await request.json()) as object);
     }
+    if (resource === 'search' && id === 'autocomplete') {
+      const { rights } = rightsOf(request);
+      return rights?.includes('view_document') === false ? forbidden() : json([]);
+    }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {
       const key = request.headers.get('Idempotency-Key');

@@ -2014,3 +2014,25 @@ view-delete-others =
     }
 view-delete-unknown = Depaper konnte nicht herausfinden, wer diese Ansicht noch hat. Auch diese Personen verlieren sie.
 view-deleted = Gelöscht: die Ansicht „{ $name }“
+
+global-search = Archiv durchsuchen
+global-search-list = Alle passenden Dokumente anzeigen
+global-search-users = Benutzer
+global-search-groups = Gruppen
+global-search-mail-accounts = E-Mail-Konten
+global-search-mail-rules = E-Mail-Regeln
+global-search-wait = Suche läuft…
+global-search-empty = Keine Treffer.
+global-search-failed = Die Suche konnte nicht abgeschlossen werden.
+global-search-count = { $count ->
+    [one] Ein Treffer.
+   *[other] { $count } Treffer.
+  }
+global-search-edit = { $name } bearbeiten
+global-search-download = { $name } herunterladen
+global-search-rename = Namen ändern in { $group }
+search-completions = Wortvorschläge
+search-completion-count = { $count ->
+    [one] Ein Wortvorschlag.
+   *[other] { $count } Wortvorschläge.
+  }
