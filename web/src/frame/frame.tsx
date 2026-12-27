@@ -16,6 +16,7 @@ import { useApp, useMyself } from '../start/app.tsx';
 import { StartFailed } from '../start/start-failed.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { DropArea } from '../uploads/drop-area.tsx';
+import { UploadPanel } from '../uploads/panel.tsx';
 import { UploadControls } from '../uploads/upload-button.tsx';
 import styles from './frame.module.css';
 import { ArrangeButton, Navigation, Sidebar } from './navigation.tsx';
@@ -23,8 +24,6 @@ import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
 
 const loadArrange = async () => (await import('./arrange-dialog.tsx')).ArrangeDialog;
-/** Most visits add no file. The files are on their way before this has arrived. */
-const loadPanel = async () => (await import('../uploads/panel.tsx')).UploadPanel;
 const loadKeyboard = async () => (await import('../keys/keyboard-dialog.tsx')).KeyboardDialog;
 
 declare module 'react-aria-components' {
@@ -163,7 +162,8 @@ export function Frame() {
         // The menu gives the focus to its button in the next frame. On a slow phone, the dialog is there before.
         onFocusLost={hasDrawer ? () => document.getElementById('menu-button')?.focus() : undefined}
       />
-      {hasUploads && <LaterDialog load={loadPanel} isOpen={isPanelOpen} onClose={foldPanel} />}
+      {/* A lost connection can interrupt the first upload. Its status must work offline. */}
+      {hasUploads && isPanelOpen && <UploadPanel onClose={foldPanel} />}
       <LaterDialog load={loadKeyboard} isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
       <DropArea />
       <Popups />

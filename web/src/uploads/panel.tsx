@@ -3,7 +3,7 @@ import { ProgressBar } from 'react-aria-components';
 import { Link } from 'react-router';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { useFocusStays } from '../parts/focus.ts';
-import { AlarmIcon, CheckIcon, CrossIcon, DownIcon } from '../parts/icons.tsx';
+import { AlarmIcon, CheckIcon, CrossIcon, DownIcon } from '../parts/start-icons.tsx';
 import { UserText } from '../parts/user-text.tsx';
 import { useApp } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
@@ -111,11 +111,7 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
 });
 
 /** The files that were added, in the corner of every page. The button in the bar at the top opens it again. */
-export function UploadPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  return isOpen ? <OpenPanel onClose={onClose} /> : null;
-}
-
-function OpenPanel({ onClose }: { onClose: () => void }) {
+export function UploadPanel({ onClose }: { onClose: () => void }) {
   const { text } = useLanguage();
   const { uploads } = useApp();
   const list = useSyncExternalStore(uploads.subscribe, uploads.current);

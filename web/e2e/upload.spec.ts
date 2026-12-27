@@ -56,6 +56,15 @@ test.beforeEach(async ({ context }) => {
   await ownUser(context);
 });
 
+test('import status opens even if no more scripts arrive after the file is chosen', async ({ page }) => {
+  await page.goto('dashboard');
+  await expect(button(page)).toBeVisible();
+  await page.route('**/*.js', (route) => route.abort());
+  await choose(page, [file('letter.pdf')]);
+  await expect(entry(page, 'letter.pdf').getByRole('link')).toHaveText('letter');
+  expect(await imported(page)).toEqual(['letter.pdf']);
+});
+
 test('of three files goes on when one is refused, and leads to the documents', async ({ page }) => {
   const sent: string[] = [];
   page.on('request', (request) => {
