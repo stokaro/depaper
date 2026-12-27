@@ -13,8 +13,8 @@ export const labels = {
 
 export const editors = {
   ...labels,
-  users: { title: 'global-search-users', right: 'user' },
-  groups: { title: 'global-search-groups', right: 'group' },
+  users: { title: 'users', right: 'user' },
+  groups: { title: 'access-groups', right: 'group' },
   custom_fields: { title: 'title-custom-fields', right: 'customfield' },
   mail_accounts: { title: 'global-search-mail-accounts', right: 'mailaccount' },
   mail_rules: { title: 'global-search-mail-rules', right: 'mailrule' },
@@ -71,7 +71,11 @@ export function resultGroups(results: Results, myself: Myself): ResultGroup[] {
     changes('storage_paths', results.storage_paths),
     changes(
       'users',
-      results.users.map(({ username, id }) => ({ id, name: username })),
+      results.users.map(({ username, id, is_superuser }) => ({
+        id,
+        name: username,
+        user_can_change: !is_superuser || myself.user.is_superuser,
+      })),
     ),
     changes('groups', results.groups),
     changes('custom_fields', results.custom_fields),

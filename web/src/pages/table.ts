@@ -150,8 +150,7 @@ export const pages: MainPage[] = [
     name: 'title-users',
     icon: PeopleIcon,
     group: 'administer',
-    rights: ['view_user'],
-    planned: 170,
+    rights: ['view_user', 'view_group'],
   },
   {
     path: 'tasks',

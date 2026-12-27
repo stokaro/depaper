@@ -1,0 +1,15 @@
+/* Only a narrow window shows it, because the table has no titles there. */
+.word {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .word {
+    display: inline;
+  }
+
+  .button:has(> .word) {
+    justify-content: start;
+    padding-inline-end: var(--space-1);
+  }
+}

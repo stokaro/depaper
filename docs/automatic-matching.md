@@ -42,6 +42,8 @@ A new version of a document changes nothing, and neither does a document that is
 | It has no owner, so everybody can see it | The documents without an owner, with all of their labels. If nothing in the archive has an owner, or if only superusers may view documents, all documents and labels |
 | Its owner has an account that is turned off | It gets nothing |
 
+A [suggestion](documents.md#suggestions) for a document depends on the user who asks, and not on the owner of the document. This user gets the same labels as for an own new document.
+
 This has some consequences:
 
 - **An archive where everybody sees everything has one model**, as an archive with one user has. Nothing in this part matters there.

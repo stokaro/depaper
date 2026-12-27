@@ -7526,6 +7526,54 @@
         "nullable": true,
         "type": "string"
       },
+      "Suggestions": {
+        "description": "Everything is for the asking user. Values that the document has already can be here too.",
+        "properties": {
+          "correspondents": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "dates": {
+            "description": "The first dates in the text, in the order of the calendar and in the form YYYY-MM-DD",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "document_types": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "storage_paths": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "correspondents",
+          "tags",
+          "document_types",
+          "storage_paths",
+          "dates"
+        ],
+        "type": "object"
+      },
       "Tag": {
         "properties": {
           "children": {
@@ -14735,6 +14783,70 @@
               }
             },
             "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/suggestions/": {
+      "get": {
+        "operationId": "documents_suggestions_suggestions_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "304": {
+            "description": "The copy of the client is still current"
           },
           "4XX": {
             "content": {

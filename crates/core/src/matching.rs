@@ -115,10 +115,11 @@ impl LabelRules {
     }
 
     /// What each rule says about this text. `own` is the program that starts itself for the
-    /// expressions, and `time` is the processor time for each of them. This blocks the
-    /// thread, and can take seconds. After a stop, the answers are not complete.
-    pub fn search(&self, text: &str, own: &Path, time: Duration, stop: &Stop) -> Answers {
-        let runner = Runner::new(own.into(), Limit::new(time), stop.clone());
+    /// expressions. This blocks the thread, and can take seconds. After a stop, the answers
+    /// are not complete.
+    pub fn search(&self, text: &str, own: &Path, limit: Limit, stop: &Stop) -> Answers {
+        let time = limit.for_each;
+        let runner = Runner::new(own.into(), limit, stop.clone());
         let (answers, error) = self.rules.search(text, &runner);
         Answers {
             answers,
@@ -165,6 +166,7 @@ impl LabelRules {
                 Answer::NotTried => not_tried.push(what()),
             }
         }
+        let count = not_tried.len();
         let not_tried = not_tried.join(", ");
         match error {
             Some(error) => tracing::error!(
@@ -173,8 +175,8 @@ impl LabelRules {
                 reasons(&error)
             ),
             None if !not_tried.is_empty() => tracing::warn!(
-                "the rules of this document took too long together, so these have no answer: \
-                 {not_tried}"
+                "the rules of this document took too long together, so {count} of them have no \
+                 answer: {not_tried}"
             ),
             None => {}
         }

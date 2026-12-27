@@ -13,6 +13,7 @@ Many parts of the server read or change documents: the API, the import, workflow
 | The document that a file belongs to | `Archive::document_of_file` |
 | The files of a document on the disk, for a client | `Archive::stored_version` |
 | The technical details of these files | `Imports::file_facts` |
+| Labels and dates that a user could fill in | `Imports::suggestions`, see [Suggestions](#suggestions) |
 
 `DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
 
@@ -319,6 +320,18 @@ A change of a field can change documents:
 The documents stay and lose the correspondent, the type, the storage path or the tag. Each one gets an entry in the history and a mark for the index. `modified_at` does not change, as in the reference.
 
 A workflow with the deleted object in a filter is turned off, because without this filter it would act on more documents than before. An action of a workflow loses the object and goes on. The user learns of it with #128. Until then it is a warning in the log.
+
+## Suggestions
+
+`GET /api/documents/{id}/suggestions/` says what a user could fill in: the labels whose [rules](matching.md) fit the current text, those that [similar documents](automatic-matching.md) have, and the first [dates on the paper](imports.md#the-date-on-the-paper). The server stores nothing and changes nothing. The page that shows them comes with #159.
+
+- **All labels that fit are there,** and not only the first one. First come those with a rule, in the order of their names, and then the learned ones, the most probable one first. A label that the document has already can be there too, and a client hides it.
+- **The first three dates of the text are there,** in the order of the calendar. If one of them comes twice, there are fewer. `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` is another number, and with 0 there is none. The rules are the ones of the import: a day in the future or in `PAPERLESS_IGNORE_DATES` does not count, and with `PAPERLESS_FILENAME_DATE_ORDER` the name of the first file is read before the text.
+- **The answer is for the asking user,** and not for the owner of the document. A label that this user may not see is never there. Without the permission to view tags, the list of tags is empty, and the same is true for the other kinds.
+- **Only somebody who may change this document gets an answer.** Who may only look at it gets 403, and for a hidden document it is 404. The permission to change documents at all is not needed.
+- **An old answer is never used again.** It can change with the text, with a rule, with the learned labels and with the rights of the user. So the `ETag` comes from the answer itself, and `If-Modified-Since` alone always gets a new answer.
+- **A search needs a place.** Each user has one at a time, and four run at once on the server, because a slow regular expression can take seconds. Who waits for 20 seconds gets the answer that the server is busy.
+- **Slow rules end after five seconds.** This is the time for all rules of one request together, by the clock. Then the answer has what was found until then, and the log says how many rules were left out. The learned labels and the dates are there in any case, and so are the rules for words. An import has more time, see [matching.md](matching.md#regular-expressions).
 
 ## Notes
 

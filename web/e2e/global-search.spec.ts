@@ -1,4 +1,4 @@
-import { expect, modKey, test } from './test.ts';
+import { expect, modKey, ownArchive, test } from './test.ts';
 
 const empty = {
   total: 0,
@@ -65,6 +65,26 @@ test('picking a suggested word leaves the document list alone until Enter', asyn
   await expect(page).toHaveURL(/\/documents$/);
   await field.press('Enter');
   await expect(page).toHaveURL(/\?query=piano[+%20]+tuning$/);
+});
+
+test('a group result opens the group editor and saves without leaving the dashboard', async ({ page }) => {
+  await ownArchive(page);
+  await page.route(/\/api\/search\/\?/, async (route) => {
+    const group = await (await page.request.get('api/groups/1/')).json();
+    await route.fulfill({ json: { ...empty, total: 1, groups: [group] } });
+  });
+  await page.goto('dashboard');
+  await page.getByRole('searchbox', { name: 'Search the archive' }).fill('Acc');
+  await page.getByRole('link', { name: /^Edit.*Accounting/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change the group' });
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  await expect(name).toHaveValue('Accounting');
+  await expect(dialog.getByRole('checkbox', { name: /Documents.*View/ })).toBeVisible();
+  await name.fill('Accounting team');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Edit.*Accounting team/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });
 
 test('at phone width, scrolling the list hides and reveals the search row', async ({ page }) => {

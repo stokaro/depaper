@@ -250,6 +250,8 @@ pub struct Dates {
     pub languages: Languages,
     /// Dates that say nothing about a document, for example a birthday.
     pub ignored: BTreeSet<Date>,
+    /// How many dates of a document are suggested at most.
+    pub suggested: usize,
 }
 
 /// How the server learns which labels new documents need.
@@ -717,6 +719,9 @@ impl Dates {
             order,
             order_in_file_names: date_order(values, "PAPERLESS_FILENAME_DATE_ORDER", without),
             ignored: ignored_dates(values, order, &languages),
+            suggested: values
+                .get("PAPERLESS_NUMBER_OF_SUGGESTED_DATES")
+                .map_or(3, |number: i64| usize::try_from(number).unwrap_or(0)),
             languages,
         }
     }

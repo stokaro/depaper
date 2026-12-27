@@ -11,7 +11,7 @@
 //! nearly at the same distance.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use depaper_child::Stop;
 use rustix::time::{ClockId, clock_gettime};
@@ -38,17 +38,20 @@ fn is_enough(common: usize, lengths: usize) -> bool {
 pub(crate) struct Patience<'a> {
     stop: &'a Stop,
     end: Duration,
+    /// The end by the clock, if somebody waits.
+    clock: Option<Instant>,
     /// How often nobody has looked at the clock.
     passed: u32,
 }
 
 impl<'a> Patience<'a> {
     /// The time counts from now, and only for this thread.
-    pub fn new(time: Duration, stop: &'a Stop) -> Self {
+    pub fn new(time: Duration, clock: Option<Instant>, stop: &'a Stop) -> Self {
         let end = Self::used().saturating_add(time);
         Self {
             stop,
             end,
+            clock,
             passed: 0,
         }
     }
@@ -60,7 +63,9 @@ impl<'a> Patience<'a> {
 
     /// It never becomes false again.
     pub fn is_over(&self) -> bool {
-        self.stop.is_stopped() || Self::used() >= self.end
+        self.stop.is_stopped()
+            || Self::used() >= self.end
+            || self.clock.is_some_and(|end| Instant::now() >= end)
     }
 
     /// The same for a step that needs less time than a look at the clock.
@@ -335,7 +340,7 @@ mod tests {
 
     fn has(text: &str, rule: &Similar) -> bool {
         let stop = Stop::new();
-        let mut patience = Patience::new(Duration::from_hours(1), &stop);
+        let mut patience = Patience::new(Duration::from_hours(1), None, &stop);
         let found = Index::new(text, rule.ignores_case).has(rule, &mut patience);
         found.unwrap()
     }
@@ -417,13 +422,13 @@ mod tests {
         let mut index = Index::new(&text, true);
         let stop = Stop::new();
         let start = std::time::Instant::now();
-        let mut patience = Patience::new(Duration::from_millis(50), &stop);
+        let mut patience = Patience::new(Duration::from_millis(50), None, &stop);
         assert_eq!(index.has(&rule, &mut patience), None);
         assert!(patience.is_over());
         // The computer can be busy, and only the time of the processor counts.
         assert!(start.elapsed() < Duration::from_secs(20));
         stop.stop();
-        let mut patience = Patience::new(Duration::from_hours(1), &stop);
+        let mut patience = Patience::new(Duration::from_hours(1), None, &stop);
         assert_eq!(Index::new(&text, true).has(&rule, &mut patience), None);
     }
 

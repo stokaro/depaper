@@ -425,6 +425,39 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the rights of a user in a group, with a question about the code and a reason of the server',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.request.patch('api/users/3/', { data: { groups: [1, 2] } });
+      await page.goto('usersgroups');
+      await page.getByRole('button', { name: 'office', exact: true }).click();
+      await page.getByRole('textbox', { name: 'User name' }).fill('anna');
+      await page.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+      await expect(page.getByText('Another user has this name.')).toBeVisible();
+      await page.getByRole('button', { name: 'Turn the code off' }).click();
+      await expect(page.getByText(/^Only do this if/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the own account of a superuser who gives the rank away',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('usersgroups');
+      await page.getByRole('button', { name: 'anna', exact: true }).click();
+      await page.getByRole('checkbox', { name: 'Superuser' }).press('Space');
+      await expect(page.getByText('only somebody else can give them back')).toBeVisible();
+    },
+  },
+  {
+    name: 'the users for somebody with few rights',
+    prepare: async (page) => {
+      const permissions = ['view_uisettings', 'view_user', 'change_user', 'delete_user'];
+      await asUser(page, { id: 50, permissions });
+      await page.goto('usersgroups');
+      await expect(page.getByRole('row', { name: /anna/ })).toBeVisible();
+    },
+  },
+  {
     name: 'a document with open choices',
     accepted: behindOpenChoices,
     prepare: async (page) => {
@@ -1205,8 +1238,8 @@ const savedViews: View[] = [
 ];
 
 /** States of the pages that need more than an address. */
-async function openGroupSearch(page: Page) {
-  const group = { id: 1, name: 'Filing team', permissions: [] };
+async function openWorkflowSearch(page: Page) {
+  const workflow = { id: 1, name: 'Assign the filing team' };
   await page.route(/\/api\/search\/\?/, (route) =>
     route.fulfill({
       json: {
@@ -1218,19 +1251,19 @@ async function openGroupSearch(page: Page) {
         document_types: [],
         storage_paths: [],
         users: [],
-        groups: [group],
+        groups: [],
         custom_fields: [],
         mail_accounts: [],
         mail_rules: [],
-        workflows: [],
+        workflows: [workflow],
       },
     }),
   );
-  await page.route('**/api/groups/1/', (route) => route.fulfill({ json: group }));
+  await page.route('**/api/workflows/1/', (route) => route.fulfill({ json: workflow }));
   await openPage(page, 'dashboard');
   const field = page.getByRole('searchbox', { name: 'Search the archive' });
   await field.fill('Filing');
-  const result = page.getByRole('link', { name: /Edit.*Filing team/ });
+  const result = page.getByRole('link', { name: /Edit.*Assign the filing team/ });
   await expect(result).toBeVisible();
   return result;
 }
@@ -1244,7 +1277,7 @@ export const views: View[] = [
   {
     name: 'the results of the archive search',
     prepare: async (page) => {
-      await openGroupSearch(page);
+      await openWorkflowSearch(page);
     },
   },
 ];
@@ -1332,11 +1365,11 @@ export const dialogs: Record<string, DialogView> = {
   'language-and-dates': { opener: userMenu, open: fromMenu('Language and dates') },
   keyboard: { opener: userMenu, open: fromMenu('Keyboard') },
   'global-search-rename': {
-    opener: openGroupSearch,
+    opener: openWorkflowSearch,
     open: async (page, opener) => {
       await opener.press('Enter');
       await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue(
-        'Filing team',
+        'Assign the filing team',
       );
     },
   },
@@ -1403,6 +1436,40 @@ export const dialogs: Record<string, DialogView> = {
       await choices.getByRole('button', { name: 'Add a choice' }).click();
       await page.keyboard.type((await choices.getByRole('textbox').nth(1).inputValue()) || 'Twice');
       await expect(choices.getByText('This choice needs a name.')).toBeVisible();
+    },
+  },
+  'new-user': {
+    opener: async (page) => {
+      await page.goto('usersgroups');
+      return page.getByRole('button', { name: 'New user' });
+    },
+    open: press,
+  },
+  'edit-user': {
+    opener: async (page) => {
+      await page.goto('usersgroups');
+      return page.getByRole('button', { name: 'bert', exact: true });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('textbox', { name: 'User name' })).toHaveValue('bert');
+    },
+  },
+  'new-group': {
+    opener: async (page) => {
+      await page.goto('usersgroups');
+      return page.getByRole('button', { name: 'New group' });
+    },
+    open: press,
+  },
+  'edit-group': {
+    opener: async (page) => {
+      await page.goto('usersgroups');
+      return page.getByRole('button', { name: 'Family', exact: true });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Family');
     },
   },
   'access-title': {

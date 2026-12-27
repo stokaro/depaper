@@ -91,9 +91,9 @@ test.describe('all pages and dialogs are in these checks', () => {
   test('each dialog', () => {
     const folder = new URL('../src/', import.meta.url);
     const files = globSync('**/*.tsx', { cwd: folder })
-      // The dialogs of the first one are examples for contributors, and no release has this page. The second one
-      // gets its title from the pages that use it.
-      .filter((file) => !/(?:gallery-page|removal-question)\.tsx$/.test(file))
+      // The dialogs of the first one are examples for contributors, and no release has this page. The others get
+      // their titles from the files that use them.
+      .filter((file) => !/(?:gallery-page|removal-question|dialog-frame)\.tsx$/.test(file))
       .map((file) => ({ file, ...dialogsIn(readFileSync(new URL(file, folder), 'utf8')) }));
     expect(
       files.flatMap(({ file, unclear }) => unclear.map((place) => `${file}:${place}`)),
@@ -268,7 +268,7 @@ test.describe('in the language with long and marked texts', () => {
  * come from the catalog too, but nothing writes them again.
  */
 const older =
-  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|The server still has to change |This template has a mistake\.|Depaper is restoring |\W*[\w ]+\.\w+\W* was not added\.)/;
+  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|The server still has to change |This template has a mistake\.|Depaper is restoring |Another user has this name\.|\W*[\w ]+\.\w+\W* was not added\.)/;
 
 const opened: Pick<View, 'name' | 'prepare' | 'again'>[] = [
   ...views,

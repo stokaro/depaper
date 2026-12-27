@@ -1,0 +1,136 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  outline: none;
+  font-size: var(--text-table);
+}
+
+.head th {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  height: var(--control);
+  padding-inline: var(--space-1);
+  border-block-end: 1px solid var(--edge);
+  background: var(--sheet);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: inherit;
+  text-align: center;
+}
+
+.table td {
+  min-width: 3.25rem;
+  padding: 0;
+  border-block-end: 1px solid var(--line);
+  outline-offset: -2px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.head .type {
+  width: 100%;
+  padding: 0;
+  text-align: start;
+}
+
+/* The name stands beside the middle of its boxes. */
+.table .type {
+  padding-block: calc((var(--control) - 1.25rem) / 2);
+  padding-inline-end: var(--space-3);
+  line-height: 1.25rem;
+}
+
+.name,
+.note,
+.source {
+  display: block;
+}
+
+.name,
+.everything .type {
+  font-weight: 550;
+}
+
+/* The heading of the types below it. */
+.section {
+  background: var(--well);
+}
+
+.table .section .type {
+  padding-inline-start: var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: 550;
+}
+
+.note,
+.source,
+.warning {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.warning {
+  display: flex;
+  gap: var(--space-1);
+  color: var(--ink);
+}
+
+.warning svg {
+  flex: none;
+  color: var(--alarm);
+}
+
+/* Each type is a block of its own: the name, and the boxes with their words below it. */
+@media (width < 48rem) {
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  /* Only screen readers have the titles here. A row that is cut off itself would count as an empty one. */
+  .head {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+  }
+
+  .title {
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+    column-gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .table td {
+    min-width: 0;
+    border: 0;
+  }
+
+  .table .type {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+
+  .table .none {
+    display: none;
+  }
+
+  /* The name and its box have one line. */
+  .table .section {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .table .section .type {
+    grid-column: 1;
+  }
+}

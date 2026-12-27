@@ -10,6 +10,7 @@ mod notes;
 mod pages;
 mod search;
 mod selection;
+mod suggestions;
 mod versions;
 
 use axum::Json;
@@ -176,7 +177,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 21] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 22] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -202,13 +203,34 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 21] {
     let next = Endpoint::new("documents/next_asn/", permission).get("next_asn_retrieve", next);
     let version = versions::endpoint();
     let metadata = metadata::endpoint();
+    let suggestions = suggestions::endpoint();
     let notes = notes::endpoint();
     let history = history::endpoint();
     let [bulk, delete, reprocess] = bulk::endpoints();
     let [rotate, edit, unlock, merge, join] = pages::endpoints();
     [
-        list, one, next, root, download, preview, thumbnail, counts, numbers, version, metadata,
-        notes, history, bulk, delete, reprocess, rotate, edit, unlock, merge, join,
+        list,
+        one,
+        next,
+        root,
+        download,
+        preview,
+        thumbnail,
+        counts,
+        numbers,
+        version,
+        metadata,
+        suggestions,
+        notes,
+        history,
+        bulk,
+        delete,
+        reprocess,
+        rotate,
+        edit,
+        unlock,
+        merge,
+        join,
     ]
 }
 

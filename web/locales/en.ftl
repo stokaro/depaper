@@ -2306,10 +2306,118 @@ view-delete-others =
 view-delete-unknown = Depaper could not find out who else has this view. They lose it too.
 view-deleted = Deleted: the view "{ $name }"
 
+## The page with the users and the groups
+
+# Heading of the list, above the one of the groups
+users = Users
+new-user = New user
+edit-user = Change the user
+new-group = New group
+edit-group = Change the group
+# Marks beside the name of a user
+user-inactive = Turned off
+user-superuser = Superuser
+# Why somebody cannot use the buttons beside an account
+superuser-fixed = Only a superuser can change or delete a superuser.
+groups-none = There are no groups yet.
+groups-none-help = A group gives its rights to all users in it, and you can share documents with a group.
+# The questions before an account goes away. $name is its name.
+user-ask = The user { $name } cannot sign in anymore, and nobody can bring the account back.
+user-ask-own = This is your own account. You are signed out at once.
+user-ask-objects = Nothing that belongs to this user is deleted. If there still is something, for example a document or a tag, the account stays, and Depaper says what it is. You can also turn the account off instead.
+group-ask = The group { $name } goes away.
+group-ask-users = Its users stay. They lose the rights that only this group gives them, and see nothing more that is shared only with this group.
+
+# Fields of a user
+user-name-hint = Letters, digits, and @ . + - _
+user-email = Mail address
+user-email-hint = Can be empty. With an address, the user can ask for a new password without your help.
+user-password = Password
+user-password-hint = Without one, nobody can sign in to this account with a password.
+user-new-password = New password
+user-new-password-hint = Leave it empty to keep the present one. A new one signs the user out everywhere.
+# Below the fields for a password
+password-rules = At least 8 characters, and not only digits. Common words and the name of the user do not work.
+password-hidden-text = A password needs something else than asterisks.
+own-password-note = This is your own password. After saving, you sign in again with the new one.
+user-first-name = First name
+user-last-name = Last name
+user-active = Active
+user-active-hint = An account that is not active stays with everything that belongs to it, but nobody can sign in to it.
+# Beside the button "Save", when somebody takes rights away from the own account
+own-rights-note = This is your own account. After saving, it has fewer rights, and only somebody else can give them back.
+own-inactive-note = This is your own account. After saving, you are signed out and cannot sign in again.
+user-staff = Administrator
+user-staff-hint = Sees the background tasks of all users and the log files. They have the names and titles of all documents, also of those that are not shared. The rights below stay as they are.
+user-superuser-hint = May do everything, and sees every document. No right is checked anymore.
+# Below both, for somebody who is no superuser
+user-rank-fixed = Only a superuser can change this.
+# The code of an app after the password
+user-factor = Second step of the sign-in
+user-factor-on = This user needs a code from an app after the password.
+user-factor-off = Turn the code off
+user-factor-ask = Only do this if { $name } has lost the phone and the recovery codes. It happens at once, without "Save". Then the password is enough.
+user-factor-gone = The code is off. { $name } now signs in with only the password.
+user-factor-open = The server did not answer, so nobody knows yet whether the code is off. You can try it again.
+# Below the form, when a field says what is wrong
+account-refused = Nothing was saved. The field with the problem says why.
+
+# The table of the rights
+rights = Rights
+rights-help = A right opens a function. Which documents somebody sees also depends on whom they belong to, and on the people who share them.
+rights-superuser = A superuser has all rights. If you turn that off, the rights of the account itself count again.
+rights-limited = You can only give rights that you have yourself.
+# Below the table, for a user or a group with rights that another program has given
+rights-unseen =
+    { $count ->
+        [one] { $count } more right that is not in this table stays as it is.
+       *[other] { $count } more rights that are not in this table stay as they are.
+    }
+rights-everything = Everything
+# Headings in the table. Each one also has a box that gives all rights below it.
+rights-documents = Documents and labels
+rights-sharing = Sharing
+rights-automation = Mail and automation
+rights-people = People
+rights-server = Server and interface
+# Headings of the columns
+right-type = For
+right-all = All
+right-add = Add
+right-change = Change
+right-delete = Delete
+right-view = View
+# The name of one box for a screen reader, for example "Tags: View"
+right-box = { $type }: { $action }
+right-from-groups =
+    { $count ->
+        [one] From the group { $names }
+       *[other] From the groups { $names }
+    }
+right-from-unseen-groups = From a group
+# Rows that have no page with the same name
+right-interface = Settings of the interface
+right-interface-note = Without "View", the web interface does not open.
+right-history = History
+right-history-note = Who has changed a document, and how.
+right-notes = Notes
+right-mail-accounts = Mail accounts
+right-mail-rules = Mail rules
+right-users = Users
+right-groups = Groups
+right-share-bundles = Share links for several documents
+right-processed-mail = Mails already read
+right-processed-mail-note = What the mail rules have done with each mail.
+right-statistics = Statistics
+right-statistics-note = How many documents there are, for the dashboard.
+right-monitoring = State of the server
+right-monitoring-note = Also with numbers about the tasks of all users.
+right-tasks-note = Imports and other work in the background.
+right-configuration-warning = These settings count for the whole server.
+right-workflows-warning = A workflow also changes documents of other users, and can send them away.
+
 global-search = Search the archive
 global-search-list = Show all matching documents
-global-search-users = Users
-global-search-groups = Groups
 global-search-mail-accounts = Mail accounts
 global-search-mail-rules = Mail rules
 global-search-wait = Searching…

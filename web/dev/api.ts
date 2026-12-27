@@ -5,6 +5,7 @@
  */
 
 import type { IncomingHttpHeaders } from 'node:http';
+import { answerAccounts } from './accounts.ts';
 import { type Archive, createArchive } from './archive.ts';
 import { createBulkChanges } from './bulk.ts';
 import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
@@ -162,8 +163,10 @@ function createOne(archive: Archive): Api {
     if (resource === 'bulk_edit_objects') return changeMany(archive, request, rightsOf(request));
     if (resource === 'saved_views')
       return answerViews(archive, id || undefined, request, rightsOf(request), listAnswer);
-    if (resource === 'users') return listAnswer(archive.users, url);
-    if (resource === 'groups') return listAnswer(archive.groups, url);
+    if (resource === 'users' || resource === 'groups') {
+      const number = id ? Number(id) : undefined;
+      return answerAccounts(archive, resource, number, action, request, rightsOf(request), listAnswer);
+    }
     if (resource === 'custom_fields')
       return answerFields(archive, id ? Number(id) : undefined, request, listAnswer);
     if (resource === 'ui_settings') {

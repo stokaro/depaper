@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
+import { GroupDialog } from '../accounts/group-dialog.tsx';
+import { UserDialog } from '../accounts/user-dialog.tsx';
 import { api, body } from '../api/client.ts';
 import { LabelDialog } from '../attributes/label-dialog.tsx';
 import { FieldDialog } from '../custom-fields/field-dialog.tsx';
@@ -22,6 +24,8 @@ export function SearchEditor({ target, isOpen, onClose }: Props) {
   if (!isOpen) return null;
   if (isLabel(kind)) return <LabelDialog kind={kind} label={{ id }} isOpen onClose={onClose} />;
   if (kind === 'custom_fields') return <FieldDialog id={id} isOpen onClose={onClose} />;
+  if (kind === 'users') return <UserDialog id={id} isOpen onClose={onClose} />;
+  if (kind === 'groups') return <GroupDialog id={id} isOpen onClose={onClose} />;
   return <NameEditor kind={kind} id={id} onClose={onClose} />;
 }
 
@@ -31,7 +35,7 @@ function NameEditor({
   id,
   onClose,
 }: Omit<EditTarget, 'kind'> & {
-  kind: 'users' | 'groups' | 'mail_accounts' | 'mail_rules' | 'workflows';
+  kind: 'mail_accounts' | 'mail_rules' | 'workflows';
   onClose: () => void;
 }) {
   const { text } = useLanguage();
@@ -43,15 +47,11 @@ function NameEditor({
   const current = useQuery({
     queryKey: ['search-edit', kind, id],
     gcTime: 0,
-    queryFn: async ({ signal }) => {
-      const object = body(await api.GET(path, { params, signal }));
-      return 'username' in object && kind === 'users' ? object.username : 'name' in object ? object.name : '';
-    },
+    queryFn: async ({ signal }) => body(await api.GET(path, { params, signal })).name,
   });
   const change = useMutation({
     mutationFn: async (name: string) => {
-      if (kind === 'users') body(await api.PATCH('/api/users/{id}/', { params, body: { username: name } }));
-      else body(await api.PATCH(`/api/${kind}/{id}/`, { params, body: { name } }));
+      body(await api.PATCH(path, { params, body: { name } }));
     },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: [kind] });

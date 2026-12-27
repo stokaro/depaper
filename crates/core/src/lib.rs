@@ -75,7 +75,7 @@ pub use document::{
     Barcode, BulkAction, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts,
     DocumentDetails, DocumentInput, DocumentSelection, Duplicate, FieldQuery, FieldValue,
     FileCheck, FileFacts, FileNames, Location, NotOpened, Note, NoteAuthor, NoteFormat, NoteInput,
-    OpenedFile, QueryProblem, Related, StoredVersion, Text, TimeOf, Version,
+    OpenedFile, QueryProblem, Related, StoredVersion, Suggestions, Text, TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};

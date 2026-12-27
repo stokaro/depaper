@@ -2015,10 +2015,102 @@ view-delete-others =
 view-delete-unknown = Depaper konnte nicht herausfinden, wer diese Ansicht noch hat. Auch diese Personen verlieren sie.
 view-deleted = Gelöscht: die Ansicht „{ $name }“
 
+## The page with the users and the groups
+
+users = Benutzer
+new-user = Neuer Benutzer
+edit-user = Benutzer ändern
+new-group = Neue Gruppe
+edit-group = Gruppe ändern
+user-inactive = Ausgeschaltet
+user-superuser = Superuser
+superuser-fixed = Nur ein Superuser kann einen Superuser ändern oder löschen.
+groups-none = Es gibt noch keine Gruppen.
+groups-none-help = Eine Gruppe gibt ihre Rechte an alle Benutzer in ihr weiter. Dokumente können Sie auch für eine Gruppe freigeben.
+user-ask = { $name } kann sich danach nicht mehr anmelden, und niemand kann das Konto zurückholen.
+user-ask-own = Das ist Ihr eigenes Konto. Sie werden sofort abgemeldet.
+user-ask-objects = Was diesem Benutzer gehört, wird nicht gelöscht. Wenn es noch etwas gibt, zum Beispiel ein Dokument oder ein Schlagwort, bleibt das Konto, und Depaper sagt, was es ist. Sie können das Konto stattdessen auch ausschalten.
+group-ask = Die Gruppe { $name } verschwindet.
+group-ask-users = Ihre Benutzer bleiben. Sie verlieren die Rechte, die nur diese Gruppe ihnen gibt, und sehen nichts mehr, was nur für diese Gruppe freigegeben ist.
+
+user-name-hint = Buchstaben, Ziffern und @ . + - _
+user-email = E-Mail-Adresse
+user-email-hint = Kann leer bleiben. Mit einer Adresse kann der Benutzer ohne Ihre Hilfe ein neues Passwort anfordern.
+user-password = Passwort
+user-password-hint = Ohne Passwort kann sich niemand mit einem Passwort bei diesem Konto anmelden.
+user-new-password = Neues Passwort
+user-new-password-hint = Wenn das Feld leer bleibt, gilt das jetzige weiter. Ein neues meldet den Benutzer überall ab.
+password-rules = Mindestens 8 Zeichen und nicht nur Ziffern. Häufige Wörter und der Name des Benutzers gehen nicht.
+password-hidden-text = Ein Passwort braucht noch etwas anderes als Sternchen.
+own-password-note = Das ist Ihr eigenes Passwort. Nach dem Speichern melden Sie sich mit dem neuen wieder an.
+user-first-name = Vorname
+user-last-name = Nachname
+user-active = Aktiv
+user-active-hint = Ein Konto, das nicht aktiv ist, bleibt mit allem, was ihm gehört. Anmelden kann sich damit niemand.
+own-rights-note = Das ist Ihr eigenes Konto. Nach dem Speichern hat es weniger Rechte, und nur jemand anders kann sie zurückgeben.
+own-inactive-note = Das ist Ihr eigenes Konto. Nach dem Speichern sind Sie abgemeldet und können sich nicht wieder anmelden.
+user-staff = Administrator
+user-staff-hint = Sieht die Aufgaben aller Benutzer und die Protokolle des Servers. Darin stehen Namen und Titel aller Dokumente, auch wenn sie nicht freigegeben sind. Die Rechte unten bleiben, wie sie sind.
+user-superuser-hint = Darf alles und sieht jedes Dokument. Kein Recht wird mehr geprüft.
+user-rank-fixed = Nur ein Superuser kann das ändern.
+user-factor = Zweiter Schritt der Anmeldung
+user-factor-on = Dieser Benutzer braucht nach dem Passwort einen Code aus einer App.
+user-factor-off = Code ausschalten
+user-factor-ask = Tun Sie das nur, wenn { $name } das Telefon und die Wiederherstellungscodes verloren hat. Es wirkt sofort, ohne „Speichern“. Danach genügt das Passwort.
+user-factor-gone = Der Code ist ausgeschaltet. Für { $name } genügt jetzt das Passwort.
+user-factor-open = Der Server hat nicht geantwortet. Deshalb weiß noch niemand, ob der Code ausgeschaltet ist. Sie können es noch einmal versuchen.
+account-refused = Es wurde nichts gespeichert. Der Grund steht bei dem Feld mit dem Problem.
+
+rights = Rechte
+rights-help = Ein Recht öffnet eine Funktion. Welche Dokumente jemand sieht, hängt auch davon ab, wem sie gehören und wer sie freigibt.
+rights-superuser = Ein Superuser hat alle Rechte. Wenn Sie das ausschalten, gelten wieder die Rechte des Kontos selbst.
+rights-limited = Sie können nur Rechte geben, die Sie selbst haben.
+rights-unseen =
+    { $count ->
+        [one] { $count } weiteres Recht, das nicht in dieser Tabelle steht, bleibt, wie es ist.
+       *[other] { $count } weitere Rechte, die nicht in dieser Tabelle stehen, bleiben, wie sie sind.
+    }
+rights-everything = Alles
+rights-documents = Dokumente und Merkmale
+rights-sharing = Freigabe
+rights-automation = E-Mail und Automatik
+rights-people = Personen
+rights-server = Server und Oberfläche
+right-type = Für
+right-all = Alle
+right-add = Anlegen
+right-change = Ändern
+right-delete = Löschen
+right-view = Ansehen
+right-box = { $type }: { $action }
+right-from-groups =
+    { $count ->
+        [one] Aus der Gruppe { $names }
+       *[other] Aus den Gruppen { $names }
+    }
+right-from-unseen-groups = Aus einer Gruppe
+right-interface = Einstellungen der Oberfläche
+right-interface-note = Ohne „Ansehen“ öffnet sich die Weboberfläche nicht.
+right-history = Verlauf
+right-history-note = Wer ein Dokument geändert hat, und wie.
+right-notes = Notizen
+right-mail-accounts = E-Mail-Konten
+right-mail-rules = E-Mail-Regeln
+right-users = Benutzer
+right-groups = Gruppen
+right-share-bundles = Freigabelinks für mehrere Dokumente
+right-processed-mail = Gelesene E-Mails
+right-processed-mail-note = Was die E-Mail-Regeln mit jeder E-Mail gemacht haben.
+right-statistics = Statistik
+right-statistics-note = Wie viele Dokumente es gibt, für die Übersicht.
+right-monitoring = Zustand des Servers
+right-monitoring-note = Auch mit Zahlen zu den Aufgaben aller Benutzer.
+right-tasks-note = Importe und andere Arbeit im Hintergrund.
+right-configuration-warning = Diese Einstellungen gelten für den ganzen Server.
+right-workflows-warning = Ein Ablauf ändert auch Dokumente anderer Benutzer und kann sie verschicken.
+
 global-search = Archiv durchsuchen
 global-search-list = Alle passenden Dokumente anzeigen
-global-search-users = Benutzer
-global-search-groups = Gruppen
 global-search-mail-accounts = E-Mail-Konten
 global-search-mail-rules = E-Mail-Regeln
 global-search-wait = Suche läuft…

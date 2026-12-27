@@ -254,3 +254,9 @@ The settings for dates work as before. Depaper finds some [dates on the paper](i
 - Only a task that has ended can be dismissed there. Otherwise nobody would see it when it fails later. `POST /api/tasks/acknowledge/` still takes every task, as before.
 - "Dismiss all" dismisses what the filters of the page find. What ends while the question is open stays.
 - A second import of the same file is marked, and leads to the older document.
+
+## Users and groups in the web interface
+
+- A new user is no administrator, unless somebody turns that on.
+- The page opens with the right to view users, or with the right to view groups. It shows only the list that the user may see.
+- Rights that the table does not show stay as they are, for example those of other programs that have used the same database.

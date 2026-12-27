@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, and the settings of a user.
 
 ## Work on it
 
@@ -205,6 +205,7 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 | `MoneyField`               | an amount as `EUR99.90`                                                                           |
 | `LinkField`                | an address. It is a link only with `http`, `https`, `mailto` or `tel`                             |
 | `ColorField`               | a color as `#7722aa`, to type, to pick or by chance. An empty text is no color.                   |
+| `SecretField`              | a new password. Nobody can read it there, and the browser does not fill it in                     |
 | `YesNoField`               | yes, no, or no answer                                                                             |
 | `ChoiceField`, `TagsField` | one entry of a list, and tags with the ones above them                                            |
 | `ManyField`                | any number of entries. `TagsField`, the linked documents and the users and groups are built on it |
@@ -290,6 +291,18 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **`task_id` in the address** comes from other programs. The page makes a filter of it. This search also finds dismissed tasks, and all others leave them out.
 - The parts of a task that depend on its type have no fixed form in the API. `task.ts` reads them, and an unknown value counts as missing.
 - A task does not say that its file was in the archive already, unless the server has refused it. So the page asks which of the new documents have an older copy (`olderCopiesQuery`).
+
+### Users and groups
+
+`src/accounts/` has their page. `useRecordForm()` is the form of both dialogs.
+
+- **The server decides.** The page locks what the server would refuse, but only the server knows everything, for example that somebody has more rights than the person who changes the password. Its reason then stands in the dialog.
+- **A save sends only what the user has changed.** It reads the account first, so a right that somebody else has just given stays. For a name that two people have changed, the dialog asks.
+- **`rights.ts` has the rows of the table** in groups that a person looks for, and not in the order of the API. A heading is a row like "Everything": it has a name and one box for all rights below it. A right of the server without a row is never lost: a press on "Everything" does not touch it, and the dialog says how many there are.
+- **Rights from groups follow the groups in the form**, and not the stored ones. Somebody who may not see the groups gets them from `inherited_permissions`.
+- **The table is one stop for the Tab key**, and the arrow keys go from box to box. The name of each box has its row and its column. On a phone, there are no columns, and each box has its word beside it.
+- **A new password ends all sessions of the account.** For the own account, the page leads to the sign-in. After a lost answer, nobody can read whether the server has the password, so the dialog sends it again.
+- The code of an app after the password goes away at once, and not with "Save".
 
 ### Tags, correspondents and document types
 
@@ -421,7 +434,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it. `sharing.spec.ts` has two people with different rights: it is about custom fields, private entries and the shared access. `labels.spec.ts` creates, shares and deletes tags, also with two people. `bulk.spec.ts` changes many documents in one step.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it. `sharing.spec.ts` has two people with different rights: it is about custom fields, private entries and the shared access. `labels.spec.ts` creates, shares and deletes tags, also with two people. `bulk.spec.ts` changes many documents in one step. `users-page.spec.ts` gives rights to users and groups, and signs in after a change of the password.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper. The data files of PDF.js have theirs beside them. PDF.js brings a version of Liberation Sans that is under the GPL. The build replaces it with the files in `fonts/liberation`, which come from [Liberation Fonts 2.1.5](https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5) and are under the Open Font License. `pnpm build` stops when a file for the browser contains the words of a GNU license, so an update of PDF.js cannot bring another one unnoticed.
 

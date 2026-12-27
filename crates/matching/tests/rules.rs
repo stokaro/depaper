@@ -217,6 +217,32 @@ fn processes(folder: &Path) -> Vec<String> {
     list.lines().map(str::to_owned).collect()
 }
 
+/// Somebody waits for the answer. The clock counts then, and not the time of the processor.
+#[test]
+fn the_clock_ends_all_rules_together() {
+    let slow = rule(4, r"((a+)+)\2$", true);
+    let similar = rule(5, &"abccbabacabbcacbab".repeat(10), true);
+    let limit = Limit::new(Duration::from_secs(10)).within(Duration::from_millis(1500));
+    for (rule, text) in [
+        (slow, format!("INV-7 {}!", "a".repeat(60))),
+        (similar, "abcabacbcacb".repeat(20_000) + " INV-7"),
+    ] {
+        let mut rules = vec![rule; 50];
+        rules.push(self::rule(1, "inv-7", true));
+        let start = Instant::now();
+        let (answers, error) = Rules::new(rules).search(&text, &runner(limit));
+        let time = start.elapsed();
+        assert!(error.is_none(), "{error:?}");
+        assert!(time < Duration::from_secs(8), "{time:?}");
+        // One rule alone would take longer. It did not have its whole time, so nobody says
+        // that it is slow.
+        assert_eq!(answers[49], Answer::NotTried);
+        assert!(!answers.contains(&Answer::TooLong), "{answers:?}");
+        // Words need no time.
+        assert!(is_yes(&answers[50]));
+    }
+}
+
 /// Five rules that need the same process, with a slow one before them.
 fn with_five_good_ones() -> Rules {
     let good = [

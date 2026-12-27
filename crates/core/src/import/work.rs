@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Meaning, escaped};
 use depaper_file_names::Runner;
+use depaper_matching::Limit;
 use depaper_processing::{
     Error as ProcessingError, FileError, Identified, MailLayout, MailPages, Missing, Processed,
     Processor, Settings, Source, Stop, neutral_thumbnail,
@@ -459,7 +460,7 @@ impl Imports {
         let time = self.0.settings.expression_time;
         let of_search = stop.clone();
         let work = move || {
-            let answers = rules.search(&text, &own, time, &of_search);
+            let answers = rules.search(&text, &own, Limit::new(time), &of_search);
             let automatic = automatic.map(|automatic| (automatic.search(&text), automatic));
             (text, rules, answers, automatic)
         };
