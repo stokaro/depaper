@@ -20,7 +20,12 @@
   align-items: center;
 }
 
-.heading > p {
+.total {
+  display: none;
+}
+
+.heading > p,
+.total {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -51,6 +56,22 @@
  * The number of documents changes its width. Next to it, the controls would jump
  * to another line under the pointer. So they share a line only where both always fit.
  */
+@container (width < 68rem) {
+  /* Keep the complete count for screen readers. A phone also shows the selection in the sticky bar. */
+  .heading > p:has(+ .total) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .total {
+    display: block;
+  }
+}
+
 @container (46rem <= width < 68rem) {
   .heading {
     column-gap: var(--space-2);
@@ -65,7 +86,7 @@
   }
 }
 
-@container (width < 68rem) {
+@container (width < 46rem) {
   .tools {
     flex: 1 0 100%;
     justify-content: end;
@@ -157,12 +178,6 @@
     line-height: 1.5rem;
   }
 
-  /* The pager shares the title line. The count can change without moving the controls below it. */
-  .heading > p {
-    flex: 1 0 100%;
-    order: 1;
-  }
-
   .heading > [role="group"] {
     --control: max(24px, 1.5rem);
     margin-inline-start: auto;
@@ -171,7 +186,6 @@
   .tools {
     --control: max(36px, 2rem);
     flex: 1 0 100%;
-    order: 2;
     gap: var(--space-1);
     justify-content: space-between;
   }
