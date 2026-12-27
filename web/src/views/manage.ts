@@ -127,6 +127,12 @@ export function placesAmong({ shown, order }: Places, views: ReadonlyMap<number,
 export const hasNewPlaces = ({ shown, order }: Places): boolean =>
   shown.sidebar.size > 0 || shown.dashboard.size > 0 || order !== undefined;
 
+/** The order as a preference. A view that is not in the sidebar at the moment keeps its place behind the others. */
+export const sidebarOrder = (order: readonly number[], stored: readonly number[]): number[] => [
+  ...order,
+  ...stored.filter((id) => !order.includes(id)),
+];
+
 /**
  * The preferences that the user has changed here. A view that this page does not know stays in the lists, because
  * another device can have made it. The server itself takes out a view that somebody deletes.
@@ -140,12 +146,8 @@ export function placeChanges(places: Places, stored: StoredPlaces): PreferenceCh
     const added = [...switches].flatMap(([id, isOn]) => (isOn && !stored[shelf].includes(id) ? [id] : []));
     changes[`saved_views.${shelf}_views_visible_ids`] = [...kept, ...added];
   }
-  if (places.order) {
-    const { order } = places;
-    // A view that is not in the sidebar at the moment keeps its place behind the others.
-    const others = stored.order.filter((id) => !order.includes(id));
-    changes['saved_views.sidebar_views_sort_order'] = [...order, ...others];
-  }
+  if (places.order)
+    changes['saved_views.sidebar_views_sort_order'] = sidebarOrder(places.order, stored.order);
   return changes;
 }
 

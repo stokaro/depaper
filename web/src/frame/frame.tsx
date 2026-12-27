@@ -18,10 +18,11 @@ import { DropArea } from '../uploads/drop-area.tsx';
 import { UploadPanel } from '../uploads/panel.tsx';
 import { UploadControls } from '../uploads/upload-button.tsx';
 import styles from './frame.module.css';
-import { Navigation, Sidebar } from './navigation.tsx';
+import { ArrangeButton, Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
 
+const loadArrange = async () => (await import('./arrange-dialog.tsx')).ArrangeDialog;
 const loadKeyboard = async () => (await import('../keys/keyboard-dialog.tsx')).KeyboardDialog;
 
 declare module 'react-aria-components' {
@@ -32,7 +33,15 @@ declare module 'react-aria-components' {
 }
 
 /** In a narrow window, the navigation covers the page until the user picks an entry. */
-function Drawer({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+function Drawer({
+  isOpen,
+  onClose,
+  onArrange,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onArrange: () => void;
+}) {
   const { text } = useLanguage();
   return (
     <ModalOverlay
@@ -45,6 +54,7 @@ function Drawer({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
         <Dialog className={styles.drawerContent ?? ''} aria-label={text('navigation')}>
           <IconButton label={text('close-navigation')} icon={<CrossIcon />} onPress={onClose} />
           <Navigation />
+          <ArrangeButton onPress={onArrange} />
         </Dialog>
       </Modal>
     </ModalOverlay>
@@ -72,6 +82,7 @@ export function Frame() {
     document.getElementById('uploads-button')?.focus();
   };
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [isArranging, setIsArranging] = useState(false);
   const myself = useMyself();
   const list = useListAddress();
   const byKey = (to: string) => () => navigate(to, { state: { byKey: true } });
@@ -122,13 +133,23 @@ export function Frame() {
           actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}
         />
         <AwayNotice />
-        {!hasDrawer && <Sidebar />}
+        {!hasDrawer && <Sidebar onArrange={() => setIsArranging(true)} />}
         <main id="content" ref={content} tabIndex={-1} className={styles.content}>
           <div className={styles.progress} hidden={!isLoading} />
           {failure ? <StartFailed error={failure} /> : <Outlet />}
         </main>
       </div>
-      {hasDrawer && <Drawer isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />}
+      {hasDrawer && (
+        <Drawer
+          isOpen={isMenuOpen}
+          onClose={() => setIsMenuOpen(false)}
+          onArrange={() => {
+            setIsMenuOpen(false);
+            setIsArranging(true);
+          }}
+        />
+      )}
+      <LaterDialog load={loadArrange} isOpen={isArranging} onClose={() => setIsArranging(false)} />
       {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
       <LaterDialog load={loadKeyboard} isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
       <DropArea />

@@ -179,6 +179,16 @@ export function isOpen(page: Page, myself: Myself): boolean {
   return rights?.some((right) => may(myself, right)) ?? true;
 }
 
+/** What this user can hide in the navigation, in its order. Nobody can hide what is not there without the right for it. */
+export const hideable = (
+  myself: Myself,
+): { id: NonNullable<MainPage['hides']> | 'documentation'; name: PageName | 'documentation' }[] => [
+  ...pages.flatMap((page) =>
+    page.hides && isOpen(page, myself) ? [{ id: page.hides, name: page.name }] : [],
+  ),
+  { id: 'documentation', name: 'documentation' },
+];
+
 /** Addresses of older versions, below the first slash. */
 export const olderAddresses: Record<string, string> = {
   tags: '/attributes/tags',

@@ -41,6 +41,13 @@ close-navigation = Close the navigation
 # Buttons at the end of the navigation. The narrow form shows only the signs of the entries.
 navigation-narrow = Show only the icons
 navigation-wide = Show the names of the pages
+# A button below the navigation, and the title of its dialog
+arrange = Arrange the navigation
+arrange-help = Each change counts at once, in every browser that you use.
+arrange-views = Order of the saved views
+arrange-views-help = Drag a view to another place, or use the two buttons beside it.
+# Below the navigation. The name of the product is at the top of the page already.
+version = Version { $version }
 # Title of the browser tab. $page is the name of the page, $archive the title of the installation.
 tab-title = { $page } – { $archive }
 # Link around the logo. $archive is the title of the installation.

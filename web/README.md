@@ -145,11 +145,11 @@ Reading again has two ends. The task of the request only makes a task for each d
 - **`useViewsForm()` keeps everything for the whole page**, so a change stays when another page of the list opens. It saves one view after the other, and keeps the reason for each one that fails.
 - **A card draws only when something of its own has changed.** A page has up to 25 cards with about 30 fields each. So `ViewCard` gets its draft and three functions that stay the same, and not the whole form.
 - **`ColumnsField` has a selection that is always empty.** Only the action of an entry moves it to the other group. With an action and without a selection, React Aria 1.23 begins to drag the field after a click that comes from the keyboard or hits its middle.
-- **`OrderList`** from `src/parts/order-list.tsx` is the list for every order that a user makes: by dragging, and with two buttons for each entry. The dialog for joining documents has it too.
+- **`OrderList`** from `src/parts/order-list.tsx` is the list for every order that a user makes: by dragging, and with two buttons for each entry. The dialogs for joining documents and for the navigation have it too.
 
 ### A new page
 
-`src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table.
+`src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table, and so do the entries that a user can hide (`hideable()`).
 
 1. Remove `planned` from the entry of the page.
 2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it. The name there is the whole address, for example `attributes/tags`. The interface does not start with a name that is wrong or missing.
@@ -325,10 +325,10 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 - **The entries are in the store, not in the page.** They live from `openEntries()` until the page closes. `tryOut()` adds one, `takeBack()` takes one or all of them back, and `saveTried()` stores them in one request. The interface shows the ones in `visibleAtOnce` of the table before they are saved, for example the color. Everything else counts after the save.
 - **A save ends when it is known what the server has.** If no answer comes, `saveTried()` waits for the server and reads the object again. Until then, nobody can say which value is the saved one, so also the former value of a field is an entry.
 - **A change that the server has refused at another place is an entry too.** Otherwise the page would show it as saved, and nobody could save it. A page with its own "Save" and "Discard changes" calls `change()` with `isEntry`: it has the entry itself, so the store forgets a refused change at once.
-- **The last thing that the user does counts.** The button at the end of the navigation saves at once. It takes the entry for the same preference out of the form, and leaves all others.
+- **The last thing that the user does counts.** The button that makes the navigation narrow and the dialog that arranges it (`src/frame/arrange-dialog.tsx`) save at once. They take the entry for the same preference out of the form, and leave all others.
 - **A save sends only what the user has changed.** So an open decision stays open, for example about the check for new versions. If two tabs have the same preference, the last save wins.
 - **In a list, only the entries of the user change.** The server stores a list as a whole, and a page can be open for days. So `forNewest()` in `table.ts` compares the list with the one that the user saw, and changes only these entries in the newest one. What another device has put in stays, and what it has taken out does not come back. This holds for every change that goes through the store. A list also keeps names that Depaper does not know.
-- **A new field** needs its entry in the table, its texts, and a `Switch`, a `Pick` or an input of `src/parts/` in one of the four files. If its function does not exist yet, its `Group` gets `planned` with the number of the task. The choice is stored, and the page says that it has no effect yet. Remove `planned` together with the task.
+- **A new field** needs its entry in the table, its texts, and a `Switch`, a `Pick` or an input of `src/parts/` in one of the four files. If its function does not exist yet, its `Group` gets `planned` with the number of the task, or `Planned` stands in front of the field. The choice is stored, and the page says that it has no effect yet. Remove `planned` together with the task.
 
 **A page that creates an object with an owner sends `newestObjectAccess()` from `src/preferences/new-objects.ts` with it.** It has the owner and the access that the user has chosen on the settings page, or the user as the owner, and asks the server first, because the choice can come from another device. This is also true for an object that comes from a field, such as a new tag on the page of a document. The dialog says when the object gets no owner or another one, as `src/attributes/label-dialog.tsx` does. Only documents do not get them, as the page tells the user.
 
