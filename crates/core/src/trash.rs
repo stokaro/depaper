@@ -32,6 +32,7 @@ use crate::document::{these, touch};
 use crate::import::blocking;
 use crate::live::Event;
 use crate::object::repeated;
+use crate::workflow::run::start_later;
 use crate::{Action, Actor, Archive, Error, Kind, Moves, Right, moves, now, reasons, search};
 use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
@@ -392,5 +393,7 @@ async fn restore(connection: &mut Connection, entries: &[Entry]) -> Result<(), E
     }
     let documents = these(system, &documents);
     touch(connection, documents.clone()).await?;
+    // Their text can be another one now, as after the deletion of a version.
+    start_later(connection, documents.clone()).await?;
     search::update_later(connection, documents).await
 }

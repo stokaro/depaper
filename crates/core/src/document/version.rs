@@ -17,6 +17,7 @@ use crate::access::not_allowed;
 use crate::history::{self, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, repeated};
+use crate::workflow::run::start_later;
 use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, now, search};
 
 const DOCUMENTS: &str = "depaper_documents";
@@ -210,7 +211,15 @@ pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Re
     choose_newest(connection, document).await?;
     let changes = json!({ "Version Added": [history::NOTHING, new.id] });
     finish(change, (document, document), &changes).await?;
+    start_for(change, document).await?;
     Ok(true)
+}
+
+/// A new, a renamed and a deleted version start the workflows for changed documents. A note
+/// does not.
+pub(crate) async fn start_for(change: &mut Change<'_>, document: i64) -> Result<(), Error> {
+    let this = these(change.connection.system(), &[document]);
+    start_later(change.connection, this).await
 }
 
 /// What every change of a version or a note needs: the entry of the history, the
@@ -285,6 +294,7 @@ impl Archive {
                 let changes = json!({ "Version Label": [found.version_label, new_label] });
                 let mut change = self.change(&mut transaction, actor);
                 finish(&mut change, (document, document), &changes).await?;
+                start_for(&mut change, document).await?;
                 transaction.commit().await?;
                 found.version_label.clone_from(&new_label);
             }
@@ -323,6 +333,7 @@ impl Archive {
             let changes = json!({ "Version Deleted": [history::NOTHING, version] });
             let mut change = self.change(&mut transaction, actor);
             finish(&mut change, (document, document), &changes).await?;
+            start_for(&mut change, document).await?;
             transaction.commit().await?;
             Ok(newest)
         });

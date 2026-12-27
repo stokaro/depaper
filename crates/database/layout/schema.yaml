@@ -976,6 +976,16 @@ tables:
       depaper_workflow_runs_workflow: { fields: [workflow_id, document_id, run_at] }
       depaper_workflow_runs_document: { fields: [document_id] }
 
+  # Documents that a user has changed, and whose workflows have not run yet. The stamp goes
+  # up with each change, so a change during a run is not lost.
+  depaper_workflow_events:
+    platform: *table
+    columns:
+      document_id: { type: BIGINT, primary: true, foreign: depaper_documents(id), on_delete: CASCADE }
+      stamp: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_workflow_events_stamp: { fields: [stamp] }
+
   # Records of work in the background. The words are those of the API.
   depaper_tasks:
     platform: *table

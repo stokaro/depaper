@@ -20,12 +20,14 @@ use crate::{Actor, Archive, Error, Kind, Tag, escaped, reasons};
 pub(crate) enum Event {
     ConsumptionStarted = 1,
     DocumentAdded = 2,
+    DocumentUpdated = 3,
 }
 
 /// The events and the actions that Depaper has.
-pub(crate) const EVENTS: [i32; 2] = [
+pub(crate) const EVENTS: [i32; 3] = [
     Event::ConsumptionStarted as i32,
     Event::DocumentAdded as i32,
+    Event::DocumentUpdated as i32,
 ];
 pub(crate) const ACTIONS: [i32; 3] = [1, 2, 6];
 

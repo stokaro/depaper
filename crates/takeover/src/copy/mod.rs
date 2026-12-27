@@ -147,7 +147,7 @@ impl Copy<'_, '_> {
         if self.known.enabled_workflows > 0 {
             tracing::warn!(
                 "workflows that are turned on: {}. This version of Depaper runs workflows for new \
-                 documents, and not yet after a change, on a schedule or by hand",
+                 and changed documents, and not yet on a schedule or by hand",
                 self.known.enabled_workflows
             );
         }

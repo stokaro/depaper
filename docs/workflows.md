@@ -2,9 +2,9 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper runs workflows for new documents.** These parts are planned:
+**Depaper runs workflows for new documents and after changes.** These parts are planned:
 
-- to run them after a change of a document ([#128](https://github.com/stokaro/depaper/issues/128)), on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206))
+- to run them on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206))
 - to send mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), and to remove passwords, read a text with a service and use suggestions of a language model ([#207](https://github.com/stokaro/depaper/issues/207))
 - the page for workflows in the web interface ([#168](https://github.com/stokaro/depaper/issues/168))
 
@@ -16,14 +16,36 @@ The log says at each start of the server how many workflows have an event or an 
 | --- | --- | --- |
 | 1, consumption started | A file begins its import, from any source. Its text is not read yet. | built |
 | 2, document added | The import knows everything about the new document: its text, its date, the labels of the [matching rules](matching.md) and the inbox tags. | built |
-| 3, document updated | Somebody has changed a document. | planned |
+| 3, document updated | Somebody has changed a document, see [below](#after-a-change). | built |
 | 4, scheduled, and 5, manual | | planned |
 
 - **Nobody sees a new document before its workflows have run.** What they do is a part of the step that creates the document. If a workflow makes it private, it was never public.
 - Workflows run in the order of `order`, and with the same number, the oldest one runs first. Each one sees what the ones before it have changed.
 - One trigger is enough, and all its filters must fit. A trigger without filters is for every document.
 - A new version of a document starts neither of the two events. A document that somebody has made by splitting or joining others starts both, with the source "consumption folder" (1), as in paperless-ngx.
-- A change by a workflow starts no other workflow.
+- **A change by a workflow starts no other workflow.** So two workflows cannot start each other for ever.
+
+### After a change
+
+The workflows run soon after the change, in the background. The answer to the request does not wait for them, as in paperless-ngx. Open browsers hear of the document again when they have run.
+
+| Starts them | Starts nothing |
+| --- | --- |
+| each time somebody saves a document, also without a difference | a note |
+| a change of many documents, for those with a difference | another name for a tag, a correspondent or another label, and its deletion |
+| a new, a renamed, a deleted or a restored version, and a document that takes in others as versions | a new reading of the text |
+| a new parent for a tag that the document has | the trash, and the way back |
+| | the import of a new document |
+| | a link from another document to this one, and a custom field or a choice of it that goes away |
+
+- **Several changes before the run are one event.** The workflows see the document as it is then.
+- **The event survives a restart.** The server saves it with the change. If somebody changes the document during the run, the workflows run again for the new state. If the document goes to the trash before the run, the event waits until somebody restores the document.
+- **The changes take effect together.** Nobody sees the new owner with the old rights. A rule that cannot be evaluated skips that workflow. A failed title template leaves the last successful title in place. The log gives the reason in each case.
+- If the worker cannot process one document after three attempts, it logs the error and drops that event. A later change can start a new run. If the problem affects the whole archive, the worker waits and tries again.
+- **The newest change comes first.** After a change of thousands of documents, their workflows need minutes. Somebody who changes one document in this time does not wait for them. Imports go on beside this work.
+- Between the change and the run, other users see the document as the change has left it.
+- **The workflows count as they are at the run.** If somebody turns one off or changes it while documents wait, it does not run, or it runs in its new form.
+- An open page shows the new values by itself, and keeps what a user has typed. A script that sends `unchanged_since` with the time from its own change gets 409, and reads the document again.
 
 ### The filters
 
@@ -40,7 +62,7 @@ The log says at each start of the server how many workflows have an event or an 
 | --- | --- | --- |
 | 1 | assign | built |
 | 2 | remove | built |
-| 6 | move to trash | built for "document added" |
+| 6 | move to trash | built, except for "consumption started" |
 | 3, 4 | send a mail, send a webhook | planned |
 | 5, 7, 8 | remove passwords, read a text with a service, use suggestions | planned |
 
@@ -56,7 +78,7 @@ The log says at each start of the server how many workflows have an event or an 
 ### Who learns of it
 
 - The history of a document has the values without a user.
-- The log has a line for each run, with the workflow and the document.
+- The log has a line for each run, with the workflow and the document. If a workflow for a changed document has a problem, only the log says so.
 - If a workflow gives a document to somebody else, **the task of the import stays with the user who has sent the file**. A file from the consumption folder has no such user. Its task follows the owner of the document, and other users do not see it any more.
 - **Until a workflow has given the file an owner, everybody who may see tasks sees its task with its name.** With "consumption started", this is until the import begins, and no message goes out before that. With "document added", it is nearly the whole import, and everybody with the right to view documents hears the steps. So use "consumption started" for files whose names are private.
 - The [messages about an import](live-connection.md) go to the owner of the document and to everybody with a right for it, as soon as a workflow has decided this. The user who has sent the file still hears how the import goes on and that it has ended, but not who has the document.
