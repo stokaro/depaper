@@ -62,9 +62,10 @@ export function changeHeaders(): Record<string, string> {
 }
 
 const needsProof = ({ method }: Request) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
-/** One address takes a question with POST, because a list of IDs can be too long for an address. */
+/** These take a question with POST, because a list of IDs or of filters can be too long for an address. */
+const questions = ['/api/documents/selection_data/', '/api/documents/counts/'];
 const isChange = (request: Request) =>
-  needsProof(request) && !request.url.endsWith('/api/documents/selection_data/');
+  needsProof(request) && !questions.some((address) => request.url.endsWith(address));
 
 api.use({
   onRequest({ request }) {

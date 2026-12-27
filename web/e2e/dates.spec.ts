@@ -2,10 +2,12 @@ import type { Page } from '@playwright/test';
 import { serverSettings } from '../dev/trash.ts';
 import {
   asUser,
+  beforeMidnight,
   documentCount,
   documentsOfServer,
   expect,
   ownArchive,
+  passMidnight,
   shownDocuments,
   test,
   withoutLiveConnection,
@@ -231,7 +233,7 @@ test.describe('a period', () => {
 });
 
 test.describe('the day of the server', () => {
-  const at = (page: Page, time: string, zone: string) =>
+  const at = (page: Page, time: string | Date, zone: string) =>
     Promise.all([
       page.clock.install({ time: new Date(time) }),
       asUser(page, { ofServer: { ...serverSettings, time_zone: zone } }),
@@ -278,7 +280,7 @@ test.describe('the day of the server', () => {
     for (const id of [101, 102]) await patch(page, id, { created: '2026-03-10' });
     for (const id of [103, 104, 105]) await patch(page, id, { created: '2026-03-11' });
     await withoutLiveConnection(page);
-    await at(page, '2026-03-10T23:59:00Z', 'UTC');
+    await at(page, beforeMidnight, 'UTC');
     const setDay = await withDay(page, '2026-03-10');
     await page.goto(`documents?query=${encodeURIComponent('created:"today"')}`);
     await expect.poll(() => shownDocuments(page)).toEqual([102, 101]);
@@ -287,8 +289,7 @@ test.describe('the day of the server', () => {
 
   test('ends, and the list has the documents of the new one', async ({ page }) => {
     const setDay = await openToday(page);
-    setDay('2026-03-11');
-    await page.clock.runFor('02:00');
+    await passMidnight(page, () => setDay('2026-03-11'));
     await expect.poll(() => shownDocuments(page)).toEqual([105, 104, 103]);
   });
 
@@ -299,8 +300,7 @@ test.describe('the day of the server', () => {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('a');
     await expect(documentCount(page)).toHaveText(/^\W*2\W* of \W*2\W* selected$/);
-    setDay('2026-03-11');
-    await page.clock.runFor('02:00');
+    await passMidnight(page, () => setDay('2026-03-11'));
     const news = page.getByText(/The list still shows the documents of \W*Mar 10, 2026/);
     await expect(news).toBeVisible();
     expect(await shownDocuments(page)).toEqual([102, 101]);
@@ -323,15 +323,14 @@ test.describe('the day of the server', () => {
     const setDay = await openToday(page);
     await page.locator('[data-document="101"]').click({ position: { x: 3, y: 12 } });
     await expect(documentCount(page)).toHaveText(/^\W*1\W* of \W*2\W* selected$/);
-    setDay('2026-03-11');
-    await page.clock.runFor('02:00');
+    await passMidnight(page, () => setDay('2026-03-11'));
     await expect(page.getByText(/The list still shows the documents of/)).toBeVisible();
     const changes = page.getByRole('region', { name: 'Change the selected documents' });
     await changes.getByRole('button', { name: 'Actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Delete …' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Move to the trash' }).click();
     await expect.poll(() => shownDocuments(page)).toEqual([105, 104, 103]);
-    expect((await page.request.get('api/documents/101/')).status()).toBe(404);
+    await expect.poll(async () => (await page.request.get('api/documents/101/')).status()).toBe(404);
     expect((await page.request.get('api/documents/102/')).status()).toBe(200);
   });
 });

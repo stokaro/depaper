@@ -6,6 +6,7 @@ import { dismissedTask } from '../dev/tasks.ts';
 import { pages as table } from '../src/pages/table.ts';
 import {
   asUser,
+  beforeMidnight,
   comeBack,
   expect,
   liveAddress,
@@ -13,6 +14,7 @@ import {
   ownDocument,
   ownTrash,
   ownUser,
+  passMidnight,
   requestsOf,
   scrollTo,
   showAs,
@@ -402,13 +404,13 @@ const documentViews: View[] = [
       await ownArchive(page);
       // Two minutes in one moment look like a lost connection, and the page would load the list again.
       await withoutLiveConnection(page);
-      await page.clock.install({ time: new Date('2026-03-10T23:59:00Z') });
+      await page.clock.install({ time: beforeMidnight });
       const ids = await differentTitles(page);
       await page.goto(`documents?query=${encodeURIComponent('created:"this year"')}&id__in=${ids}`);
       await expect(page.locator('[data-document]').first()).toBeVisible();
       await page.evaluate(() => (globalThis.document.activeElement as HTMLElement | null)?.blur());
       await page.keyboard.press('a');
-      await page.clock.runFor('02:00');
+      await passMidnight(page);
       await expect(page.getByText(/The list still shows the documents of/)).toBeVisible();
     },
   },

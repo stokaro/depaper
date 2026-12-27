@@ -283,6 +283,26 @@ export const muchLater = { 'Retry-After': '30' };
 export const withoutLiveConnection = (page: Page): Promise<void> =>
   page.routeWebSocket(liveAddress, (socket) => socket.close());
 
+/** A test that goes over midnight begins here. */
+export const beforeMidnight = new Date('2026-03-10T23:59:00Z');
+
+/**
+ * Goes from `beforeMidnight` to the next day, with a clock that the test has installed. `change` is what the server
+ * does at midnight. It has to happen exactly then: a question before would get the documents of a day that has not
+ * begun for the page. The steps are shorter than a minute. After a jump of a minute, a question that is on its way
+ * seems to have no answer, and the page would take the server for away and load everything again.
+ */
+export async function passMidnight(page: Page, change = () => {}): Promise<void> {
+  await page.clock.runFor(20_000);
+  await page.waitForLoadState('networkidle');
+  await page.clock.pauseAt(beforeMidnight.getTime() + 59_999);
+  await page.waitForLoadState('networkidle');
+  change();
+  // The page looks at the clock every 15 seconds.
+  await page.clock.runFor(20_000);
+  await page.clock.resume();
+}
+
 /** Ctrl, or Cmd if the browser says that it runs on a Mac. WebKit says so on each system. */
 export const modKey = (page: Page): Promise<'Meta' | 'Control'> =>
   page.evaluate(() => (/^(?:Mac|iP)/.test(navigator.platform) ? 'Meta' : 'Control'));

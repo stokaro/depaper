@@ -46,6 +46,12 @@ arrange = Arrange the navigation
 arrange-help = Each change counts at once, in every browser that you use.
 arrange-views = Order of the saved views
 arrange-views-help = Drag a view to another place, or use the two buttons beside it.
+# At the entry for tasks in the navigation, behind its name. They have failed or were canceled.
+tasks-need-attention =
+    { $count ->
+        [one] { $count } needs attention
+       *[other] { $count } need attention
+    }
 # Below the navigation. The name of the product is at the top of the page already.
 version = Version { $version }
 # Title of the browser tab. $page is the name of the page, $archive the title of the installation.

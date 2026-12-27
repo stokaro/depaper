@@ -137,6 +137,8 @@ Reading again has two ends. The task of the request only makes a task for each d
 - **The list gets its place as a value.** `ListPlace` has the address and the way to change it. So a part of the list never uses `useSearchParams()` itself, and the form comes from `useDisplay()`, which knows the view around it.
 - **`useUnsavedView()` asks before the user leaves a changed view**, also on the page of a document that was opened from it. The way to a document and back needs no question.
 - **`useShownViews()` gives the views of the sidebar and the dashboard.** The lists of a user can have IDs of views that are gone. They are left out, and the next save removes them.
+- **The numbers in the navigation must cost little.** `numbers.ts` has the rules without React, and `use-numbers.ts` asks. All views are one request, and it comes when the page has its own data. If the time of the server is over before all of them are counted, the next request follows at once with the rest. After a change of documents, `loader()` with `seldom` waits ten times as long as the last answer took, and 5 seconds at least. A hidden tab, the closed menu of a phone and the switched-off preference ask nothing. Without the live connection, the page asks once a minute.
+- **A number that can be wrong goes away.** This is so after a failure, and for a view that got `null` although the server had time for it. Such a view is asked alone, five minutes later, and the others do not wait for it. The page of a view tells its own number with `tellNumber()`.
 - `pictures.ts` has a picture for each name of the contract. A test compares the names with the description of the API.
 
 `manage-page.tsx` is the page with all views. The user changes many of them and saves once:

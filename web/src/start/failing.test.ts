@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RequestError } from '../api/failure.ts';
 import { failingPart, report, subscribeToBack } from '../api/server-state.ts';
-import { askFailedQueries, watchQueries } from './failing.ts';
+import { askFailedQueries, unnoticed, watchQueries } from './failing.ts';
 
 vi.mock('../address.ts', () => ({ pageAddress: (path: string) => `/${path}` }));
 
@@ -93,6 +93,19 @@ it.each([502, 503, 504, 500, 429, undefined])('a question that fails with %s cou
   open('list');
   await settled();
   expect(failingPart()).toBe('page');
+});
+
+it('a question that nobody misses is asked again, and the page says nothing about it', async () => {
+  answers.number = fail(503);
+  const observer = new QueryObserver<string>(queries, { ...optionsOf('number'), meta: unnoticed });
+  observer.subscribe(() => {});
+  await settled();
+  expect(failingPart()).toBeUndefined();
+  answers.number = () => 'fine';
+  // Just after its failure, the next round is for it.
+  await vi.advanceTimersByTimeAsync(1000);
+  await askFailedQueries(queries);
+  expect(observer.getCurrentResult().data).toBe('fine');
 });
 
 it('a page that still needs the same query keeps it', async () => {

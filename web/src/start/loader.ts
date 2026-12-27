@@ -6,10 +6,17 @@ const pauseOfMessages = 200;
 const pauseOfLists = 5000;
 
 /**
- * Loads what begins with this key, once for all messages that come together. A list can be large, and the server
- * can need longer for it than the pause. So a running request comes to its end, and the pause begins there.
+ * The pause after something that is less important than the rest, so that it takes at most a tenth of the time of the
+ * server. `took` is how long it has needed. Both are milliseconds.
  */
-export function loader(queries: QueryClient, key: string) {
+export const seldom = (took: number): number => Math.max(pauseOfLists, 10 * took);
+
+/**
+ * Loads what begins with this key, once for all messages that come together. A list can be large, and the server
+ * can need longer for it than the pause. So a running request comes to its end, and the pause begins there. `wait` can
+ * name a longer one, in milliseconds from now.
+ */
+export function loader(queries: QueryClient, key: string, wait = () => 0) {
   const queryKey = [key];
   let running = 0;
   let ended = Number.NEGATIVE_INFINITY;
@@ -32,7 +39,8 @@ export function loader(queries: QueryClient, key: string) {
   };
   const soon = () => {
     if (running) isOld = true;
-    else timer ??= setTimeout(load, Math.max(pauseOfMessages, ended + pauseOfLists - Date.now()), false);
+    else
+      timer ??= setTimeout(load, Math.max(pauseOfMessages, ended + pauseOfLists - Date.now(), wait()), false);
   };
   return {
     /** The user waits for the new values, so an older request ends at once. */

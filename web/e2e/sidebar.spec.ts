@@ -60,7 +60,10 @@ test('views get another place with the buttons and by dragging', async ({ page }
     },
   });
   await page.goto('dashboard');
-  const links = navigation(page).getByRole('link', { name: /Bills|Rent|Taxes/ });
+  // Without the numbers behind the names.
+  const links = navigation(page)
+    .getByRole('link', { name: /Bills|Rent|Taxes/ })
+    .locator('[dir=auto]');
   await expect(links).toHaveText(['Bills', 'Rent', 'Taxes']);
   await opener(page).click();
   await expect(rows(page)).toHaveText([/Bills/, /Rent/, /Taxes/]);

@@ -281,7 +281,7 @@ test('the import goes on while the user opens other pages', async ({ page }) => 
 function taskQuestions(page: Page): { count: number } {
   const questions = { count: 0 };
   page.on('request', (request) => {
-    if (request.url().includes('/api/tasks/')) questions.count += 1;
+    if (request.url().includes('/api/tasks/?')) questions.count += 1;
   });
   return questions;
 }
@@ -667,8 +667,11 @@ test.describe('a transfer', () => {
   });
 
   test('goes on after the user has signed in again', async ({ page }) => {
+    // The last question of the start. One that comes later would notice the end of the session before the file.
+    const isStarted = page.waitForResponse(/status_counts/);
     await page.goto('dashboard');
     await expect(button(page)).toBeVisible();
+    await isStarted;
     await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: {} }));
     await choose(page, [file('patient.pdf')]);
     const dialog = page.getByRole('alertdialog', { name: 'You are signed out' });

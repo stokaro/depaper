@@ -198,6 +198,13 @@ function createOne(archive: Archive): Api {
       return imports.receive(await request.formData(), userOf(request), key);
     }
     const { id: reader, rights } = rightsOf(request);
+    const documents = () => archive.documents.filter((one) => accessOf(one, reader, rights).view);
+    const visible = () => (rights ? { ...archive, documents: documents() } : archive);
+    if (id === 'counts') {
+      const { filters } = (await request.json()) as { filters: Record<string, string>[] };
+      const counts = filters.map((one) => filtered(visible(), new URLSearchParams(one)).length);
+      return json({ counts });
+    }
     if (id === 'selection_data') return bulk.state(await request.json(), { id: reader, rights });
     if (id === 'bulk_edit') return bulk.start(await request.json(), { id: reader, rights });
     if (id === 'rotate') return bulk.rotate(await request.json(), { id: reader, rights });
@@ -210,9 +217,7 @@ function createOne(archive: Archive): Api {
     }
     if (!id) {
       const { searchParams: query } = url;
-      const documents = archive.documents.filter((one) => accessOf(one, reader, rights).view);
-      const seen = rights ? { ...archive, documents } : archive;
-      const found = sorted(archive, filtered(seen, query), query.get('ordering') || '-created');
+      const found = sorted(archive, filtered(visible(), query), query.get('ordering') || '-created');
       // The start of the text is enough for a card.
       const cut = found.map((document) =>
         withHit(
