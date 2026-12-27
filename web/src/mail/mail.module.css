@@ -11,7 +11,6 @@
 .area {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  outline: none;
 }
 
 .heading {
@@ -25,6 +24,10 @@
 .heading h2 {
   margin: 0;
   font-size: var(--text-body);
+}
+
+.heading h2:focus-visible {
+  outline: var(--focus);
 }
 
 .name {

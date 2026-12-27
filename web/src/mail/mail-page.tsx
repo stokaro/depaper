@@ -101,7 +101,7 @@ function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] 
   const reasonsOf = useReasons();
   const editing = useOpen<number | undefined>();
   const sharing = useOpen<MailAccount>();
-  const asking = useOpen<MailAccount>();
+  const asking = useDeletion(list);
   const fetching = useFetch();
   const { data } = list;
   const mayAdd = may(myself, 'add_mailaccount');
@@ -177,6 +177,7 @@ function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] 
   return (
     <Section
       title={text('mail-accounts')}
+      stays={asking.stays}
       action={text('new-mail-account')}
       onAdd={mayAdd ? () => editing.open(undefined) : undefined}
       list={list}
@@ -225,7 +226,13 @@ function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] 
         isOpen={sharing.isOpen}
         onClose={sharing.close}
       />
-      <Deletion kind="account" object={own} isOpen={asking.isOpen} onClose={asking.close}>
+      <Deletion
+        kind="account"
+        object={own}
+        isOpen={asking.isOpen}
+        onClose={asking.close}
+        onFocusLost={asking.focusNext}
+      >
         {itsRules.length > 0 && (
           <>
             <p>{text('mail-account-ask-rules', { count: itsRules.length })}</p>
@@ -255,7 +262,7 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
   const reasonsOf = useReasons();
   const editing = useOpen<{ id?: number; first?: RuleFields }>();
   const sharing = useOpen<MailRule>();
-  const asking = useOpen<MailRule>();
+  const asking = useDeletion(list);
   const looking = useOpen<MailRule>();
   const daring = useOpen<MailRule>();
   const confirmed = useRef<MailRule | undefined>(undefined);
@@ -352,6 +359,7 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
   return (
     <Section
       title={text('mail-rules')}
+      stays={asking.stays}
       action={text('new-mail-rule')}
       // A rule without an account cannot be saved.
       onAdd={mayAdd && accounts?.length ? () => editing.open({}) : undefined}
@@ -439,7 +447,13 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
         <Message kind="alarm">{daring.item && emptyingWords(text, ruleFieldsOf(daring.item))}</Message>
         <p>{text('mail-turn-on-soon')}</p>
       </RemovalQuestion>
-      <Deletion kind="rule" object={asking.item} isOpen={asking.isOpen} onClose={asking.close}>
+      <Deletion
+        kind="rule"
+        object={asking.item}
+        isOpen={asking.isOpen}
+        onClose={asking.close}
+        onFocusLost={asking.focusNext}
+      >
         <p>{text('mail-rule-ask-records')}</p>
       </Deletion>
     </Section>
@@ -459,6 +473,28 @@ function useOpen<Item>() {
       setOpen(true);
     },
     close: () => setOpen(false),
+  };
+}
+
+/** A fast deletion can remove the opener before the dialog gives focus back to it. */
+function useDeletion<Item>(list: List<Item>) {
+  const asking = useOpen<Item>();
+  const stays = useFocusStays('h2, button, a[href], summary');
+  const place = useRef(0);
+  return {
+    ...asking,
+    stays,
+    open: (item: Item) => {
+      place.current = list.data?.indexOf(item) ?? 0;
+      asking.open(item);
+    },
+    focusNext: () => {
+      const area = stays.ref.current;
+      const rows = area?.querySelectorAll('tbody tr');
+      const next = rows?.[Math.min(place.current, rows.length - 1)];
+      const start = area?.querySelector<HTMLButtonElement>('header button') ?? area?.querySelector('h2');
+      (next?.querySelector<HTMLButtonElement>('button:enabled') ?? start)?.focus();
+    },
   };
 }
 
@@ -490,24 +526,25 @@ function useFetch() {
 
 function Section({
   title,
+  stays,
   action,
   onAdd,
   list,
   children,
 }: {
   title: string;
+  stays: ReturnType<typeof useFocusStays>;
   action: string;
   /** Missing without the right. */
   onAdd: (() => void) | undefined;
   list: List<unknown>;
   children: ReactNode;
 }) {
-  // After a deletion, the neighbor of the button has the focus.
-  const { ref, ...stays } = useFocusStays();
+  const { ref, ...focus } = stays;
   return (
-    <section className={styles.section}>
+    <section className={styles.section} ref={ref} {...focus}>
       <header className={styles.heading}>
-        <h2>{title}</h2>
+        <h2 tabIndex={-1}>{title}</h2>
         {onAdd && (
           <ActionButton onPress={onAdd}>
             <PlusIcon />
@@ -517,15 +554,7 @@ function Section({
       </header>
       {list.error && <Failure error={list.error} onRetry={() => void list.refetch()} />}
       {!list.data && !list.error && <Loading />}
-      <div
-        ref={(area) => {
-          ref.current = area;
-        }}
-        {...stays}
-        className={styles.area}
-      >
-        {children}
-      </div>
+      <div className={styles.area}>{children}</div>
     </section>
   );
 }
@@ -561,12 +590,14 @@ function Deletion({
   object,
   isOpen,
   onClose,
+  onFocusLost,
   children,
 }: {
   kind: MailKind;
   object: { id: number; name: string } | undefined;
   isOpen: boolean;
   onClose: () => void;
+  onFocusLost: () => void;
   /** What goes with it, and what stays. */
   children: ReactNode;
 }) {
@@ -597,6 +628,7 @@ function Deletion({
       isOpen={isOpen}
       isBusy={deletion.isPending}
       onClose={onClose}
+      onFocusLost={onFocusLost}
       onConfirm={() => {
         onClose();
         deletion.mutate({ id, name });

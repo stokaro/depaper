@@ -258,6 +258,26 @@ test.describe('a mail rule', () => {
     expect(requests.at(-1)?.data).toEqual({ action: 2, action_parameter: 'Archive/2026' });
   });
 
+  test('keeps focus in the rules after deleting the first rule', async ({ page }) => {
+    await page.goto('mail');
+    await button(page, /^Delete \W*Invoices of the bank/).click();
+    await button(page.getByRole('alertdialog', { name: 'Delete for good?' }), 'Delete').click();
+    await expect(row(page, 'Invoices of the bank')).toHaveCount(0);
+    await expect(row(page, 'Everything else').locator('button:focus')).toHaveCount(1);
+  });
+
+  test('returns to New mail rule when the last visible rule is deleted', async ({ page }) => {
+    await page.route('**/api/mail_rules/?*', async (route) => {
+      const results = (await rules(page)).filter(({ id }) => id === 1);
+      await route.fulfill({ json: { count: results.length, next: null, previous: null, results } });
+    });
+    await page.goto('mail');
+    await button(page, /^Delete \W*Invoices of the bank/).click();
+    await button(page.getByRole('alertdialog', { name: 'Delete for good?' }), 'Delete').click();
+    await expect(row(page, 'Invoices of the bank')).toHaveCount(0);
+    await expect(button(page, 'New mail rule')).toBeFocused();
+  });
+
   test('says what "delete" does, and when it empties a folder', async ({ page }) => {
     await page.goto('mail');
     await button(page, /^Edit \W*Invoices of the bank/).click();
