@@ -5,7 +5,7 @@ name: ${REFERENCE_PROJECT:?}
 services:
   reference:
     image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3
-    depends_on: [broker]
+    depends_on: [broker, post-office]
     ports: ["127.0.0.1:${REFERENCE_PORT:?}:8000"]
     environment:
       PAPERLESS_REDIS: redis://broker:6379
@@ -19,6 +19,9 @@ services:
       PAPERLESS_TOKEN_THROTTLE_RATE: 100000/day
       PAPERLESS_TASK_WORKERS: ${REFERENCE_WORKERS:?}
       PAPERLESS_OCR_LANGUAGE: eng
+      PAPERLESS_EMAIL_HOST: post-office
+      PAPERLESS_EMAIL_PORT: 3025
+      PAPERLESS_EMAIL_FROM: archive@example.org
       PAPERLESS_CONSUMER_STABILITY_DELAY: 1
       PAPERLESS_PRE_CONSUME_SCRIPT: /comparison/before-import
       PAPERLESS_POST_CONSUME_SCRIPT: /comparison/after-import
@@ -45,6 +48,14 @@ services:
 
   broker:
     image: redis:8-alpine
+
+  # Takes the mails of the reference, and has one mailbox. Its name is in no answer.
+  post-office:
+    image: greenmail/standalone:2.1.7
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=archive:${REFERENCE_MAILBOX_PASSWORD:?}@example.org
 
   # Shows files of the reference to the suite, and puts files into its
   # consumption folder. It does not have the volume

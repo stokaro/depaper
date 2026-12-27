@@ -93,6 +93,28 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 - `Depaper-File-Mark` is the same without the name for the client, and a download has it too. It tells a client that loads a file in parts whether all of them belong to the same file, see the [additions](api-resources.md#additions-of-depaper).
 - A missing file is 404, and a name that leads out of its folder is 500. Only the log has the name of the file, together with the ID of the document.
 
+### Send documents by mail
+
+`POST /api/documents/email/` sends documents as attachments of one mail. An administrator sets up the [mail server](settings.md#mail) for all users, and `email_enabled` in `/api/ui_settings/` says whether there is one.
+
+| Field | Meaning |
+| --- | --- |
+| `documents` | The IDs, at least one |
+| `addresses` | The mail addresses, with commas between them. All of them get the same mail and see each other. |
+| `subject` | Not empty. Line breaks become spaces. |
+| `message` | Not empty. It leaves as plain text, exactly as it is. |
+| `use_archive_version` | `true` by default. Then each document sends its archive file, or its original if it has none. With `false`, it is always the original. |
+
+- The user needs the right to view documents, and must see each of them. If one is hidden, the answer is 403, and nothing leaves. An unknown document gives 400.
+- It is always the newest version. The attachment has the name of the [download](#files). If two have the same name, the next ones get `_01`, `_02` and so on.
+- The sender is `PAPERLESS_EMAIL_FROM` for everybody, and not the user. So an answer goes there too.
+- The answer 200 comes when the mail server has taken the mail. That can take some time with large files. If the server refuses the mail, if there is none, or if a file is missing, the answer is 500, and the log has the reason. Nothing is sent then.
+- All files of one mail can have up to 100 MiB together. Most mail servers take much less.
+- **Whoever can see a document can send it, to any address.** There is no right of its own for it: the same user can download the document and send it in another way. The [history](#history) of each document says who has sent it, when, and to which addresses.
+- The mail server of the installation sees each document that leaves this way. The log has neither the subject nor the text of a mail.
+
+`POST /api/documents/{id}/email/` does the same for one document, without the field `documents`. It exists for old clients.
+
 ### Versions
 
 A document can have several files, for example a scan and later a better scan. Each one is a version. `POST /api/documents/{id}/update_version/` adds one, `PATCH /api/documents/{id}/versions/{version_id}/` changes its label, and `DELETE` at the same address moves it to the [trash](trash.md). The API calls the first file the root version. It has the number of the document, stays as long as the document, and is never replaced.

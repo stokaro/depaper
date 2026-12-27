@@ -441,6 +441,11 @@ too-many-rows = Das ist zu viel für eine einzige Änderung: Sie würde { $count
 too-long-for-all = Die neuen Werte sind zu lang für eine einzige Änderung. In allen ausgewählten Dokumenten zusammen brauchen sie { $size } MiB, möglich sind höchstens { $most } MiB. Wählen Sie weniger Dokumente aus, oder teilen Sie die Änderung auf.
 stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.
 stored-file-unreadable = Der Server kann die Datei dieses Dokuments nicht lesen. Der Grund steht in seinem Protokoll.
+mail-sent = Die E-Mail ist verschickt.
+mail-not-sent = Die E-Mail wurde nicht verschickt. Der Grund steht im Protokoll des Servers.
+mail-too-large = Diese Dokumente sind zu groß für eine E-Mail. Alle Dateien zusammen können bis zu { $megabytes } MiB haben.
+no-documents = Das muss eine Liste mit mindestens einem Dokument sein.
+no-mail-addresses = „{ $address }“ ist keine E-Mail-Adresse.
 file-part-outside =
     { $bytes ->
         [one] Die Datei hat nur { $bytes } Byte.

@@ -312,6 +312,15 @@ impl Field<'_, '_> {
         }
     }
 
+    /// A text of any length that stays as it is, with its spaces. It must have something
+    /// else too.
+    pub fn exact_text(self) -> Option<String> {
+        self.read(Kind::Text { longest: None }, |value| match text(value)? {
+            text if text.trim().is_empty() => problem(Text::FieldEmpty),
+            text => Ok(text),
+        })
+    }
+
     /// The address of a mailbox, or nothing.
     pub fn email_or_empty(self) -> Option<String> {
         self.read(Kind::Email, |value| {
@@ -320,6 +329,23 @@ impl Field<'_, '_> {
             match text.is_empty() || is_mail_address(text) {
                 true => Ok(text.to_owned()),
                 false => problem(Text::NoMailAddress),
+            }
+        })
+    }
+
+    /// Mail addresses with commas between them, at least one.
+    pub fn mail_addresses(self) -> Option<Vec<String>> {
+        self.read(Kind::Text { longest: None }, |value| {
+            let text = text(value)?;
+            let addresses: Vec<_> = text.split(',').map(str::trim).collect();
+            if text.trim().is_empty() {
+                return problem(Text::FieldEmpty);
+            }
+            match addresses.iter().find(|address| !is_mail_address(address)) {
+                Some(address) => problem(Text::NoMailAddresses {
+                    address: (*address).to_owned(),
+                }),
+                None => Ok(addresses.into_iter().map(ToOwned::to_owned).collect()),
             }
         })
     }
@@ -333,7 +359,13 @@ impl Field<'_, '_> {
             Source::Request { values, is_partial: false }
                 if values.is_form() && values.get(name).is_none()
         );
-        let value = self.read(Kind::Boolean, |value| {
+        let value = self.boolean_or_missing();
+        value.or(is_empty_box.then_some(false))
+    }
+
+    /// The same without a rule for the empty boxes of a form.
+    pub fn boolean_or_missing(self) -> Option<bool> {
+        self.read(Kind::Boolean, |value| {
             let word = match value {
                 Value::Bool(value) => return Ok(*value),
                 Value::Number(number) => number.to_string(),
@@ -345,8 +377,7 @@ impl Field<'_, '_> {
                 "false" | "f" | "no" | "n" | "off" | "0" => Ok(false),
                 _ => problem(Text::NoBoolean),
             }
-        });
-        value.or(is_empty_box.then_some(false))
+        })
     }
 
     /// One of a few numbers. Each choice has the number, a name for people,

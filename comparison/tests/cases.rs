@@ -45,7 +45,7 @@ fn equal_answers_have_no_difference_and_the_report_counts_all_operations() {
     let rows = rows.unwrap().lines().filter(|line| line.starts_with("| `"));
     assert_eq!(rows.count(), operations);
     // An operation without a case is in the report, and it counts.
-    assert!(report.contains("| `POST /api/documents/{id}/email/` | 0 | 0 |"));
+    assert!(report.contains("| `GET /api/remote_version/` | 0 | 0 |"));
     assert!(report.contains(&format!("of {operations} (")));
 }
 

@@ -565,6 +565,14 @@ too-many-rows = This is too much for one change: it would write { $count } tags,
 too-long-for-all = The new values are too long for one change. They need { $size } MiB in all selected documents together, and { $most } MiB is the limit. Select fewer documents, or send several changes.
 stored-file-missing = The file of this document is missing on the server. The log of the server says where it must be.
 stored-file-unreadable = The server cannot read the file of this document. Its log has the reason.
+mail-sent = The mail is sent.
+# The mail server refused the mail, or it did not answer.
+mail-not-sent = The mail was not sent. The log of the server has the reason.
+# The files of the documents that somebody wants to send in one mail.
+mail-too-large = These documents are too large for a mail. All files together can have up to { $megabytes } MiB.
+no-documents = This must be a list with at least one document.
+# The field is a list of mail addresses with commas between them.
+no-mail-addresses = “{ $address }” is not a mail address.
 # A browser asked for a part of a file, and the part begins after its end.
 file-part-outside =
     { $bytes ->

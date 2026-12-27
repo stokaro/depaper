@@ -96,6 +96,7 @@ Quote a request in `{ }` if its address has a name in it.
 
 Rules for cases:
 
+- Both servers have a mail server that takes every mail and has one empty mailbox. `compose.yaml` has the one of the reference, and `src/post.rs` the one of Depaper. A case names the mailbox with `{mail.host}`, `{mail.port}`, the user `archive` and `{password.mailbox}`. No case looks into a mail.
 - A case that changes something undoes it. Otherwise the next cases see other data, and a case recorded alone has another answer than in a full run. `record` compares all objects before and after each case, and names what a case leaves behind. If something cannot be undone, use a document of the case.
 - The cases that only read run first, so they see the synthetic data as it was created.
 - Compare lists of a filter with `only`. A new field then changes one recording and not a hundred.

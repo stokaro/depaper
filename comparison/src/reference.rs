@@ -172,7 +172,7 @@ impl Reference {
             Err(_) => None,
         };
         let is_kept = kept.is_some();
-        let state = match kept {
+        let mut state = match kept {
             Some(mut state) => {
                 // A new case can have a new user.
                 let mut names = suite.passwords()?;
@@ -188,15 +188,18 @@ impl Reference {
                 is_changed: false,
             },
         };
-        let password = state
-            .names
-            .get("password", "admin")
-            .context("admin has no password")?;
+        state.names.insert("mail.host", "post-office")?;
+        state.names.insert("mail.port", "3143")?;
+        let password = |user| {
+            let password = state.names.get("password", user);
+            password.with_context(|| format!("{user} has no password"))
+        };
         let mut variables = vec![
             ("REFERENCE_PROJECT", part.project()),
             ("REFERENCE_PORT", part.port()?.to_string()),
             ("REFERENCE_WORKERS", part.workers().into()),
-            ("REFERENCE_ADMIN_PASSWORD", password),
+            ("REFERENCE_ADMIN_PASSWORD", password("admin")?),
+            ("REFERENCE_MAILBOX_PASSWORD", password("mailbox")?),
             ("REFERENCE_SECRET_KEY", Uuid::new_v4().simple().to_string()),
             ("REFERENCE_SCRIPT", suite.script.clone()),
         ];
