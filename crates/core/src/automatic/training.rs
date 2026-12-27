@@ -377,10 +377,16 @@ impl Archive {
     /// schedule asks for one again and again, and a list of tasks that did nothing would hide
     /// the others. A training that a user starts has its task in any case.
     ///
+    /// The schedule does nothing while the server builds a search index. Both read all documents
+    /// and use much memory, and a small computer has no room for that.
+    ///
     /// # Errors
     ///
     /// If the database does not work.
     pub async fn plan_training(&self, trigger: Trigger) -> Result<bool, Error> {
+        if trigger == Trigger::Scheduled && self.builds_search_index() {
+            return Ok(false);
+        }
         if !self.has_training_work().await? {
             return Ok(false);
         }
@@ -449,11 +455,7 @@ impl Archive {
     /// the same documents.
     /// A server runs this as a task of its own, and it has no end.
     pub async fn learn_when_needed(&self) {
-        let is_behind = || {
-            let index = self.search_index();
-            index.is_some_and(|index| index.state().status == SearchStatus::Behind)
-        };
-        while is_behind() {
+        while self.builds_search_index() {
             sleep(LOOK_EVERY).await;
         }
         let Some((automatic, _)) = self.automatic() else {
@@ -467,6 +469,12 @@ impl Archive {
             let last = *lock(&automatic.0.last_run);
             sleep(REST.max(last * REST_FOR_EACH_RUN)).await;
         }
+    }
+
+    /// Not for the few entries that follow a normal change.
+    fn builds_search_index(&self) -> bool {
+        let index = self.search_index();
+        index.is_some_and(|index| index.state().status == SearchStatus::Behind)
     }
 
     async fn begin_to_learn(&self) {

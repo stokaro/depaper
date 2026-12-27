@@ -18,8 +18,8 @@ use common::documents::{NewDocument, NewFile};
 use common::{Test, TestDatabase, named, owned_by};
 use depaper_core::{
     Actor, AutomaticMatching, Correspondent, Document, DocumentType, Error, ImportValues,
-    LabelInput, Language, MatchAlgorithm, StoragePath, StoragePathInput, Tag, TagInput, Trained,
-    Trigger,
+    LabelInput, Language, MatchAlgorithm, SearchIndex, SearchStatus, StoragePath, StoragePathInput,
+    Tag, TagInput, Trained, Trigger,
 };
 use files::Files;
 use importer::{Importer, Working};
@@ -377,6 +377,20 @@ on_every_system! {
         assert!(!plan().await);
         let topics = learner.topics().await;
         assert!(plan().await);
+        // Nobody has compared this index with the documents yet, as after an update of the server.
+        let folder = learner.importer.path("data").join("search");
+        let index = SearchIndex::new(folder, None, depaper_config::TimeZone::UTC, None);
+        let archive = test.archive.clone().with_search(index);
+        assert!(!archive.plan_training(Trigger::Scheduled).await.unwrap());
+        let keeper = archive.keep_search_index();
+        let built = async {
+            while archive.search_index().unwrap().state().status != SearchStatus::Complete {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::select! { () = keeper => {}, () = built => {} }
+        assert!(archive.plan_training(Trigger::Scheduled).await.unwrap());
+        test.sql("DELETE FROM depaper_tasks").await;
         learner.learn().await;
         assert!(!plan().await);
         // A person takes a tag away.
