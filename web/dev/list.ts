@@ -57,10 +57,16 @@ function queryTest(query: string): Test {
 const customValue = (document: Document, id: number) =>
   document.custom_fields.find(({ field }) => field === id)?.value;
 
-/** The tests need only one form of a query: an AND of fields that a document has. */
-function hasFields(document: Document, query: string): boolean {
-  const [, conditions] = JSON.parse(query) as ['AND', [field: number, operator: 'exists', value: true][]];
-  return conditions.every(([field]) => customValue(document, field) !== undefined);
+type Condition = [field: number, operator: 'exists' | 'exact', value: unknown];
+
+/** The interface sends only one AND or OR of conditions. The real server has more operators, and queries in queries. */
+function fitsFields(document: Document, query: string): boolean {
+  const [all, conditions] = JSON.parse(query) as ['AND' | 'OR', Condition[]];
+  const fits = ([field, operator, wanted]: Condition) => {
+    const value = customValue(document, field);
+    return operator === 'exists' ? (value !== undefined) === wanted : value === wanted;
+  };
+  return all === 'AND' ? conditions.every(fits) : conditions.some(fits);
 }
 
 /** The filters that the tests of the interface use. The real server has more. */
@@ -85,7 +91,7 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
     archive_serial_number__lt: (document) => (serial(document) ?? Number.POSITIVE_INFINITY) < Number(value),
     has_duplicates: ({ duplicate_documents: copies }) => copies.length > 0 === isOn(value),
     id__in: ({ id }) => ids(value).includes(id),
-    custom_field_query: (document) => hasFields(document, value),
+    custom_field_query: (document) => fitsFields(document, value),
     created__month: ({ created }) => Number(created.slice(5, 7)) === Number(value),
     created__date__gte: ({ created }) => created >= value,
     created__date__lte: ({ created }) => created <= value,

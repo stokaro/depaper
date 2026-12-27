@@ -437,3 +437,26 @@ test('a task opens with a tap, and has the time and the reason only then', async
   await entry.getByRole('button', { name: /^Dismiss/ }).tap();
   await expect(entry).toHaveCount(0);
 });
+
+test.describe('in a window of 320 pixels', () => {
+  test.use({ viewport: { width: 320, height: 640 }, locale: 'de-DE' });
+
+  test('the custom fields and the buttons of a choice have enough room, in German', async ({ page }) => {
+    await page.goto('attributes/customfields');
+    await expect(page.getByRole('row').nth(1)).toBeVisible();
+    // The table can scroll, so its last button could be out of sight although the page is not too wide.
+    const area = page.getByRole('region', { name: 'Eigene Felder' });
+    expect(await area.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+    expect(await tooWide(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Payment', exact: true }).tap();
+    const choices = page.getByRole('group', { name: 'Auswahl' });
+    const field = await choices.getByRole('textbox').first().boundingBox();
+    const remove = await choices
+      .getByRole('button', { name: /entfernen/ })
+      .first()
+      .boundingBox();
+    if (!field || !remove) throw new Error('A control has no box');
+    expect(remove.y).toBeLessThan(field.y + field.height);
+    expect(await tooWide(page)).toEqual([]);
+  });
+});

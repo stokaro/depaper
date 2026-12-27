@@ -1,13 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
 import { type ClipboardEvent, useEffect, useRef, useState } from 'react';
 import { FieldError, Input, TextField } from 'react-aria-components';
+import { listState } from '../api/queries.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import fieldStyles from '../parts/fields.module.css';
 import { CrossIcon, DownIcon, PlusIcon, UpIcon } from '../parts/icons.tsx';
 import { Message } from '../parts/message.tsx';
 import { Pager } from '../parts/pager.tsx';
+import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './choice-list.module.css';
-import { type ChoiceKey, onOnePage, pageOf, pagesFor } from './definition.ts';
+import { type ChoiceKey, idOf, onOnePage, pageOf, pagesFor, withChoice } from './definition.ts';
 import type { DefinitionForm } from './use-definition.ts';
 
 /** The control of a choice that gets the focus as soon as it is there. */
@@ -175,6 +178,8 @@ export function ChoiceList({
                 </span>
                 {asked === key && (
                   <Question
+                    field={form.field?.id}
+                    choice={key}
                     name={nameOf(index)}
                     onRemove={() => remove(key)}
                     onKeep={() => {
@@ -206,10 +211,38 @@ export function ChoiceList({
  * Asks before a stored choice goes away. The question has the focus itself, so one Enter too much removes nothing.
  * It stands in its row and not in a dialog of its own, and Escape closes only the question.
  */
-function Question({ name, onRemove, onKeep }: { name: string; onRemove: () => void; onKeep: () => void }) {
+function Question({
+  field,
+  choice,
+  name,
+  onRemove,
+  onKeep,
+}: {
+  field: number | undefined;
+  choice: ChoiceKey;
+  name: string;
+  onRemove: () => void;
+  onKeep: () => void;
+}) {
   const { text } = useLanguage();
+  const { user } = useMyself();
   const place = useRef<HTMLDivElement>(null);
   useEffect(() => place.current?.focus(), []);
+  // The server can have a choice without an ID here: no answer came to the save that added it.
+  const id = idOf(choice);
+  const documents = useQuery({
+    queryKey: ['documents', 'with-choice', field, id],
+    queryFn: () => listState({ custom_field_query: withChoice(field ?? 0, id ?? '') }),
+    enabled: field !== undefined && id !== undefined,
+    retry: false,
+    gcTime: 0,
+  });
+  const words = () => {
+    // The question is right without the number too, and nobody has to wait for it.
+    if (!documents.data) return text('choice-ask-reason', { name });
+    const { count } = documents.data;
+    return text(user.is_superuser ? 'choice-ask-count' : 'choice-ask-least', { name, count });
+  };
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for fields, and this has only buttons
     <div
@@ -233,7 +266,7 @@ function Question({ name, onRemove, onKeep }: { name: string; onRemove: () => vo
           </>
         }
       >
-        {text('choice-ask-reason', { name })}
+        {words()}
       </Message>
     </div>
   );

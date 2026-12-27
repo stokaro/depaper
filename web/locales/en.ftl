@@ -1774,9 +1774,25 @@ choice-add = Add a choice
 choice-remove = Remove the choice { $name }
 choice-empty = This choice needs a name.
 choice-double = Another choice has this name too.
+# In the dialog, after three tries to save. Each time, somebody else had added a choice right before.
+field-outrun = Other people are changing the choices of this field at the moment. Nothing was saved. Try again in a minute.
 # The question before a stored choice goes away
 choice-ask = Remove this choice?
 choice-ask-reason = Every document with the choice “{ $name }” loses this value when you save. The field stays on the document.
+# The same with the number of documents, for a user who sees all of them. The ones in the trash do not count.
+choice-ask-count =
+    { $count ->
+        [0] No document outside of the trash has the choice “{ $name }”.
+        [one] { $count } document has the choice “{ $name }” and loses this value when you save. The field stays on it.
+       *[other] { $count } documents have the choice “{ $name }” and lose this value when you save. The field stays on them.
+    }
+# The same for a user who cannot see each document. $count is the number of the ones that this user sees.
+choice-ask-least =
+    { $count ->
+        [0] No document that you can see has the choice “{ $name }”. Others can have it, and they lose this value when you save.
+        [one] At least { $count } document has the choice “{ $name }” and loses this value when you save. The field stays on it.
+       *[other] At least { $count } documents have the choice “{ $name }” and lose this value when you save. The field stays on them.
+    }
 choice-ask-confirm = Remove the choice
 choice-ask-keep = Keep it
 # Two people have given a choice another name. $before is the old one.

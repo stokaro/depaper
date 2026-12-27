@@ -20,16 +20,21 @@ import { useNarrow } from '../parts/media.ts';
 import { EmptyState, Failure, useFailureText } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
-import { RowButton } from '../parts/row-link.tsx';
+import { RowButton, RowLink } from '../parts/row-link.tsx';
 import { SearchFilter } from '../parts/search-filter.tsx';
 import { Table } from '../parts/table.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
+import { withField } from './definition.ts';
 import styles from './fields-page.module.css';
 import { loadFieldsAgain } from './use-definition.ts';
 
 const loadDialog = async () => (await import('./field-dialog.tsx')).FieldDialog;
+
+/** The documents with this field, also the ones where it is empty. */
+const documentsWith = (id: number) =>
+  `/documents?${new URLSearchParams({ custom_field_query: withField(id) })}`;
 
 /** All custom fields. They belong to nobody, so everybody with the right can change them. */
 export function FieldsPage() {
@@ -99,13 +104,19 @@ export function FieldsPage() {
               ? (field) => {
                   setAsked(field);
                   setAsking(true);
+                  // The page can be open for a long time, and the question names the number of documents.
+                  void refetch();
                 }
               : undefined
           }
         />
       )}
       <LaterDialog load={loadDialog} id={edited} isOpen={isEditing} onClose={() => setEditing(false)} />
-      <Deletion field={asked} isOpen={isAsking} onClose={() => setAsking(false)} />
+      <Deletion
+        field={(asked && data?.get(asked.id)) ?? asked}
+        isOpen={isAsking}
+        onClose={() => setAsking(false)}
+      />
     </Page>
   );
 }
@@ -122,7 +133,17 @@ function Entries({
 }) {
   const { text } = useLanguage();
   const { number } = useFormats();
+  const seesDocuments = may(useMyself(), 'view_document');
   const isPhone = useNarrow('phone');
+  const count = ({ id, name, document_count: documents = 0 }: CustomField) => {
+    if (!documents || !seesDocuments) return number(documents);
+    const label = text('label-documents', { name, count: documents });
+    return (
+      <RowLink to={documentsWith(id)} aria-label={label} title={label}>
+        {number(documents)}
+      </RowLink>
+    );
+  };
   const name = (field: CustomField) => (
     <span className={styles.name}>
       {onEdit ? (
@@ -141,6 +162,7 @@ function Entries({
   };
   const actions = {
     title: text('labels-actions'),
+    hasNoTitle: true,
     cell: (field: CustomField) => (
       <span className={styles.actions}>
         {/* On a phone, there is only room for one button, and the name does the same. */}
@@ -169,11 +191,7 @@ function Entries({
         { title: text('name'), cell: name },
         // A narrow window has the type below the name, so that nobody has to look for the buttons.
         ...(isPhone ? [] : [type]),
-        {
-          title: text('title-documents'),
-          cell: ({ document_count: count = 0 }) => number(count),
-          isNumber: true,
-        },
+        { title: text('title-documents'), cell: count, isNumber: true },
         ...(onEdit || onDelete ? [actions] : []),
       ]}
     />

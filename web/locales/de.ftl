@@ -1537,8 +1537,22 @@ choice-add = Eintrag hinzufügen
 choice-remove = Eintrag { $name } entfernen
 choice-empty = Dieser Eintrag braucht einen Namen.
 choice-double = Ein anderer Eintrag heißt auch so.
+# In the dialog, after three tries to save. Each time, somebody else had added a choice right before.
+field-outrun = Andere ändern gerade die Einträge dieses Feldes. Es wurde nichts gespeichert. Versuchen Sie es in einer Minute noch einmal.
 choice-ask = Diesen Eintrag entfernen?
 choice-ask-reason = Jedes Dokument mit dem Eintrag „{ $name }“ verliert diesen Wert, wenn Sie speichern. Das Feld bleibt am Dokument.
+choice-ask-count =
+    { $count ->
+        [0] Kein Dokument außerhalb des Papierkorbs hat den Eintrag „{ $name }“.
+        [one] { $count } Dokument hat den Eintrag „{ $name }“ und verliert diesen Wert, wenn Sie speichern. Das Feld bleibt am Dokument.
+       *[other] { $count } Dokumente haben den Eintrag „{ $name }“ und verlieren diesen Wert, wenn Sie speichern. Das Feld bleibt an den Dokumenten.
+    }
+choice-ask-least =
+    { $count ->
+        [0] Kein Dokument, das Sie sehen können, hat den Eintrag „{ $name }“. Andere können ihn haben, und sie verlieren diesen Wert, wenn Sie speichern.
+        [one] Mindestens { $count } Dokument hat den Eintrag „{ $name }“ und verliert diesen Wert, wenn Sie speichern. Das Feld bleibt am Dokument.
+       *[other] Mindestens { $count } Dokumente haben den Eintrag „{ $name }“ und verlieren diesen Wert, wenn Sie speichern. Das Feld bleibt an den Dokumenten.
+    }
 choice-ask-confirm = Eintrag entfernen
 choice-ask-keep = Behalten
 choice-renamed = Sie haben den Eintrag „{ $before }“ in „{ $own }“ umbenannt. Jemand anders nennt ihn jetzt „{ $other }“. Es wurde nichts gespeichert.

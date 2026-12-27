@@ -19,6 +19,9 @@ export type ChoiceKey = `choice:${string}` | `new:${number}`;
 export type Definition = { name: string; currency: string } & { [key: ChoiceKey]: string | undefined };
 
 export const keyOf = (id: string): ChoiceKey => `choice:${id}`;
+/** The ID on the server, or nothing for a new choice. */
+export const idOf = (key: ChoiceKey): string | undefined =>
+  key.startsWith('choice:') ? key.slice('choice:'.length) : undefined;
 export const newKey = (number: number): ChoiceKey => `new:${number}`;
 export const isNew = (key: ChoiceKey): boolean => key.startsWith('new:');
 const isChoice = (name: string): name is ChoiceKey => /^(?:choice|new):/.test(name);
@@ -237,6 +240,11 @@ export function refreshEntries(
   const own = order?.map((key) => keys.get(key) ?? key).filter((key) => all[key] !== undefined);
   return { draft: next, order: own && orderBeside(now, own) };
 }
+
+/** The filters of the document list for a field, also where it is empty, and for one choice of it. */
+export const withField = (id: number): string => JSON.stringify(['OR', [[id, 'exists', true]]]);
+export const withChoice = (id: number, choice: string): string =>
+  JSON.stringify(['AND', [[id, 'exact', choice]]]);
 
 /** So many choices stand on one page of the dialog. */
 export const onOnePage = 8;

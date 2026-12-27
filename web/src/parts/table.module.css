@@ -34,3 +34,19 @@
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
+
+/* With less room between the columns, a table with a button fits into the narrowest phone. */
+@media (width < 48rem) {
+  .table th,
+  .table td {
+    padding-inline: var(--space-2);
+  }
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
