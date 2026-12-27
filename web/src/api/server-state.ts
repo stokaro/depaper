@@ -27,6 +27,11 @@ const longestAnswer = 5000;
 /** Milliseconds. After so much time without a failure, the pauses begin with the first one again. */
 const calm = 60_000;
 /**
+ * Milliseconds. The same if everything that had failed was asked again, and nothing of it fails for so long. Then the
+ * next failure is a new one, for example another short break of a weak connection.
+ */
+const settled = 10_000;
+/**
  * Milliseconds. Whoever has failed so shortly before the end of a pause does not know it yet, or would be asked
  * again at once. Another round follows for it. A query repeats itself after the same time, so this is common.
  */
@@ -37,6 +42,10 @@ let hasRefusedChange = false;
 /** The number of pauses since the last calm time. */
 let attempt = 0;
 let lastFailure = Number.NEGATIVE_INFINITY;
+/** When everything that had failed was asked again. */
+let lastRound = Number.NEGATIVE_INFINITY;
+/** No file has arrived since the last one that did not. A file is not in `failing`, because it can need minutes. */
+let hasLostFile = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let roundEnd: ReturnType<typeof setTimeout> | undefined;
 /** The longest time in seconds that a failure has named since the last pause began. */
@@ -126,6 +135,7 @@ function tellState(): void {
 }
 
 const tellBack = (isAll: boolean): void => {
+  lastRound = Date.now();
   for (const listener of [...waiting]) listener(isAll);
 };
 
@@ -170,9 +180,26 @@ export function report(kind?: FailureKind, isChange = false, wait = 0): void {
   if (isChange && kind !== 'away') return;
   hasOpenChange ||= isChange;
   named = Math.max(named, wait);
-  if (Date.now() - lastFailure > calm) attempt = 0;
-  lastFailure = Date.now();
+  const now = Date.now();
+  const isNew = !failing.size && !hasLostFile && lastFailure < lastRound && now - lastRound > settled;
+  if (isNew || now - lastFailure > calm) attempt = 0;
+  lastFailure = now;
   if (isCalm()) void beginPause();
+}
+
+/** A file did not reach the server. Nobody knows how many of the next ones have the same end. */
+export function fileLost(): void {
+  hasLostFile = true;
+}
+
+/**
+ * A file has arrived. After a lost one, that is a proof that the connection works again in both directions, so the next
+ * break is a new one. Without this, somebody with a weak connection would wait longer after each break, although the
+ * server is there. All failures share the pauses, so one that has nothing to do with files begins again too.
+ */
+export function fileArrived(): void {
+  if (hasLostFile) attempt = 0;
+  hasLostFile = false;
 }
 
 /** The user has signed in again. */

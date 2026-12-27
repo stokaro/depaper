@@ -200,6 +200,86 @@ describe('one address that fails while the others work', () => {
     expect(events).toEqual(['failed again']);
   });
 
+  it('is a new failure when everything has worked again in between', async () => {
+    const { report, setFailing, subscribeToBack, events } = await begin();
+    subscribeToBack(() => setFailing('tags'));
+    for (let index = 0; index < 6; index += 1) {
+      report('away');
+      setFailing('tags', 'page');
+      events.length = 0;
+      await seconds(1.1);
+      expect(events).toEqual(['failed again']);
+      await seconds(11);
+    }
+  });
+
+  it('is the same failure when it comes late, or while another part still fails', async () => {
+    const { report, setFailing, subscribeToBack } = await begin();
+    const times: number[] = [];
+    // The answer to each question needs 12 seconds.
+    subscribeToBack(() => {
+      times.push(Math.round(Date.now() / 1000));
+      setTimeout(() => {
+        report('away');
+        setFailing('tags', 'page');
+      }, 12_000);
+    });
+    report('away');
+    setFailing('tags', 'page');
+    await seconds(90);
+    const gaps = times.slice(1).map((time, index) => time - (times[index] ?? 0));
+    expect(gaps.length).toBeGreaterThan(3);
+    expect(gaps).toEqual(gaps.toSorted((one, other) => one - other));
+    expect(gaps.at(-1)).toBeGreaterThan(25);
+  });
+
+  it('begins with the first pause again when a file arrives after a lost one', async () => {
+    const { report, fileLost, fileArrived, events } = await begin();
+    for (let index = 0; index < 7; index += 1) {
+      report('away');
+      fileLost();
+      events.length = 0;
+      await seconds(1.1);
+      expect(events).toEqual(['failed again']);
+      fileArrived();
+    }
+  });
+
+  it.each([2, 12, 30])('has growing pauses for files that are lost after %d seconds each', async (time) => {
+    const { report, fileLost, subscribeToBack } = await begin();
+    const send = () =>
+      setTimeout(() => {
+        report('away');
+        fileLost();
+        lostAt = Date.now();
+      }, 1000 * time);
+    let lostAt = 0;
+    const pauses: number[] = [];
+    subscribeToBack(() => {
+      pauses.push(Math.round((Date.now() - lostAt) / 1000));
+      send();
+    });
+    send();
+    await seconds(7 * (time + 25));
+    expect(pauses.slice(0, 7)).toEqual([1, 2, 4, 8, 15, 25, 25]);
+  });
+
+  it('keeps its growing pauses when files arrive and none was lost', async () => {
+    const { report, fileArrived, subscribeToBack } = await begin();
+    const times: number[] = [];
+    const ask = () => {
+      times.push(Math.round(Date.now() / 1000));
+      report('away');
+    };
+    subscribeToBack(ask);
+    ask();
+    for (let second = 0; second < 60; second += 1) {
+      fileArrived();
+      await seconds(1);
+    }
+    expect(times.map((one) => one - (times[0] ?? 0))).toEqual([0, 1, 3, 7, 15, 30, 55]);
+  });
+
   it('is a reason to load everything once when it was a change, because nobody knows the result', async () => {
     const { report, events } = await begin();
     report('away', true);
