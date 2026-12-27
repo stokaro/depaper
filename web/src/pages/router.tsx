@@ -49,6 +49,10 @@ const ready: Record<string, RouteObject> = {
   'attributes/correspondents': labels('correspondents'),
   'attributes/documenttypes': labels('document_types'),
   'attributes/storagepaths': labels('storage_paths'),
+  'attributes/customfields': {
+    lazy: async () => ({ Component: (await import('../custom-fields/fields-page.tsx')).FieldsPage }),
+    shouldRevalidate: withoutFilters,
+  },
   savedviews: {
     lazy: async () => ({ Component: (await import('../views/manage-page.tsx')).ManagePage }),
   },

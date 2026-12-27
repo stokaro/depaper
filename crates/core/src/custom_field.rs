@@ -80,6 +80,10 @@ pub struct CustomField {
     created_at: i64,
     /// The documents with this field that the reader can see.
     pub document_count: i64,
+    /// The choices that a change may take away, see [`CustomFieldInput`]. It is
+    /// not stored.
+    #[sqlx(skip)]
+    may_lose: Option<BTreeSet<String>>,
 }
 
 /// A change of a field. A value with `None` stays as it is.
@@ -89,6 +93,12 @@ pub struct CustomFieldInput {
     pub data_type: Option<DataType>,
     /// All settings in the form of the API. A choice without an ID is new.
     pub extra_data: Option<Value>,
+    /// The IDs of the choices that go away on purpose. If another choice is
+    /// missing in the new settings, nothing changes, and the result is
+    /// [`Error::ChoiceMissing`]. The documents would lose its value, and the
+    /// client may not know that somebody has added it. With `None`, every
+    /// choice may go.
+    pub removed_choices: Option<Vec<String>>,
 }
 
 impl CustomField {
@@ -113,6 +123,20 @@ impl CustomField {
 
     fn is_select(&self) -> bool {
         self.data_type == DataType::Select.name()
+    }
+
+    /// Whether a choice goes away that the client has not named.
+    fn loses_unnamed_choice(&self, old: &Self) -> bool {
+        let Some(named) = self.may_lose.as_ref().filter(|_| old.is_select()) else {
+            return false;
+        };
+        let new: BTreeSet<_> = choices(self.extra_data.as_deref())
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        choices(old.extra_data.as_deref())
+            .iter()
+            .any(|(id, _)| !new.contains(id) && !named.contains(id))
     }
 
     /// The position of the choice that has an empty ID already. An old
@@ -201,6 +225,7 @@ impl Editable for CustomField {
             data_type: data_type.unwrap_or_default(),
             created_at: old.map_or_else(now, |old| old.created_at),
             document_count: old.map_or(0, |old| old.document_count),
+            may_lose: input.removed_choices.map(BTreeSet::from_iter),
         };
         problems.into_result(field)
     }
@@ -251,7 +276,8 @@ impl Editable for CustomField {
         Ok(())
     }
 
-    /// The old values would not fit a new type, and nobody could see them.
+    /// The old values would not fit a new type, and nobody could see them. The
+    /// field is locked here, so nobody can add a choice after this.
     async fn check(
         connection: &mut Connection,
         _: &Actor,
@@ -261,6 +287,9 @@ impl Editable for CustomField {
         let Some((old, new)) = old.zip(new) else {
             return Ok(());
         };
+        if new.loses_unnamed_choice(old) {
+            return Err(Error::ChoiceMissing);
+        }
         if old.data_type == new.data_type {
             return Ok(());
         }

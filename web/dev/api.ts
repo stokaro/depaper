@@ -8,6 +8,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import { type Archive, createArchive } from './archive.ts';
 import { createBulkChanges } from './bulk.ts';
 import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
+import { answerFields } from './fields.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
 import { answerLabels, changeMany, isLabelKind } from './labels.ts';
@@ -48,43 +49,6 @@ function change(archive: Archive, document: Document, body: object, url: URL): R
     return json({ detail: 'Somebody has changed this document in the meantime.' }, 409);
   const refused = changeDocument(archive, document, body);
   return refused && json(refused, 400);
-}
-
-type CustomField = Archive['customFields'][number];
-
-/** The last ID in each archive. A deleted field does not leave its ID to the next one: a page can have an entry for it. */
-const lastFields = new WeakMap<Archive, number>();
-
-function createField(
-  archive: Archive,
-  field: Pick<CustomField, 'name' | 'data_type' | 'extra_data'>,
-): Response {
-  if (archive.customFields.some(({ name }) => name === field.name))
-    return json({ name: ['There is a custom field with this name already.'] }, 400);
-  const id = Math.max(lastFields.get(archive) ?? 0, ...archive.customFields.map((one) => one.id)) + 1;
-  lastFields.set(archive, id);
-  const options = field.extra_data?.select_options?.map(({ label }, index) => ({
-    id: `${id}-${index}`,
-    label,
-  }));
-  const extra_data = { ...field.extra_data, ...(options && { select_options: options }) };
-  const created = { ...field, id, extra_data } as CustomField;
-  archive.customFields.push(created);
-  return json(created, 201);
-}
-
-/** The values go away with the field. */
-function deleteField(archive: Archive, id: number): Response {
-  const place = archive.customFields.findIndex((field) => field.id === id);
-  if (place < 0) return missing();
-  archive.customFields.splice(place, 1);
-  for (const document of archive.documents) {
-    if (document.custom_fields.some(({ field }) => field === id))
-      changeDocument(archive, document, {
-        custom_fields: document.custom_fields.filter(({ field }) => field !== id),
-      });
-  }
-  return new Response(null, { status: 204 });
 }
 
 /** Everything that an administrator may do. A test that needs less replaces the answer. */
@@ -198,15 +162,8 @@ function createOne(archive: Archive): Api {
       return answerViews(archive, id || undefined, request, rightsOf(request), listAnswer);
     if (resource === 'users') return listAnswer(archive.users, url);
     if (resource === 'groups') return listAnswer(archive.groups, url);
-    if (resource === 'custom_fields') {
-      if (request.method === 'POST') return createField(archive, await request.json());
-      if (request.method === 'DELETE') return deleteField(archive, Number(id));
-      const { compare } = new Intl.Collator('en');
-      return listAnswer(
-        archive.customFields.toSorted((one, other) => compare(one.name, other.name)),
-        url,
-      );
-    }
+    if (resource === 'custom_fields')
+      return answerFields(archive, id ? Number(id) : undefined, request, listAnswer);
     if (resource === 'ui_settings') {
       const id = userOf(request);
       if (request.method === 'POST') {

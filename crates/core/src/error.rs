@@ -28,6 +28,11 @@ pub enum Error {
     #[error("the object changed in the meantime")]
     ChangedMeanwhile,
 
+    /// The new settings of a custom field do not have a choice that the client
+    /// did not name as removed.
+    #[error("the field has a choice that the change would take away unnamed")]
+    ChoiceMissing,
+
     /// A deletion would take more than the caller has named.
     #[error("the deletion would take more objects than expected")]
     MoreThanExpected,

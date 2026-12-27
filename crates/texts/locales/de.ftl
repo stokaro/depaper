@@ -177,6 +177,7 @@ name-or-password-missing = Der Benutzername oder das Passwort fehlt.
 permission-needed = Dafür brauchen Sie das Recht { $permission }.
 object-not-allowed = Ihre Rechte für dieses Objekt erlauben das nicht.
 changed-meanwhile = Jemand anders hat dieses Dokument inzwischen gespeichert. Es wurde nichts geändert. Lesen Sie das Dokument neu und wiederholen Sie die Änderung.
+choice-missing = Das Feld hat eine Auswahl, die weder in der Liste noch in `removed_options` steht. Ihre Dokumente würden den Wert verlieren, deshalb wurde nichts geändert. Lesen Sie das Feld neu und wiederholen Sie die Änderung.
 document-hidden = Sie können dieses Dokument nicht sehen.
 history-off = Dieses Archiv zeichnet keinen Verlauf der Änderungen auf.
 tags-of-others = Unter diesem Schlagwort sind Schlagwörter anderer Benutzer, die Sie nicht löschen können. Es wurde nichts gelöscht.

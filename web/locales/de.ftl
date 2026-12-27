@@ -1389,10 +1389,42 @@ custom-fields-hidden =
        *[other] Dieses Dokument hat { $count } eigene Felder, die Sie nicht sehen dürfen.
     }
 new-field = Neues eigenes Feld
+edit-field = Eigenes Feld ändern
 field-kind = Typ
-field-kind-hint = Sobald ein Dokument einen Wert hat, lässt sich der Typ nicht mehr ändern.
+field-kind-hint = Der Typ kann später nicht geändert werden.
+field-kind-fixed = Der Typ eines Felds bleibt, denn die Werte der Dokumente gehören dazu.
 field-options = Auswahl
-field-options-hint = Eine Möglichkeit pro Zeile.
+choice-number = Eintrag { $number }
+choice-add = Eintrag hinzufügen
+choice-remove = Eintrag { $name } entfernen
+choice-empty = Dieser Eintrag braucht einen Namen.
+choice-double = Ein anderer Eintrag heißt auch so.
+choice-ask = Diesen Eintrag entfernen?
+choice-ask-reason = Jedes Dokument mit dem Eintrag „{ $name }“ verliert diesen Wert, wenn Sie speichern. Das Feld bleibt am Dokument.
+choice-ask-confirm = Eintrag entfernen
+choice-ask-keep = Behalten
+choice-renamed = Sie haben den Eintrag „{ $before }“ in „{ $own }“ umbenannt. Jemand anders nennt ihn jetzt „{ $other }“. Es wurde nichts gespeichert.
+choice-renamed-take = Den anderen Namen nehmen
+choice-renamed-keep = Meinen Namen behalten
+choice-removed-renamed = Sie entfernen den Eintrag „{ $before }“. Jemand anders nennt ihn jetzt „{ $other }“. Es wurde nichts gespeichert.
+choice-gone = Jemand anders hat den Eintrag entfernt, den Sie „{ $name }“ genannt haben. Seine Dokumente haben den Wert verloren.
+choice-gone-take = Weglassen
+choice-gone-keep = Als neuen Eintrag hinzufügen
+fields-count =
+    { $count ->
+        [one] { $count } eigenes Feld
+       *[other] { $count } eigene Felder
+    }
+fields-none = Es gibt noch keine eigenen Felder.
+fields-none-help = Ein eigenes Feld nimmt auf, wofür Dokumente sonst keinen Platz haben, zum Beispiel die Nummer einer Rechnung oder ein Fälligkeitsdatum.
+fields-ask =
+    { $count ->
+        [0] Das Feld „{ $name }“ geht verloren. Kein Dokument, das Sie sehen können, hat es.
+        [one] Das Feld „{ $name }“ geht verloren, mit seinem Wert in { $count } Dokument.
+       *[other] Das Feld „{ $name }“ geht verloren, mit seinen Werten in { $count } Dokumenten.
+    }
+fields-ask-hidden = Auch Dokumente, die Sie nicht sehen dürfen, verlieren es.
+fields-ask-views = Gespeicherte Ansichten verlieren die Spalte. Eine Ansicht mit einem Filter nach diesem Feld funktioniert erst wieder, wenn jemand den Filter ändert.
 field-currency = Übliche Währung
 field-currency-hint = Drei Buchstaben, zum Beispiel EUR. Leer bedeutet die Währung der Sprache.
 type-text = Text

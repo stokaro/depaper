@@ -135,6 +135,7 @@ on_every_system! {
             name: Some("State".into()),
             data_type: Some(DataType::Select),
             extra_data: Some(json!({ "select_options": [{ "label": "Paid" }] })),
+            ..Default::default()
         };
         let field = test.create::<CustomField>(field).await.object;
         let choice = field.extra_data()["select_options"][0]["id"].clone();

@@ -562,6 +562,7 @@ on_every_system! {
             name: Some("State".into()),
             data_type: Some(DataType::Select),
             extra_data: choices("Open"),
+            ..Default::default()
         };
         let field = world.test.create::<CustomField>(input).await.object.id;
         let (one, other) = (world.add("One", "1.pdf").await, world.add("Other", "2.pdf").await);

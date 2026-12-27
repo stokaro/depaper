@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FieldDialogProps } from '../custom-fields/field-dialog.tsx';
 import { may } from '../pages/table.ts';
 import { IconButton } from '../parts/button.tsx';
 import { CustomValueField } from '../parts/custom-value-field.tsx';
@@ -8,14 +9,13 @@ import { hasMouse } from '../parts/media.ts';
 import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { AddFieldMenu } from './add-field-menu.tsx';
-import type { CreateFieldProps } from './create-field-dialog.tsx';
 import { type CustomKey, customIdOf, customKey, isCustomKey } from './custom-fields.ts';
 import styles from './document-form.module.css';
 import { inputOf, Line } from './line.tsx';
 import type { CustomFields, SeenFields } from './use-custom-fields.ts';
 import type { DocumentFormState } from './use-document-form.ts';
 
-const loadCreateField = async () => (await import('./create-field-dialog.tsx')).CreateFieldDialog;
+const loadCreateField = async () => (await import('../custom-fields/field-dialog.tsx')).FieldDialog;
 
 /** Where the focus goes after a field came or went. */
 type Target = { key: CustomKey; part: 'input' | 'remove' } | 'add';
@@ -147,7 +147,7 @@ export function CustomFieldsSection({
         </div>
       )}
       {created !== undefined && (
-        <LaterDialog<CreateFieldProps>
+        <LaterDialog<FieldDialogProps>
           load={loadCreateField}
           suggested={created}
           isOpen

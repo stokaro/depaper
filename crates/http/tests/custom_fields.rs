@@ -181,6 +181,65 @@ async fn the_settings_have_errors_of_their_own() {
     assert_eq!(rename.ok()["extra_data"], state["extra_data"]);
 }
 
+/// A client replaces the whole list. Somebody else can have added a choice
+/// after the client has read it, and a document can have it already.
+#[tokio::test]
+async fn a_choice_goes_away_only_if_the_client_names_it() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let choice = |id: &str| json!({ "id": id, "label": id });
+    let options = |ids: &[&str]| {
+        let list: Vec<_> = ids.iter().map(|id| choice(id)).collect();
+        json!({ "select_options": list })
+    };
+    let state = field(&admin, "select", options(&["open", "paid", "late"])).await;
+    let document = document(&server).await;
+    admin
+        .send("PATCH", &document, value(&state, json!("late")))
+        .await
+        .ok();
+    let stored = async || admin.get(&path(&state)).await.json["extra_data"].clone();
+    let change = |ids: &[&str], removed: Value| json!({ "extra_data": options(ids), "removed_options": removed });
+    for (method, removed) in [
+        ("PATCH", json!([])),
+        ("PATCH", json!(["paid"])),
+        ("PUT", json!([])),
+    ] {
+        let mut body = change(&["open", "paid"], removed);
+        if method == "PUT" {
+            body["name"] = json!("select");
+            body["data_type"] = json!("select");
+        }
+        let answer = admin.send(method, &path(&state), body).await;
+        assert_eq!(answer.status, 409, "{answer:?}");
+        assert_eq!(stored().await, options(&["open", "paid", "late"]));
+    }
+    let lost = async || {
+        let document = admin.get(&document).await.json["custom_fields"][0].clone();
+        document["value"].is_null()
+    };
+    assert!(!lost().await);
+
+    // A new choice, a new name and another order take nothing away.
+    let more = change(&["late", "new", "open", "paid"], json!([]));
+    admin.send("PATCH", &path(&state), more).await.ok();
+    // One that is gone already can be named too.
+    let fewer = change(&["new", "open"], json!(["late", "paid", "unknown"]));
+    admin.send("PATCH", &path(&state), fewer).await.ok();
+    assert_eq!(stored().await, options(&["new", "open"]));
+    assert!(lost().await);
+
+    // Without the list, a client can take away everything, as in v3.6.3.
+    let old = json!({ "extra_data": options(&["open"]) });
+    admin.send("PATCH", &path(&state), old).await.ok();
+    assert_eq!(stored().await, options(&["open"]));
+    let wrong = change(&["open"], json!("open"));
+    admin
+        .send("PATCH", &path(&state), wrong)
+        .await
+        .wrong(&["removed_options"]);
+}
+
 #[tokio::test]
 async fn each_type_accepts_its_values() {
     let server = server().await;

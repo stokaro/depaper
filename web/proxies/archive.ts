@@ -101,8 +101,9 @@ export class Archive {
     expect(answer.ok()).toBe(true);
   }
 
-  async change(id: number, data: object): Promise<void> {
-    const answer = await this.request.patch(`${this.base}documents/${id}/`, { headers: this.headers, data });
+  /** Changes a document, or another object of this kind. */
+  async change(id: number, data: object, kind = 'documents'): Promise<void> {
+    const answer = await this.request.patch(`${this.base}${kind}/${id}/`, { headers: this.headers, data });
     expect(answer.status()).toBe(200);
   }
 }

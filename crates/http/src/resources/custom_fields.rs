@@ -8,6 +8,10 @@ use serde_json::Value;
 use super::label::NAME_FILTERS;
 use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource};
 
+/// The field with the choices that a change may take away. It is an addition
+/// of Depaper.
+const REMOVED_OPTIONS: &str = "removed_options";
+
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "CustomField")]
 pub(crate) struct CustomFieldJson {
@@ -80,6 +84,10 @@ impl EditableResource for CustomField {
         let data_type = data_type.word(&DataType::NAMES);
         let extra_data = fields.field("extra_data");
         let extra_data = extra_data.or_null(|field| field.object_or_any());
+        let about = "Only Depaper has it. The IDs of the choices that go away on purpose. If the \
+                     field has another choice that is not in `select_options`, the answer is 409 \
+                     and nothing changes.";
+        let removed_choices = fields.field(REMOVED_OPTIONS).about(about).texts();
         CustomFieldInput {
             name,
             data_type,
@@ -89,6 +97,7 @@ impl EditableResource for CustomField {
                 _ => extra_data,
             }
             .map(Option::unwrap_or_default),
+            removed_choices,
         }
     }
 }

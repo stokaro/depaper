@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the trash, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, and the settings of a user.
 
 ## Work on it
 
@@ -270,6 +270,16 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **The server has no `unchanged_since` for labels.** The dialog reads the label again before it saves, sends only what the user has changed, and asks when somebody else has changed the same field. Between these two requests, a change of somebody else to the same field can still get lost.
 - **"Cancel" works while the server is busy.** The dialog goes, the field behind it stays as it is, and a notice says how the save has ended.
 - **After a change, call `loadLabelsAgain()`.** It loads the lists, the names in the fields and the documents again.
+
+### Custom fields
+
+`src/custom-fields/` has the page with all fields, and the dialog that creates and changes one. The page of a document and the menu for many documents open the same dialog for a new field.
+
+- **The list of choices is dangerous.** The server stores it as a whole, and the documents lose the value of each choice that is missing. So `definition.ts` makes each choice a field of its own in the draft, as `documents/draft.ts` knows it. A save reads the field right before, and changes only the choices that the user has changed. A choice that somebody else has added stays, and one that somebody else has removed does not come back with its old ID.
+- **`removed_options` closes the last gap.** It names the choices that go away on purpose. If somebody adds another one between the reading and the writing, the server answers with the status 409, and the page reads the field again and repeats the change.
+- **A choice is marked when it is empty or double,** but only if the user has touched it. The server allows double names, and an old one must not stop another change. A new choice without a text is left out.
+- **After a save without an answer,** nobody knows what the server has. The next save reads the field, and `refreshEntries()` takes out what has arrived. A new choice gets the ID from the server there, so it is not added twice. What the user has entered since then goes to the server.
+- After a change, `loadFieldsAgain()` loads the names, the documents and the saved views again.
 
 ### The sections of a document
 

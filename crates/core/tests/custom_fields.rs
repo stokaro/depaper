@@ -19,6 +19,7 @@ fn new(name: &str, data_type: DataType, extra_data: Value) -> CustomFieldInput {
         name: Some(name.into()),
         data_type: Some(data_type),
         extra_data: Some(extra_data),
+        ..Default::default()
     }
 }
 

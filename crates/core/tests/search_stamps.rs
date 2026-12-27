@@ -508,6 +508,7 @@ fn choices(name: &str, labels: &[(&str, &str)]) -> CustomFieldInput {
         name: Some(name.into()),
         data_type: Some(DataType::Select),
         extra_data: Some(data),
+        ..Default::default()
     }
 }
 

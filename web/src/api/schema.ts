@@ -1291,6 +1291,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             name: string;
+            /** @description Only Depaper has it. The IDs of the choices that go away on purpose. If the field has another choice that is not in `select_options`, the answer is 409 and nothing changes. */
+            removed_options?: string[];
         };
         DeleteDocumentsRequest: {
             /** @description With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs. */
@@ -2219,6 +2221,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             name?: string;
+            /** @description Only Depaper has it. The IDs of the choices that go away on purpose. If the field has another choice that is not in `select_options`, the answer is 409 and nothing changes. */
+            removed_options?: string[];
         };
         PatchedDocumentRequest: {
             archive_serial_number?: number | null;
