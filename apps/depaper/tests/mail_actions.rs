@@ -11,17 +11,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use common::TestDatabase;
 use depaper_core::{Actions, MailAccount, MailAccountInput, MailRule, MailRuleInput};
 use mailroom::post_office::{Fault, Letter};
-use mailroom::{World, letter, mail, with_action};
+use mailroom::{World, create, letter, mail, with_action};
 
 const NOTHING: Actions = Actions {
     done: 0,
     later: 0,
+    waiting: 0,
     problems: Vec::new(),
 };
 
 const ONE: Actions = Actions {
     done: 1,
     later: 0,
+    waiting: 0,
     problems: Vec::new(),
 };
 
@@ -270,14 +272,16 @@ async fn an_action_waits_a_day_for_the_server() {
     world.server.put("INBOX", &letter("Three"));
     world.fetch_all().await;
     is_away.store(true, Ordering::Relaxed);
-    let hour = 3_600_000_000_i64;
-    for (hours, done) in [(23, 0), (2, 1)] {
-        let passed = hours * hour;
-        world
-            .sql(&format!(
-                "UPDATE depaper_mails_in_work SET due_since = due_since - {passed}"
-            ))
-            .await;
+    // Depaper was off for two days, and the day begins with the first attempt.
+    let pass = async |hours: i64| {
+        let passed = hours * 3_600_000_000;
+        for column in ["due_since", "failing_since"] {
+            let sql = format!("UPDATE depaper_mails_in_work SET {column} = {column} - {passed}");
+            world.sql(&sql).await;
+        }
+    };
+    for (hours, done) in [(48, 0), (23, 0), (2, 1)] {
+        pass(hours).await;
         assert_eq!(world.act().await.done, done);
     }
     let (status, error) = world.last().await;
@@ -419,26 +423,26 @@ async fn a_changed_rule_has_another_action() {
     assert_eq!(world.inbox(), [1, 2]);
 }
 
-/// A server without `UIDPLUS` can only remove all marked mails.
+/// A server without `UIDPLUS` can only remove all marked mails, and another program can
+/// mark one at any moment.
 #[tokio::test]
 async fn the_record_says_that_a_mail_is_only_marked() {
     let world = world().await;
     world.server.office().capabilities = "IMAP4rev1".into();
     world.rule("All", with_action(1)).await;
     world.server.put("INBOX", &letter("One"));
-    world.server.put("INBOX", &mail("Of somebody", &[]));
-    world.fetch_all().await;
-    {
-        let mut office = world.server.office();
-        let letters = &mut office.folders.get_mut("INBOX").unwrap().letters;
-        letters
-            .get_mut(&2)
-            .unwrap()
-            .flags
-            .insert("\\Deleted".into());
-    }
-    assert_eq!(world.act().await, ONE);
-    assert_eq!(world.inbox(), [1, 2]);
+    assert_eq!(world.handle().await, ONE);
+    let deleted = vec!["\\Deleted".to_owned()];
+    assert_eq!(world.server.letters("INBOX"), [(1, deleted)]);
+    let (status, error) = world.last().await;
+    assert!(
+        status == "SUCCESS" && error.contains("only marked"),
+        "{error}"
+    );
+    assert_eq!(world.fetch().await.mails, 0);
+    // For another rule, this note is no problem of the mail.
+    world.rule("Also", with_action(1)).await;
+    assert_eq!(world.handle().await, ONE);
     let (status, error) = world.last().await;
     assert!(
         status == "SUCCESS" && error.contains("only marked"),
@@ -446,13 +450,173 @@ async fn the_record_says_that_a_mail_is_only_marked() {
     );
 }
 
+/// At Gmail, a folder is a label, and one mail can have several. What happens to it in one
+/// can happen in all.
+#[tokio::test]
+async fn a_mail_in_two_folders_needs_both() {
+    // The actions run in the order of the folders. So the other mail has a record in the
+    // first case, and none in the second.
+    for label in ["Archive", "Label"] {
+        let world = world().await;
+        world.server.create(label, 1);
+        let of = |folder: &str, action: i32| MailRuleInput {
+            folder: Some(folder.into()),
+            ..with_action(action)
+        };
+        world.rule("First", of("INBOX", 1)).await;
+        world.rule("Second", of(label, 4)).await;
+        // Then the mail has another number there.
+        world.server.put(label, &letter("Other"));
+        for folder in ["INBOX", label] {
+            world.server.put(folder, &letter("One"));
+        }
+        world.fetch_all().await;
+        let lost = format!(
+            "UPDATE depaper_mails_in_work SET lost_files = '[\"b.txt\"]' WHERE folder = '{label}'"
+        );
+        world.sql(&lost).await;
+        assert_eq!(world.act().await.done, 3);
+        assert_eq!(world.inbox(), [1], "{label}");
+    }
+}
+
+/// The last rule that wants a file of the mail decides when it can go.
+#[tokio::test]
+async fn a_mail_stays_until_the_other_rules_have_their_files() {
+    for fails in [false, true] {
+        let world = world().await;
+        let of = |names: &str, action: i32| MailRuleInput {
+            filter_attachment_filename_include: Some(Some(names.into())),
+            ..with_action(action)
+        };
+        world.rule("First", of("a*", 1)).await;
+        let files = [
+            ("a.txt", "attachment", "One letter"),
+            ("b.txt", "attachment", "Another one"),
+        ];
+        world.server.put("INBOX", &mail("Two files", &files));
+        world.fetch_all().await;
+        // Another account can have the same mailbox.
+        let second = MailAccountInput {
+            name: Some("Second".into()),
+            ..world.input()
+        };
+        let second = create::<MailAccount>(world.test(), second, None).await;
+        let input = MailRuleInput {
+            name: Some("Second".into()),
+            account_id: Some(second),
+            folder: Some("inbox".into()),
+            maximum_age_days: Some(0),
+            ..of("b*", 4)
+        };
+        create::<MailRule>(world.test(), input, None).await;
+        world.server.create("inbox", 1);
+        let letters = world.server.office().folders["INBOX"].clone();
+        world
+            .server
+            .office()
+            .folders
+            .insert("inbox".into(), letters);
+        let fetch = world.room().fetch(second).await.unwrap();
+        assert_eq!(fetch.mails, 1, "{fetch:?}");
+        let waits = Actions {
+            waiting: 1,
+            ..NOTHING
+        };
+        assert_eq!(world.act().await, waits);
+        assert_eq!(world.inbox(), [1]);
+
+        if fails {
+            world
+                .test()
+                .refuse("INSERT", "depaper_documents", "NEW.title = 'bad'")
+                .await;
+            let name = "UPDATE depaper_tasks SET input = REPLACE(input, \
+                        '\"title\":\"Two files\"', '\"title\":\"bad\"') WHERE status = 'pending'";
+            world.sql(name).await;
+        }
+        world.import().await;
+        assert_eq!(world.act().await, ONE);
+        assert_eq!(world.inbox().is_empty(), !fails);
+        let (status, error) = world.last().await;
+        match fails {
+            true => assert!(
+                status == "FAILED" && error.contains("another rule"),
+                "{error}"
+            ),
+            false => assert_eq!(status, "SUCCESS"),
+        }
+    }
+}
+
+/// Between the import and the action, much can change.
+#[tokio::test]
+async fn a_mail_stays_if_something_of_it_is_missing_now() {
+    let only = |names: &str, action: i32| MailRuleInput {
+        filter_attachment_filename_include: Some(Some(names.into())),
+        ..with_action(action)
+    };
+    for (change, reason) in [
+        (None, ""),
+        // The user wants to delete the mail now, and all files are here.
+        (Some("rule: same files"), ""),
+        (Some("rule: more files"), "wants other files"),
+        (
+            Some("UPDATE depaper_documents SET deleted_at = 1"),
+            "in the trash",
+        ),
+        (Some("DELETE FROM depaper_documents"), "in the trash"),
+    ] {
+        let world = world().await;
+        let action = if change.is_some_and(|change| change.starts_with("rule")) {
+            3
+        } else {
+            1
+        };
+        let rule = world.rule("All", only("a*", action)).await;
+        let files = [
+            ("a.txt", "attachment", "One letter"),
+            ("b.txt", "attachment", "Another one"),
+        ];
+        world.server.put("INBOX", &mail("Two files", &files));
+        world.fetch_all().await;
+        match change {
+            None => {}
+            Some("rule: same files") => world.change::<MailRule>(rule, with_action(1)).await,
+            Some("rule: more files") => world.change::<MailRule>(rule, only("*", 1)).await,
+            Some(sql) => world.sql(sql).await,
+        }
+        assert_eq!(world.act().await, ONE);
+        assert_eq!(world.inbox().is_empty(), reason.is_empty(), "{change:?}");
+        let (status, error) = world.last().await;
+        match reason.is_empty() {
+            true => assert_eq!((&*status, &*error), ("SUCCESS", "")),
+            false => assert!(status == "FAILED" && error.contains(reason), "{error}"),
+        }
+    }
+}
+
 /// Exchange only estimates the size. There, a mail must go too, but only if it is there
 /// as a whole.
 #[tokio::test]
 async fn a_mail_without_its_end_stays_on_the_server() {
     let whole = mail("Rent", &[("a.txt", "attachment", "The rent for March")]);
-    for (length, is_whole) in [(whole.len(), true), (whole.len() - 12, false)] {
-        for scope in [1, 2] {
+    // A mail without parts has no line at its end.
+    let file = b"From: a@example.org\r\nSubject: Rent\r\nMessage-ID: <1@example.org>\r\n\
+        Content-Type: text/plain\r\nContent-Disposition: attachment; filename=a.txt\r\n\r\n\
+        The rent for March\r\n"
+        .to_vec();
+    let text = b"From: a@example.org\r\nSubject: Rent\r\nMessage-ID: <1@example.org>\r\n\r\n\
+        The rent for March\r\n"
+        .to_vec();
+    for (whole, cut, is_whole, scopes) in [
+        (whole.clone(), 0, true, &[1, 2][..]),
+        (whole, 12, false, &[1, 2]),
+        (file, 0, false, &[1, 2]),
+        (text, 0, false, &[2]),
+    ] {
+        let length = whole.len() - cut;
+        for scope in scopes.iter().copied() {
             let world = world().await;
             let rule = MailRuleInput {
                 consumption_scope: Some(scope),
@@ -496,4 +660,54 @@ async fn a_busy_server_gets_the_action_later() {
     assert_eq!(world.act().await, ONE);
     assert_eq!(world.last().await, ("SUCCESS".into(), String::new()));
     assert!(world.inbox().is_empty());
+}
+
+/// With `PAPERLESS_CONSUMER_DELETE_DUPLICATES`, a file does not become a second document.
+/// That somebody else has it is of no use for the owner of the mail, and no message says
+/// it.
+#[tokio::test]
+async fn a_hidden_document_is_no_reason_to_delete_a_mail() {
+    for (has_owner, is_in_trash, is_deleted) in [
+        (true, false, false),
+        (true, true, false),
+        // Without an owner, every document counts.
+        (false, false, true),
+        (false, true, false),
+    ] {
+        let database = TestDatabase::create(depaper_database::System::Sqlite).await;
+        let world = World::with(database, |importer| {
+            importer.settings.deletes_duplicates = true;
+        });
+        let world = world.await;
+        let (anna, _) = world.test().user("anna", &[]).await;
+        let (bert, _) = world.test().user("bert", &[]).await;
+        world.server.create("Of Bert", 1);
+        let folder = MailRuleInput {
+            folder: Some("Of Bert".into()),
+            ..with_action(3)
+        };
+        world.rule_of(Some(bert), "Of Bert", folder).await;
+        world.server.put("Of Bert", &letter("Rent"));
+        world.handle().await;
+        if is_in_trash {
+            world
+                .sql("UPDATE depaper_documents SET deleted_at = 1")
+                .await;
+        }
+        let before = world.importer.files("media").len();
+        let owner = has_owner.then_some(anna);
+        world.rule_of(owner, "Own", with_action(1)).await;
+        world.server.put("INBOX", &letter("Rent"));
+        world.handle().await;
+        assert_eq!(world.importer.files("media").len(), before);
+        assert_eq!(world.inbox().is_empty(), is_deleted);
+        let (status, error) = world.last().await;
+        match is_deleted {
+            true => assert_eq!((&*status, &*error), ("SUCCESS", "")),
+            false => {
+                assert!(status == "FAILED" && error.contains("already"), "{error}");
+                assert!(!error.contains("trash"), "{error}");
+            }
+        }
+    }
 }

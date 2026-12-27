@@ -266,20 +266,19 @@ async fn a_mail_goes_alone() {
     assert_eq!(numbers("Done").len(), 1);
 }
 
-/// Such a server removes all marked mails at once.
+/// Such a server removes all marked mails at once, also one that somebody else has
+/// marked in this moment.
 #[tokio::test]
-async fn an_old_server_never_removes_the_mail_of_somebody_else() {
+async fn an_old_server_only_gets_a_mark() {
     let password = random_password();
     let server = PostOffice::start(&format!("ada {password}")).await;
     server.office().capabilities = "IMAP4rev1".into();
     server.create("Done", 2);
     let mut mailbox = open(&server, &password).await;
     let put = |subject: &str| server.put("INBOX", &mail(subject, "x"));
-    let (first, second, third) = (put("One"), put("Two"), put("Three"));
+    let (first, second) = (put("One"), put("Two"));
     mailbox.open_for_change("INBOX").await.unwrap().unwrap();
-    assert_eq!(mailbox.delete(first).await.unwrap(), Deleted::Gone);
-    assert_eq!(server.letters("INBOX").len(), 2);
-    mailbox.mark(third, &["\\Deleted"]).await.unwrap();
+    assert_eq!(mailbox.delete(first).await.unwrap(), Deleted::OnlyMarked);
     assert_eq!(
         mailbox.move_to(second, "Done").await.unwrap(),
         Deleted::OnlyMarked
@@ -287,9 +286,10 @@ async fn an_old_server_never_removes_the_mail_of_somebody_else() {
     let deleted = || vec!["\\Deleted".to_owned()];
     assert_eq!(
         server.letters("INBOX"),
-        [(second, deleted()), (third, deleted())]
+        [(first, deleted()), (second, deleted())]
     );
     assert_eq!(server.letters("Done").len(), 1);
+    assert_eq!(server.heard("EXPUNGE"), [""; 0]);
 }
 
 #[tokio::test]

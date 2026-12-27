@@ -13,8 +13,7 @@ use crate::{Folder, Mailbox, MailboxError};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deleted {
     Gone,
-    /// The server can only remove all marked mails of the folder at once, and
-    /// somebody else has marked others. So this one is marked too, and nothing more.
+    /// The server cannot remove one mail alone, so it is only marked as deleted.
     OnlyMarked,
 }
 
@@ -25,19 +24,15 @@ impl Mailbox {
         self.select("SELECT", name).await
     }
 
+    /// Without `UIDPLUS`, a server can only remove all marked mails of the folder, and
+    /// nobody can be certain that no other program has marked one in this moment.
     pub async fn delete(&mut self, uid: u32) -> Result<Deleted, MailboxError> {
         let abilities = self.abilities().await?;
         self.mark(uid, &["\\Deleted"]).await?;
-        if abilities.has("UIDPLUS") {
-            self.act(&format!("UID EXPUNGE {uid}")).await?;
-            return Ok(Deleted::Gone);
-        }
-        // Without the number, the command also removes what others have marked.
-        let marked = self.found_by(&[Part::Text("UID SEARCH DELETED")]).await?;
-        if marked.iter().any(|other| *other != uid) {
+        if !abilities.has("UIDPLUS") {
             return Ok(Deleted::OnlyMarked);
         }
-        self.act("EXPUNGE").await?;
+        self.act(&format!("UID EXPUNGE {uid}")).await?;
         Ok(Deleted::Gone)
     }
 

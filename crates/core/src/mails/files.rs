@@ -174,7 +174,7 @@ impl Mailroom {
             hold_origin(&mut transaction, rule.id, origin).await?;
             let row = row::add(
                 &mut transaction,
-                rule.id,
+                rule,
                 &letters.place,
                 &letters.letter,
                 chosen.len(),
@@ -274,6 +274,6 @@ impl Mailroom {
     }
 }
 
-fn owner_of(rule: &Found<MailRule>) -> Option<i64> {
+pub(super) fn owner_of(rule: &Found<MailRule>) -> Option<i64> {
     rule.sharing.as_ref().and_then(|sharing| sharing.owner)
 }

@@ -822,6 +822,13 @@ tables:
       error: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
       # When the last import ended with success. Then the action is due.
       due_since: { type: BIGINT }
+      # The three below are for the action. A sum of what the rule said about the files
+      # at the import. With another one, the rule can want a file that is not here.
+      choice: { type: VARCHAR(64) }
+      # The checksums of the imported files as a JSON list.
+      stored_files: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # When the mail server did not do the action for the first time.
+      failing_since: { type: BIGINT }
       created_at: { type: BIGINT, not_null: true }
     indexes:
       # Two fetches at the same moment cannot both take a mail.

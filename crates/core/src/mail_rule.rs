@@ -118,12 +118,13 @@ impl MailRule {
     /// What happens to the mail, with the numbers of the API. The same holds for
     /// the lists below.
     pub const ACTIONS: [(i32, &'static str); 5] = [
-        (1, "Delete"),
+        (Self::DELETE, "Delete"),
         (Self::MOVE, "Move to a folder"),
         (3, "Mark as read"),
         (4, "Flag"),
         (Self::TAG, "Add a keyword"),
     ];
+    pub(crate) const DELETE: i32 = 1;
     pub(crate) const MOVE: i32 = 2;
     pub(crate) const TAG: i32 = 5;
 

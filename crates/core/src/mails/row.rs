@@ -17,8 +17,9 @@ use depaper_tasks::Task;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::choice::sum_of_choice;
 use crate::object::repeated;
-use crate::{Archive, Error, Kind, now};
+use crate::{Archive, Error, Kind, MailRule, now};
 
 pub(super) const WORK: &str = "depaper_mails_in_work";
 pub(super) const RECORDS: &str = "depaper_processed_mails";
@@ -89,18 +90,22 @@ pub(crate) fn part_of(task: &Task) -> Option<MailPart> {
     serde_json::from_value(input.get(PART)?.clone()).ok()
 }
 
+/// The start of the sentence of [`about_lost`].
+pub(super) const LOST: &str = "Depaper cannot import ";
+
 /// Says which files of a mail are not in the archive, because Depaper cannot read
 /// them. Every record says it, whatever its status is.
 pub(super) fn about_lost(files: &[String]) -> Option<String> {
     let names: Vec<_> = files.iter().map(|name| format!("\"{name}\"")).collect();
-    (!names.is_empty()).then(|| format!("Depaper cannot import {}.", names.join(", ")))
+    (!names.is_empty()).then(|| format!("{LOST}{}.", names.join(", ")))
 }
 
 /// How the import of one file has ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FileEnd<'a> {
-    /// The archive has the content, as a new document or as one from before.
-    Stored,
+    /// The archive has the content, as a new document or as one from before. The text is
+    /// its checksum.
+    Stored(&'a str),
     Failed(&'a str),
 }
 
@@ -114,7 +119,14 @@ struct Row {
     received_at: i64,
     imports_left: String,
     lost_files: Option<String>,
+    stored_files: Option<String>,
     error: Option<String>,
+}
+
+impl Row {
+    fn stored_files(&self) -> Vec<String> {
+        list(self.stored_files.as_deref())
+    }
 }
 
 /// Makes certain that the rule still reads this mailbox, until the end of the
@@ -153,7 +165,7 @@ pub(super) async fn hold_origin(
 /// record says that it is done.
 pub(super) async fn add(
     connection: &mut Connection,
-    rule: i64,
+    rule: &MailRule,
     place: &Place,
     letter: &Letter,
     imports: usize,
@@ -175,12 +187,13 @@ pub(super) async fn add(
                 "size",
                 "imports_left",
                 "lost_files",
+                "choice",
                 "created_at",
             ]
             .map(Alias::new),
         )
         .values_panic([
-            rule.into(),
+            rule.id.into(),
             place.folder.as_str().into(),
             i64::from(place.uid).into(),
             i64::from(place.validity.unwrap_or_default()).into(),
@@ -190,6 +203,7 @@ pub(super) async fn add(
             i64::try_from(size).unwrap_or(i64::MAX).into(),
             json(&left).into(),
             lost.into(),
+            sum_of_choice(rule).into(),
             now().into(),
         ])
         .take();
@@ -200,7 +214,7 @@ pub(super) async fn add(
     };
     // Another fetch can have ended with this mail since the question of this one. The
     // row above waits for the end of its transaction, so this look is new enough.
-    match has_record(connection, rule, place).await? {
+    match has_record(connection, rule.id, place).await? {
         true => Ok(None),
         false => Ok(Some(id)),
     }
@@ -239,6 +253,7 @@ async fn hold(connection: &mut Connection, id: i64) -> Result<Option<Row>, Datab
         "received_at",
         "imports_left",
         "lost_files",
+        "stored_files",
         "error",
     ];
     let row = Query::select()
@@ -312,14 +327,16 @@ pub(crate) async fn settle(
     let error = match (&row.error, end) {
         (Some(first), _) => Some(first.clone()),
         (None, FileEnd::Failed(words)) => Some(words.to_owned()),
-        (None, FileEnd::Stored) => None,
+        (None, FileEnd::Stored(_)) => None,
     };
+    let mut stored: Vec<String> = row.stored_files();
+    if let FileEnd::Stored(checksum) = end {
+        stored.push(checksum.to_owned());
+    }
     if left.is_empty()
         && let Some(error) = &error
     {
-        let lost = row.lost_files.as_deref().unwrap_or("[]");
-        let lost: Vec<String> = serde_json::from_str(lost).unwrap_or_default();
-        let error = match about_lost(&lost) {
+        let error = match about_lost(&list(row.lost_files.as_deref())) {
             Some(lost) => format!("{error} {lost}"),
             None => error.clone(),
         };
@@ -329,6 +346,7 @@ pub(crate) async fn settle(
         .table(Alias::new(WORK))
         .value(Alias::new("imports_left"), json(&left))
         .value(Alias::new("error"), error)
+        .value(Alias::new("stored_files"), json(&stored))
         .and_where(Expr::col(Alias::new("id")).eq(part.mail))
         .take();
     if left.is_empty() {
@@ -465,8 +483,14 @@ pub(super) async fn in_work(
     Ok(uids.collect())
 }
 
-fn json(left: &BTreeSet<usize>) -> String {
-    serde_json::to_string(left).expect("a list of numbers is JSON")
+fn json(list: &impl Serialize) -> String {
+    serde_json::to_string(list).expect("a list is JSON")
+}
+
+/// A list of texts from the database.
+pub(super) fn list(json: Option<&str>) -> Vec<String> {
+    json.and_then(|json| serde_json::from_str(json).ok())
+        .unwrap_or_default()
 }
 
 pub(super) fn short(subject: &str) -> String {

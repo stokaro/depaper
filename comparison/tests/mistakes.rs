@@ -124,7 +124,7 @@ fn name_of(part: &str) -> &str {
 }
 
 /// Parameters that these tests cannot show, and why. A `*` is any path.
-const EXEMPT: [(&str, &str, &str); 25] = [
+const EXEMPT: [(&str, &str, &str); 26] = [
     ("/api/correspondents/", "name", NOT_A_FILTER),
     ("/api/document_types/", "name", NOT_A_FILTER),
     ("/api/storage_paths/", "name", NOT_A_FILTER),
@@ -146,6 +146,7 @@ const EXEMPT: [(&str, &str, &str); 25] = [
     ("/api/saved_views/", "ordering=name", TWO_NAMES),
     ("/api/saved_views/", "ordering=-name", TWO_NAMES),
     ("*", "ordering=nonsense", NOT_AN_ORDER),
+    ("/api/processed_mail/", "ordering=other", NOT_AN_ORDER),
     ("*", "full_perms", ONE_FIELD_MORE),
     ("*", "include_selection_data", ONE_FIELD_MORE),
     (

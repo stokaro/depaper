@@ -407,8 +407,8 @@ pub struct Envelope {
     /// The mail has more or longer lines than Depaper reads, so some files can be
     /// missing here.
     pub is_cut: bool,
-    /// The mail has several parts, and the line that ends the last one is missing. This
-    /// can be a mistake of the sender, or somebody has only the start of the mail.
+    /// Nothing in the mail shows that it is here as a whole. The line that ends the last
+    /// of several parts is missing, or the mail has no parts, and then no such line.
     pub lacks_end: bool,
 }
 

@@ -322,11 +322,6 @@ impl Talk {
                     .letters
                     .retain(|known, letter| *known != uid || !is_marked(letter));
             }
-            ["EXPUNGE"] => {
-                let drawer = self.drawer(&mut office)?;
-                let letters = &mut drawer.letters;
-                letters.retain(|_, letter| !letter.flags.contains("\\Deleted"));
-            }
             ["NOOP" | "LOGOUT"] => {}
             _ => return Err(format!("what is {words:?}")),
         }
@@ -395,7 +390,6 @@ fn fits(letter: &Letter, criteria: &[&str]) -> bool {
                 true
             }
             "UNSEEN" => !letter.flags.contains("\\Seen"),
-            "DELETED" => letter.flags.contains("\\Deleted"),
             "UNFLAGGED" => !letter.flags.contains("\\Flagged"),
             "UNKEYWORD" => {
                 let keyword = value();

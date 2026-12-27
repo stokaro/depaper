@@ -92,13 +92,19 @@ This is what the server will do at each run, from [#125](https://github.com/stok
 
 The action of the rule comes after the import of all files, and the record comes after the action. A file that the archive has already counts as imported. If the import of one file fails, nothing happens to the mail.
 
-- **"Delete" needs every file.** If the rule wants a file that Depaper cannot read, the mail stays on the server, and the record is `FAILED` with the name of the file. The other actions run, and the record names the file too.
-- **A mail without its end stays on the server.** Some servers only estimate the size of a mail. Exchange does this [unless its administrator sets `EnableExactRFC822Size`](https://learn.microsoft.com/en-us/powershell/module/exchange/set-imapsettings), which costs it time. So Depaper takes a mail that is shorter than the server has said, and the log has the number of these mails. But if the last line of a mail with attachments is missing too, "delete" does not run, and the record is `FAILED` and says so.
+- **"Delete" needs every file.** The mail stays on the server, and the record is `FAILED` with the reason, if
+  - the rule wants a file that Depaper cannot read,
+  - somebody has changed since the import which files the rule wants,
+  - the owner of the rule has no document for one of the files any more, or it is in the trash, or
+  - another rule of the same mailbox has a problem with this mail. If the other rule still imports its files, the mail waits. Two accounts with the same server and user are one mailbox, and a mail in two folders is one mail.
+
+  The other actions run in these cases, because the mail is still there afterward. The record names the files too.
+- **A mail without its end stays on the server.** Some servers only estimate the size of a mail. Exchange does this [unless its administrator sets `EnableExactRFC822Size`](https://learn.microsoft.com/en-us/powershell/module/exchange/set-imapsettings), which costs it time. So Depaper takes a mail that is shorter than the server has said, and the log has the number of these mails. But "delete" does not run for it if nothing shows that its end is there. A mail with attachments has a last line that shows it. A mail that is only a text, or only a file, has no such line. So with a server that only estimates, these mails stay there, and their record names "the end of the mail". With `EnableExactRFC822Size`, Exchange says the right size, and "delete" runs for them too.
 - **The mail must be the same one.** Before each action, Depaper compares the number of the folder and the header of the mail. If somebody has moved or deleted the mail, or another mail has its number, nothing happens to it. The record is `SUCCESS` and says so.
 - The rule as it is now decides. If somebody has switched it off since the import, nothing happens to the mail, and the record says so.
-- If the mail server is away, Depaper tries again for one day. If the server refuses the action for good, for example because the target folder is gone, the record is `FAILED` at once. In both cases, the documents are in the archive, and the record says that only the action is missing.
+- If the mail server is away, Depaper tries again for one day after the first attempt. If the server refuses the action for good, for example because the target folder is gone, the record is `FAILED` at once. In both cases, the documents are in the archive, and the record says that only the action is missing.
 - "Move" into the folder of the rule itself does nothing. The mail would get a new number there, and would come in again at each run.
-- An old mail server cannot delete one mail alone (it lacks `UIDPLUS`). If other mails of the folder are marked as deleted, Depaper only marks this one too, and the record says so.
+- An old mail server cannot delete one mail alone (it lacks `UIDPLUS`). There, Depaper only marks the mail as deleted, and the record says so. The command that such a server has removes all marked mails of the folder, also those of another program. To remove them yourself, use your mail program: the command is "Compact" in Thunderbird, and "Expunge" or "Purge" in others.
 - On servers of Gmail, "add a keyword" adds a label. A color of Apple Mail sets the flag and up to three keywords.
 
 ### What the record says
@@ -111,7 +117,7 @@ Each mail has one record for each rule that has taken it. `/api/processed_mail/`
 - `PROCESSED_WO_CONSUMPTION`: the mail has no file that the rule takes and that Depaper can read. If the mail has too many or too long lines, Depaper does not find all files, and the record says so.
 - `SUCCESS`: all files are in the archive, and the action has run. If the record has a text, it says what a user should know in spite of the success.
 - `FAILED`: a file could not be imported, or the action failed. The text says which of the two. The rule does not take the mail again.
-- If only a document in the trash has the file already, the mail has failed, because the trash gets empty one day.
+- If only a document in the trash has the file already, the mail has failed, because the trash gets empty one day. The same holds if the owner of the rule cannot see the document that has it. The record does not say who has the file.
 
 ## Test with real mail servers
 

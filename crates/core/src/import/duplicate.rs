@@ -53,6 +53,24 @@ impl Match {
     }
 }
 
+/// The documents of a list that the reader can see, whatever the global rights of the
+/// reader are.
+pub(super) async fn seen(
+    connection: &mut Connection,
+    reader: &Actor,
+    found: &[Match],
+) -> Result<Vec<i64>, Error> {
+    let ids: Vec<_> = found.iter().map(|found| found.id).collect();
+    let seen = Query::select()
+        .expr(column(DOCUMENTS, "id"))
+        .from(Alias::new(DOCUMENTS))
+        .and_where(connection.system().id_in_set(column(DOCUMENTS, "id"), &ids))
+        .cond_where(reader.condition(Access::See, Kind::Document))
+        .take();
+    let seen: Vec<(i64,)> = connection.fetch_all(&seen).await?;
+    Ok(seen.into_iter().map(|(id,)| id).collect())
+}
+
 /// Looks for files with this content among the originals and the archive files
 /// of all versions, also in the trash. The document with the latest date is the
 /// first one.
