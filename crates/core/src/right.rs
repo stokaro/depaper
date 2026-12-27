@@ -14,7 +14,7 @@ pub enum Action {
 impl Action {
     pub const ALL: [Self; 4] = [Self::Add, Self::Change, Self::Delete, Self::View];
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::View => "view",
             Self::Add => "add",
@@ -147,6 +147,15 @@ const PARTS: [(&str, &[&str]); 13] = [
 ];
 
 const SINGLE: [&str; 2] = ["view_global_statistics", "view_system_monitoring"];
+
+/// The parts with their types.
+pub(crate) fn kinds() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let kinds = |(part, types): &(&'static str, &'static [&'static str])| {
+        let part = *part;
+        types.iter().map(move |name| (part, *name))
+    };
+    PARTS.iter().flat_map(kinds)
+}
 
 /// All permissions of a superuser with their parts, in the order of the lists
 /// in the API.

@@ -6,3 +6,46 @@
   steps:
     - run: document_exporter ../export
     - files: export
+
+# Each of the next ones deletes what the one before has written.
+- case: names and folders of the format
+  version: 10
+  steps:
+    - run: document_exporter ../export -d -f -p -na
+    - files: export
+
+- case: one manifest for each document
+  version: 10
+  steps:
+    - run: document_exporter ../export -d -sm -nt -cj
+    - files: export
+    - run: document_exporter ../export --delete --split-manifest --no-thumbnail --compare-checksums
+    - files: export
+
+- case: records
+  version: 10
+  steps:
+    - run: document_exporter ../export -d
+    - records: export
+
+- case: records of each document
+  version: 10
+  steps:
+    - run: document_exporter ../export -d -sm
+    - records: export
+
+- case: only the data
+  version: 10
+  steps:
+    - run: document_exporter ../export -d --data-only --no-progress-bar --batch-size 2
+    - files: export
+
+- case: wrong calls
+  version: 10
+  steps:
+    - run: document_exporter ../no-such-folder
+    - run: document_exporter ../export -z -c
+    - run: document_exporter ../export --zip-compression stored
+    - run: document_exporter ../export --no-such-option
+    - run: document_exporter
+    - files: export

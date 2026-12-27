@@ -2,25 +2,8 @@
 
 use std::ffi::OsStr;
 
-use depaper_storage::is_removal_name;
+use depaper_storage::{COMPANION, SYSTEM_FILES, SYSTEM_FOLDERS, is_removal_name};
 use fancy_regex::Regex;
-
-/// Files that systems and programs put into every folder.
-const FILES: [&str; 4] = [".DS_Store", ".DS_STORE", "desktop.ini", "Thumbs.db"];
-
-/// macOS writes such a file beside each document on a network share.
-const COMPANION: &str = "._";
-
-/// Folders of sync tools, storage servers and systems.
-const FOLDERS: [&str; 7] = [
-    ".stfolder",
-    ".stversions",
-    ".localized",
-    "@eaDir",
-    ".Spotlight-V100",
-    ".Trashes",
-    "__MACOSX",
-];
 
 #[derive(Clone, Debug)]
 pub struct Choice {
@@ -75,7 +58,8 @@ impl Choice {
             return Verdict::Something;
         }
         let name = name.to_string_lossy();
-        if !self.has_ending(&name) || FILES.contains(&&*name) || name.starts_with(COMPANION) {
+        if !self.has_ending(&name) || SYSTEM_FILES.contains(&&*name) || name.starts_with(COMPANION)
+        {
             return Verdict::Something;
         }
         for pattern in &self.patterns {
@@ -106,7 +90,7 @@ impl Choice {
     pub(crate) fn takes_folder(&self, name: &OsStr) -> bool {
         let is_ignored = |own: &str| name == own;
         self.is_recursive
-            && !FOLDERS.into_iter().any(is_ignored)
+            && !SYSTEM_FOLDERS.into_iter().any(is_ignored)
             && !self.folders.iter().any(|own| is_ignored(own))
     }
 }

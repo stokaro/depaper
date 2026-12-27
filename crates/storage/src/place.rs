@@ -79,11 +79,22 @@ impl<'a> Place<'a> {
 
     /// The same, and creates the folders that are missing below the root.
     pub fn create_folder(&self) -> Result<File, Error> {
+        self.create_folder_with(0o777)
+    }
+
+    /// The mask of the process takes its part of the mode.
+    pub fn create_folder_with(&self, mode: u32) -> Result<File, Error> {
+        #[allow(
+            clippy::useless_conversion,
+            clippy::cast_possible_truncation,
+            reason = "not on every system"
+        )]
+        let mode = Mode::from_raw_mode(mode as rustix::fs::RawMode);
         let mut folder = self.open_first(0)?;
         for depth in 0..self.folders.len() {
             let mut next = self.step(&folder, depth);
             if next.as_ref().is_err_and(|errno| *errno == Errno::NOENT) {
-                match mkdirat(&folder, self.folders[depth], Mode::from(0o777)) {
+                match mkdirat(&folder, self.folders[depth], mode) {
                     // Another program can be faster. The next step looks at it.
                     Ok(()) | Err(Errno::EXIST) => {}
                     Err(errno) => return Err(Error::at(self.path_of(depth), errno)),

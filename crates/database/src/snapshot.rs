@@ -1,7 +1,10 @@
 use futures_util::TryStreamExt;
 use futures_util::stream::BoxStream;
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{AssertSqlSafe, Connection as _, MySqlConnection, PgConnection, SqliteConnection};
+use sqlx::{
+    AssertSqlSafe, ConnectOptions as _, Connection as _, MySqlConnection, PgConnection,
+    SqliteConnection,
+};
 
 use crate::connection::{
     connect_error, mariadb_connection, postgres_connection, settle_encryption,
@@ -27,7 +30,10 @@ impl Snapshot {
                 let options = SqliteConnectOptions::new()
                     .filename(file)
                     .read_only(true)
-                    .busy_timeout(*timeout);
+                    .busy_timeout(*timeout)
+                    // The time of a statement has the work of the caller in it, so it would
+                    // look slow.
+                    .disable_statement_logging();
                 let first = SqliteConnection::connect_with(&options).await;
                 let mut connection = first.map_err(|source| connect_error(settings, source))?;
                 // The first query reads the head of the file.

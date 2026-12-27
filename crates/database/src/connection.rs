@@ -13,8 +13,9 @@ use sqlx::pool::{PoolConnection, PoolOptions};
 use sqlx::postgres::{PgConnectOptions, PgRow, PgSslMode};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
 use sqlx::{
-    AssertSqlSafe, Connection as _, FromRow, MySql, MySqlConnection, MySqlPool, PgConnection,
-    PgPool, Postgres, Row as _, SqlSafeStr as _, Sqlite, SqliteConnection, SqlitePool,
+    AssertSqlSafe, ConnectOptions as _, Connection as _, FromRow, MySql, MySqlConnection,
+    MySqlPool, PgConnection, PgPool, Postgres, Row as _, SqlSafeStr as _, Sqlite, SqliteConnection,
+    SqlitePool,
 };
 
 use tokio::sync::Semaphore;
@@ -736,12 +737,14 @@ fn mariadb_options(server: &ServerSettings) -> MySqlConnectOptions {
 }
 
 /// Opens a connection that does not belong to a pool. An older server is refused,
-/// before anybody uses a setting that it does not know.
+/// before anybody uses a setting that it does not know. The log has no slow statements of it:
+/// somebody waits for a lock with it, or reads many rows, and does other work between two.
 pub(crate) async fn postgres_connection(
     settings: &DatabaseSettings,
     server: &ServerSettings,
 ) -> Result<PgConnection, Error> {
-    let first = first_connection::<Postgres>(server, &postgres_options(server)).await;
+    let options = postgres_options(server).disable_statement_logging();
+    let first = first_connection::<Postgres>(server, &options).await;
     let mut first = first.map_err(|source| connect_error(settings, source))?;
     let version: String = sqlx::query_scalar("SHOW server_version")
         .fetch_one(&mut first)
@@ -759,7 +762,8 @@ pub(crate) async fn mariadb_connection(
     settings: &DatabaseSettings,
     server: &ServerSettings,
 ) -> Result<MySqlConnection, Error> {
-    let first = first_connection::<MySql>(server, &mariadb_options(server)).await;
+    let options = mariadb_options(server).disable_statement_logging();
+    let first = first_connection::<MySql>(server, &options).await;
     let mut first = first.map_err(|source| connect_error(settings, source))?;
     let version: String = sqlx::query_scalar("SELECT VERSION()")
         .fetch_one(&mut first)

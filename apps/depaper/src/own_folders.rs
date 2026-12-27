@@ -93,6 +93,52 @@ pub fn check(
     Ok(())
 }
 
+/// Fails if an export into this folder would harm the files of Depaper or of a user. With
+/// `deletes`, everything else in the folder goes, so nothing of value may be in it or above it.
+pub fn check_export(settings: &Settings, target: &Path, deletes: bool) -> anyhow::Result<()> {
+    let real = resolved(target);
+    let is_in = |own: &Path| real.starts_with(own);
+    let has = |own: &Path| own.starts_with(&real);
+    for Own {
+        setting,
+        folder: own,
+    } in all(settings)
+    {
+        let path = &own.path;
+        let own_real = resolved(path);
+        if real == own_real || own.is_closed && is_in(&own_real) {
+            bail!(
+                "{target:?} is a place for files of Depaper itself: {path:?} ({setting}); name \
+                 another folder for the export"
+            );
+        }
+        if deletes && (is_in(&own_real) || has(&own_real)) {
+            bail!(
+                "--delete would delete files of Depaper itself, because {target:?} and {path:?} \
+                 ({setting}) are in one another; name a folder that has only the export"
+            );
+        }
+    }
+    let consumption = &settings.directories.consumption;
+    let consumption_real = resolved(consumption);
+    let is_consumed =
+        real == consumption_real || settings.consumption.is_recursive && is_in(&consumption_real);
+    if is_consumed || deletes && (is_in(&consumption_real) || has(&consumption_real)) {
+        bail!(
+            "{target:?} and the folder for new documents {consumption:?} \
+             (PAPERLESS_CONSUMPTION_DIR) are in one another, so documents would be lost or \
+             imported again; name another folder for the export"
+        );
+    }
+    if let Some((media, file)) = archive_around(&real) {
+        bail!(
+            "{target:?} belongs to the archive in {media:?}, because it has the file {file}; name \
+             another folder for the export"
+        );
+    }
+    Ok(())
+}
+
 /// The folder of any archive, if this is a place for its documents, and the file
 /// that says so.
 fn archive_around(folder: &Path) -> Option<(&Path, &str)> {
@@ -206,6 +252,43 @@ mod tests {
         assert_eq!(place.check("", false), Ok(()));
         let error = place.check("", true).unwrap_err();
         assert!(error.contains("PAPERLESS_CONSUMER_RECURSIVE"), "{error}");
+    }
+
+    #[test]
+    fn an_export_needs_a_place_of_its_own() {
+        let place = Place::new();
+        let at = |name: &str| place.root.path().join(name);
+        fs::create_dir_all(at("consume/export")).unwrap();
+        symlink("media/documents/originals", at("link")).unwrap();
+        let mut settings = place.settings.clone();
+        settings.directories.consumption = at("consume");
+        let mut refuses = |folder: &str, is_recursive, deletes| {
+            settings.consumption.is_recursive = is_recursive;
+            check_export(&settings, &at(folder), deletes).is_err()
+        };
+        for never in [
+            "media",
+            "media/documents",
+            "media/documents/originals/2024",
+            "link",
+            "trash/2024",
+            "data",
+            "consume",
+        ] {
+            assert!(refuses(never, false, false), "{never}");
+        }
+        for only_without_deletion in ["", "media/export", "data/export", "consume/export"] {
+            assert!(
+                !refuses(only_without_deletion, false, false),
+                "{only_without_deletion}"
+            );
+            assert!(
+                refuses(only_without_deletion, false, true),
+                "{only_without_deletion}"
+            );
+        }
+        assert!(refuses("consume/export", true, false));
+        assert!(!refuses("export", true, true));
     }
 
     #[test]

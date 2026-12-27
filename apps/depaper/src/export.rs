@@ -1,0 +1,218 @@
+//! The command that writes the backup of an archive.
+
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, bail};
+use clap::Args;
+use depaper_core::{Export, ExportChoices, Exported, counted, escaped};
+use depaper_storage::MediaStore;
+
+use crate::commands::{Maintenance, Work};
+use crate::{VERSION, own_folders};
+
+/// How long the log waits at least before it says again how far the work is.
+const PAUSE: Duration = Duration::from_secs(10);
+
+/// Write all documents and all data to a folder, as a backup. The server can run meanwhile
+///
+/// The folder has the files of all documents, and one JSON file with everything else.
+/// paperless-ngx cannot import it. The next call only copies what is new. Without
+/// `--passphrase`, everybody who gets the files can read the stored passwords.
+///
+/// The exit code is 0 only if the export is complete and no file is damaged. Until an export
+/// is complete, the last one stays as it is.
+#[derive(Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "they are the options of the command"
+)]
+pub struct Exporter {
+    /// A folder that exists
+    target: PathBuf,
+    /// Compare originals and archive files by their content, and not only by size and time
+    #[arg(short, long)]
+    compare_checksums: bool,
+    /// Leave a JSON file as it is if nothing in it is new (also `-cj`)
+    #[arg(long)]
+    compare_json: bool,
+    /// Delete everything in the folder that is not a part of the export
+    #[arg(short, long)]
+    delete: bool,
+    /// Use the names and folders of the filename format
+    #[arg(short = 'f', long)]
+    use_filename_format: bool,
+    /// Leave out the archive files (also `-na`)
+    #[arg(long)]
+    no_archive: bool,
+    /// Leave out the thumbnails (also `-nt`)
+    #[arg(long)]
+    no_thumbnail: bool,
+    /// Use one folder for each kind of file
+    #[arg(short = 'p', long)]
+    use_folder_prefix: bool,
+    /// Write one JSON file for each document (also `-sm`)
+    #[arg(long)]
+    split_manifest: bool,
+    /// Write one ZIP file. Depaper cannot do this yet
+    #[arg(short, long)]
+    zip: bool,
+    /// The name of the ZIP file (also `-zn`)
+    #[arg(long, value_name = "NAME")]
+    zip_name: Option<String>,
+    /// How the ZIP file is compressed
+    #[arg(long, value_name = "METHOD")]
+    zip_compression: Option<String>,
+    /// How much the ZIP file is compressed
+    #[arg(long, value_name = "NUMBER", allow_negative_numbers = true)]
+    zip_compression_level: Option<i32>,
+    /// Write only the JSON files
+    #[arg(long)]
+    data_only: bool,
+    /// Encrypt the stored passwords. Depaper cannot do this yet
+    #[arg(long, value_name = "TEXT")]
+    passphrase: Option<String>,
+    /// How many documents are read at once
+    #[arg(long, value_name = "NUMBER", default_value_t = 500, value_parser = clap::value_parser!(u32).range(1..=100_000))]
+    batch_size: u32,
+    /// Do not show how many files are done
+    #[arg(long)]
+    no_progress_bar: bool,
+}
+
+impl Exporter {
+    /// Refuses what this version cannot do. A backup must not be silently another one than the
+    /// one that somebody wants.
+    fn check(&self) -> anyhow::Result<()> {
+        let issue = |number: u16| format!("https://github.com/stokaro/depaper/issues/{number}");
+        if self.passphrase.is_some() {
+            bail!(
+                "Depaper cannot encrypt an export yet, and nothing was written; {} is about it",
+                issue(213)
+            );
+        }
+        if self.zip && (self.compare_checksums || self.compare_json) {
+            bail!("--zip works neither with --compare-checksums nor with --compare-json");
+        }
+        let has_compression =
+            self.zip_compression.is_some() || self.zip_compression_level.is_some();
+        if has_compression && !self.zip {
+            bail!("--zip-compression and --zip-compression-level need --zip");
+        }
+        if self.zip {
+            bail!(
+                "Depaper cannot write a ZIP file yet, and nothing was written; {} is about it; \
+                 without --zip, the export is a folder",
+                issue(534)
+            );
+        }
+        Ok(())
+    }
+
+    fn choices(&self) -> ExportChoices {
+        ExportChoices {
+            compare_checksums: self.compare_checksums,
+            compare_json: self.compare_json,
+            delete: self.delete,
+            use_filename_format: self.use_filename_format,
+            no_archive: self.no_archive,
+            no_thumbnail: self.no_thumbnail,
+            use_folder_prefix: self.use_folder_prefix,
+            split_manifest: self.split_manifest,
+            data_only: self.data_only,
+            batch_size: self.batch_size,
+        }
+    }
+}
+
+impl Maintenance for Exporter {
+    const NAME: &'static str = "document_exporter";
+
+    const SHORT: &'static [(&'static str, &'static str)] = &[
+        ("-cj", "--compare-json"),
+        ("-na", "--no-archive"),
+        ("-nt", "--no-thumbnail"),
+        ("-sm", "--split-manifest"),
+        ("-zn", "--zip-name"),
+    ];
+
+    async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
+        self.check()?;
+        let settings = work.settings;
+        own_folders::check_export(settings, &self.target, self.delete)?;
+        let target = std::path::absolute(&self.target).context("the folder has no name")?;
+        let shown = escaped(target.display());
+        let export = Export {
+            database: settings.database.clone(),
+            media: MediaStore::open(&settings.directories.media)?,
+            target,
+            choices: self.choices(),
+            version: VERSION,
+        };
+        let last = Cell::new(Instant::now());
+        let show = |done: u64, all: u64| {
+            if !self.no_progress_bar && last.get().elapsed() >= PAUSE {
+                last.set(Instant::now());
+                tracing::info!("{done} of {all} files are done");
+            }
+        };
+        let archive = work.archive;
+        let prepare = async { Ok(archive.export(export, &show).await?) };
+        let left = format!("the last export in {shown} is as it was");
+        let prepared = work.unless_stopped(prepare, &left).await?;
+        let exported = prepared.publish().await?;
+        if exported.missing > 0 {
+            bail!("the export in {shown} is not complete, for the reasons above");
+        }
+        tracing::info!("the export in {shown} is complete: {}", summary(exported));
+        if exported.problems > 0 {
+            let problems = counted(problems(exported), "problem");
+            bail!("the export in {shown} is there, but somebody has to look at {problems} above");
+        }
+        Ok(())
+    }
+}
+
+fn problems(exported: Exported) -> usize {
+    usize::try_from(exported.problems).unwrap_or(usize::MAX)
+}
+
+fn summary(exported: Exported) -> String {
+    let Exported {
+        documents,
+        copied,
+        unchanged,
+        deleted,
+        ..
+    } = exported;
+    let counted = |count: u64, what| counted(usize::try_from(count).unwrap_or(usize::MAX), what);
+    let mut text = format!(
+        "{}, {} copied and {unchanged} unchanged",
+        counted(documents, "document"),
+        counted(copied, "file")
+    );
+    if deleted > 0 {
+        text += &format!(", and {} deleted", counted(deleted, "old file"));
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_result_names_only_what_has_happened() {
+        let mut exported = Exported {
+            documents: 1,
+            copied: 2,
+            unchanged: 3,
+            ..Exported::default()
+        };
+        let text = "1 document, 2 files copied and 3 unchanged";
+        assert_eq!(summary(exported), text);
+        exported.deleted = 1;
+        assert_eq!(summary(exported), format!("{text}, and 1 old file deleted"));
+    }
+}

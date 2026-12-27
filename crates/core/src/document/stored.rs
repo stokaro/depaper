@@ -271,7 +271,7 @@ pub(crate) fn without_lost(lost_files: Option<&str>, folder: Folder) -> Option<S
 
 /// The date, the correspondent and the title, without the characters that a
 /// file system does not allow.
-pub(super) fn file_name(
+pub(crate) fn file_name(
     created: Date,
     correspondent: Option<&str>,
     title: &str,
