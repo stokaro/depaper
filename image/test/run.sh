@@ -836,15 +836,17 @@ test_needs_little_memory() {
     upload little "$documents/scan-long.pdf"
     equal "the import" success "$(imported little)"
     sleep 3
-    # VmRSS is the sum of the two others: what the server holds, and the pages of its files,
-    # which Linux can drop at any time. #477 finds out what they need, and gives RssAnon a
-    # limit of its own.
-    local status memory
+    # RssAnon is what the server holds. RssFile are the pages of the program file that it has
+    # used. Linux can drop them at any time, and they grow with each function of Depaper. So
+    # the first one has the strict limit, and VmRSS, the sum, one that only finds a jump.
+    local status memory held
     status=$(inside little cat "/proc/$(processes little "^[^ ]*depaper serve")/status")
     grep -E "^(VmRSS|RssAnon|RssFile):" <<<"$status"
     memory=$(sed -n "s/^VmRSS:[^0-9]*\([0-9]*\).*/\1/p" <<<"$status")
     echo "the server has $((memory / 1024)) MB"
-    [ "$memory" -lt 88000 ] || fail "the server has $((memory / 1024)) MB"
+    [ "$memory" -lt 100000 ] || fail "the server has $((memory / 1024)) MB"
+    held=$(sed -n "s/^RssAnon:[^0-9]*\([0-9]*\).*/\1/p" <<<"$status")
+    [ "$held" -lt 32000 ] || fail "the server holds $((held / 1024)) MB"
 
     start small --memory 180m --memory-swap 180m --env PAPERLESS_THREADS_PER_WORKER=4
     healthy small
