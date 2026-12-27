@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use depaper_processing::{Error, InstallationError, Preview, Processing, Programs, Source, Stop};
 
-use crate::common::{PROCESSING, always, folder, process, processing, sample, settings};
+#[cfg(target_os = "linux")]
+use crate::common::process;
+use crate::common::{PROCESSING, always, folder, processing, sample, settings};
 #[cfg(target_os = "linux")]
 use crate::threads;
 

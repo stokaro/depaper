@@ -31,10 +31,11 @@ impl MountTable {
         poll(&mut table, Some(&now)).is_err() || !table[0].revents().is_empty()
     }
 
-    /// `poll` has nothing to say about a usual file.
+    /// An unbound socket has no events. A regular file can report POLLPRI on macOS.
     #[cfg(test)]
     pub fn that_is_quiet() -> Self {
-        Self(Some(tempfile::tempfile().unwrap()))
+        let socket = std::os::unix::net::UnixDatagram::unbound().unwrap();
+        Self(Some(std::os::fd::OwnedFd::from(socket).into()))
     }
 
     /// The other side of this pipe is closed, and `poll` says it each time.

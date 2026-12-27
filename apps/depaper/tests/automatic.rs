@@ -873,7 +873,9 @@ async fn suggestions_do_not_wait_for_slow_rules() {
 #[tokio::test]
 async fn a_training_that_fails_or_stops_keeps_the_old_model() {
     let database = TestDatabase::create(depaper_database::System::Sqlite).await;
-    let mut learner = Learner::new(database).await;
+    let learner = Learner::new(database).await;
+    #[cfg(target_os = "linux")]
+    let mut learner = learner;
     learner.topics().await;
     learner.learn().await;
     let before = learner.state();

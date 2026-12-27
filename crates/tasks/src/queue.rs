@@ -450,13 +450,11 @@ impl<W: Work> Queue<W> {
     /// The kinds of tasks for which this process has a free place. Some kinds have
     /// [places of their own](Kind::own_places).
     fn kinds_with_place(&self) -> Vec<Kind> {
-        let count = |is_it: &dyn Fn(Kind) -> bool| {
-            let running = self.kinds.values();
-            running.filter(|kind| is_it(**kind)).count()
-        };
-        let usual = count(&|kind| kind.own_places().is_none());
+        let running = || self.kinds.values();
+        let usual = running().filter(|kind| kind.own_places().is_none());
+        let usual = usual.count();
         let has_place = |kind: &Kind| match kind.own_places() {
-            Some(places) => count(&|running| running == *kind) < places,
+            Some(places) => running().filter(|other| *other == kind).count() < places,
             None => usual < self.limits.at_once,
         };
         let kinds = self.work.kinds().iter().copied();
@@ -600,15 +598,10 @@ impl<W: Work> Supervisor<W> {
             async move { work.run(running).await }.in_current_span()
         });
         let time_limit = Cause::TimeLimit(self.limits.time);
-        let is_over = async {
-            match task.kind.has_no_time_limit() {
-                true => std::future::pending().await,
-                false => sleep_until(start + self.limits.time).await,
-            }
-        };
+        let has_limit = !task.kind.has_no_time_limit();
         let cause = tokio::select! {
             end = &mut run => Err(end),
-            () = is_over => Ok(time_limit),
+            () = sleep_until(start + self.limits.time), if has_limit => Ok(time_limit),
             () = self.held.clone().lost(self.limits.patience.own_lock) => Ok(Cause::DatabaseLost),
             () = async { _ = server_end.wait_for(|end| *end).await } => Ok(Cause::ServerEnded),
         };

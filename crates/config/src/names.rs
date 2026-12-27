@@ -250,7 +250,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_EMAIL_TASK_CRON"),
     used("PAPERLESS_TRAIN_TASK_CRON"),
     planned("PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON", 206).checked::<Schedule>(),
-    planned("PAPERLESS_SANITY_TASK_CRON", 146).checked::<Schedule>(),
+    used("PAPERLESS_SANITY_TASK_CRON"),
     used("PAPERLESS_EMPTY_TRASH_TASK_CRON"),
     planned("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON", 188).checked::<Schedule>(),
     planned("PAPERLESS_LLM_INDEX_TASK_CRON", 211).checked::<Schedule>(),

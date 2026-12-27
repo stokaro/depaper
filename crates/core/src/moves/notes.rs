@@ -346,6 +346,51 @@ pub(crate) fn all_names(
         .collect()
 }
 
+/// The files in the text of a note, with both names of each.
+fn on_their_way(document: i64, note: Option<String>) -> impl Iterator<Item = (i64, FilePlace)> {
+    let note = note.and_then(|note| read_text::<Note>(document, &note));
+    let files = note.into_iter().flat_map(|note| note.files);
+    files.flat_map(|file| file.places().map(move |place| (file.version, place)))
+}
+
+/// The names that the files of this version can have at this moment, because they are on their
+/// way.
+///
+/// A name that only stays for another program is not one of them: the server opens the file under
+/// the name in the database, and a good copy at the old place does not help it.
+pub(crate) async fn names_on_the_way(
+    connection: &mut Connection,
+    document: i64,
+    version: i64,
+) -> Result<Vec<FilePlace>, Error> {
+    let note = Query::select()
+        .column(Alias::new("note"))
+        .from(Alias::new(TABLE))
+        .and_where(Expr::col(Alias::new("document_id")).eq(document))
+        .take();
+    let note: Option<(Option<String>,)> = connection.fetch_optional(&note).await?;
+    let names = on_their_way(document, note.and_then(|(note,)| note));
+    let names = names.filter(|(of, _)| *of == version);
+    Ok(names.map(|(_, place)| place).collect())
+}
+
+/// Every name of a file that the notes have: those on their way, and those that have to stay for
+/// now.
+pub(crate) async fn all_places(connection: &mut Connection) -> Result<Vec<FilePlace>, Error> {
+    let rows = Query::select()
+        .columns(["document_id", "note", "old_names"].map(Alias::new))
+        .from(Alias::new(TABLE))
+        .take();
+    let rows: Vec<(i64, Option<String>, Option<String>)> = connection.fetch_all(&rows).await?;
+    let mut places = Vec::new();
+    for (document, note, old_names) in rows {
+        places.extend(on_their_way(document, note).map(|(_, place)| place));
+        let old = old_names.and_then(|names| read_text::<Vec<OldName>>(document, &names));
+        places.extend(old.into_iter().flatten().map(|old| old.place()));
+    }
+    Ok(places)
+}
+
 /// A name of a file that is not the one in the database: the file is on its way,
 /// or the name has to stay for now.
 #[derive(Clone, Debug, PartialEq, Eq)]

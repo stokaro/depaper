@@ -1,6 +1,7 @@
 //! Tables of OpenDocument: what must not be lost, and files that somebody made to
 //! hurt the server.
 
+#[cfg(target_os = "linux")]
 use std::path::Path;
 
 use depaper_processing::Missing;
@@ -8,9 +9,11 @@ use depaper_test_documents::office::{OfficeDocument, pack};
 use depaper_test_documents::open;
 
 use crate::common::*;
+#[cfg(target_os = "linux")]
+use crate::office::Trap;
 use crate::office::{
-    Trap, WRITTEN, assert_archive_has, assert_properties, convert, lost, missing_fonts, office,
-    pictures, unseen,
+    WRITTEN, assert_archive_has, assert_properties, convert, lost, missing_fonts, office, pictures,
+    unseen,
 };
 
 pub const ODS: &str = "application/vnd.oasis.opendocument.spreadsheet";
@@ -90,6 +93,7 @@ fn what_a_table_loses_has_a_line() {
 }
 
 /// Tables that name something outside of the file.
+#[cfg(target_os = "linux")]
 pub fn lures(secret: &Path) -> Vec<Trap> {
     let secret = format!("file://{}", secret.display());
     let server = "http://127.0.0.1:9/table.ods";
