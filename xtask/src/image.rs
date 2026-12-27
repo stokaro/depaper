@@ -95,6 +95,9 @@ const WEB: [&str; 13] = [
 /// Only the icons for a home screen are PNG files. Such a file at another place, for
 /// example of a package, does not belong into the image.
 const WEB_ICONS: &str = "/web/icons/";
+/// Only the texts of the interface are JSON. Such a file at another place, for
+/// example of a package, does not belong into the image.
+const WEB_TEXTS: &str = "/assets/texts/";
 
 /// Says why a license is not allowed.
 pub fn check_license(text: &str) -> Result<()> {
@@ -357,6 +360,7 @@ fn is_for_the_web(path: &Path) -> bool {
     };
     match path.extension().and_then(|kind| kind.to_str()) {
         Some("png") => path.to_string_lossy().contains(WEB_ICONS),
+        Some("json") => path.to_string_lossy().contains(WEB_TEXTS),
         Some(kind) => WEB.contains(&kind),
         None => {
             let name = path.file_name().and_then(|name| name.to_str());
@@ -557,6 +561,9 @@ mod tests {
             ("tool.so", false),
             ("lib/web/icons/192.png", true),
             ("lib/web/assets/192.png", false),
+            ("web/assets/texts/1/de/start.json", true),
+            ("web/assets/texts/1/de/start.json.gz", true),
+            ("web/package.json", false),
         ] {
             assert_eq!(is_for_the_web(Path::new(name)), is_allowed, "{name}");
         }
