@@ -1,11 +1,12 @@
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::time::Duration;
 
 use sqlx::{AssertSqlSafe, Connection as _, Executor, MySqlConnection, PgConnection};
 use tokio::task::spawn_blocking;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use crate::connection::{Link, Pool};
@@ -19,6 +20,12 @@ const ANSWER: Duration = Duration::from_secs(10);
 /// its lock with it. A process that ends closes its connection at once. This is
 /// for a computer that loses its power or its network.
 const SILENCE: Duration = Duration::from_mins(1);
+
+/// How often [`Presence::alone`] keeps its lock, how often it tries to get it, and the
+/// pause between two of these.
+const KEEP: Duration = Duration::from_secs(2);
+const TRIES: usize = 5;
+const PAUSE: Duration = Duration::from_millis(100);
 
 /// What follows the name of the database file in the name of a lock file.
 const EXTENSION: &str = "process-";
@@ -52,6 +59,25 @@ enum Holder {
     MariaDb(MySqlConnection),
 }
 
+/// A work that only one process of an installation does at a moment: its kind, and the
+/// ID of the object if each object has a work of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Purpose(pub u8, pub i64);
+
+impl Purpose {
+    /// Some databases have the locks of all installations in one place, so the number
+    /// of the installation is a part of it.
+    async fn id(self, database: &Database) -> Result<Uuid, Error> {
+        let installation = crate::installation(database).await?;
+        let id = installation.and_then(|found| Uuid::try_parse(&found.uuid).ok());
+        let (high, low) = id.unwrap_or_default().as_u64_pair();
+        // PostgreSQL gets only the high half. No table has so many rows that an ID
+        // reaches the last eight bits.
+        let own = u64::from(self.0) << 56 ^ self.1.cast_unsigned();
+        Ok(Uuid::from_u64_pair(high ^ own, low))
+    }
+}
+
 impl Presence {
     /// Chooses the number of this process and takes the lock.
     pub async fn announce(database: &Database) -> Result<Self, Error> {
@@ -79,6 +105,54 @@ impl Presence {
 
     pub fn id(&self) -> Uuid {
         self.id
+    }
+
+    /// Does the work only if no other process of the installation does the same work
+    /// now. Otherwise the result is nothing.
+    ///
+    /// The lock saves work, and is no promise: a process that loses its connection to
+    /// the database goes on, and another one can begin. On a server, it needs a
+    /// connection of its own.
+    pub async fn alone<T>(
+        database: &Database,
+        purpose: Purpose,
+        work: impl Future<Output = T>,
+    ) -> Result<Option<T>, Error> {
+        let mut presence = Self {
+            database: database.clone(),
+            id: purpose.id(database).await?,
+            holder: None,
+        };
+        // Another process can look at the lock file in this moment.
+        for _ in 0..TRIES {
+            presence.keep().await?;
+            if presence.holder.is_some() {
+                break;
+            }
+            sleep(PAUSE).await;
+        }
+        if presence.holder.is_none() {
+            return Ok(None);
+        }
+        let mut work = pin!(work);
+        loop {
+            tokio::select! {
+                result = &mut work => return Ok(Some(result)),
+                () = sleep(KEEP) => {}
+            }
+            tokio::select! {
+                result = &mut work => return Ok(Some(result)),
+                kept = presence.keep() => if let Err(error) = kept {
+                    tracing::debug!("the lock of a work is lost: {error}");
+                }
+            }
+        }
+    }
+
+    /// Whether somebody does this work [alone](Self::alone) now.
+    pub async fn is_in_work(database: &Database, purpose: Purpose) -> Result<bool, Error> {
+        let id = purpose.id(database).await?;
+        Ok(!Self::is_gone(database, id).await?)
     }
 
     /// Says to the server that the process is there, and takes the lock again if

@@ -84,10 +84,23 @@ impl Kind {
         matches!(self, Self::ConsumeFile | Self::ReprocessDocument)
     }
 
-    /// Whether the work has a place of its own beside the usual ones. It can take many
-    /// minutes and has a low priority, so no upload waits for it, and it waits for none.
-    pub fn runs_aside(self) -> bool {
-        self == Self::TrainClassifier
+    /// How many places of its own the work has beside the usual ones, if it has any. No
+    /// upload waits for it, and it waits for none.
+    pub fn own_places(self) -> Option<usize> {
+        match self {
+            // It can take many minutes, and has a low priority.
+            Self::TrainClassifier => Some(1),
+            // It needs the network and only a little of the computer. The second one can say
+            // that the first one works already.
+            Self::MailFetch => Some(2),
+            _ => None,
+        }
+    }
+
+    /// Whether the work can take as long as it needs. A mail server can be slow, and there
+    /// can be many accounts.
+    pub fn has_no_time_limit(self) -> bool {
+        self == Self::MailFetch
     }
 
     /// Whether everything else goes first. The document is there already, and there

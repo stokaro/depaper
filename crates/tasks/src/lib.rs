@@ -37,7 +37,7 @@ mod schedule;
 mod task;
 
 pub use error::Error;
-pub use jobs::Jobs;
+pub use jobs::{Jobs, is_new_job};
 pub use key::{Key, Known};
 pub use names::{Kind, Status, Trigger};
 pub use outcome::{Cause, Failure, Outcome, Unfinished};

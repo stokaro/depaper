@@ -2,8 +2,8 @@
 
 mod common;
 
-use common::TestDatabase;
-use depaper_database::{Database, Presence, System};
+use common::{TestDatabase, prepare, ptah};
+use depaper_database::{Database, Presence, Purpose, System};
 use uuid::Uuid;
 
 /// Ends the connections of all processes, or removes their lock files.
@@ -37,6 +37,35 @@ on_every_system! {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         assert!(Presence::is_gone(&database, id).await.unwrap());
+    }
+
+    async fn only_one_process_does_a_work(raw: TestDatabase) {
+        let database = prepare(&raw.settings, &ptah().await, "0").await.unwrap();
+        let other = Database::connect(&raw.settings).await.unwrap();
+        let (end, ended) = tokio::sync::oneshot::channel();
+        let first = tokio::spawn(async move {
+            Presence::alone(&database, Purpose(1, 2), async { ended.await.unwrap() }).await.unwrap()
+        });
+        // Until the first one works.
+        let start = std::time::Instant::now();
+        while Presence::alone(&other, Purpose(1, 2), async {}).await.unwrap().is_some() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(30));
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        // It has to say more than once that it is there.
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        assert_eq!(Presence::alone(&other, Purpose(1, 2), async { 7 }).await.unwrap(), None);
+        assert!(Presence::is_in_work(&other, Purpose(1, 2)).await.unwrap());
+        for free in [Purpose(2, 2), Purpose(1, 3), Purpose(1, 0), Purpose(3, 0)] {
+            assert!(!Presence::is_in_work(&other, free).await.unwrap(), "{free:?}");
+            assert_eq!(Presence::alone(&other, free, async { 7 }).await.unwrap(), Some(7));
+        }
+        end.send(3).unwrap();
+        assert_eq!(first.await.unwrap(), Some(3));
+        // A server can need a moment until it sees the end of a connection.
+        while Presence::alone(&other, Purpose(1, 2), async {}).await.unwrap().is_none() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(60));
+        }
     }
 
     async fn a_lost_lock_comes_back(test: TestDatabase) {

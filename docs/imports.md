@@ -1,6 +1,6 @@
 # Imports
 
-Every new document comes into the archive in the same way, whatever brings its file. The upload endpoint and the [consumption folder](#the-consumption-folder) use it today. The files of [mails](mail.md#how-a-mail-comes-in) will come in this way too, when the server fetches them ([#125](https://github.com/stokaro/depaper/issues/125)). This page has the rules for users and administrators first, and then what a developer needs for a new source.
+Every new document comes into the archive in the same way, whatever brings its file. The upload endpoint, the [consumption folder](#the-consumption-folder) and the [mails](mail.md#how-a-mail-comes-in) of an account use it. This page has the rules for users and administrators first, and then what a developer needs for a new source.
 
 ## What an import does
 
@@ -83,7 +83,7 @@ The conversion of a long file is the smaller part of its import. On one processo
 
 A mail is a file that begins with the header of a mail, for example with `From:` or `Received:`. With the ending `.eml`, the header can begin with any line, and it must have a `From:`. A file with the mails of a whole folder is refused. The document gets the words of the mail as its text, and a PDF with its pages.
 
-- **The text** has the subject, the sender, the recipients, and the names and sizes of the attachments, then the words of the HTML and the plain text. The labels, for example `Subject:`, are always English, because workflows and searches can depend on them.
+- **The text** has the subject, the sender, the recipients, and the names and sizes of the attachments, then the words of the HTML and the plain text. The labels, for example `Subject:`, are always English, because workflows and searches can depend on them. This form was observed on a running paperless-ngx v3.6.3 ([#117](https://github.com/stokaro/depaper/issues/117)), and it must stay as it is.
 - **The pages** are A4. The first part shows the header and the plain text, with links for the addresses in it. The second part shows the HTML of the mail with the pictures that came with it. A column beside several rows that is longer than a page moves these rows down, so that nothing of it is lost. `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` [changes the parts and their order](settings.md#imports). A mail without HTML shows its text with each value.
 - **The attachments** stay in the original. Depaper names them and does not open them. A part without a name has only its size, for example a picture in the text. Signatures, invitations without a name and other parts for programs are not in the list.
 - **The date** is the day in the header, in the time zone of the server. A header without a time zone counts in the one of the server. If the header has no date that Depaper can read, it is the day of the import.

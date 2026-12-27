@@ -55,7 +55,8 @@ struct TurnedOn {
     recovery_codes: Option<Vec<String>>,
 }
 
-struct Nothing;
+/// The content of a request that needs none.
+pub(super) struct Nothing;
 
 impl Input for Nothing {
     fn name() -> String {

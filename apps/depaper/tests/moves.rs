@@ -756,37 +756,46 @@ async fn look_again(world: &World) {
     world.test.change::<Correspondent>(id, input).await;
 }
 
-/// Nobody can move any file now, and that passes.
+/// Nobody can move any file now, and that passes. Each change says why, however often
+/// the worker tries it again in the meantime.
 #[tokio::test]
 async fn a_folder_that_nobody_can_lock_only_lets_the_moves_wait() {
     let log = Log::start();
     let world = World::new(sqlite().await, "{{ title }}").await;
-    let (one, other) = (
+    let (one, other, first) = (
         world.add("One", "1.pdf").await,
         world.add("Other", "2.pdf").await,
+        world.add("First", "3.pdf").await,
     );
+    // Then the first look of the worker is over. It could find a mark before the
+    // request comes, and say the reason once more.
+    world.rename(first, "New first").await;
+    until("no mark is open", async || world.open().await == 0).await;
     let lock = world.files.root().join("media/media.lock");
     let _ = fs::remove_file(&lock);
     fs::create_dir(&lock).unwrap();
-    let start = Instant::now();
-    let reason = "the files of changed documents keep their names for now";
-    for id in [one, other] {
-        let before = log.lines(reason).len();
+    let reasons = || {
+        log.lines("the files of changed documents keep their names for now")
+            .len()
+    };
+    let rename = async |id: i64| {
+        let (start, before) = (Instant::now(), reasons());
         world.rename(id, &format!("New {id}")).await;
+        // Nobody waits for something that does not come. That would be five seconds.
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert!(reasons() > before, "{:?}", log.lines(""));
         assert_eq!(world.right(id).await.0, format!("{id}.pdf"));
-        assert!(
-            log.lines(reason).len() > before,
-            "rename {id}: {:?}",
-            log.lines("")
-        );
-    }
-    // Nobody waits for something that does not come.
-    assert!(start.elapsed() < Duration::from_secs(4));
+    };
+    rename(one).await;
+    let before = reasons();
+    look_again(&world).await;
+    until("another try", async || reasons() > before).await;
+    rename(other).await;
     assert_eq!(world.open().await, 2);
 
     // The first success brings the others along.
     fs::remove_dir(&lock).unwrap();
-    let last = world.add("Last", "3.pdf").await;
+    let last = world.add("Last", "4.pdf").await;
     world.rename(last, &format!("New {last}")).await;
     until("all marks are gone", async || world.open().await == 0).await;
     for id in [one, other, last] {

@@ -238,3 +238,50 @@ async fn the_settings_decide_about_authorities_and_internal_servers() {
     }
     assert_eq!(mails.heard().logins.len(), 1);
 }
+
+/// The one who shares an account does not share the right to fetch its mails.
+#[tokio::test]
+async fn a_fetch_is_for_the_owner_of_the_account() {
+    let password = random_password();
+    let mails = mail_server(Security::Off, &password).await;
+    let server = server(&[]).await;
+    let anna = server.user("anna", &CLERK).await;
+    let bert = server.user("bert", &CLERK).await;
+    let reader = server
+        .user("reader", &["view_mailaccount", "change_mailaccount"])
+        .await;
+    let admin = server.superuser("admin").await;
+    let own = stored(&anna, &account(&mails, 1, &password)).await;
+    let path = format!("{ACCOUNTS}{}/", own["id"]);
+    let process = format!("{path}process/");
+    let status = async |user: &User<'_>| {
+        let answer = user.send("POST", &process, json!({})).await;
+        answer.status.as_u16()
+    };
+    // For Bert, there is no such account.
+    assert_eq!(status(&bert).await, 404);
+    let everybody = json!({ "users": [bert.id, reader.id], "groups": [] });
+    let shared = json!({ "set_permissions": { "view": everybody, "change": everybody } });
+    anna.send("PATCH", &path, shared).await.ok();
+    assert_eq!(status(&bert).await, 403);
+    assert_eq!(status(&reader).await, 403);
+    for user in [&anna, &admin] {
+        let answer = user.send("POST", &process, json!({})).await;
+        assert_eq!(answer.ok(), &json!({ "result": "OK" }));
+    }
+    let free = json!({ "owner": null });
+    anna.send("PATCH", &path, free).await.ok();
+    assert_eq!(status(&bert).await, 200);
+    assert_eq!(status(&reader).await, 403);
+    let tasks = admin.get("/api/tasks/?ordering=date_created").await;
+    let tasks: Vec<_> = tasks.results().iter().collect();
+    assert_eq!(tasks.len(), 3);
+    for (task, owner) in tasks.into_iter().zip([anna.id, admin.id, bert.id]) {
+        assert_eq!(task["task_type"], "mail_fetch");
+        assert_eq!(task["trigger_source"], "manual");
+        assert_eq!(task["owner"], owner);
+        assert_eq!(task["input_data"], json!({ "account_ids": [own["id"]] }));
+    }
+    let missing = format!("{ACCOUNTS}4711/process/");
+    admin.send("POST", &missing, json!({})).await.refused(404);
+}

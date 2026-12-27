@@ -6,13 +6,14 @@
 //! lost or imported twice.
 //!
 //! After its import, a mail is deleted, moved or marked as its rule says, see
-//! [`action`]. Nothing starts all this yet: the schedule comes with #125.
+//! [`action`]. [`rounds`] has what the schedule, a request and the command start.
 
 mod action;
 mod choice;
 mod files;
 mod known;
 mod processed;
+mod rounds;
 mod row;
 mod run;
 
@@ -29,6 +30,7 @@ pub(crate) use row::{FileEnd, MailPart, PART, StoredFile, forget_validity, part_
 
 pub use self::action::Actions;
 pub use self::processed::ProcessedMail;
+pub use self::rounds::Round;
 use self::row::{Letter, MailEnd, Origin, Place, hold_origin, record, waiting};
 use self::run::Run;
 use crate::import::{Imports, blocking};
@@ -37,11 +39,15 @@ use crate::{
     Actor, Archive, Error, Kind, MailAccount, MailAccountInput, MailLogin, MailRule, reasons,
 };
 
-/// So many mails wait for their imports at most, and so many bytes. Then the fetch
-/// waits too. So a large mailbox does not fill the disk, and the file of a user
-/// does not wait behind thousands of mails.
+/// So many mails of an account wait for their imports at most, and so many bytes. Then
+/// the fetch ends, and another one goes on later. So a large mailbox does not fill the
+/// disk, and the file of a user does not wait behind thousands of mails.
 const MOST_WAITING: u64 = 100;
 const MOST_BYTES: u64 = 1 << 30;
+
+/// After this time, the next account has its turn. The imports can be as fast as the mail
+/// server, and then the other limits never come.
+const TURN: Duration = Duration::from_mins(1);
 
 const NO_LOGIN: &str = "the account has no password that Depaper can read, or no port that a server \
                         can have; enter them again";
@@ -53,6 +59,21 @@ pub struct Mailroom {
     mailboxes: Mailboxes,
     attempts: Attempts,
     pauses: &'static [Duration],
+    turn: Duration,
+    /// The accounts whose run is not at its end.
+    open: Arc<Mutex<HashMap<i64, Open>>>,
+}
+
+/// What the next fetch of an account has to know when this one stops in the middle of a
+/// run, because too many mails wait for their import.
+#[derive(Debug, Default)]
+struct Open {
+    taken: Taken,
+    /// Whether the run has found a file for the archive.
+    has_files: bool,
+    /// The rules and the numbers of the mails that had a problem. The next run tries them
+    /// again, and not each step of this one.
+    failed: HashSet<(i64, u32)>,
 }
 
 /// The mails of a rule for which the child process has ended without an answer, with the
@@ -81,6 +102,11 @@ pub struct Fetch {
     pub recognized: u64,
     /// Which rules had a problem, or the account. The text is for the log.
     pub problems: Vec<String>,
+    /// The account has more mails, and the next fetch goes on: the turn of the account is
+    /// over, or too many mails wait for their import now.
+    pub is_open: bool,
+    /// Only its turn is over, so the next fetch can go on at once.
+    pub has_room: bool,
 }
 
 /// A problem that ends the work with a rule or with a mail.
@@ -113,8 +139,9 @@ impl Trouble {
     }
 }
 
-/// The mails that a rule of this run has taken, by the folder.
-type Taken = HashSet<(String, u32)>;
+/// The mails that the rules of this run have taken, by the folder and the number, with
+/// the rule.
+type Taken = HashMap<String, HashMap<u32, i64>>;
 
 impl Mailroom {
     pub fn new(imports: Imports, mailboxes: Mailboxes) -> Self {
@@ -123,6 +150,8 @@ impl Mailroom {
             mailboxes,
             attempts: Attempts::default(),
             pauses: PAUSES,
+            turn: TURN,
+            open: Arc::default(),
         }
     }
 
@@ -132,18 +161,26 @@ impl Mailroom {
         Self { pauses, ..self }
     }
 
+    /// Another time for the turn of an account, for tests. At least one mail gets in.
+    #[must_use]
+    pub fn with_turn(self, turn: Duration) -> Self {
+        Self { turn, ..self }
+    }
+
     fn archive(&self) -> &Archive {
         self.imports.archive()
     }
 
-    /// Takes the new mails of an account. It returns when all files wait for their
-    /// import. A problem with one rule does not stop the others, and is in the result.
+    /// Takes the new mails of an account, or the first ones of many. It returns when their
+    /// files wait for the import. A problem with one rule does not stop the others, and is
+    /// in the result.
     ///
     /// # Errors
     ///
     /// The database does not answer, or there is no such account.
     pub async fn fetch(&self, account: i64) -> Result<Fetch, Error> {
         let mut fetch = Fetch::default();
+        let open = self.open().remove(&account).unwrap_or_default();
         let rules = self.rules(account).await?;
         if rules.is_empty() {
             return Ok(fetch);
@@ -173,8 +210,10 @@ impl Mailroom {
             charset: self.charset(account).await?,
             login: for_server,
             mailbox: None,
-            taken: Taken::new(),
+            open,
             fetch,
+            start: Instant::now(),
+            has_begun: false,
             shorter: 0,
         };
         for rule in &rules {
@@ -190,7 +229,7 @@ impl Mailroom {
                     }
                 }
             }
-            if rule.object.stop_processing && run.fetch.files > 0 {
+            if run.fetch.is_open || rule.object.stop_processing && run.open.has_files {
                 break;
             }
         }
@@ -204,6 +243,9 @@ impl Mailroom {
                  estimate the size",
                 run.shorter
             );
+        }
+        if run.fetch.is_open {
+            self.open().insert(account, run.open);
         }
         Ok(run.fetch)
     }
@@ -241,11 +283,16 @@ impl Mailroom {
         Ok(account.await?.current().object.character_set.clone())
     }
 
-    /// Waits until fewer mails wait for their import.
-    async fn has_room(&self) -> Result<bool, Error> {
+    fn open(&self) -> MutexGuard<'_, HashMap<i64, Open>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether at most this part of the largest number of mails of the account waits for
+    /// its import.
+    async fn has_room(&self, account: i64, part: u64) -> Result<bool, Error> {
         let mut connection = self.archive().database().connection().await?;
-        let (mails, bytes) = waiting(&mut connection).await?;
-        Ok(mails < MOST_WAITING && bytes < MOST_BYTES)
+        let (mails, bytes) = waiting(&mut connection, account).await?;
+        Ok(mails < MOST_WAITING / part && bytes < MOST_BYTES / part)
     }
 
     fn attempts(&self) -> MutexGuard<'_, HashMap<(i64, Place), (usize, Instant)>> {

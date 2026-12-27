@@ -177,10 +177,10 @@ impl Bell {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// How many tasks this process runs at the same time, without those that run
-    /// [aside](Kind::runs_aside).
+    /// How many tasks this process runs at the same time, without those that have
+    /// [places of their own](Kind::own_places).
     pub at_once: usize,
-    /// How long one task may run.
+    /// How long one task may run, if it has [a limit](Kind::has_no_time_limit).
     pub time: Duration,
     pub patience: Patience,
 }
@@ -447,15 +447,17 @@ impl<W: Work> Queue<W> {
         Ok(())
     }
 
-    /// The kinds of tasks for which this process has a free place. There is one more place
-    /// for the kinds that run [aside](Kind::runs_aside).
+    /// The kinds of tasks for which this process has a free place. Some kinds have
+    /// [places of their own](Kind::own_places).
     fn kinds_with_place(&self) -> Vec<Kind> {
-        let running = self.kinds.values();
-        let aside = running.filter(|kind| kind.runs_aside()).count();
-        let usual = self.kinds.len() - aside;
-        let has_place = |kind: &Kind| match kind.runs_aside() {
-            true => aside == 0,
-            false => usual < self.limits.at_once,
+        let count = |is_it: &dyn Fn(Kind) -> bool| {
+            let running = self.kinds.values();
+            running.filter(|kind| is_it(**kind)).count()
+        };
+        let usual = count(&|kind| kind.own_places().is_none());
+        let has_place = |kind: &Kind| match kind.own_places() {
+            Some(places) => count(&|running| running == *kind) < places,
+            None => usual < self.limits.at_once,
         };
         let kinds = self.work.kinds().iter().copied();
         kinds.filter(has_place).collect()
@@ -598,9 +600,15 @@ impl<W: Work> Supervisor<W> {
             async move { work.run(running).await }.in_current_span()
         });
         let time_limit = Cause::TimeLimit(self.limits.time);
+        let is_over = async {
+            match task.kind.has_no_time_limit() {
+                true => std::future::pending().await,
+                false => sleep_until(start + self.limits.time).await,
+            }
+        };
         let cause = tokio::select! {
             end = &mut run => Err(end),
-            () = sleep_until(start + self.limits.time) => Ok(time_limit),
+            () = is_over => Ok(time_limit),
             () = self.held.clone().lost(self.limits.patience.own_lock) => Ok(Cause::DatabaseLost),
             () = async { _ = server_end.wait_for(|end| *end).await } => Ok(Cause::ServerEnded),
         };

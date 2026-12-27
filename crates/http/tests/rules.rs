@@ -539,6 +539,7 @@ async fn the_description_is_open_and_complete() {
             "/api/mail_accounts/",
             "/api/mail_accounts/test/",
             "/api/mail_accounts/{id}/",
+            "/api/mail_accounts/{id}/process/",
             "/api/mail_rules/",
             "/api/mail_rules/{id}/",
             "/api/processed_mail/",

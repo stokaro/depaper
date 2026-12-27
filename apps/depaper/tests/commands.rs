@@ -81,7 +81,7 @@ async fn a_command_that_is_missing_says_so_and_does_nothing() {
         &["document_exporter"][..],
         &["document_exporter", "../export", "--zip", "-na"],
         &["document_exporter", "/does/not/exist", "--no-progress-bar"],
-        &["mail_fetcher"],
+        &["document_retagger"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
         assert_eq!(code, Some(1), "{arguments:?} {text}");

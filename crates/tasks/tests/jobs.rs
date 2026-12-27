@@ -355,6 +355,43 @@ on_every_system! {
         server.stop().await;
     }
 
+    /// A long import must not stop the mail.
+    async fn a_fetch_of_mails_runs_beside_other_work(raw: TestDatabase) {
+        let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
+        let (note, imports) = (test.note("fetch"), test.imports.subscribe());
+        let jobs = Jobs::default().with(Kind::MailFetch, "*/10 * * * *".parse().unwrap(), move |_| {
+            note();
+            let mut imports = imports.clone();
+            async move {
+                imports.wait_for(|may_end| *may_end).await.unwrap();
+                Ok(Outcome::default())
+            }
+        });
+        let server = test.serve(test.emptying(jobs, "* * * * *")).await;
+        test.look(&server).await;
+        test.imports.send_replace(false);
+        test.add(Kind::ConsumeFile, Trigger::ApiUpload).await;
+        for _ in 0..4 {
+            test.add(Kind::MailFetch, Trigger::Manual).await;
+        }
+        *test.clock.lock().unwrap() += SignedDuration::from_mins(10);
+        server.bell.ring();
+        let count = |records: &[Record], kind: &str, status: &str| {
+            let of_kind = records.iter().filter(|record| record.kind == kind);
+            of_kind.filter(|record| record.status == status).count()
+        };
+        test.wait_for(|records| {
+            count(records, "consume_file", "started") == 1
+                && count(records, "mail_fetch", "started") == 2
+                && count(records, "mail_fetch", "pending") == 3
+                && count(records, "empty_trash", "pending") == 1
+        }).await;
+        test.imports.send_replace(true);
+        test.look(&server).await;
+        assert_eq!(count(&test.records(None).await, "mail_fetch", "success"), 5);
+        server.stop().await;
+    }
+
     async fn a_job_without_a_schedule_runs_only_by_hand(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
         let server = test.serve(test.learning(Jobs::default(), "0 * * * *")).await;
