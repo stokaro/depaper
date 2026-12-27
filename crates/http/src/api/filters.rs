@@ -77,13 +77,21 @@ pub struct Filters<'a, T> {
 #[derive(Clone, Debug)]
 pub(crate) struct Parameter {
     pub name: &'static str,
-    /// `query` or `header`.
+    /// `query`, `header` or `path`.
     pub place: &'static str,
     pub description: String,
     pub schema: Value,
 }
 
 impl Parameter {
+    /// A part of the path that is a word. All others are numbers, and nobody describes them.
+    pub fn part(name: &'static str, description: impl Into<String>) -> Self {
+        Self {
+            place: "path",
+            ..Self::text(name, description)
+        }
+    }
+
     pub fn header(name: &'static str, description: impl Into<String>) -> Self {
         Self {
             place: "header",
