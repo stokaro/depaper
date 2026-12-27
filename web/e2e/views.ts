@@ -167,6 +167,22 @@ const parts: View[] = [
     },
   },
   {
+    name: 'the tasks after somebody has uploaded a file twice',
+    prepare: async (page) => {
+      await page.route(/\/api\/tasks\/\?/, async (route) => {
+        const answer = await (await route.fetch()).json();
+        const { task_type, input_data, date_created } = answer.results[0] ?? {};
+        const same = { task_type, input_data, date_created };
+        const results = answer.results.map((one: object, index: number) =>
+          index < 2 ? { ...one, ...same } : one,
+        );
+        await route.fulfill({ json: { ...answer, results } });
+      });
+      await page.goto('tasks');
+      await expect(page.getByRole('group', { name: /number \W*2\W*$/ }).first()).toBeVisible();
+    },
+  },
+  {
     name: 'the navigation with icons only, and the one of a phone',
     prepare: async (page) => {
       await asUser(page, { settings: { slim_sidebar: true } });

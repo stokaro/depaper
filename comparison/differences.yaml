@@ -1818,6 +1818,28 @@
   depaper: PNG 97826 bytes, e9904ed78ee7a975017960a951af40bd340a99c21d3635c27beff93abc6e0bf0
   issue: 80
   reason: Depaper stores a drawing as a PNG file.
+- case: "system/logs: GET /api/logs/../"
+  field: headers.allow
+  reference: OPTIONS
+  depaper: GET, HEAD, OPTIONS
+  issue: 147
+  reason: Depaper knows every name below /api/logs/ as the name of a log, and there is none with this one. The reference does not know an address with a dot. Nobody gets a file in either case.
+- case: "system/logs: GET /api/logs/../"
+  field: headers.x-api-version
+  depaper: "10"
+  issue: 147
+  reason: Depaper knows every name below /api/logs/ as the name of a log, and there is none with this one. The reference does not know an address with a dot. Nobody gets a file in either case.
+- case: "system/logs: GET /api/logs/../"
+  field: headers.x-version
+  depaper: 3.6.3
+  issue: 147
+  reason: Depaper knows every name below /api/logs/ as the name of a log, and there is none with this one. The reference does not know an address with a dot. Nobody gets a file in either case.
+- case: "system/logs: GET /api/logs/../"
+  field: status
+  reference: 404
+  depaper: 403
+  issue: 147
+  reason: Depaper knows every name below /api/logs/ as the name of a log, and there is none with this one. The reference does not know an address with a dot. Nobody gets a file in either case.
 - case: system/arguments of the text recognition
   field: status
   reference: 400
@@ -2553,3 +2575,8 @@
   depaper: application/json
   issue: 127
   reason: The triggers and actions of a workflow go away together with it. In the reference, they stay without a workflow until somebody saves another one.
+- case: system/statistics
+  field: body.character_count_is_complete
+  depaper: true
+  issue: 493
+  reason: Only Depaper has this field. It is false for some minutes after an update, while the server counts the texts of an older version.

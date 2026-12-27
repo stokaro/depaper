@@ -6,7 +6,7 @@ use depaper_texts::Text as Message;
 use serde_json::{Map, Value};
 
 use super::custom_field::{self, Linked, NewValues, Values};
-use super::parts::{self, TAGS};
+use super::parts::{self, FILES, TAGS};
 use super::tags::{TagInput, Tags};
 use super::{Document, DocumentDetails, Text};
 use crate::history::{NOTHING, UPDATE};
@@ -421,12 +421,20 @@ impl Archive {
     }
 }
 
+/// Writes the text of a file and its length. No other code writes a text.
 pub(super) async fn write_text(
     connection: &mut Connection,
     file: i64,
     exists: bool,
     content: &str,
 ) -> Result<(), Error> {
+    let count = i64::try_from(content.chars().count()).unwrap_or(i64::MAX);
+    let length = Query::update()
+        .table(Alias::new(FILES))
+        .value(Alias::new("character_count"), count)
+        .and_where(Expr::col(Alias::new("id")).eq(file))
+        .take();
+    connection.execute(&length).await?;
     let table = Alias::new("depaper_document_texts");
     let columns = ["content", "content_fold"].map(Alias::new);
     let values: [Expr; 2] = [content.into(), folded(content).into()];

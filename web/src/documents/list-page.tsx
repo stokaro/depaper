@@ -132,16 +132,21 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
   const [isHeld, setHeld] = useState(false);
   const isKept = useHasChoice() || isHeld;
   const question = documentsQuery({ filters, ordering, page, pageSize });
-  const old = useOldDay(filters, question.queryKey);
+  const queries = useQueryClient();
+  const oldDay = useOldDay(filters);
+  const old = oldDay(queries.getQueryState(question.queryKey)?.dataUpdatedAt);
   // What the user has selected stays in sight, also when "today" is another day now.
   const [released, setReleased] = useState<string>();
   const isStill = old !== undefined && isKept && released !== old;
-  const list = useQuery({ ...question, enabled: !isStill });
+  // A question can come before the next look at the clock, and it must not take the selection away.
+  const list = useQuery({
+    ...question,
+    enabled: ({ state }) => !isKept || [undefined, released].includes(oldDay(state.dataUpdatedAt)),
+  });
   const { data, error, refetch } = list;
   useEffect(() => {
     if (old !== undefined && !isStill) void refetch();
   }, [old, isStill, refetch]);
-  const queries = useQueryClient();
   const saved = shown && !shown.isChanged ? shown.view : undefined;
   const { isFetching } = list;
   const askedAt = useRef(0);

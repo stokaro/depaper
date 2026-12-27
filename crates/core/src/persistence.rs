@@ -6,7 +6,7 @@ use depaper_database::{Meaning, escaped};
 use depaper_tasks::Running;
 use tokio::time::sleep;
 
-use crate::{Archive, Error};
+use crate::{Archive, Error, reasons};
 
 /// How long a task waits after a failure of the database.
 const PAUSE: Duration = Duration::from_secs(2);
@@ -134,7 +134,7 @@ where
                 task = task.task_id(),
                 work = %escaped(work),
                 "a task waits for the database: {}",
-                escaped(format!("{error:?}"))
+                reasons(&error)
             );
         }
         tokio::select! {

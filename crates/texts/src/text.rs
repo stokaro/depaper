@@ -155,6 +155,7 @@ texts! {
 
     // Rights.
     "permission-needed" => PermissionNeeded { permission: String },
+    "staff-needed" => StaffNeeded,
     "object-not-allowed" => ObjectNotAllowed,
     "changed-meanwhile" => ChangedMeanwhile,
     "choice-missing" => ChoiceMissing,
@@ -417,6 +418,9 @@ texts! {
     "job-needs-superuser" => JobNeedsSuperuser,
     "job-not-by-hand" => JobNotByHand,
     "job-planned" => JobPlanned,
+
+    // The log files.
+    "log-unreadable" => LogUnreadable,
 
     // The search.
     "two-searches" => TwoSearches,

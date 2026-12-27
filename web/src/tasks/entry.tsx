@@ -27,6 +27,7 @@ export const Entry = memo(function Entry({
   isChosen,
   isOpen,
   olderCopy,
+  number,
   onDismiss,
   onChoose,
   onOpen,
@@ -36,6 +37,8 @@ export const Entry = memo(function Entry({
   isOpen: boolean;
   /** The document that had the file of this import before. */
   olderCopy: OlderCopy | undefined;
+  /** Only if another entry has the same name and time. */
+  number: number | undefined;
 }) {
   const language = useLanguage();
   const { text } = language;
@@ -49,6 +52,7 @@ export const Entry = memo(function Entry({
   const source = sourceText(language, task.trigger_source, task.trigger_source_display);
   const name = file ?? (operation ? operationText(language, operation) : type);
   const created = formats.time(task.date_created);
+  const label = { name, time: created };
   const isDismissible = !!onDismiss && canGo(task);
   const isFailure = hasFailed(task);
 
@@ -89,7 +93,11 @@ export const Entry = memo(function Entry({
     <li className={styles.entry} data-task={task.id}>
       {/* Two files can have the same name. The group tells their buttons apart. */}
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form */}
-      <div role="group" aria-label={text('task-entry', { name, time: created })} className={styles.line}>
+      <div
+        role="group"
+        aria-label={number ? text('task-entry-number', { ...label, number }) : text('task-entry', label)}
+        className={styles.line}
+      >
         <div className={styles.choice}>
           {isDismissible && (
             <LooseCheck

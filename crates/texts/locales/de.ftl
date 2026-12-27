@@ -175,6 +175,7 @@ name-or-password-missing = Der Benutzername oder das Passwort fehlt.
 ## The API: rights
 
 permission-needed = Dafür brauchen Sie das Recht { $permission }.
+staff-needed = Das können nur Mitarbeiter sehen.
 object-not-allowed = Ihre Rechte für dieses Objekt erlauben das nicht.
 changed-meanwhile = Jemand anders hat dieses Dokument inzwischen gespeichert. Es wurde nichts geändert. Lesen Sie das Dokument neu und wiederholen Sie die Änderung.
 choice-missing = Das Feld hat eine Auswahl, die weder in der Liste noch in `removed_options` steht. Ihre Dokumente würden den Wert verlieren, deshalb wurde nichts geändert. Lesen Sie das Feld neu und wiederholen Sie die Änderung.
@@ -611,6 +612,8 @@ tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen k
 job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
 job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.
 job-planned = Diese Version von Depaper kann diese Aufgabe noch nicht ausführen.
+
+log-unreadable = Der Server kann diese Protokolldatei nicht lesen. Den Grund zeigt seine Konsole.
 
 ## The search
 

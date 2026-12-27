@@ -379,6 +379,10 @@ tables:
       lost_files: { type: VARCHAR(32) }
       # True if an administrator knows the loss, so the log does not repeat it.
       loss_is_known: { type: BOOLEAN, not_null: true, default: "false" }
+      # The number of characters of the text, so that the statistics do not read all
+      # texts. Without a value, the row comes from an older version, and the server
+      # counts it while it runs.
+      character_count: { type: BIGINT }
     indexes:
       depaper_document_files_version: { fields: [document_id, version_number], unique: true }
       depaper_document_files_original_path: { fields: [original_path], unique: true }

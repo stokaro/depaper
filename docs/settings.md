@@ -415,6 +415,7 @@ The [commands](commands.md) do the same checks, but they need neither the secret
 
 These are only warnings:
 
+- Depaper cannot write to the folder for the [log files](logs.md).
 - A program that reads documents is not installed. Then Depaper refuses the files that need it.
 - `PAPERLESS_DEBUG` is on.
 - `PAPERLESS_AUDIT_LOG_ENABLED` is off, but the archive has a history of its documents. The old entries stay, and new changes are not recorded. The API answers a question for the history with the status 400.
@@ -432,4 +433,4 @@ In the container, a database that starts at the same time has 60 seconds to answ
 | `Depaper reads office files itself` | `PAPERLESS_TIKA_ENDPOINT` or `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` is set. Depaper connects to neither of the two. If no other program uses them, you can [remove both services](migration.md#tika-and-gotenberg) and the settings. |
 | `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the folder for the files of the old web interface. You can remove them. |
 
-`PAPERLESS_DEBUG=true` makes the log more detailed. Answers of the server never show internals, with or without it.
+`PAPERLESS_DEBUG=true` makes the console more detailed. The [log files](logs.md) always have these messages. Answers of the server never show internals, with or without it.

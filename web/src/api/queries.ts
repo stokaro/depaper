@@ -49,6 +49,18 @@ export const documentsQuery = ({ filters, ordering, page, pageSize }: ListQuesti
 /** Everything about the documents on the dashboard begins with this key. */
 export const dashboard = 'dashboard';
 
+/** The numbers of the whole archive begin with this key. */
+export const statistics = 'statistics';
+
+export const statisticsQuery = queryOptions({
+  queryKey: [statistics],
+  queryFn: async ({ signal }) =>
+    body(await api.GET('/api/statistics/', { signal: AbortSignal.any([signal, answerLimit()]) })),
+  retry: false,
+  // Their place says what is wrong. The rest of the page is complete without them.
+  meta: { isUnnoticed: true },
+});
+
 /** Only the IDs of a page, and what shows a change. The page can be large, because the answer is small. */
 export const listPartQuery = ({ filters, ordering, page, pageSize }: ListQuestion) =>
   queryOptions({

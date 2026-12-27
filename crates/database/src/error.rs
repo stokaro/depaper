@@ -6,7 +6,7 @@ use sqlx::error::DatabaseError;
 use sqlx::mysql::MySqlDatabaseError;
 use sqlx::sqlite::SqliteError;
 
-use crate::System;
+use crate::{Reason, System};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -14,14 +14,14 @@ pub enum Error {
     Connect {
         target: String,
         #[source]
-        source: sqlx::Error,
+        source: Reason,
     },
 
     #[error("the database server refused the sign-in to {target}")]
     SignIn {
         target: String,
         #[source]
-        source: sqlx::Error,
+        source: Reason,
     },
 
     #[error(
@@ -31,7 +31,7 @@ pub enum Error {
     UnsupportedServer { found: String },
 
     #[error("a database query failed")]
-    Query(#[from] sqlx::Error),
+    Query(#[source] Reason),
 
     /// The program may open one more connection, and the server gives none.
     #[error("there is no connection to {target}: {reason}")]
@@ -51,7 +51,7 @@ pub enum Error {
     Damaged {
         path: PathBuf,
         #[source]
-        source: sqlx::Error,
+        source: Reason,
     },
 
     #[error(
@@ -88,7 +88,7 @@ pub enum Error {
     )]
     SetupLockLost {
         #[source]
-        source: Option<sqlx::Error>,
+        source: Option<Reason>,
     },
 
     #[error(
@@ -129,14 +129,28 @@ pub enum Error {
     Migration { system: System, reason: String },
 }
 
+impl From<sqlx::Error> for Error {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Query(error.into())
+    }
+}
+
 impl Error {
+    /// What the database has answered to a statement.
+    fn answer(&self) -> Option<&(dyn DatabaseError + 'static)> {
+        match self {
+            Self::Query(reason) => reason.answer(),
+            _ => None,
+        }
+    }
+
     /// Whether SQLite could not open or create one of its files. It does not
     /// say why, but it is nearly always about the rights.
     pub fn is_closed_file(&self) -> bool {
         let (Self::Connect { source, .. } | Self::Query(source)) = self else {
             return false;
         };
-        let error = source.as_database_error();
+        let error = source.answer();
         let error = error.filter(|error| error.try_downcast_ref::<SqliteError>().is_some());
         let code = error.and_then(|error| error.code()?.parse::<u32>().ok());
         // The lowest byte is SQLITE_READONLY or SQLITE_CANTOPEN.
@@ -145,14 +159,15 @@ impl Error {
 
     /// Whether the database refused a row because its value must be unique.
     pub fn is_unique_violation(&self) -> bool {
-        matches!(self, Self::Query(sqlx::Error::Database(error)) if error.is_unique_violation())
+        self.answer()
+            .is_some_and(DatabaseError::is_unique_violation)
     }
 
     /// Whether the database ended a statement because of the limit of
     /// `Database::reader`. For `Database::execute_within`, SQLite says instead
     /// that the file is locked.
     pub fn is_out_of_time(&self) -> bool {
-        let Self::Query(sqlx::Error::Database(error)) = self else {
+        let Some(error) = self.answer() else {
             return false;
         };
         if let Some(error) = error.try_downcast_ref::<MySqlDatabaseError>() {
@@ -164,7 +179,7 @@ impl Error {
 
     /// Whether the disk of the database has no space for a change.
     pub fn is_disk_full(&self) -> bool {
-        let Self::Query(sqlx::Error::Database(error)) = self else {
+        let Some(error) = self.answer() else {
             return false;
         };
         if let Some(error) = error.try_downcast_ref::<MySqlDatabaseError>() {
@@ -180,11 +195,11 @@ impl Error {
     pub fn trouble(&self) -> Option<Trouble> {
         let error = match self {
             Self::NoConnection { .. } => return Some(Trouble::Away),
-            Self::NoTurn { .. } | Self::Query(sqlx::Error::PoolTimedOut) => {
+            Self::NoTurn { .. } => return Some(Trouble::Crowd),
+            Self::Query(reason) if matches!(reason.error(), sqlx::Error::PoolTimedOut) => {
                 return Some(Trouble::Crowd);
             }
-            Self::Query(sqlx::Error::Database(error)) => error,
-            _ => return None,
+            _ => self.answer()?,
         };
         let mariadb = error.try_downcast_ref::<MySqlDatabaseError>();
         match mariadb.map(MySqlDatabaseError::number) {
@@ -204,7 +219,7 @@ impl Error {
     /// no connection, or the server starts, stops or has no place for one more
     /// connection, and the same statement can work later.
     pub(crate) fn is_answer(&self) -> bool {
-        let Self::Query(sqlx::Error::Database(error)) = self else {
+        let Some(error) = self.answer() else {
             return false;
         };
         let code = error.code().unwrap_or_default();
@@ -217,7 +232,7 @@ impl Error {
     /// a task that tries again without an end stops the work of everybody.
     pub fn meaning(&self) -> Meaning {
         match self {
-            Self::Query(error) => match error {
+            Self::Query(reason) => match reason.error() {
                 sqlx::Error::Database(answer) => match &*answer.code().unwrap_or_default() {
                     _ if self.is_conflict() => Meaning::Conflict,
                     // "Connection was killed". It shares its code with others.
@@ -266,7 +281,7 @@ impl Error {
     /// A lock that nobody released in time is no conflict. The next try would
     /// wait for as long again.
     pub fn is_conflict(&self) -> bool {
-        let Self::Query(sqlx::Error::Database(error)) = self else {
+        let Some(error) = self.answer() else {
             return false;
         };
         // PostgreSQL has a code of its own for a deadlock. MariaDB uses the
@@ -344,7 +359,7 @@ mod tests {
             (
                 Error::Connect {
                     target: target(),
-                    source: io(),
+                    source: io().into(),
                 },
                 Meaning::Away,
             ),
@@ -370,7 +385,7 @@ mod tests {
             (
                 Error::Damaged {
                     path: PathBuf::new(),
-                    source: io(),
+                    source: io().into(),
                 },
                 Meaning::Refusal,
             ),

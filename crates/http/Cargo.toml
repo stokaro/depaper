@@ -13,6 +13,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 base64 = "0.22.1"
 depaper-config = { path = "../config" }
 depaper-core = { path = "../core" }
+depaper-log = { path = "../log" }
 depaper-mail = { path = "../mail" }
 depaper-storage = { path = "../storage" }
 depaper-texts = { path = "../texts" }

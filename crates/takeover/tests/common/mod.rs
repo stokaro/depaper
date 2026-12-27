@@ -22,7 +22,8 @@ use sqlx::{
 
 #[allow(unused_imports, reason = "not every test file needs all")]
 pub use database::{
-    TestDatabase, check_path_keys, layout, ptah, ptah_program, random_password, reveals, run_ptah,
+    TestDatabase, check_lengths, check_path_keys, layout, ptah, ptah_program, random_password,
+    reveals, run_ptah,
 };
 #[allow(unused_imports, reason = "not every test file needs it")]
 pub use log::Log;
@@ -210,6 +211,7 @@ impl Installation {
         let prepared = prepare(&self.places, &ptah().await, "1.0.0").await?;
         let database = prepared.database;
         check_path_keys(&database).await;
+        check_lengths(&database).await;
         Ok(database)
     }
 

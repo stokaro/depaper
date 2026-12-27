@@ -32,6 +32,9 @@ const FOR_EVERYBODY: [&str; 7] = [
 /// changes that.
 const ONLY_FOR_THE_CREATOR: [&str; 1] = ["/api/share_links/"];
 
+/// Lists without objects. Nobody owns a log, and only staff sees one.
+const NO_OBJECTS: [&str; 1] = ["/api/logs/"];
+
 /// Each answer has a new secret for the own account and nothing about objects, so
 /// two answers are never the same.
 const RANDOM: [&str; 1] = ["/api/profile/totp/"];
@@ -239,7 +242,9 @@ fn lists(schema: &Value) -> Vec<String> {
     paths
         .iter()
         .filter(|(path, operations)| {
-            operations["get"].is_object() && paths.contains_key(&format!("{path}{{id}}/"))
+            operations["get"].is_object()
+                && paths.contains_key(&format!("{path}{{id}}/"))
+                && !NO_OBJECTS.contains(&path.as_str())
         })
         .map(|(path, _)| path.clone())
         .collect()

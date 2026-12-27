@@ -361,16 +361,16 @@ on_every_system! {
         let path = "/api/tasks/cancel/";
         {
             let answer = ada.send("POST", path, json!({"tasks": [3, 4]})).await;
-            assert_eq!(*answer.ok(), json!({"cancelled": 0}));
+            assert_eq!(*answer.ok(), json!({"canceled": 0}));
             ada.send("POST", path, json!({"all": true, "everyone": true})).await.refused(403);
             let answer = ada.send("POST", path, json!({"all": true})).await;
-            assert_eq!(*answer.ok(), json!({"cancelled": 1}));
+            assert_eq!(*answer.ok(), json!({"canceled": 1}));
         }
         let admin = server.superuser("admin").await;
         assert_eq!(ids(&admin, "?status=revoked").await, [1]);
         assert_eq!(ids(&admin, "?status=started").await, [2]);
         let answer = admin.send("POST", path, json!({"all": true, "everyone": true})).await;
-        assert_eq!(*answer.ok(), json!({"cancelled": 1}));
+        assert_eq!(*answer.ok(), json!({"canceled": 1}));
         assert_eq!(ids(&admin, "?status=pending").await, [4]);
     }
 

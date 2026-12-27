@@ -229,6 +229,34 @@ on_every_system! {
         }
     }
 
+    /// An error gets into a log, and others read it.
+    async fn a_refused_value_is_in_no_text_of_the_error(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let name = "O'Brien and \"sons\" for key 'x'";
+        connection.insert(&new_tag(name, None)).await.unwrap();
+        let taken = connection.insert(&new_tag(name, None)).await.unwrap_err();
+        assert!(taken.is_unique_violation());
+        // A text in the place of a number.
+        let wrong = Query::insert()
+            .into_table(ModelTags::Table)
+            .columns([ModelTags::Name, ModelTags::OwnerKey, ModelTags::Id])
+            .values_panic([format!("{name} 2").into(), 1.into(), "O'Brien".into()])
+            .take();
+        let wrong = connection.insert(&wrong).await.unwrap_err();
+        for error in [taken, wrong] {
+            let mut texts = vec![format!("{error:?}"), format!("{error:#?}")];
+            let mut next: Option<&dyn std::error::Error> = Some(&error);
+            while let Some(error) = next {
+                texts.push(error.to_string());
+                next = error.source();
+            }
+            for text in texts {
+                assert!(!text.contains("Brien") && !text.contains("sons"), "{text}");
+            }
+        }
+    }
+
     async fn an_insert_that_a_conflict_skips_returns_no_number(test: TestDatabase) {
         let database = test.with_model().await;
         let mut connection = database.connection().await.unwrap();
@@ -240,7 +268,7 @@ on_every_system! {
         );
         assert!(connection.insert(&statement).await.unwrap() > 0);
         let error = connection.insert(&statement).await.unwrap_err();
-        assert!(matches!(error, Error::Query(sqlx::Error::RowNotFound)), "{error:?}");
+        assert!(format!("{error:?}").contains("no rows"), "{error:?}");
         assert_eq!(count(&database, ModelTags::Table).await, 1);
     }
 

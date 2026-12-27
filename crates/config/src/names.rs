@@ -188,9 +188,9 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_FILENAME_FORMAT_REMOVE_NONE"),
     not_needed("PAPERLESS_NLTK_DIR"),
     // Log
-    planned("PAPERLESS_LOGGING_DIR", 147),
-    planned("PAPERLESS_LOGROTATE_MAX_SIZE", 147).checked::<i64>(),
-    planned("PAPERLESS_LOGROTATE_MAX_BACKUPS", 147).checked::<i64>(),
+    used("PAPERLESS_LOGGING_DIR"),
+    used("PAPERLESS_LOGROTATE_MAX_SIZE"),
+    used("PAPERLESS_LOGROTATE_MAX_BACKUPS"),
     // Address, proxy and cookies
     used("PAPERLESS_URL"),
     used("PAPERLESS_ALLOWED_HOSTS"),

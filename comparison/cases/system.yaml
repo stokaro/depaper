@@ -2,7 +2,7 @@
 # #186).
 
 - case: statistics
-  as: [admin, viewer, stranger]
+  as: [admin, viewer]
   steps: [GET /api/statistics/]
 - case: status
   version: 10
@@ -16,6 +16,35 @@
     - {request: GET /api/logs/, only: ["[0]"]}
     - GET /api/logs/nonsense/
     - GET /api/logs/../
+# No case asks for the lines of a log, because an error trace in them has lines of the
+# source of the reference.
+- case: requests for a log that are refused
+  version: 10
+  each:
+    - GET /api/logs/paperless/?limit=0
+    - GET /api/logs/paperless/?limit=-1
+    - GET /api/logs/paperless/?limit=
+    - GET /api/logs/paperless/?limit=many
+    - GET /api/logs/paperless/?limit=1.5
+    - {request: GET /api/logs/paperless/?limit=0, as: viewer}
+    - {request: GET /api/logs/nonsense/?limit=0, as: admin}
+    - {request: GET /api/logs/paperless/, as: nobody}
+    - {request: GET /api/logs/, as: nobody}
+    - {request: POST /api/logs/, json: {}}
+    - {request: DELETE /api/logs/paperless/}
+- case: logs need the mark for staff
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {username: helper, password: "{password.helper}", is_staff: true}
+      name: user.helper
+    - {request: POST /api/token/, as: nobody, json: {username: helper, password: "{password.helper}"}, name: {token.helper: token}}
+    - {request: GET /api/logs/, as: helper, only: ["[0]"]}
+    - {request: "PATCH /api/users/{user.helper}/", json: {is_staff: false, is_superuser: true}, only: [is_staff, is_superuser]}
+    - {request: GET /api/logs/, as: helper, only: ["[0]"]}
+    - {request: "PATCH /api/users/{user.helper}/", json: {is_superuser: false, user_permissions: [view_system_monitoring]}, only: [user_permissions]}
+    - {request: GET /api/logs/, as: helper, only: ["[0]"]}
+    - DELETE /api/users/{user.helper}/
 - case: configuration
   as: [admin, viewer]
   steps: [GET /api/config/]

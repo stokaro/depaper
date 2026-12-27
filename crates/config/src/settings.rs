@@ -40,6 +40,7 @@ pub struct Settings {
     pub container_folders: Vec<ContainerFolder>,
     pub database: DatabaseSettings,
     pub directories: Directories,
+    pub log_files: LogSettings,
     pub proxy: Proxy,
     pub sign_in: SignIn,
     pub accounts: Accounts,
@@ -139,6 +140,17 @@ pub struct Directories {
     /// that every installation has, and those that a setting names. Nobody needs
     /// the consumption folder if nobody looks there.
     pub needed: Vec<(&'static str, PathBuf)>,
+}
+
+/// The log files and how much they hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogSettings {
+    /// Depaper creates it if it is missing.
+    pub folder: PathBuf,
+    /// The bytes of one file. 0 is no limit.
+    pub size: u64,
+    /// How many older files stay for each log.
+    pub older_files: u32,
 }
 
 /// How the server is reached, and which hosts and pages it trusts.
@@ -322,7 +334,7 @@ impl Settings {
         let debug = values.get("PAPERLESS_DEBUG").unwrap_or(false);
         if debug {
             values.warnings.push(
-                "PAPERLESS_DEBUG is on, so the log has much more lines; turn it off when you do \
+                "PAPERLESS_DEBUG is on, so the console has many more lines; turn it off when you do \
                  not look for a problem"
                     .into(),
             );
@@ -337,6 +349,7 @@ impl Settings {
             container_folders: ContainerFolder::read_all(values),
             database: database::read(values, &directories.data),
             automatic: Automatic::read(values, &directories.data),
+            log_files: LogSettings::read(values, &directories.data),
             directories,
             proxy: Proxy::read(values),
             sign_in: SignIn::read(values),
@@ -446,6 +459,22 @@ impl Directories {
     }
 }
 
+const LOG_FOLDER: &str = "PAPERLESS_LOGGING_DIR";
+
+impl LogSettings {
+    fn read(values: &mut Values, data: &Path) -> Self {
+        Self {
+            folder: values
+                .get_filled(LOG_FOLDER)
+                .unwrap_or_else(|| data.join("log")),
+            size: values
+                .get("PAPERLESS_LOGROTATE_MAX_SIZE")
+                .unwrap_or(1024 * 1024),
+            older_files: values.get("PAPERLESS_LOGROTATE_MAX_BACKUPS").unwrap_or(20),
+        }
+    }
+}
+
 fn scratch() -> PathBuf {
     std::env::temp_dir().join("paperless")
 }
@@ -480,6 +509,14 @@ impl ContainerFolder {
             keeps_documents,
             is_private: false,
         });
+        // The usual one is in the data folder.
+        let log = values.get_filled(LOG_FOLDER);
+        let log = log.map(|AbsolutePath(path)| Self {
+            path,
+            setting: Some(LOG_FOLDER),
+            keeps_documents: false,
+            is_private: false,
+        });
         // For exports, and for the keys of encrypted mail.
         let fixed = [("export", false), (".gnupg", true)].map(|(name, is_private)| Self {
             path: home.join(name),
@@ -487,7 +524,7 @@ impl ContainerFolder {
             keeps_documents: false,
             is_private,
         });
-        of_settings.into_iter().chain(fixed).collect()
+        of_settings.into_iter().chain(log).chain(fixed).collect()
     }
 }
 

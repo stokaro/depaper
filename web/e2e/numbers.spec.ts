@@ -1,5 +1,5 @@
-import type { Page, Route, WebSocketRoute } from '@playwright/test';
-import { asUser, expect, liveAddress, ownArchive, test, withoutLiveConnection } from './test.ts';
+import type { Page, Route } from '@playwright/test';
+import { asUser, expect, messages, ownArchive, test, withoutLiveConnection } from './test.ts';
 
 /** The numbers of the saved views and of the failed tasks in the navigation (#457). */
 
@@ -31,15 +31,6 @@ function questions(page: Page): object[][] {
     if (request.url().endsWith('/api/documents/counts/')) asked.push(request.postDataJSON().filters);
   });
   return asked;
-}
-/** Messages of the server. This one does not send them after a change of a single document, as the real one does. */
-async function messages(page: Page): Promise<(message: object) => void> {
-  let current: WebSocketRoute | undefined;
-  await page.routeWebSocket(liveAddress, (socket) => {
-    socket.connectToServer();
-    current = socket;
-  });
-  return (message) => current?.send(JSON.stringify(message));
 }
 const changed = { type: 'document_updated', data: { document_id: 101, modified: '2026-03-01T10:00:00Z' } };
 const answer = (route: Route, ...numbers: (number | null)[]) => route.fulfill({ json: { counts: numbers } });

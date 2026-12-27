@@ -239,6 +239,8 @@ name-or-password-missing = The user name or the password is missing.
 
 # $permission is a code, for example view_tag.
 permission-needed = This needs the permission { $permission }.
+# Staff is a mark of an account, like superuser.
+staff-needed = Only staff can see this.
 object-not-allowed = Your rights for this object do not allow this.
 # Two people save the same document at the same moment. This is the answer to the second one.
 changed-meanwhile = Somebody else saved this document in the meantime. Nothing was changed. Read the document again and repeat the change.
@@ -762,6 +764,9 @@ tasks-not-unique = A number in this list is there twice, or you see no task with
 job-needs-superuser = Only a superuser can start this work.
 job-not-by-hand = Nobody can start this work by hand.
 job-planned = This version of Depaper cannot do this work yet.
+
+# The page for administrators with the log files of the server. The console is where the server runs.
+log-unreadable = The server cannot read this log file. Its console has the reason.
 
 ## The search
 

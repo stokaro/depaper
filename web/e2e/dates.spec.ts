@@ -6,6 +6,7 @@ import {
   documentCount,
   documentsOfServer,
   expect,
+  messages,
   ownArchive,
   passMidnight,
   shownDocuments,
@@ -276,10 +277,10 @@ test.describe('the day of the server', () => {
     };
   }
 
-  async function openToday(page: Page) {
+  async function openToday(page: Page, isLive = false) {
     for (const id of [101, 102]) await patch(page, id, { created: '2026-03-10' });
     for (const id of [103, 104, 105]) await patch(page, id, { created: '2026-03-11' });
-    await withoutLiveConnection(page);
+    if (!isLive) await withoutLiveConnection(page);
     await at(page, beforeMidnight, 'UTC');
     const setDay = await withDay(page, '2026-03-10');
     await page.goto(`documents?query=${encodeURIComponent('created:"today"')}`);
@@ -317,6 +318,25 @@ test.describe('the day of the server', () => {
     await expect.poll(() => shownDocuments(page)).toEqual([105, 104, 103]);
     await expect(documentCount(page)).toHaveText(/^\W*3\W* of \W*3\W* selected$/);
     await expect(news).toHaveCount(0);
+  });
+
+  test('ends while something is selected, and a document changes before the page looks at its clock', async ({
+    page,
+  }) => {
+    const say = await messages(page);
+    const setDay = await openToday(page, true);
+    await page.locator('[data-document="101"]').click({ position: { x: 3, y: 12 } });
+    await expect(documentCount(page)).toHaveText(/^\W*1\W* of \W*2\W* selected$/);
+    await passMidnight(page, async () => {
+      setDay('2026-03-11');
+      say({ type: 'document_updated', data: { document_id: 103, modified: '2026-03-11T00:00:00Z' } });
+      // The page puts messages together for 200 milliseconds, and then it would load the list.
+      await page.clock.runFor(500);
+      await page.waitForTimeout(500);
+    });
+    await expect(page.getByText(/The list still shows the documents of/)).toBeVisible();
+    expect(await shownDocuments(page)).toEqual([102, 101]);
+    await expect(documentCount(page)).toHaveText(/^\W*1\W* of \W*2\W* selected$/);
   });
 
   test('ends while single documents are selected: they can still be changed', async ({ page }) => {

@@ -21,6 +21,7 @@ import { useLanguage } from '../text/language.tsx';
 import { sidebarOrder } from '../views/manage.ts';
 import styles from './dashboard-page.module.css';
 import { type Place, type Readiness, type Shown, showing, storedPlaces, storePlace } from './places.ts';
+import { Statistics } from './statistics.tsx';
 import { useBlocks } from './use-blocks.ts';
 import { useDrag } from './use-drag.ts';
 import { ViewBlock } from './view-block.tsx';
@@ -76,7 +77,10 @@ export function DashboardPage() {
             </p>
           )}
         </div>
-        {mayAdd && <AddDocuments />}
+        <div className={styles.side}>
+          {mayAdd && <AddDocuments />}
+          <Statistics isReady={!isWaiting && blocks.every(({ answer }) => !answer.isPending)} />
+        </div>
       </div>
     </Page>
   );

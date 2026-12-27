@@ -81,6 +81,7 @@ impl Copy<'_, '_> {
                 original_name_fold: file.original_filename.as_deref().map(folded),
                 original_name: file.original_filename,
                 archive_checksum: file.archive_checksum,
+                character_count: file.content.chars().count() as i64,
             };
             let row = row.into_iter().chain(paths.into_iter().flatten());
             portion.add("depaper_document_files", row);

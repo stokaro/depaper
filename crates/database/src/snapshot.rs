@@ -35,7 +35,7 @@ impl Snapshot {
                 let result = query.execute(&mut connection).await;
                 result.map_err(|source| Error::Damaged {
                     path: file.clone(),
-                    source,
+                    source: source.into(),
                 })?;
                 Link::Sqlite(connection)
             }

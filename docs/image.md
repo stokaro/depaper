@@ -205,7 +205,7 @@ The container starts as root and does these steps:
 
 1. It waits up to 60 seconds for the server of the database, because Compose often starts both at the same time.
 2. It does the [checks at the start](settings.md#checks-at-the-start) and looks at the data that it finds, and changes nothing. The start ends here if there is a mistake, for example if the old container still runs, if the database or the documents are missing, or if the takeover cannot work. The log has all mistakes of the settings, the folders and the programs at once. The database comes after them.
-3. It creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning. The start goes on if the server can write to the data, media and consumption folders all the same.
+3. It creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders, and in the folder of `PAPERLESS_LOGGING_DIR`, that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning. The start goes on if the server can write to the data, media and consumption folders all the same.
 4. It gets the data of [other languages](#other-languages), as the user of the server.
 5. If there are [own scripts](#own-scripts), it prepares the database and runs them.
 6. It gives up root for good and starts the server.

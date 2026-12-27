@@ -36,6 +36,8 @@ pub enum Permission {
     Either(Right, Right),
     /// The first right for `GET`, and the second one for all other methods.
     GetOr(Right, Right),
+    /// The mark `is_staff` of the account. No right and no superuser stands for it.
+    Staff,
     /// Every user who is signed in.
     SignedIn,
 }
@@ -89,6 +91,7 @@ impl Caller for Call {
     fn require(&self, permission: &Permission) -> Result<(), Failure> {
         let right = match *permission {
             Permission::SignedIn => return Ok(()),
+            Permission::Staff => return Ok(self.actor.require_staff()?),
             Permission::Either(first, _) if self.actor.may(first) => return Ok(()),
             Permission::Either(_, second) => second,
             Permission::Always(right) => right,
