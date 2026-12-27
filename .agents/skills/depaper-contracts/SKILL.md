@@ -14,7 +14,7 @@ Ask what would break if Depaper did it differently. If an existing client, a use
 ## Collect evidence
 
 1. Start with the published documentation and the API schema that a running instance serves.
-2. Ask the pinned release with the comparison suite. [docs/comparison.md](../../../docs/comparison.md) explains how to write a case and record the answer. The suite starts the container with synthetic documents and throwaway accounts, and it removes error traces, which contain lines of source code. When you ask the container in another way, do not look at its logs, at the field `traceback` of a task, or at the body of an answer with status 500.
+2. Ask the pinned release with the comparison suite. [docs/comparison.md](../../../docs/comparison.md) explains how to write a case and record the answer. The suite starts the container with synthetic documents and throwaway accounts, and it removes error traces, which contain lines of source code. When you ask the container in another way, do not look at its logs, at the field `traceback` of a task, at the field `error` of a record in `/api/processed_mail/`, or at the body of an answer with status 500.
 3. Check how public clients use the call, from their documentation and traffic. A client's source has its own license, so check it before you open it.
 4. Remove the containers and volumes you created.
 
