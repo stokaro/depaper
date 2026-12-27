@@ -17,6 +17,7 @@ export const serverSettings = {
   trash_cleanup_enabled: true,
   auditlog_enabled: true,
   time_zone: 'UTC',
+  depaper_version: '0.1.0',
 };
 
 /** The document `index` was deleted an hour and `index` days ago. */

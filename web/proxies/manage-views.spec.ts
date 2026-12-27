@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { Archive, button } from './archive.ts';
+import { signIn } from './users.ts';
 
 /** The page with all saved views, with the real server. The tests of `e2e` have the details. */
 const base = 'http://localhost:9480';
@@ -143,4 +144,45 @@ test('the places from another device stay, and a deleted view does not come back
   expect(dashboard_views_visible_ids).toEqual([taxes]);
   expect(bills).toBeGreaterThan(0);
   await second.close();
+});
+
+test('what the user arranges in the navigation is there in another browser', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const archive = await Archive.open(page, request, base, [...more, 'view_mailaccount']);
+  const own = randomBytes(4).toString('hex');
+  const names = ['Bills', 'Rent', 'Taxes'].map((name) => `${name} ${own}`);
+  const ids = [];
+  for (const name of names) ids.push(await archive.create('saved_views', { name, filter_rules: [] }));
+  await page.goto(`${base}/savedviews`);
+  for (const name of names)
+    await card(page, name).getByRole('checkbox', { name: 'Show it in the sidebar' }).press('Space');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+
+  await button(page, 'Arrange the navigation').click();
+  const dialog = page.getByRole('dialog', { name: 'Arrange the navigation' });
+  const up = dialog.getByRole('button', { name: new RegExp(`^Move \\W*Taxes ${own}\\W* up$`) });
+  await up.click();
+  await up.click();
+  await dialog.getByText('Mail', { exact: true }).click();
+  await button(page, 'Close').click();
+  const order = [`Taxes ${own}`, `Bills ${own}`, `Rent ${own}`];
+  await expect(sidebar(page).getByRole('link', { name: own })).toHaveText(order);
+  await expect(sidebar(page).getByText(/^Version \W*\d+\.\d+\.\d+/)).toBeVisible();
+
+  const other = await (await browser.newContext()).newPage();
+  // The last change can still be on its way.
+  await expect(async () => {
+    await other.goto(`${base}/dashboard`);
+    if (await other.getByRole('textbox', { name: /user name/i }).isVisible())
+      await signIn(other, archive.user);
+    await expect(sidebar(other).getByRole('link', { name: own })).toHaveText(order, { timeout: 2000 });
+    await expect(sidebar(other).getByRole('link', { name: 'Mail' })).toHaveCount(0, { timeout: 2000 });
+  }).toPass();
+  await other.goto(`${base}/mail`);
+  await expect(other.getByRole('heading', { name: 'Mail', level: 1 })).toBeVisible();
+  await other.context().close();
 });

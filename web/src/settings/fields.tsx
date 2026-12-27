@@ -12,6 +12,21 @@ type NameOf<Value> = {
   [Name in Preference]: PreferenceValue<Name> extends Value ? Name : never;
 }[Preference];
 
+/** Says that the settings below have no effect yet, with the tasks that change this. */
+export function Planned({ tasks }: { tasks: number[] }) {
+  const { text } = useLanguage();
+  return (
+    <p className={styles.planned}>
+      {text('settings-planned')}
+      {tasks.map((task) => (
+        <a key={task} href={issueAddress(task)} target="_blank" rel="noreferrer">
+          {text('planned-page-task', { number: String(task) })}
+        </a>
+      ))}
+    </p>
+  );
+}
+
 /**
  * Settings that belong together. `planned` has the tasks of a function that does not exist yet: the choice is
  * stored for it, and the group says so. Remove it together with the task.
@@ -30,7 +45,6 @@ export function Group({
   ref?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
-  const { text } = useLanguage();
   const heading = useId();
   return (
     <section
@@ -41,16 +55,7 @@ export function Group({
       aria-labelledby={heading}
     >
       <h2 id={heading}>{title}</h2>
-      {planned.length > 0 && (
-        <p className={styles.planned}>
-          {text('settings-planned')}
-          {planned.map((task) => (
-            <a key={task} href={issueAddress(task)} target="_blank" rel="noreferrer">
-              {text('planned-page-task', { number: String(task) })}
-            </a>
-          ))}
-        </p>
-      )}
+      {planned.length > 0 && <Planned tasks={planned} />}
       {children}
     </section>
   );

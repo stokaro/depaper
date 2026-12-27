@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
-import { isOpen, pages } from '../pages/table.ts';
+import { hideable } from '../pages/table.ts';
 import { ColorField } from '../parts/color-field.tsx';
 import { SelectField } from '../parts/select-field.tsx';
 import { LanguageFields, type LanguageValues } from '../preferences/language-fields.tsx';
 import { productColor } from '../preferences/theme.ts';
 import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { Group, Pick, Switch, VisibleList } from './fields.tsx';
+import { Group, Pick, Planned, Switch, VisibleList } from './fields.tsx';
 import styles from './settings-page.module.css';
 import { useForm } from './use-settings-form.ts';
 
@@ -73,10 +73,6 @@ function Appearance() {
 function Navigation() {
   const { text } = useLanguage();
   const myself = useMyself();
-  // Nobody can hide what is not there without the right for it.
-  const entries = pages.flatMap((page) =>
-    page.hides && isOpen(page, myself) ? [{ id: page.hides, label: text(page.name) }] : [],
-  );
   return (
     <Group title={text('settings-navigation')}>
       <Switch name="slim_sidebar" label={text('navigation-narrow')} />
@@ -84,7 +80,7 @@ function Navigation() {
         name="sidebar.hidden_items"
         title={text('settings-entries')}
         hint={text('settings-entries-hint')}
-        options={[...entries, { id: 'documentation', label: text('documentation') }]}
+        options={hideable(myself).map(({ id, name }) => ({ id, label: text(name) }))}
       />
     </Group>
   );
@@ -120,8 +116,9 @@ function Search() {
 function SavedViews() {
   const { text } = useLanguage();
   return (
-    <Group title={text('title-saved-views')} planned={[154, 148]}>
+    <Group title={text('title-saved-views')}>
       <Switch name="saved_views.warn_on_unsaved_change" label={text('views-warn')} />
+      <Planned tasks={[457]} />
       <Switch name="saved_views.sidebar_views_show_count" label={text('views-count')} />
     </Group>
   );

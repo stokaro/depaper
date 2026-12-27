@@ -1027,6 +1027,8 @@ const bulkViews: View[] = [
     name: 'the question before a change, after one more document has come',
     prepare: async (page) => {
       await ownArchive(page);
+      // Its message can be faster than the click below, and then the question has the new number already.
+      await withoutLiveConnection(page);
       await page.request.patch('api/documents/101/', { data: { tags: [4] } });
       await page.goto('documents?tags__id__all=4&title_search=delivery');
       await expect(page.locator('[data-document]')).toHaveCount(1);
@@ -1232,6 +1234,29 @@ export const dialogs: Record<string, DialogView> = {
   account: { opener: userMenu, open: fromMenu('Your account') },
   'language-and-dates': { opener: userMenu, open: fromMenu('Language and dates') },
   keyboard: { opener: userMenu, open: fromMenu('Keyboard') },
+  arrange: {
+    opener: async (page) => {
+      await ownArchive(page);
+      const names = ['Bills', 'Contracts of the house and everything that belongs to them'];
+      const ids: number[] = [];
+      for (const name of names) {
+        const answer = await page.request.post('api/saved_views/', { data: { name, filter_rules: [] } });
+        ids.push((await answer.json()).id);
+      }
+      const saved_views = { sidebar_views_visible_ids: ids };
+      await page.request.post('api/ui_settings/', { data: { settings: { saved_views } } });
+      await page.goto('dashboard');
+      const menu = page.getByRole('button', { name: 'Open the navigation' });
+      const opener = page.getByRole('button', { name: 'Arrange the navigation' });
+      await expect(menu.or(opener).first()).toBeVisible();
+      if (await menu.isVisible()) await menu.click();
+      return opener;
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('grid', { name: 'Order of the saved views' })).toBeVisible();
+    },
+  },
   'new-correspondent': newLabel('New correspondent'),
   'new-type': newLabel('New document type'),
   'new-path': newLabel('New storage path'),

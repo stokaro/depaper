@@ -34,12 +34,6 @@
   min-width: 8rem;
 }
 
-/* The whole box takes a finger, and not only the line with the text. The buttons are close. */
-.row .name input {
-  align-self: stretch;
-  height: auto;
-}
-
 .question {
   flex-basis: 100%;
   outline: none;

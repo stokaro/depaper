@@ -349,3 +349,39 @@ test.describe('in a window of 360 pixels', () => {
     await expect(page.locator('[data-note]')).toHaveCount(0);
   });
 });
+
+test('the navigation can be arranged from the menu', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('dashboard');
+  const menu = page.getByRole('button', { name: 'Open the navigation' });
+  await menu.tap();
+  await page.getByRole('button', { name: 'Arrange the navigation' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Arrange the navigation' });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await staysInWidth(page);
+  await dialog.getByText('Mail', { exact: true }).tap();
+  await dialog.getByRole('button', { name: 'Close' }).tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  await menu.tap();
+  const navigation = page.getByRole('dialog', { name: 'Main navigation' });
+  await expect(navigation.getByRole('link', { name: 'Trash' })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Mail' })).toHaveCount(0);
+  await navigation.getByRole('link', { name: 'Documents', exact: true }).tap();
+  await expect(navigation).toHaveCount(0);
+  await expect(page.locator('[data-document]').first()).toBeInViewport();
+});
+
+test('a tap at the edge of a choice begins to type, although buttons are close to it', async ({ page }) => {
+  await page.goto('attributes/customfields');
+  await page.getByRole('button', { name: 'Payment', exact: true }).tap();
+  const choice = page.getByRole('group', { name: 'Choices' }).getByRole('textbox').first();
+  await expect(choice).toBeVisible();
+  const box = await choice.locator('..').boundingBox();
+  if (!box) throw new Error('The field has no box');
+  for (const y of [box.y + 3, box.y + box.height - 3]) {
+    await choice.blur();
+    await page.touchscreen.tap(box.x + box.width / 2, y);
+    await expect(choice).toBeFocused();
+  }
+});

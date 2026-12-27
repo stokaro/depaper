@@ -11,9 +11,9 @@ import {
   pages,
 } from '../pages/table.ts';
 import { Hint } from '../parts/hint.tsx';
-import { DownIcon, NarrowIcon } from '../parts/icons.tsx';
+import { DownIcon, EditIcon, NarrowIcon } from '../parts/icons.tsx';
 import { useSaveOnTheSide } from '../preferences/save.ts';
-import { useMyself, usePreference } from '../start/app.tsx';
+import { useApp, useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { useShownViews } from '../views/shown-views.ts';
@@ -109,7 +109,7 @@ function Group({
   );
 }
 
-/** The saved views that the user has put here. #148 adds their numbers and their order. */
+/** The saved views that the user has put here. #457 adds their numbers. */
 function Views({ narrow }: { narrow: boolean }) {
   const { text } = useLanguage();
   const views = useShownViews('sidebar');
@@ -140,6 +140,7 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const myself = useMyself();
   const hidden = usePreference('sidebar.hidden_items');
   const list = useListAddress();
+  const { depaper_version: version } = myself.settings;
   const visible = pages.filter(
     (page) => isOpen(page, myself) && !(page.hides && hidden.includes(page.hides)),
   );
@@ -186,12 +187,32 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
           </Fragment>
         );
       })}
+      {/* #186 adds the link to its release notes. */}
+      {!narrow && typeof version === 'string' && (
+        <p className={styles.version}>{text('version', { version })}</p>
+      )}
     </nav>
   );
 }
 
+/** Opens the dialog that hides and sorts the entries. A user whose preferences are not saved has nothing from it. */
+export function ArrangeButton({ narrow = false, onPress }: { narrow?: boolean; onPress: () => void }) {
+  const { text } = useLanguage();
+  const { preferences } = useApp();
+  if (!preferences.canSave) return null;
+  const label = text('arrange');
+  return (
+    <Hint text={label} placement="end" isOff={!narrow}>
+      <Button className={styles.toggle} aria-label={label} onPress={onPress}>
+        <EditIcon />
+        {!narrow && label}
+      </Button>
+    </Hint>
+  );
+}
+
 /** The navigation at the side of a wide window, with the control that makes it narrow. */
-export function Sidebar() {
+export function Sidebar({ onArrange }: { onArrange: () => void }) {
   const { text } = useLanguage();
   const narrow = usePreference('slim_sidebar');
   const save = useSaveOnTheSide();
@@ -199,12 +220,19 @@ export function Sidebar() {
   return (
     <div className={`${styles.sidebar} ${narrow ? styles.narrow : ''}`}>
       <Navigation narrow={narrow} />
-      <Hint text={label} placement="end" isOff={!narrow}>
-        <Button className={styles.toggle} aria-label={label} onPress={() => save({ slim_sidebar: !narrow })}>
-          <NarrowIcon />
-          {!narrow && label}
-        </Button>
-      </Hint>
+      <div className={styles.controls}>
+        <ArrangeButton narrow={narrow} onPress={onArrange} />
+        <Hint text={label} placement="end" isOff={!narrow}>
+          <Button
+            className={styles.toggle}
+            aria-label={label}
+            onPress={() => save({ slim_sidebar: !narrow })}
+          >
+            <NarrowIcon />
+            {!narrow && label}
+          </Button>
+        </Hint>
+      </div>
     </div>
   );
 }

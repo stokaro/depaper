@@ -25,6 +25,11 @@ export interface Messages {
   'close-navigation': undefined;
   'navigation-narrow': undefined;
   'navigation-wide': undefined;
+  'arrange': undefined;
+  'arrange-help': undefined;
+  'arrange-views': undefined;
+  'arrange-views-help': undefined;
+  'version': { version: string | number };
   'tab-title': { page: string | number; archive: string | number };
   'to-dashboard': { archive: string | number };
   'loading': undefined;
