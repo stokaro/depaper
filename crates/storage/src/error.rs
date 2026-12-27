@@ -15,6 +15,26 @@ pub enum Error {
     )]
     MediaRootMissing { path: PathBuf },
 
+    #[error(
+        "the folder {} for the export is not there or is not a folder; create it, or name another \
+         one",
+        path.display()
+    )]
+    NoExportFolder { path: PathBuf },
+
+    #[error(
+        "another export writes into {} now; wait for its end, and try again",
+        path.display()
+    )]
+    ExportRuns { path: PathBuf },
+
+    #[error(
+        "{} belongs to an archive, so nothing is deleted there; use another folder for the \
+         export, which has only this",
+        path.display()
+    )]
+    ArchiveInExport { path: PathBuf },
+
     #[error("the file name {name:?} below {} is refused: {reason}", folder.display())]
     NameRefused {
         folder: PathBuf,

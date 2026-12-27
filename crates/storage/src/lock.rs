@@ -1,12 +1,13 @@
 use std::fs::{self, File, TryLockError};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rustix::fs::OFlags;
 
-use crate::{Error, MediaStore};
+use crate::marker::mark;
+use crate::{ARCHIVE_MARKER, Error, MediaStore};
 
 /// How long an import, a move or a deletion waits for another process.
 pub const LOCK_LIMIT: Duration = Duration::from_secs(5 * 60);
@@ -41,7 +42,75 @@ impl MediaLock {
     }
 }
 
+/// An export runs. Until this value goes, or until the process dies, everybody else leaves
+/// the files where they are that a document in the export can need. Several exports can run
+/// at once.
+#[derive(Debug)]
+pub struct ExportMark(File);
+
+impl Drop for ExportMark {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 impl MediaStore {
+    /// Takes the mark first, then the lock of the media folder, and then a look at the
+    /// database. A deletion looks for a mark while it has the lock. So it is over before the
+    /// look, or it waits.
+    pub fn begin_export(&self) -> Result<ExportMark, Error> {
+        mark(&self.root().join("documents"))?;
+        let file = self.open_mark()?;
+        let locked = file.lock_shared();
+        locked.map_err(|source| self.no_mark(source))?;
+        Ok(ExportMark(file))
+    }
+
+    /// Whether an export reads the files now. With the lock of the media folder, none can
+    /// begin after the answer and still need a file that the database does not have anymore.
+    pub fn is_exported(&self) -> Result<bool, Error> {
+        let file = match self.open_mark() {
+            // The first export makes it.
+            Err(Error::Missing { .. }) => return Ok(false),
+            file => file?,
+        };
+        match file.try_lock() {
+            Ok(()) => {
+                let _ = file.unlock();
+                Ok(false)
+            }
+            Err(TryLockError::WouldBlock) => Ok(true),
+            Err(TryLockError::Error(source)) => Err(self.no_mark(source)),
+        }
+    }
+
+    fn mark_path(&self) -> PathBuf {
+        self.root().join("documents").join(ARCHIVE_MARKER)
+    }
+
+    /// The marker of the archive is never replaced, so all of them have the same file.
+    fn open_mark(&self) -> Result<File, Error> {
+        let path = self.mark_path();
+        let open = |writes| {
+            let mut options = File::options();
+            options.read(true).write(writes);
+            options
+                .custom_flags(OFlags::NOFOLLOW.bits() as i32)
+                .open(&path)
+        };
+        let file = match open(true) {
+            // Some network shares need the right to write for a lock, and other disks do not.
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => open(false),
+            file => file,
+        };
+        file.map_err(|source| Error::at(&path, source))
+    }
+
+    fn no_mark(&self, source: io::Error) -> Error {
+        let path = self.mark_path();
+        Error::Lock { path, source }
+    }
+
     /// Waits for the lock, at most as long as `limit`. See [`LOCK_LIMIT`].
     pub fn lock(&self, limit: Duration) -> Result<MediaLock, Error> {
         let path = self.root().join(LOCK);
@@ -64,7 +133,7 @@ impl MediaStore {
 
 /// The file is opened anew for each attempt. A lock belongs to an open file, so
 /// the threads of one process exclude each other too.
-fn try_lock(path: &Path) -> Result<Option<File>, Error> {
+pub(crate) fn try_lock(path: &Path) -> Result<Option<File>, Error> {
     let file = File::options()
         .write(true)
         .create(true)
@@ -109,6 +178,22 @@ impl Drop for MediaLock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn everybody_sees_that_an_export_runs() {
+        let place = tempfile::tempdir().unwrap();
+        let media = MediaStore::open(place.path()).unwrap();
+        assert!(!media.is_exported().unwrap());
+        // A look leaves nothing behind.
+        assert!(!media.mark_path().exists());
+        let first = media.begin_export().unwrap();
+        let second = media.begin_export().unwrap();
+        assert!(media.is_exported().unwrap());
+        drop(first);
+        assert!(media.is_exported().unwrap());
+        drop(second);
+        assert!(!media.is_exported().unwrap());
+    }
 
     #[test]
     fn a_file_that_was_replaced_after_the_opening_is_not_locked() {
