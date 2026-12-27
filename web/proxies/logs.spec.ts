@@ -5,7 +5,7 @@ import { headers, headersOf, newUser, signIn } from './users.ts';
 /** The page of the log files with the real server. The tests of `e2e` have the details. */
 const base = 'http://localhost:9480';
 /** Caddy, in front of the same server. */
-const behindProxy = 'https://localhost:8443';
+const behindProxy = 'https://localhost:9463';
 const area = (page: Page) => page.getByRole('region', { name: /^Lines of \W*paperless\.log/ });
 
 test('staff sees the reason of a failure without an action', async ({ page, request }) => {
