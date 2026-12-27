@@ -135,14 +135,14 @@ function compressedFiles(): Plugin {
  * Only the preview and printing may be larger, because PDF.js alone has 270 KB.
  *
  * React, React Aria and the router are 180 KB of the start. The English texts of
- * all pages are 17 KB, and they grow with each page. A page that comes
+ * all pages are 20 KB, and they grow with each page. A page that comes
  * too close to its limit has to load a part of itself later, for example a
  * dialog. Raise a limit only with a reason in this comment.
  *
  * The build for the browser tests is not measured. Its start has the test
  * languages too, 14 KB that no release contains.
  */
-const sizeLimits = { start: 235, page: 100, preview: 320 };
+const sizeLimits = { start: 240, page: 100, preview: 320 };
 
 /** Stops the build when the interface becomes too large to load quickly. */
 function sizeLimit(): Plugin {

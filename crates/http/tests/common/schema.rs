@@ -118,14 +118,16 @@ impl Check<'_> {
             }
         }
         for (name, field) in value.as_object().into_iter().flatten() {
-            match &expected["properties"][name] {
-                Value::Null if expected["additionalProperties"] == true => {}
+            let others = &expected["additionalProperties"];
+            let described = match &expected["properties"][name] {
+                Value::Null if *others == true => continue,
+                // A map: all its values have one form.
+                Value::Null if others.is_object() => others,
                 Value::Null => return Err(format!("{name} is not described")),
-                described => {
-                    let result = self.value(described, field);
-                    result.map_err(|error| format!("{name}: {error}"))?;
-                }
-            }
+                described => described,
+            };
+            let result = self.value(described, field);
+            result.map_err(|error| format!("{name}: {error}"))?;
         }
         Ok(())
     }

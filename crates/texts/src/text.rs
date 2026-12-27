@@ -394,6 +394,7 @@ texts! {
 
     // Tasks.
     "tasks-or-all" => TasksOrAll,
+    "filters-without-all" => FiltersWithoutAll,
     "tasks-not-unique" => TasksNotUnique,
     "job-needs-superuser" => JobNeedsSuperuser,
     "job-not-by-hand" => JobNotByHand,

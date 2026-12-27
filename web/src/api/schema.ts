@@ -1047,6 +1047,10 @@ export interface components {
     schemas: {
         AcknowledgeTasksRequest: {
             all?: boolean;
+            /** @description Only Depaper has it. The parameters of the list of tasks. With them, `all` means the tasks that pass, and not every task. */
+            filters?: {
+                [key: string]: unknown;
+            };
             tasks?: number[];
         };
         AcknowledgedTasks: {
@@ -3274,6 +3278,17 @@ export interface components {
              * @description `failure` and `revoked`
              */
             needs_attention: number;
+            /**
+             * @description Only with the parameter `with_choices`: how many of these tasks each
+             *     `task_type` has. One without a task is missing.
+             */
+            task_types?: {
+                [key: string]: number;
+            };
+            /** @description The same for each `trigger_source`. */
+            trigger_sources?: {
+                [key: string]: number;
+            };
         };
         /** @description The form of version 9. */
         TaskOfVersion9: {
@@ -8122,6 +8137,8 @@ export interface operations {
                 date_created_after?: string;
                 /** @description Added at this time or earlier */
                 date_created_before?: string;
+                /** @description Ended at this time or earlier. Only Depaper has it */
+                date_done_before?: string;
                 /** @description A part of the file name, or of the words for the kind and for the trigger */
                 name?: string;
                 /** @description A part of the message, or the ID of the document */
@@ -8313,6 +8330,8 @@ export interface operations {
                 date_created_after?: string;
                 /** @description Added at this time or earlier */
                 date_created_before?: string;
+                /** @description Ended at this time or earlier. Only Depaper has it */
+                date_done_before?: string;
                 /** @description A part of the file name, or of the words for the kind and for the trigger */
                 name?: string;
                 /** @description A part of the message, or the ID of the document */
@@ -8321,6 +8340,8 @@ export interface operations {
                 task_name?: string;
                 /** @description What started the task, in version 9 */
                 type?: ("auto_task" | "manual_task" | "scheduled_task")[];
+                /** @description Shows `task_types` and `trigger_sources` in the answer */
+                with_choices?: boolean;
             };
             header?: never;
             path?: never;

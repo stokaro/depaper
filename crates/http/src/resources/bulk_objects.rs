@@ -146,10 +146,9 @@ impl BulkObjectsInput {
         let Some(filters) = &self.filters else {
             return Err(Failure::invalid("filters", Text::FiltersNeeded));
         };
-        let zone = &call.request.state.settings.time_zone;
         Ok(LabelSelection::Matching(read_strictly(
             filters,
-            zone,
+            &call.request,
             T::filters,
         )?))
     }

@@ -16,6 +16,7 @@ import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
+import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
 import { answerViews } from './views.ts';
 
@@ -143,6 +144,7 @@ function createOne(archive: Archive): Api {
   const trash = createTrash(archive);
   const notes = createNotes(archive);
   const bulk = createBulkChanges(archive, imports, trash);
+  const tasks = createTasks(archive);
   const listen: Listen = (cookies, send) => {
     const { id: reader } = rightsWith(cookies);
     const stops = [
@@ -177,7 +179,13 @@ function createOne(archive: Archive): Api {
     if (resource === 'tasks') {
       const { searchParams: query } = url;
       const isReading = query.get('task_type') === 'reprocess_document';
-      return listAnswer([...bulk.tasks(query), ...(isReading ? [] : imports.tasks(query))], url);
+      const started = [...bulk.tasks(query), ...(isReading ? [] : imports.tasks(query))];
+      if (id === 'status_counts') return json(tasks.counts(query, started));
+      if (id === 'acknowledge') {
+        if (rightsOf(request).rights?.includes('change_paperlesstask') === false) return forbidden();
+        return json(tasks.dismiss((await request.json()) as object, imports.tasks(new URLSearchParams())));
+      }
+      return listAnswer(tasks.find(query, started), url);
     }
     if (resource === 'trash') {
       const { id, rights } = rightsOf(request);

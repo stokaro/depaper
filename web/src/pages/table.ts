@@ -159,7 +159,6 @@ export const pages: MainPage[] = [
     icon: TasksIcon,
     group: 'administer',
     rights: ['view_paperlesstask'],
-    planned: 173,
   },
   {
     path: 'logs',

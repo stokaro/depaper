@@ -231,6 +231,11 @@
   color: var(--on-press);
 }
 
+.choice[data-disabled] {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
 /* The mark at the end tells the chosen entries apart without color. */
 .choice[data-selected]::after {
   content: "✓" / "";

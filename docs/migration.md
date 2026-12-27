@@ -225,3 +225,9 @@ All notes are there after the takeover, also those of a single version. `PUT` an
 - `merge_as_versions/` moves the notes to the document that stays. In v3.6.3 they stay with the version, where no page shows them. In both, whoever can see the document that stays can read the notes of the others too.
 - The name of the new file from `merge/` has at most 255 bytes. With very many documents, the last numbers are missing in it.
 - `rotate/` takes `all` only together with `filters`, like `bulk_edit/`.
+
+## The page of the tasks
+
+- Only a task that has ended can be dismissed there. Otherwise nobody would see it when it fails later. `POST /api/tasks/acknowledge/` still takes every task, as before.
+- "Dismiss all" dismisses what the filters of the page find. What ends while the question is open stays.
+- A second import of the same file is marked, and leads to the older document.
