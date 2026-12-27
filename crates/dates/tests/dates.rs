@@ -182,14 +182,17 @@ fn the_name_of_a_month_has_a_language() {
 }
 
 #[test]
-fn a_year_with_two_digits_is_the_latest_one_that_is_over() {
+fn a_year_with_two_digits_is_not_a_hundred_years_ago() {
     let search = search("DMY", "en");
     for (text, expected) in [
         ("21.12.26", "2026-12-21"),
         ("22.12.26", "2026-12-22"),
-        ("23.12.26", "1926-12-23"),
-        ("01.01.27", "1927-01-01"),
-        ("01.01.68", "1968-01-01"),
+        // Dates of the future do not count.
+        ("23.12.26", ""),
+        ("01.01.27", ""),
+        ("21.12.68", ""),
+        ("Payment until 15.01.27, bill of 21.12.2026", "2026-12-21"),
+        ("21.12.69", "1969-12-21"),
         ("29.02.24", "2024-02-29"),
         ("29.02.23", ""),
     ] {
@@ -198,16 +201,39 @@ fn a_year_with_two_digits_is_the_latest_one_that_is_over() {
 }
 
 #[test]
+fn a_date_can_have_another_number_behind_another_sign() {
+    let search = search("DMY", "en");
+    let period = "01.02.24-29.02.24";
+    assert_eq!(all(&search, period), ["2024-02-01", "2024-02-29"]);
+    for text in [
+        "12.03.24-14:30",
+        "12.03.24/14:30",
+        "12.03.24/001",
+        "7-12.03.24",
+    ] {
+        assert_eq!(first(&search, text), "2024-03-12", "{text}");
+    }
+    for text in [
+        "10.12.10.11",
+        "12-03-24-1",
+        "12-03-24\u{2013}1",
+        "1\u{2013}12-03-24",
+    ] {
+        assert_eq!(first(&search, text), "", "{text}");
+    }
+}
+
+#[test]
 fn a_single_date_can_be_in_the_future() {
     let read = |text, order: &str| {
-        let date = depaper_dates::read(text, order.parse().unwrap(), TODAY);
+        let date = depaper_dates::read(text, order.parse().unwrap());
         date.map(|date| date.to_string()).unwrap_or_default()
     };
     for (text, order, expected) in [
         ("03.04.2021", "DMY", "2021-04-03"),
         (" 03/04/2021 ", "MDY", "2021-03-04"),
         ("2031-04-03", "DMY", "2031-04-03"),
-        ("01.02.63", "DMY", "1963-02-01"),
+        ("01.02.63", "DMY", "2063-02-01"),
         ("31.02.2021", "DMY", ""),
         ("03.04.2021 and more", "DMY", ""),
         ("3 April 2021", "DMY", ""),

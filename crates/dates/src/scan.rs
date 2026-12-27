@@ -23,7 +23,6 @@ const MOST_BETWEEN: usize = 4;
 pub(crate) struct Reading<'a> {
     pub order: DateOrder,
     pub languages: &'a Languages,
-    pub today: Date,
 }
 
 pub(crate) struct Scan<'a, IsOver> {
@@ -175,6 +174,16 @@ fn separator(rest: &mut Rest<'_>) -> Option<(char, bool)> {
     ))
 }
 
+/// Two digits up to 68 are a year of this century. So the day of a payment in the next year
+/// is in the future, and not a hundred years ago.
+fn whole_year(year: Number) -> u16 {
+    match year.value {
+        _ if year.is_year() => year.value,
+        0..=68 => 2000 + year.value,
+        _ => 1900 + year.value,
+    }
+}
+
 fn date(year: u16, month: u16, day: u16) -> Option<Date> {
     let month = Month::try_from(u8::try_from(month).ok()?).ok()?;
     Date::from_calendar_date(year.into(), month, u8::try_from(day).ok()?).ok()
@@ -240,7 +249,9 @@ impl<'a> Reading<'a> {
                 either(third, month, day)
             }
             // Four numbers in a row are the address of a computer or a version.
-            [false, false, false] if is_same && !has_space && !is_in_longer_row(before, rest) => {
+            [false, false, false]
+                if is_same && !has_space && !is_in_longer_row(before, sign, rest) =>
+            {
                 self.with_short_year(numbers)
             }
             _ => return None,
@@ -254,17 +265,7 @@ impl<'a> Reading<'a> {
         if year.digits != 2 || !day.is_short() || !month.is_short() {
             return None;
         }
-        let read = |day: Number, month: Number| self.in_century(year, month.value, day.value);
-        read(day, month).or_else(|| read(month, day))
-    }
-
-    /// The latest year with these two digits that does not make a date of the future.
-    fn in_century(&self, year: Number, month: u16, day: u16) -> Option<Date> {
-        let this = date(2000 + year.value, month, day)?;
-        match this <= self.today {
-            true => Some(this),
-            false => date(1900 + year.value, month, day),
-        }
+        either(whole_year(year), month.value, day.value)
     }
 
     /// `3 April 2021`, `3rd of April, 2021`, `03-Apr-21`
@@ -274,7 +275,7 @@ impl<'a> Reading<'a> {
         self.between(&mut rest);
         let month = self.month(&mut rest)?;
         let year = self.year(&mut rest)?;
-        Some((self.in_year(year, month, day.value), rest))
+        Some((date(whole_year(year), month.into(), day.value), rest))
     }
 
     /// `April 3, 2021` and `April 2021`
@@ -285,11 +286,11 @@ impl<'a> Reading<'a> {
             let day = rest.number().filter(|number| number.is_short())?;
             self.ordinal(&mut rest);
             let year = self.year(&mut rest)?;
-            Some((self.in_year(year, month, day.value), rest))
+            Some((date(whole_year(year), month.into(), day.value), rest))
         };
         with_day(rest).or_else(|| {
             let year = self.year(&mut rest).filter(|year| year.is_year())?;
-            Some((self.in_year(year, month, 1), rest))
+            Some((date(whole_year(year), month.into(), 1), rest))
         })
     }
 
@@ -301,15 +302,8 @@ impl<'a> Reading<'a> {
         self.between(&mut rest);
         let day = rest.number().filter(|number| number.is_short())?;
         self.ordinal(&mut rest);
-        let date = self.in_year(year, month, day.value);
+        let date = date(whole_year(year), month.into(), day.value);
         rest.is_end().then_some((date, rest))
-    }
-
-    fn in_year(&self, year: Number, month: u8, day: u16) -> Option<Date> {
-        match year.is_year() {
-            true => date(year.value, month.into(), day),
-            false => self.in_century(year, month.into(), day),
-        }
     }
 
     /// The year at the end of a date, perhaps on the next line. With two digits, it needs a
@@ -403,13 +397,13 @@ fn with_unit(rest: &mut Rest<'_>, units: [char; 2]) -> Option<Number> {
     Some(number)
 }
 
-/// Whether the three numbers are a part of a longer row, such as `10.12.10.11`.
-fn is_in_longer_row(before: &str, mut rest: Rest<'_>) -> bool {
+/// Whether the three numbers are a part of a longer row with the same sign, such as
+/// `10.12.10.11`. A period such as `01.02.24-29.02.24` has two dates.
+fn is_in_longer_row(before: &str, sign: char, mut rest: Rest<'_>) -> bool {
     let mut before = before.chars().rev();
-    let begins_before = before
-        .next()
-        .is_some_and(|sign| ['.', '/'].contains(&sign) || is_dash(sign))
-        && before.next().is_some_and(|sign| sign.is_ascii_digit());
-    let goes_on = matches!(separator(&mut rest), Some((_, false))) && rest.number().is_some();
+    let is_same = |own: char| own == sign || is_dash(own) && sign == '-';
+    let begins_before =
+        before.next().is_some_and(is_same) && before.next().is_some_and(|own| own.is_ascii_digit());
+    let goes_on = separator(&mut rest) == Some((sign, false)) && rest.number().is_some();
     begins_before || goes_on
 }

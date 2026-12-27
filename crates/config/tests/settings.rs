@@ -910,14 +910,14 @@ fn the_dates_to_ignore_have_the_order_of_the_other_dates() {
         let dates = settings(&variables).dates.ignored.into_iter();
         dates.map(|date| date.to_string()).collect::<Vec<_>>()
     };
-    let text = "03/04/2021, 2019-12-31,, 01.02.63";
+    let text = "03/04/2021, 2019-12-31,, 01.02.73";
     assert_eq!(
         ignored("DMY", text),
-        ["1963-02-01", "2019-12-31", "2021-04-03"]
+        ["1973-02-01", "2019-12-31", "2021-04-03"]
     );
     assert_eq!(
         ignored("mdy", text),
-        ["1963-01-02", "2019-12-31", "2021-03-04"]
+        ["1973-01-02", "2019-12-31", "2021-03-04"]
     );
     assert_eq!(ignored("", ""), [""; 0]);
 }

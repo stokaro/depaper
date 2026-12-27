@@ -122,8 +122,8 @@ A date counts if it is in the calendar, after the year 1900, not after today in 
 
 - `PAPERLESS_DATE_ORDER` decides what `03/04/2021` is: 3 April with `DMY`, which is the default, and 4 March with `MDY`. If this gives no date, the day and the month change places, so `04/13/2021` is always 13 April. A year with four digits is always the year. If it stands first, the month comes next, except with `YDM`.
 - The names of the months are known in more than 80 languages, in full and short, with and without accents. Depaper uses the languages of `PAPERLESS_DATE_PARSER_LANGUAGES`, or else the ones of `PAPERLESS_OCR_LANGUAGE`.
-- A year with two digits is the latest one that makes no date of the future. In 2026, `01.02.26` is in 2026 and `01.02.27` in 1927.
-- A date must stand alone. A digit directly before it, or a digit or letter directly behind it, makes something else of it, for example a number of an order. `20210403` is no date, and `10.12.10.11` is the address of a computer.
+- A year with two digits is in this century up to `68`, and in the last one from `69` on. So a payment day such as `15.01.27` is in the future in 2026 and does not count.
+- A date must stand alone. A digit directly before it, or a digit or letter directly behind it, makes something else of it, for example a number of an order. `20210403` is no date, and `10.12.10.11` is the address of a computer. A number behind another sign is no problem: `01.02.24-29.02.24` has two dates.
 - A date stands on one line. Only the year behind the name of a month can be on the next one. The numbers have the digits 0 to 9, and not the ones of another script.
 - With `PAPERLESS_FILENAME_DATE_ORDER`, for example `YMD`, a date in the name of the file wins over the text. Without this setting, nobody looks at the name.
 - After 10 seconds, Depaper stops the search and takes the date of the file. The log has a warning then. A usual text of 10 MB needs less than a second.

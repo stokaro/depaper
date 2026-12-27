@@ -9,7 +9,6 @@ use depaper_dates::{Date, DateOrder, Languages};
 use depaper_mail::{Encryption, MailSettings};
 use depaper_search::Language;
 use jiff::tz::TimeZone;
-use time::OffsetDateTime;
 use url::Url;
 
 use crate::database;
@@ -723,14 +722,12 @@ fn date_order(values: &mut Values, name: &'static str, without: &str) -> Option<
 fn ignored_dates(values: &mut Values, order: DateOrder) -> BTreeSet<Date> {
     const NAME: &str = "PAPERLESS_IGNORE_DATES";
     let text: String = values.get(NAME).unwrap_or_default();
-    // Only for years with two digits, so the time zone does not matter.
-    let today = OffsetDateTime::now_utc().date();
     let mut ignored = BTreeSet::new();
     for (place, date) in (1..).zip(text.split(',')) {
         if date.trim().is_empty() {
             continue;
         }
-        match depaper_dates::read(date, order, today) {
+        match depaper_dates::read(date, order) {
             Ok(date) => {
                 ignored.insert(date);
             }

@@ -98,18 +98,16 @@ impl fmt::Display for DateOrder {
 #[error("this is not a date of the calendar")]
 pub struct NoDate;
 
-/// Reads a text that is a date in numbers and nothing else, for example `03.04.2021`. Of a
-/// year with two digits, it is the latest date before `today`.
+/// Reads a text that is a date in numbers and nothing else, for example `03.04.2021`.
 ///
 /// # Errors
 ///
 /// The text is no such date.
-pub fn read(text: &str, order: DateOrder, today: Date) -> Result<Date, NoDate> {
+pub fn read(text: &str, order: DateOrder) -> Result<Date, NoDate> {
     let languages = Languages::none();
     let reading = scan::Reading {
         order,
         languages: &languages,
-        today,
     };
     reading.whole(text.trim()).ok_or(NoDate)
 }
@@ -159,7 +157,6 @@ impl DateSearch {
         let reading = scan::Reading {
             order: self.order,
             languages: &self.languages,
-            today,
         };
         let found = scan::Scan::new(text, reading, is_over);
         found.filter(move |date| self.counts(*date, today))
