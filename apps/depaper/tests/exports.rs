@@ -452,7 +452,7 @@ async fn the_records_are_those_of_the_old_database() {
 
 /// Tables that are not in an export. `docs/export.md` names the ones that a user can miss, and
 /// the others are for the work of the server.
-const OTHER_TABLES: [&str; 18] = [
+const OTHER_TABLES: [&str; 19] = [
     "depaper_api_tokens",
     "depaper_file_identities",
     "depaper_folder_files",
@@ -470,6 +470,7 @@ const OTHER_TABLES: [&str; 18] = [
     "depaper_unfinished_removals",
     "depaper_upload_keys",
     "depaper_user_email_addresses",
+    "depaper_workflow_events",
     "depaper_workflow_runs",
 ];
 

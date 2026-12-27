@@ -95,7 +95,8 @@ A name can change when documents come and go. `manifest.json` says which file be
 ## What is not in it
 
 - Tokens for the API, sign-ins and the list of tasks. After an import, programs need new tokens.
-- The mails that Depaper has looked at, and the runs of workflows. After an import, a mail rule can fetch an old mail again.
+- The mails that Depaper has looked at. After an import, a mail rule can fetch an old mail again.
+- Past and pending workflow runs. The export includes the workflows themselves. Let pending runs finish before you export if you need their results.
 - Which mail addresses the users have confirmed.
 - The [history](documents.md#history), if it is turned off.
 - The search index, the log files, and what the server has learned. It makes them again.
