@@ -1212,6 +1212,11 @@ test.describe('the work of the server', () => {
     await expect(failed).toBeVisible();
     await failed.getByText('Details').click();
     await expect(failed).toContainText('Document 7 is in the trash.');
+    await expect(failed.getByRole('link', { name: 'Tasks' })).toHaveAttribute(
+      'href',
+      /\/tasks\?task_id=[^&]+$/,
+    );
+    await expect(failed.getByRole('button', { name: /Copy:.*Details/ })).toBeVisible();
   });
 });
 

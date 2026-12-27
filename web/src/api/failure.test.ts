@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isAway, RequestError } from './failure.ts';
+import { isAway, RequestError, requestDetails } from './failure.ts';
 
 const answered = (status: number | undefined, wait?: string) =>
   new RequestError(status, undefined, new Headers(wait ? { 'Retry-After': wait } : {}));
@@ -33,4 +33,14 @@ it.each([
   ['nothing', { name: [], icon: null, owner: 3 }, {}],
 ])('a reason can be %s', (_, answer, reasons) => {
   expect(new RequestError(400, answer).reasons).toEqual(reasons);
+});
+
+it('error details include the path, status, and reason without URL credentials or query values', () => {
+  const error = new RequestError(
+    400,
+    { name: 'Too long.' },
+    undefined,
+    'https://user:password@example.test/paperless/api/tags/5/?token=secret',
+  );
+  expect(requestDetails(error, 'Could not save.')).toBe('/paperless/api/tags/5/ 400\nToo long.');
 });

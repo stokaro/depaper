@@ -1,3 +1,4 @@
+import { requestDetails } from '../api/failure.ts';
 import { notify } from '../notices/store.ts';
 import { useFailureText } from '../parts/message.tsx';
 import { useApp } from '../start/app.tsx';
@@ -11,7 +12,11 @@ export function useSaveOnTheSide(): (changes: PreferenceChanges) => void {
   const failureText = useFailureText();
   return (changes) => {
     preferences.change(changes).catch((error) => {
-      notify({ kind: 'alarm', text: text('preference-not-saved'), details: failureText(error) });
+      notify({
+        kind: 'alarm',
+        text: text('preference-not-saved'),
+        details: requestDetails(error, failureText(error)),
+      });
     });
   };
 }

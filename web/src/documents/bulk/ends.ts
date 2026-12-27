@@ -108,6 +108,15 @@ export function createOperations(app: App): Operations<Sent> {
     queries.invalidateQueries({ queryKey: ['document'] });
   };
   const asks = () => may(currentMyself(app), 'view_paperlesstask');
+  const taskLink = (taskId: string) =>
+    asks()
+      ? {
+          link: {
+            to: `/tasks?${new URLSearchParams({ task_id: taskId })}`,
+            text: language.current().text('title-tasks'),
+          },
+        }
+      : {};
   /** The new files are ready. The list of the uploads shows how the archive takes them in. */
   const tellPages = async (
     kind: PageChange['kind'],
@@ -131,9 +140,20 @@ export function createOperations(app: App): Operations<Sent> {
         text,
         failures.more,
       );
-      return void notify({ kind: 'alarm', text: text('turn-partly', { names }), details });
+      return void notify({
+        kind: 'alarm',
+        text: text('turn-partly', { names }),
+        details,
+        ...taskLink(taskId),
+      });
     }
-    if (!end.isDone) return void notify({ kind: 'alarm', text: text(failedTexts[kind], { count }), details });
+    if (!end.isDone)
+      return void notify({
+        kind: 'alarm',
+        text: text(failedTexts[kind], { count }),
+        details,
+        ...taskLink(taskId),
+      });
     // A number would be a promise here, and who trusts it deletes a document whose pages are nowhere else.
     if (!notes) return void notify({ kind: 'info', text: text(unsureTexts[kind]) }, { isKept: true });
     const done = count - leftOut.length;
@@ -147,7 +167,7 @@ export function createOperations(app: App): Operations<Sent> {
     tellWaiting: ({ kind, count }) =>
       notify(
         { kind: 'info', text: language.current().text(waitingTexts[kind], { count }) },
-        { isKept: false, stays: true },
+        { isKept: true, stays: true },
       ),
     tellEnd: ({ kind, count, documents, title }, end, taskId) => {
       const { text } = language.current();
@@ -160,7 +180,12 @@ export function createOperations(app: App): Operations<Sent> {
       if (!live.isOpen) loadLists();
       if (kind === 'turn' || kind === 'join') return tellPages(kind, count, end, taskId);
       if (!end.isDone) {
-        notify({ kind: 'alarm', text: text(failedTexts[kind], { count }), details: end.error || undefined });
+        notify({
+          kind: 'alarm',
+          text: text(failedTexts[kind], { count }),
+          details: end.error || undefined,
+          ...taskLink(taskId),
+        });
         return;
       }
       if (kind === 'read') return void followReadings(app, taskId, count, loadLists);

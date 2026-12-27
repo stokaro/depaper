@@ -1,4 +1,4 @@
-import { canPass } from '../api/failure.ts';
+import { canPass, requestDetails } from '../api/failure.ts';
 import { serverState, setFailing, subscribeToBack } from '../api/server-state.ts';
 import { myselfQuery } from '../api/start-queries.ts';
 import { notify } from '../notices/store.ts';
@@ -36,7 +36,7 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
       },
     };
 
-  const onFinished = (upload: Upload) => {
+  const onFinished = (upload: Upload, error?: unknown) => {
     const { name, step, outcome } = upload;
     // The rights have changed, and the button must follow.
     if (outcome?.kind === 'refused' && outcome.reason === 'forbidden')
@@ -60,15 +60,15 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
     // Without an answer, nobody knows whether the server has added the file.
     const isLost = outcome?.kind === 'refused' && outcome.reason === 'lost';
     const failure = isLost ? 'upload-lost-notice' : 'upload-failed-notice';
+    const details = outcome && outcomeText(language.current(), outcome);
     notify(
       {
         kind: isFailure ? 'alarm' : 'good',
         text: language.current().text(isFailure ? failure : 'upload-done-notice', { name }),
-        details: outcome && outcomeText(language.current(), outcome),
+        details: details && requestDetails(error, details),
         ...linkTo(outcome?.document),
       },
-      // A failure stays in the panel. The bell has the results, which are no reason for a popup.
-      { isKept: !isFailure, hasPopup },
+      { isKept: true, hasPopup },
     );
   };
 

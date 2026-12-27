@@ -35,9 +35,15 @@ export async function violations(page: Page, accepted: string[] = []): Promise<s
     async (acceptedFindings) => {
       // While something appears, its colors are not the ones that it has in the end. An animation begins only when
       // the browser draws, so that a list that has just opened has none yet. The bar of an import that runs has no end.
+      // The timer of a focused or hovered popup waits for the user and cannot finish here.
       const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const moving = () =>
-        document.getAnimations().filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
+        document
+          .getAnimations()
+          .filter(
+            ({ effect, playState }) =>
+              playState === 'running' && effect?.getComputedTiming().endTime !== Infinity,
+          );
       await drawn();
       for (let round = 0; round < 10 && moving().length > 0; round += 1) {
         await Promise.allSettled(moving().map(({ finished }) => finished));

@@ -1,14 +1,66 @@
 # From paperless-ngx to Depaper
 
-**This guide is not complete.** It has the versions, the messages about them, the settings of the broker, Tika and Gotenberg, and the differences in the history, the notes, the duplicates and the changes of many documents. [#74](https://github.com/stokaro/depaper/issues/74) adds the rest. Depaper is in early development, and there is no release yet, so try it with a copy of your data only.
+Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later. There is no release yet. Try this procedure with a copy of your archive before you consider switching real data.
+
+- Use one backup of the database, data, and media from the same moment. Stop every writer before copying volumes.
+- Give the trial a separate, empty consumption folder. Depaper imports files in that folder on startup and removes them after a successful import.
+- Set `PAPERLESS_EMAIL_TASK_CRON=disable` in the trial. Leave manual mail fetching off too, because the copy uses the same mailboxes as the original installation.
+- Remove live SMTP credentials from the trial. Use a test mail server with no external delivery. Disabling scheduled fetching still lets the application send mail.
+- Set `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable` in the trial to keep entries past `PAPERLESS_EMPTY_TRASH_DELAY`, which defaults to 30 days. Without this setting the scheduled job removes the entries. Files still named by the old archive stay on disk.
+- Keep the old image, settings, and database for [rollback](#go-back-to-paperless-ngx). Also keep the backup. A Depaper export cannot be imported into paperless-ngx.
 
 [The record about the takeover](decisions/takeover.md) explains what Depaper does with an old database and how the way back works.
 
+## Versions
+
+Depaper supports databases of paperless-ngx **v3.6.0 to v3.6.3**. It checks the database changes, so it can also accept a newer release that has exactly the same schema and migration history. An unknown database change stops the takeover before Depaper writes anything. Check the [supported versions](decisions/reference-versions.md) before upgrading.
+
+### Older: version 3 before v3.6.0
+
+> ... is from paperless-ngx v3.1: its last change is ...
+
+1. Back up the stopped installation before upgrading. Set the image of the web server to `ghcr.io/paperless-ngx/paperless-ngx:3.6.3` and start it.
+2. Wait until the container is healthy. It has brought the database up to date then.
+3. Look at a few documents, and stop the container.
+4. Follow [Before you begin](#before-you-begin) with the upgraded archive, then switch to Depaper.
+
+### Older: version 2
+
+> ... is from paperless-ngx v2.20.15 or a version shortly before it: its last change is ...
+
+> ... is from a version of paperless-ngx before v2.20.15: its last change is ...
+
+Version 3 of paperless-ngx accepts only the database of v2.20.15.
+
+1. Back up the stopped installation before changing any files. If some of your documents are encrypted by a very old version, decrypt them with your version of paperless-ngx. Version 3 cannot do it anymore.
+2. Set the image to `ghcr.io/paperless-ngx/paperless-ngx:2.20.15` and start it. Wait until the container is healthy, and stop it. Leave this step out if you use this version already.
+3. Read [what changes in version 3](https://docs.paperless-ngx.com/migration-v3/), because some settings have new names.
+4. Go on with the steps for version 3 above. The first start of v3.6.3 reads all your files, which can take long.
+
+For Paperless, Paperless-ng, or a LinuxServer.io image, first move the archive to the standard paperless-ngx distribution. Keep a backup at each step. Use v2.20.15 as the bridge to v3.6.3 if the old database has not reached that version. Complete and check the upgrade before you follow the Depaper switch.
+
+### Newer than v3.6.3
+
+> ... is from a version of paperless-ngx that this version of Depaper does not know: it has the change ...
+
+paperless-ngx cannot bring a database back to an older version. So there are two ways:
+
+- Continue with your version of paperless-ngx until a release of Depaper names it.
+- If you updated a short time ago, restore the copy of the volumes from before the update: the database, the data folder and the media folder of the same moment. Everything that came later is missing then.
+
+### Incomplete
+
+> ... is incomplete: ... is missing
+
+An update of paperless-ngx was interrupted, or somebody changed the tables. Start paperless-ngx v3.6.3 once, and then Depaper. If the message stays, restore a backup.
+
 ## Before you begin
 
-1. Wait until paperless-ngx has no running and no waiting task. The history of tasks and waiting uploads are not taken over.
-2. Stop its containers.
-3. Copy the volumes with the data folder, the media folder and the database. This is the way back to exactly this moment.
+1. Pause incoming mail and stop sending files to the consumption folder. Wait for the list of tasks to show no running or waiting work. Put files you want to keep out of the consumption folder.
+2. Record the document count as an administrator. Choose a search term and a few documents whose originals and archived files you can check later. Save the original Compose file, environment files, secret, and exact image tag. Protect them like the backup.
+3. Stop the whole Compose project with `docker compose stop`. Stop any other process that can write to the same database or folders. Copy the stopped database volume or SQLite file, data volume, and media volume together. For an external database, stop application writers and use a consistent backup made with that database server's tools.
+4. Restore the backup to separate volumes or directories and, for a database server, a separate database with its own trial credentials. Copy the Compose file to `compose.trial.yaml`. Use a separate Compose project and a free host port. Keep the destinations inside the containers the same, and change every bind mount or external volume source for data, media, and consumption to the trial copy. Inspect the resolved mounts and database destination with `docker compose -f compose.trial.yaml -p depaper-trial config`. Its output may contain secrets. A [setting read from a file](settings.md#secret-files) overrides the value in Compose. Check the files behind `PAPERLESS_DBHOST_FILE`, `PAPERLESS_DBNAME_FILE`, and the other database and mail settings. Replace live connection details and credentials with trial values before startup. Isolate the consumption folder and disable scheduled mail fetching and trash cleanup in the trial configuration before starting either application. Check that the old application can open the restored archive and download the selected originals. Stop that instance before pointing Depaper at its data.
+5. Check space on the machine that stores the data and on the database server. SQLite creates `depaper.sqlite3` beside `db.sqlite3`. PostgreSQL and MariaDB add tables in the same database. Allow roughly twice the size of the old database for the new data, plus room for the backup, new index, and temporary import files. Depaper checks SQLite space before writing. On a database server, check space yourself. [Measured sizes](decisions/takeover.md#measurement) can help with planning.
 
 **A trial with a copy still uses your real mailbox.** The copy has your mail accounts and their rules. Depaper would take the new mails ten minutes after the start at the latest, and delete, move or mark them on the mail server as the rules say. Then your paperless-ngx never gets them. Set `PAPERLESS_EMAIL_TASK_CRON=disable` for the trial, and start no fetch by hand in the copy. If you want to try a rule there, give the account in the copy another mailbox first. `depaper migrate` and the first start say in a warning how many accounts the server is going to read, and each later start says it too.
 
@@ -27,47 +79,71 @@ Never run paperless-ngx and Depaper at the same time on the same data. Each star
 
 Do not change other files in the media folder by hand after the takeover. Depaper cannot tell your new file from one of another program, and does not show it. Upload it as a new document. You can move or copy the whole folder.
 
-## File names
+## Switch the Compose service
 
-`PAPERLESS_FILENAME_FORMAT` and the storage paths go on working. The first start moves no file. A document that you change can get another name for its files, as in paperless-ngx. A new template or a new name of a storage path moves the files of all its documents, as in paperless-ngx. The deletion of a tag, a correspondent or a document type also gives new names to the files of its documents, and paperless-ngx waits for the next change of each document. [A few templates](file-names.md#differences-from-paperless-ngx) give another name than in paperless-ngx, for example one with `lipsum()`. Look at the log of the first start: it names a mistake in your format, and shows the new form of an old one.
+Build an image from the Depaper revision you are trying. Use `docker build --file image/Dockerfile --tag depaper:trial .` from the Depaper checkout, or [build the Debian image](image.md#the-image-on-debian) if your scripts need it.
 
-### New names for files
+In the trial Compose file, change the image of the application service, called `webserver` below. These snippets show the relevant settings. Keep the trial mounts, port mappings, and dependencies from the backup check. Use the trial database host, name, and credentials. Keep `PAPERLESS_SECRET_KEY` and any `_FILE` mount that provides it. During a real switch, use the same procedure with the original database settings and mounts, after stopping the old installation and taking a new backup.
 
-paperless-ngx knows your files by the names that they have at the takeover. So when Depaper gives a file a new name, the old one stays beside it until the old data is gone. Both names lead to the same file, so this needs no space.
+**SQLite.** Keep the data and media mounts and the SQLite setting if you already set it. Without a database host, Depaper uses SQLite by default. Leave `db.sqlite3` where it is.
 
-If you go back to paperless-ngx:
+```yaml
+services:
+  webserver:
+    image: depaper:trial
+    environment:
+      PAPERLESS_DBENGINE: sqlite
+```
 
-- It finds its files, with the titles and names of the moment of the takeover.
-- It does not know the new names. Its check of the files still ends with success, but its log can name them as files without a document. `depaper old-database report` lists the old and the new name of each file, so run it before you go back. You can delete the new names by hand. **Never delete a file from this list as long as Depaper is your archive.**
-- A file has two names, and it is still one file. If paperless-ngx changes its content, both names show the new one.
-- It takes the mails again that Depaper has imported and that are still in their folders, because its records of mails are the ones from before the takeover.
+**PostgreSQL.** Keep the existing host, port if set, database name, user and password or password file. Keep TLS settings and mount the certificate files at the same paths.
 
-On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
+```yaml
+services:
+  webserver:
+    image: depaper:trial
+    environment:
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless
+```
 
-## Workflows
+**MariaDB.** Keep the existing connection settings as for PostgreSQL, with the MariaDB options in [Database settings](settings.md#database). Review the [MariaDB checks](#mariadb) before starting. Installations that require a MariaDB client certificate must wait for [#229](https://github.com/stokaro/depaper/issues/229).
 
-**Your workflows come along, and Depaper runs them for new documents and after changes.** The triggers "consumption started", "document added" and "document updated" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
+```yaml
+services:
+  webserver:
+    image: depaper:trial
+    environment:
+      PAPERLESS_DBENGINE: mariadb
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless
+```
 
-These parts do not work yet:
+Start the service and follow its log.
 
-- Workflows on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206)).
-- Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
-- "Move to trash" for "consumption started". Depaper imports the file.
+```sh
+docker compose -f compose.trial.yaml -p depaper-trial up -d webserver
+docker compose -f compose.trial.yaml -p depaper-trial logs -f webserver
+```
 
-The log says at each start how many workflows have such a part, and it names each action that is left out.
+On the first takeover, look for `the database schema is ready`, then `taking the data over from` with the location of the old database. The line `listening on` gives the HTTP address once the server accepts connections. Check that the log names the intended database system and paths. Look for messages about the takeover, missing originals, changed names, settings with no effect, and workflows with actions left out. Finish the trial checks before directing users or import sources to Depaper.
 
-**A user who gets documents from a workflow cannot be deleted.** Change the workflow first, or set the account inactive.
+| If the first start stops | What to check |
+| --- | --- |
+| Unsupported version or incomplete schema | Follow the [version instructions](#versions). |
+| Another program has the data open | Stop the old application on every computer. |
+| The old database has documents but none of the originals can be found | Check the media volume and `PAPERLESS_MEDIA_ROOT`. Restore missing files from the same backup as the database. |
+| Files are present without a matching database | Restore the correct database and data mounts. Start a new archive only with a separate empty database and empty directories. |
+| The old database disappeared during a takeover | Restore access to the same old database and start Depaper again. |
+| An empty Depaper archive already exists beside the old database | Choose the archive with the [old database commands](#old-database-commands). If Depaper already has documents, it warns and continues with them. |
+| One or more objects have a missing owner | Use a superuser in the old application to assign the objects named in the message to valid owners. Follow the recovery instructions in the log for items in the trash. If Depaper needs an active superuser for orphaned records, restore or create one in the old archive first. |
+| A value in the old database cannot be read | Use the table, row and column in the message to locate the invalid value. Correct it in the old installation or restore a known good backup. |
+| The new SQLite database will not fit, or a MariaDB text is too large | Free space or extend the disk before retrying. For MariaDB, follow the suggested `max_allowed_packet` setting. |
+| A path is empty or a required `_FILE` target is missing | Restore the correct path or mount. An empty `PAPERLESS_DATA_DIR` or `PAPERLESS_MEDIA_ROOT` stops Depaper. See [settings from files](settings.md#secret-files) for when a missing file causes a warning. |
 
-## Passwords of mail accounts and workflows
+See [checks at the start](settings.md#checks-at-the-start) for configuration, folder, and engine failures. After a takeover is interrupted, correct the cause and start Depaper again with the same data. The old database remains available.
 
-- **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** This holds for the passwords of mail accounts, and for the passwords and the headers of webhooks in workflows. So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these values, and you have to enter them again. The log names the accounts and the workflows.
-- **The old data still has them in clear text**, and so does each backup of it. `depaper old-database report` says how many there are.
-- **Only users who may change workflows read the passwords and headers of a workflow.** A script with another account gets asterisks.
-- **A script that changes the server of an account needs the password.** A request that changes `imap_server`, `imap_port` or `imap_security` must also have the real password, not the asterisks of an answer. Otherwise the answer is 400.
-
-[The record about stored secrets](decisions/stored-secrets.md) has the reasons.
-
-## MariaDB
+### MariaDB
 
 Depaper takes over a database in MariaDB, and goes on in the same one. The old tables stay as they are.
 
@@ -80,48 +156,17 @@ Depaper takes over a database in MariaDB, and goes on in the same one. The old t
 
 You need no tables for time zones, and you do not have to run `convert_mariadb_uuid`. If a start was interrupted, start again: Depaper begins the takeover again from the old tables.
 
-## Versions
+## Check the archive
 
-Depaper takes over databases of paperless-ngx **v3.6.0 to v3.6.3**. With another version it changes nothing and says what it found. [This record](decisions/reference-versions.md) has the reasons.
+1. Sign in again as an administrator. All users need a new session after the switch, and again if `PAPERLESS_SECRET_KEY` changes.
+2. Compare the document count with the one recorded before the switch. Search for a known term after the log reports that the new search index is complete. Open a few documents and check their tags, links and access with an account that should have limited rights.
+3. Download the same originals and archived files you checked before the switch. Compare the bytes or their checksums with the backup. Review missing-file warnings even when the service starts successfully.
+4. Run `docker compose -f compose.trial.yaml -p depaper-trial exec webserver depaper check` to check the installation. Then run `docker compose -f compose.trial.yaml -p depaper-trial exec webserver document_sanity_checker --fail-on-errors`. The [file check](file-check.md) compares stored files with the database and reports damage without changing the files. Review any problems before switching.
+5. Upload a test document. Wait for the import result and confirm you can find and download it. If you also test the consumption folder, give it a disposable copy.
 
-### Older: version 3 before v3.6.0
+Depaper builds its own [search index](search.md#a-new-index) in the data folder and trains its [classifier](automatic-matching.md) after indexing. Large archives can need time before search and automatic matching give their full results. AI indexing is [planned](https://github.com/stokaro/depaper/issues/211).
 
-> ... is from paperless-ngx v3.1: its last change is ...
-
-1. Set the image of the web server to `ghcr.io/paperless-ngx/paperless-ngx:3.6.3` and start it.
-2. Wait until the container is healthy. It has brought the database up to date then.
-3. Look at a few documents, and stop the container.
-4. Set the image to Depaper and start it.
-
-### Older: version 2
-
-> ... is from paperless-ngx v2.20.15 or a version shortly before it: its last change is ...
-
-> ... is from a version of paperless-ngx before v2.20.15: its last change is ...
-
-Version 3 of paperless-ngx accepts only the database of v2.20.15.
-
-1. If some of your documents are encrypted by a very old version, decrypt them with your version of paperless-ngx. Version 3 cannot do it anymore.
-2. Set the image to `ghcr.io/paperless-ngx/paperless-ngx:2.20.15` and start it. Wait until the container is healthy, and stop it. Leave this step out if you use this version already.
-3. Read [what changes in version 3](https://docs.paperless-ngx.com/migration-v3/), because some settings have new names.
-4. Go on with the steps for version 3 above. The first start of v3.6.3 reads all your files, which can take long.
-
-Paperless and Paperless-ng are the programs before paperless-ngx. Their way is the same.
-
-### Newer than v3.6.3
-
-> ... is from a version of paperless-ngx that this version of Depaper does not know: it has the change ...
-
-paperless-ngx cannot bring a database back to an older version. So there are two ways:
-
-- Continue with your version of paperless-ngx until a release of Depaper names it.
-- If you updated a short time ago, restore the copy of the volumes from before the update: the database, the data folder and the media folder of the same moment. Everything that came later is missing then.
-
-### Incomplete
-
-> ... is incomplete: ... is missing
-
-An update of paperless-ngx was interrupted, or somebody changed the tables. Start paperless-ngx v3.6.3 once, and then Depaper. If the message stays, restore a backup.
+Old sessions, task history, and waiting uploads do not move across. Keep the files for uploads you have to submit again.
 
 ## The message broker
 
@@ -144,6 +189,67 @@ Depaper reads [office files](imports.md#office-files) and [mails](imports.md#mai
 `PAPERLESS_TIKA_ENABLED` still has a meaning: `false` refuses office files. If the setting is not there, paperless-ngx refuses them and Depaper imports them. The log of the takeover says so. Mails are imported with each value.
 
 Depaper imports all types of office files that paperless-ngx imports with the two services, see the table in [imports.md](imports.md#office-files). It also imports [mail files](imports.md#mails), which need the services there too. The documents that you have keep their text and their archive files.
+
+## Settings and differences
+
+Check the first-start log and [settings reference](settings.md#messages-at-the-start) before relying on an option. Depaper lists configured options with no effect. The [settings catalog](settings-without-effect.md) lists the options that this revision knows and why they have no effect. The [API comparison](../comparison/differences.yaml) records differences for scripts and clients, with reasons and issue numbers. The sections below explain differences in daily use.
+
+API errors use JSON. Failed tasks give a reason and omit the internal traceback. A request to create or change an object may return only its ID to an account that can make the change but cannot see the object. Depaper refuses to delete users who still own documents or other records. Give their objects to another owner before deleting them, or set the users inactive.
+
+If a user you chose as the default owner is deleted, new objects belong to their author again. Check the default before creating more objects. The [profile API](profile.md) adds `fields` and `has_auth_token`. Calling `disconnect_social_account` with a missing or invalid ID returns HTTP 400 with a JSON reason. The server also refuses to disconnect your last identity provider with HTTP 400 if you have no password. Set a password first.
+
+When you [send documents by mail](documents.md#send-documents-by-mail), each user can send to 200 recipients per hour. An address counts again in each message. If the server responds with HTTP 429, wait for the number of seconds in `Retry-After`.
+
+For a [reverse proxy](reverse-proxy.md), allow browser origins as needed. `http://localhost:8000` is no allowed origin by default. `X-Forwarded-For` counts only from `PAPERLESS_TRUSTED_PROXIES`. The list accepts IP addresses or networks and does not have to match the proxy count. `PAPERLESS_FORCE_SCRIPT_NAME` cannot start with a Depaper route such as `/documents`, and `PAPERLESS_STATIC_URL` cannot serve assets from another host.
+
+See [commands still planned](commands.md#commands-that-do-not-work-yet) and the [settings catalog](settings-without-effect.md) for missing functions. Depaper can [export to a folder](export.md). Keep the pre-switch backup because Depaper cannot yet read the export back. paperless-ngx cannot read it either.
+
+### Notifications
+
+The bell keeps errors and the results of imports and bulk work during the current page session. Short confirmations disappear with their popup. If the live connection drops, Depaper reconnects and reloads the visible archive data. The upload panel uses live progress and asks for the final task details when the import ends. It polls for progress while the connection is away.
+
+## File names
+
+`PAPERLESS_FILENAME_FORMAT` and the storage paths go on working. The first start moves no file. A document that you change can get another name for its files, as in paperless-ngx. A new template or a new name of a storage path moves the files of all its documents, as in paperless-ngx. The deletion of a tag, a correspondent or a document type also gives new names to the files of its documents, and paperless-ngx waits for the next change of each document. [A few templates](file-names.md#differences-from-paperless-ngx) give another name than in paperless-ngx, for example one with `lipsum()`. Look at the log of the first start: it names a mistake in your format, and shows the new form of an old one.
+
+### New names for files
+
+paperless-ngx knows your files by the names that they have at the takeover. So when Depaper gives a file a new name, the old one stays beside it until the old data is gone. Both names lead to the same file, so this needs no space.
+
+If you go back to paperless-ngx:
+
+- It finds its files, with the titles and names of the moment of the takeover.
+- It does not know the new names. Its check of the files still ends with success, but its log can name them as files without a document. `depaper old-database report` lists the old and the new name of each file, so run it before you go back. You can delete the new names by hand. **Never delete a file from this list as long as Depaper is your archive.**
+- A file has two names, and it is still one file. If paperless-ngx changes its content, both names show the new one.
+- It takes the mails again that Depaper has imported and that are still in their folders, because its records of mails are the ones from before the takeover.
+
+On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
+
+## Workflows
+
+**Your workflows come along, and Depaper runs them for new documents and after changes.** The triggers "consumption started", "document added" and "document updated" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
+
+After an edit, workflows run in the background. Until they finish, a change to the owner or permissions made by a workflow has yet to take effect. Check who can see the document before you edit sensitive data.
+
+These parts do not work yet:
+
+- Workflows on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206)).
+- Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
+- "Move to trash" for "consumption started". Depaper imports the file.
+
+The log says at each start how many workflows have such a part, and it names each action that is left out.
+
+**A user who gets documents from a workflow cannot be deleted.** Change the workflow first, or set the account inactive.
+
+## Passwords of mail accounts and workflows
+
+- **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** This holds for the passwords of mail accounts, and for the passwords and the headers of webhooks in workflows. So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these values, and you have to enter them again. The log names the accounts and the workflows.
+- **Depaper also encrypts the API keys of the application configuration.** If the key changes, the log names the settings that need a replacement. Restore the previous server key or enter new API keys. Protect [exports and earlier backups](decisions/stored-secrets.md) as carefully as the archive.
+- **The old data still has them in clear text**, and so does each backup of it. `depaper old-database report` says how many there are.
+- **Only users who may change workflows read the passwords and headers of a workflow.** A script with another account gets asterisks.
+- **A script that changes the server of an account needs the password.** A request that changes `imap_server`, `imap_port` or `imap_security` must also have the real password, not the asterisks of an answer. Otherwise the answer is 400.
+
+[The record about stored secrets](decisions/stored-secrets.md) has the reasons.
 
 ## The consumption folder
 
@@ -238,7 +344,7 @@ The settings for dates work as before. Depaper finds some [dates on the paper](i
 - A value that does not fit its field is an error under `non_field_errors`. v3.6.3 has it under `add_custom_fields`.
 - The operations are all or nothing. If the server stops during the work, no document has changed, and the task fails.
 - The history has the same form as after a change of one document, and no entry for a document that had the value already.
-- `run_workflow` answers 400, because Depaper cannot run workflows yet ([#206](https://github.com/stokaro/depaper/issues/206)).
+- `run_workflow` answers 400 because [manual runs](https://github.com/stokaro/depaper/issues/206) are still planned. Automatic workflows can run after a change.
 - The older operations of this path, for example `delete`, `rotate` or `merge`, are not there yet ([#189](https://github.com/stokaro/depaper/issues/189)). They answer 400.
 
 ## Changes of pages, and documents that become one
@@ -278,3 +384,27 @@ Python packages registered under `paperless_ngx.parsers` have no effect in Depap
 After sign-in an old `/admin/` bookmark opens Settings. Use Users and Groups for account rights and the object's sharing controls for individual grants. Check the takeover report for database identity providers and extra rights to delete objects. Test local administrator access before switching. Keep provider settings separately and verify that your sign-in method is supported before relying on it.
 
 Ask each user to manage their own API token. Deactivate the account if access must stop immediately. Review linked accounts, confirmed addresses, group assignments and authentication methods at the identity provider. Record any database-only provider configuration before the move. There is no editor for it here. Use the history of the individual document to investigate changes. See the [administration decision](decisions/administration.md) for planned tools.
+
+## Go back to paperless-ngx
+
+Pause all writers before you switch. Download the originals and new versions added in Depaper that you need on the other side. Save any changed metadata you want to enter again. Back up the current Depaper database, data, and media before replacing volumes or running a new takeover. A Depaper export cannot be imported into paperless-ngx.
+
+**Use the old database.** Stop Depaper, restore the original Compose configuration, and start the same paperless-ngx version you used for the takeover. Keep the original data and media mounts. For SQLite use `db.sqlite3`. For PostgreSQL or MariaDB use the original database with its old tables. The old application sees the archive as of the takeover, including its original users, rights and passwords. Password changes in Depaper have no effect there. Depaper-only documents, new versions and metadata are absent. Upload the saved originals again if you want them in paperless-ngx. [New names for files](#new-names-for-files) explains files that the old application can report as orphans. Leave them in place if you might use Depaper again.
+
+**Restore the pre-switch backup.** Stop Depaper and any other writer. Restore the old database, data, and media from the same backup to clean volumes or directories. Point the original settings and image at those copies, and start paperless-ngx. All work after the backup is absent. Restore the broker and converters if you removed them.
+
+With either route, check the document count, old passwords, search and downloads before you reopen the archive or resume the imports. Avoid changing files in place in the shared media folder. If you return to Depaper after using paperless-ngx again, a title, document number, or path can refer to different files in the two applications. Depaper reports missing or replaced files and documents seen only by paperless-ngx. See [files that both programs name](decisions/takeover.md#files-that-both-programs-name). Change accounts, rights, tokens and share links in both applications if you intend to use both over time.
+
+### Old database commands
+
+Keep the Compose file and project name from startup. For the trial, use `docker compose -f compose.trial.yaml -p depaper-trial run --rm webserver depaper old-database` followed by the subcommand. Before any replacement, run `docker compose -f compose.trial.yaml -p depaper-trial config` again. Verify the database host and name, the data and media mounts, and the project name. Check the mounted settings files too. Compose shows their paths, and the values inside can override the trial settings. Stop if any of them point at your working archive. Keep the output private. Without containers, use `depaper old-database` from the account that runs the service with the same settings.
+
+- `report` lists missing files, documents only in the old database, file names retained for rollback, and files of deleted documents held for the old archive. It also reports how many old mail passwords are still in clear text. It writes no changes.
+- `ignore` keeps the current Depaper archive and ends the warnings about the old database. To keep documents added during a return to paperless-ngx, download them there, switch back to Depaper, upload them with the metadata you need, and then use `ignore`. Use `ignore` directly if you intend to leave those documents in the old archive.
+- `take-over` previews replacing the current Depaper tables with the old archive. If you intend to do that, take a backup, keep originals and changes you need, then use `take-over --delete-depaper-data`. If Depaper has already taken the archive over, it also needs `--delete-changes-since-takeover`. The next start performs the replacement. The old application must be stopped.
+
+When you have finished the trial and no longer need online rollback, keep a tested copy of the old archive first. On SQLite, with both services stopped, move `db.sqlite3` out of the data directory. On PostgreSQL or MariaDB, back up the shared database, then remove only the tables you verified belong to the old application. Use the [Depaper table inventory](database-tables.md#tables) to identify tables to keep. If you cannot identify a table with certainty, keep it. At the next start the files retained only for deleted documents no longer need to stay. This step ends the way back through the old database. The pre-switch backup remains an option.
+
+## Switch without containers
+
+Build and install the Depaper revision with the prerequisites in [Contributing](../CONTRIBUTING.md). Keep the old service configuration and back up the archive with all its writers stopped. Use the same database, paths, account, and secret in the [Depaper configuration](settings.md). Use absolute paths in the service so the working directory cannot redirect an archive mount. Stop and disable the old web server, worker and scheduler, and point the new service at `depaper serve`. Run `depaper migrate` under that service account if you want to prepare the database before serving HTTP. Check startup logs and run `depaper check` with the same configuration. Follow [Check the archive](#check-the-archive) for the browser checks. To roll back, stop the Depaper service and restart the old services using either rollback route above.

@@ -382,6 +382,17 @@ test.describe('a document', () => {
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   });
 
+  test('closes a clean document after a live deletion', async ({ page, request }) => {
+    const id = ownDocument(16);
+    const live = page.waitForEvent('websocket').then((socket) => socket.waitForEvent('framereceived'));
+    await page.goto(`documents/${id}/details`);
+    await live;
+    await expect(title(page)).toBeVisible();
+    expect((await request.delete(`api/documents/${id}/`)).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/documents$/);
+    await expect(page.getByRole('alertdialog')).toContainText('This document was deleted');
+  });
+
   test('keeps a correspondent that the user may not see', async ({ page, request }) => {
     const id = ownDocument(10);
     await request.patch(`api/documents/${id}/`, { data: { correspondent: 999 } });
@@ -998,9 +1009,9 @@ test('a document is deleted after a question', async ({ page, request }) => {
   await expect(page).toHaveURL(new RegExp(`/documents\\?tags__id__all=${tag}$`));
   await expect.poll(() => shownDocuments(page)).toEqual([other]);
   expect((await request.get(`api/documents/${id}/`)).status()).toBe(404);
-  await page.getByRole('alertdialog').getByRole('link', { name: 'Open the trash' }).click();
-  await expect(page).toHaveURL(/\/trash$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Trash' })).toBeVisible();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => shownDocuments(page)).toEqual(expect.arrayContaining([id, other]));
+  expect((await request.get(`api/documents/${id}/`)).status()).toBe(200);
 });
 
 test('a new correspondent is made beside the field and chosen', async ({ page, request }) => {

@@ -30,6 +30,13 @@ export function Popups() {
           <Button slot="close" aria-label={text('close')} className={styles.close ?? ''}>
             <CrossIcon />
           </Button>
+          {toast.timeout && (
+            <div
+              className={styles.lifetime}
+              aria-hidden="true"
+              style={{ animationDuration: `${toast.timeout}ms` }}
+            />
+          )}
         </Toast>
       )}
     </ToastRegion>

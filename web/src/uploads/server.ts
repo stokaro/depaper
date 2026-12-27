@@ -40,7 +40,12 @@ const send: UploadServer['send'] = (file, key, onSent) =>
       if (request.status !== 200) {
         const wait = request.getResponseHeader('Retry-After');
         return fail(
-          new RequestError(request.status, answer, new Headers(wait ? { 'Retry-After': wait } : {})),
+          new RequestError(
+            request.status,
+            answer,
+            new Headers(wait ? { 'Retry-After': wait } : {}),
+            request.responseURL,
+          ),
         );
       }
       report();
