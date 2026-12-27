@@ -26,13 +26,13 @@ Some PDFs get only their text and no archive file, also with `PAPERLESS_ARCHIVE_
 
 A damaged PDF is read as far as possible, and the original in the archive is always the file as it came. If something is lost, the task has a line for it in `missing`, in the language of the reader, and the upload panel shows it:
 
-- **The file ends too early**, for example after a download or a scanner that stopped. A PDF has the list of its parts at its end, so Depaper sees it when this end is not there. If only a piece of this list is cut off, all pages are there, and there is no line.
+- **The file ends too early**, for example after a download or a scanner that stopped. A PDF has the list of its parts at its end, so Depaper sees it when this end is not there. If only a piece of this list is cut off, all pages are there, and there is no line. Two kinds of files get one in this case too. A file with changes that were saved later shows the state before them, and a protected one shows empty pages.
 - **The file is damaged.** Bytes are missing in the middle: the list is not where the file says, or a part has another length than the file says. The same line comes if only PDFium can read the file.
 - **The file names more pages than can be read**, with both numbers.
 
 **Compare such a document with the paper, or with another copy of the file.** The original in the archive is damaged too.
 
-Most repairs lose nothing, so they are only in the log. Many programs write small mistakes, and a line for each of them would teach people to ignore it. Of 2,694 [test files of veraPDF](decisions/document-engines.md), 344 need a repair, and none has a line. Nobody can see two kinds of damage: bytes that are wrong but not missing, for example a block of zeros in a picture, and a file with later changes that is cut exactly between two of them. It looks like the file before the change.
+Most repairs lose nothing, so they are only in the log. Many programs write small mistakes, and a line for each of them would teach people to ignore it. Of 2,694 [test files of veraPDF](decisions/document-engines.md), 344 need a repair, and none has a line. Nobody can see two kinds of damage: bytes that are wrong but not missing, for example a block of zeros in a picture, and a file with later changes that is cut in front of them. It looks like the file before the change.
 
 The log says more about a damaged file:
 

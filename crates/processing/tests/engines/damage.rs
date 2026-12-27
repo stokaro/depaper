@@ -237,6 +237,69 @@ fn a_protected_file_that_ends_too_early_says_so_too() {
     }
 }
 
+/// A program that only saves a change writes a table for it behind the first one. Without the
+/// second table, a reader shows the state before, and a page is missing.
+#[test]
+fn a_change_that_is_cut_off_says_so() {
+    let whole = pdf_of(&pages(&[Some(WORDS[0]), Some(WORDS[1])]));
+    let start = b"\nxref\n";
+    let old = whole.windows(start.len()).position(|part| part == start);
+    let old = old.unwrap() + 1;
+    let mut changed = whole;
+    let mut places = Vec::new();
+    for object in [
+        "2 0 obj\n<</Type/Pages/Kids[4 0 R 5 0 R 8 0 R]/Count 3/MediaBox[0 0 400 200]>>",
+        "8 0 obj\n<</Type/Page/Parent 2 0 R/Contents 6 0 R/Resources<</Font<</F 3 0 R>>>>>>",
+    ] {
+        places.push(changed.len());
+        changed.extend(format!("{object}\nendobj\n").bytes());
+    }
+    let table = changed.len();
+    let end = format!(
+        "xref\n2 1\n{:010} 00000 n \n8 1\n{:010} 00000 n \n\
+         trailer\n<</Size 9/Root 1 0 R/Prev {old}>>\nstartxref\n{table}\n%%EOF\n",
+        places[0], places[1]
+    );
+    changed.extend(end.bytes());
+    let file = folder("cut-change").join("changed.pdf");
+    let cut = table + 30;
+    for (length, count, missing) in [
+        (changed.len(), 3, vec![]),
+        (cut, 2, vec![Missing::EndOfPdf]),
+    ] {
+        std::fs::write(&file, &changed[..length]).unwrap();
+        let facts = PROCESSING.facts(&file, &Stop::default()).unwrap();
+        assert_eq!((facts.pages.len(), facts.missing), (count, missing));
+    }
+}
+
+/// Everybody can open it, but its content needs a key that only the end of the file names.
+#[test]
+fn a_protected_file_without_its_key_says_so() {
+    let folder = folder("cut-key");
+    let whole = folder.join("whole.pdf");
+    let source = sample("text.pdf").file.display().to_string();
+    let owner = format!("{:x}", std::process::id());
+    let form = "--object-streams=disable";
+    let arguments = ["--encrypt", "", &owner, "256", "--", form, &source];
+    run(
+        "qpdf",
+        &[&arguments[..], &[whole.to_str().unwrap()]].concat(),
+    );
+    let content = std::fs::read(&whole).unwrap();
+    let start = b"\nxref\n";
+    let table = content.windows(start.len()).rposition(|part| part == start);
+    let cut = folder.join("cut.pdf");
+    std::fs::write(&cut, &content[..table.unwrap() + 40]).unwrap();
+    for (file, missing, has_text) in [(whole, vec![], true), (cut, vec![Missing::EndOfPdf], false)]
+    {
+        let facts = PROCESSING.facts(&file, &Stop::default()).unwrap();
+        let text = facts.pages.concat();
+        assert_eq!(facts.missing, missing);
+        assert_eq!(!text.trim().is_empty(), has_text, "{text}");
+    }
+}
+
 /// qpdf wants the password for the whole file, and PDFium for none of the pages.
 #[test]
 fn a_password_for_the_attachments_is_no_damage() {

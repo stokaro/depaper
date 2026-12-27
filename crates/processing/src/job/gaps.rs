@@ -4,8 +4,10 @@
 //! loss. It says what it did only in sentences, and a new version can have other ones. So
 //! this module looks at the bytes for what only a loss explains:
 //!
-//! - The file stops before its table of objects. A program writes this table last, so
-//!   nothing is lost if only a part of the table is missing.
+//! - The file stops before its table of objects. A program writes this table last. If only
+//!   a part of the table is missing, all objects are there, and a reader makes it again. But
+//!   a file with saved changes has the table before them too, and a reader takes that one. And
+//!   a protected file names the key for its content only behind the table.
 //! - A stream ends at another place than it says, and not only a few bytes beside it.
 //! - The table stands before the place that the file names for it.
 //!
@@ -20,7 +22,7 @@ use aho_corasick::{AhoCorasick, MatchKind};
 /// What is missing in a file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gaps {
-    /// Everything after some place, with more than the table of objects.
+    /// Everything after some place, and somebody would miss it.
     pub end: bool,
     /// Something in the middle.
     pub inside: bool,
@@ -41,7 +43,10 @@ const LONGEST_WORD: u64 = 64;
 /// The most of an object that is read before its stream. A dictionary is much shorter.
 const LONGEST_HEAD: u64 = 1 << 16;
 /// The lengths that are objects of their own. More of them would need too much memory.
-const MOST_LENGTHS: usize = 1 << 20;
+const MOST_LENGTHS: usize = 1 << 18;
+/// The numbers of one object that count, which are the last ones. Each saved change can have
+/// another one.
+const MOST_NUMBERS: usize = 4;
 
 /// Reads the whole file once, but not the content of streams that are in order.
 pub fn look(file: impl Read + Seek) -> io::Result<Gaps> {
@@ -55,25 +60,41 @@ struct Look<F> {
     /// The words that end the head of an object.
     heads: AhoCorasick,
     end_of_stream: AhoCorasick,
-    /// What stands after the last end mark.
+    protection: AhoCorasick,
     last: Last,
+    /// A reader finds a table through one of the places that the file names.
     has_end: bool,
     has_hole: bool,
+    /// An object has the key for the content.
+    is_protected: bool,
+    /// The objects before the first table. A file for the web has one.
+    objects: u64,
+    is_for_the_web: bool,
     pages: Option<u64>,
     /// Where the last table of objects begins, and where the file says that it does.
     table: Option<u64>,
     said: Option<u64>,
     /// Nobody has to look for it again.
     no_stream_ends: bool,
-    /// Streams whose length is an object: its number, and the length that they have.
-    lengths: Vec<(u64, u64)>,
+    lengths: Vec<Late>,
     /// The objects that are only a number. After a change there can be several with one ID.
     numbers: HashMap<u64, Vec<u64>>,
 }
 
+/// A stream whose length is an object of its own.
+struct Late {
+    /// The number of this object.
+    id: u64,
+    start: u64,
+    /// Up to the first word that can be its end.
+    length: u64,
+}
+
+/// What stands at the end of the file.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Last {
-    Nothing,
+    /// The place of the table. Behind it, only `%%EOF` can be missing.
+    Place,
     Object,
     Table,
 }
@@ -97,9 +118,13 @@ impl<F: Read + Seek> Look<F> {
             words: words(&["obj", "startxref", "xref"])?,
             heads: words(&["stream", "endobj", "obj"])?,
             end_of_stream: words(&["endstream"])?,
-            last: Last::Nothing,
+            protection: words(&["/Encrypt"])?,
+            last: Last::Object,
             has_end: false,
             has_hole: false,
+            is_protected: false,
+            objects: 0,
+            is_for_the_web: false,
             pages: None,
             table: None,
             said: None,
@@ -118,7 +143,7 @@ impl<F: Read + Seek> Look<F> {
                 _ => {
                     // It is also a part of other words.
                     if at == 0 || self.bytes.at(at - 1, 1)?[0].is_ascii_whitespace() {
-                        (self.last, self.table) = (Last::Table, Some(at));
+                        self.table(at);
                     }
                     at + 4
                 }
@@ -128,20 +153,43 @@ impl<F: Read + Seek> Look<F> {
         let start = position(start, b"%PDF-").unwrap_or(0) as u64;
         Ok(Gaps {
             end: self.lacks_end()?,
-            inside: self.has_hole || self.has_wrong_length() || self.has_early_table(start)?,
+            inside: self.has_hole || self.has_wrong_length()? || self.has_early_table(start)?,
             pages: self.pages,
         })
     }
 
+    fn table(&mut self, at: u64) {
+        if self.table.is_none() {
+            self.is_for_the_web = self.objects == 1;
+        }
+        (self.last, self.table) = (Last::Table, Some(at));
+    }
+
     fn lacks_end(&mut self) -> io::Result<bool> {
-        let is_short = self.length_for_the_web()?;
-        let is_short = is_short.map(|length| length > self.bytes.size);
-        Ok(match (is_short, self.has_end, self.last) {
-            (None | Some(false), true, Last::Nothing) => false,
-            // Such a file has a table and an end mark near its start too.
-            (Some(_), false, _) => true,
-            (_, _, last) => last != Last::Table,
+        // Such a file has a table near its start too. Some programs write it in the usual
+        // form, and leave the old length in it.
+        let length = match self.is_for_the_web {
+            true => self.length_for_the_web()?,
+            false => None,
+        };
+        Ok(match self.last {
+            Last::Object => true,
+            Last::Table => self.has_end || length.is_some() || self.lacks_key()?,
+            // Some programs take the empty lines at the end away.
+            Last::Place => length.is_some_and(|length| length > self.bytes.size + FEW),
         })
+    }
+
+    /// Whether the content is protected, and the words that name its key are gone.
+    fn lacks_key(&mut self) -> io::Result<bool> {
+        let (true, Some(table)) = (self.is_protected, self.table) else {
+            return Ok(false);
+        };
+        let Some((at, _)) = self.bytes.find(&self.protection, table, u64::MAX)? else {
+            return Ok(true);
+        };
+        let rest = self.bytes.at(at, MARGIN)?;
+        Ok(position(rest, b">>").is_none())
     }
 
     /// The length that a file for the web names at its start.
@@ -155,11 +203,28 @@ impl<F: Read + Seek> Look<F> {
         }))
     }
 
-    fn has_wrong_length(&self) -> bool {
-        self.lengths.iter().any(|(id, length)| {
-            let said = self.numbers.get(id);
-            said.is_some_and(|said| said.iter().all(|said| said.abs_diff(*length) > FEW))
-        })
+    fn has_wrong_length(&mut self) -> io::Result<bool> {
+        for Late { id, start, length } in std::mem::take(&mut self.lengths) {
+            let Some(said) = self.numbers.get(&id).cloned() else {
+                continue;
+            };
+            let mut is_right = said.iter().any(|said| said.abs_diff(length) <= FEW);
+            // An attached file can have the same words, and then it goes on behind them.
+            for said in said {
+                is_right = is_right || self.has_end_of_stream(start.saturating_add(said))?;
+            }
+            if !is_right {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn has_end_of_stream(&mut self, at: u64) -> io::Result<bool> {
+        let word = self.bytes.word(at)?;
+        let word = word.trim_ascii_start();
+        // Some programs forget the first one.
+        Ok(word.starts_with(b"endstream") || word.starts_with(b"endobj"))
     }
 
     /// Whether the table is not where the file says, but before it. Behind it, something was
@@ -182,17 +247,13 @@ impl<F: Read + Seek> Look<F> {
         Ok(table.saturating_add(FEW) < said.saturating_add(start))
     }
 
-    /// `startxref`, a place, and `%%EOF`. Without the first two, the mark can belong to a
-    /// table inside of the file. Returns where to go on.
+    /// `startxref` and a place. `%%EOF` alone says nothing, because the table for the letters
+    /// of a font has it too. Returns where to go on.
     fn end(&mut self, after: u64) -> io::Result<u64> {
         let rest = self.bytes.at(after, LONGEST_WORD)?;
-        let (Some(place), rest) = digits(rest.trim_ascii_start()) else {
-            return Ok(after);
-        };
-        let is_end = rest.trim_ascii_start().starts_with(b"%%EOF");
-        self.said = Some(place);
-        if is_end {
-            (self.has_end, self.last) = (true, Last::Nothing);
+        if let (Some(place), _) = digits(rest.trim_ascii_start()) {
+            self.said = Some(place);
+            (self.has_end, self.last) = (true, Last::Place);
         }
         Ok(after)
     }
@@ -240,17 +301,28 @@ impl<F: Read + Seek> Look<F> {
         }
         let (number, rest) = digits(head.trim_ascii());
         let number = number.filter(|_| rest.is_empty());
-        self.last = match is_table {
-            true => Last::Table,
-            false => Last::Object,
-        };
+        self.is_protected |= position(head, b"/Standard").is_some()
+            && [b"/O".as_slice(), b"/U"]
+                .iter()
+                .all(|key| has_text(head, key));
         if is_table {
-            self.table = Some(at);
+            self.table(at);
+        } else {
+            self.last = Last::Object;
+            self.objects += 1;
         }
-        if let Some(number) = number
-            && self.numbers.len() < MOST_LENGTHS
-        {
-            self.numbers.entry(id).or_default().push(number);
+        if let Some(number) = number {
+            let has_place = self.numbers.len() < MOST_LENGTHS;
+            let numbers = match has_place {
+                true => Some(self.numbers.entry(id).or_default()),
+                false => self.numbers.get_mut(&id),
+            };
+            if let Some(numbers) = numbers {
+                if numbers.len() == MOST_NUMBERS {
+                    numbers.remove(0);
+                }
+                numbers.push(number);
+            }
         }
         match end {
             Some((end, STREAM)) => self.stream(end + 6, said),
@@ -273,10 +345,9 @@ impl<F: Read + Seek> Look<F> {
             None => None,
         };
         if let Some(end) = known.and_then(|length| start.checked_add(length))
-            && let word = self.bytes.word(end)?
-            && word.trim_ascii_start().starts_with(b"endstream")
+            && self.has_end_of_stream(end)?
         {
-            return Ok(end + 9);
+            return Ok(end);
         }
         let end = match self.no_stream_ends {
             true => None,
@@ -293,7 +364,7 @@ impl<F: Read + Seek> Look<F> {
             Some(Value::Number(said)) => self.has_hole |= said.abs_diff(length) > FEW,
             Some(Value::Object(id)) => {
                 if self.lengths.len() < MOST_LENGTHS {
-                    self.lengths.push((id, length));
+                    self.lengths.push(Late { id, start, length });
                 }
             }
         }
@@ -417,6 +488,18 @@ fn value(entries: &[u8], key: &[u8]) -> Option<Value> {
     })
 }
 
+/// Whether an entry with this key is a text, as `/O(...)` or `/O <...>`.
+fn has_text(entries: &[u8], key: &[u8]) -> bool {
+    let mut rest = entries;
+    while let Some(place) = position(rest, key) {
+        rest = &rest[place + key.len()..];
+        if rest.trim_ascii_start().starts_with(b"(") || rest.trim_ascii_start().starts_with(b"<") {
+            return true;
+        }
+    }
+    false
+}
+
 /// The number before the word `obj`, as in `12 0 obj`.
 fn number_of_object(before: &[u8]) -> Option<u64> {
     let last = |bytes: &[u8]| {
@@ -512,6 +595,7 @@ mod tests {
             ("bytes before it", [b"\r\n\r\n".as_slice(), &good].concat()),
             ("bytes behind it", [good.as_slice(), &[0; 9000]].concat()),
             ("no line break at its end", good.trim_ascii_end().to_vec()),
+            ("no end mark", good[..good.len() - 6].to_vec()),
             (
                 "a table behind its place",
                 file(&objects(), |place| place - 5),
@@ -584,18 +668,49 @@ mod tests {
         assert!(gaps(&good[..table - 20]).end);
     }
 
-    /// Somebody added a note, and the file with it is cut.
+    /// Somebody added a note, and the file with it is cut. A reader takes the table before the
+    /// change then, and does not say so.
     #[test]
     fn a_change_without_its_end_is_a_gap() {
         let good = file(&objects(), |place| place);
-        let change = b"2 0 obj\n<</Type/Pages/Kids[7 0 R]/Count 1>>\nendobj\n7 0 obj\n<<";
-        let cut = [good.as_slice(), change].concat();
-        assert!(gaps(&cut).end);
-        let table = format!(
-            ">>\nendobj\nxref\n0 0\nstartxref\n{}\n%%EOF",
-            cut.len() + 10
-        );
-        assert_eq!(gaps(&[&cut, table.as_bytes()].concat()), WHOLE);
+        let change = b"2 0 obj\n<</Type/Pages/Kids[7 0 R]/Count 1>>\nendobj\n";
+        let table = good.len() + change.len();
+        let end = format!("xref\n0 0\ntrailer\n<<>>\nstartxref\n{table}\n%%EOF\n");
+        let changed = [good.as_slice(), change, end.as_bytes()].concat();
+        let place = changed.len() - format!("{table}\n%%EOF\n").len();
+        for cut in good.len() + 20..place {
+            assert!(gaps(&changed[..cut]).end, "{cut} of {place}");
+        }
+        for cut in place + 1..=changed.len() {
+            assert_eq!(gaps(&changed[..cut]), WHOLE, "{cut} of {place}");
+        }
+    }
+
+    /// Only the words behind the table name the key for the content.
+    #[test]
+    fn a_protected_file_needs_all_of_its_end() {
+        let mut all = objects();
+        all.push(b"<</Filter/Standard/V 5/R 6/O<00>/U (0)/P -4>>".to_vec());
+        // This is not a key.
+        let mut other = objects();
+        other.push(b"<</Encoding/StandardEncoding/Order 1/UseCMap(a)>>".to_vec());
+        let whole = |all: &[Vec<u8>]| {
+            let mut file = file(all, |place| place);
+            let entries = position(&file, b"<</Root").unwrap() + 2;
+            file.splice(entries..entries, *b"/Encrypt 7 0 R/ID[<00><00>]");
+            file
+        };
+        let (good, other) = (whole(&all), whole(&other));
+        let table = position(&good, b"\nxref\n").unwrap() + 5;
+        let end = position(&good, b"\nstartxref").unwrap();
+        for cut in table..end {
+            assert!(gaps(&good[..cut]).end, "{cut} of {end}");
+        }
+        for cut in end..=good.len() {
+            assert_eq!(gaps(&good[..cut]), WHOLE, "{cut} of {end}");
+        }
+        let table = position(&other, b"\nxref\n").unwrap() + 5;
+        assert_eq!(gaps(&other[..table + 9]), WHOLE);
     }
 
     /// It has a table and an end mark for the first page, before all other pages.
@@ -617,6 +732,23 @@ mod tests {
         for place in [first - 5, first + 6, first + 40, first + 90_000] {
             assert!(gaps(&good[..place]).end, "{place}");
         }
+        assert!(!gaps(&good[..good.len() - 7]).end);
+        // Another program has written it in the usual form, and has kept the old length.
+        let mut all = objects();
+        all.insert(0, b"<</Linearized 1/L 900000/N 3>>".to_vec());
+        assert_eq!(gaps(&file(&all, |place| place)), WHOLE);
+    }
+
+    /// A program that never goes back writes the length behind the stream.
+    #[test]
+    fn an_attached_file_with_the_same_words_is_no_gap() {
+        let attached = file(&objects(), |place| place);
+        let mut all = objects();
+        all.push(stream("8 0 R", &attached));
+        all.push(attached.len().to_string().into_bytes());
+        assert_eq!(gaps(&file(&all, |place| place)), WHOLE);
+        all[7] = (attached.len() + 500).to_string().into_bytes();
+        assert!(gaps(&file(&all, |place| place)).inside);
     }
 
     #[test]
@@ -654,7 +786,9 @@ mod tests {
         }
         let mut all = objects();
         all.push(stream("90 0 R", &noise(300)));
-        assert_eq!(gaps(&file(&all, |place| place)), WHOLE, "no such object");
+        all.push(b"<</Length 300>>\nstream\n".to_vec());
+        all[7].extend(noise(300));
+        assert_eq!(gaps(&file(&all, |place| place)), WHOLE, "words are missing");
     }
 
     /// The time grows with the length, also for a file that somebody made to need long.
@@ -673,6 +807,11 @@ mod tests {
         ] {
             gaps(&part.repeat((2 << 20) / part.len()));
         }
+        // Each stream has the length of many objects with the same number.
+        let streams = b"8 0 obj<</Length 7 0 R>>stream\nendstream endobj\n".repeat(40_000);
+        let numbers = b"7 0 obj 9999999 endobj\n".repeat(80_000);
+        gaps(&[streams.as_slice(), &numbers, b"7 0 obj 0 endobj\n"].concat());
+        gaps(&[numbers.as_slice(), b"7 0 obj 0 endobj\n", &streams].concat());
         assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 
