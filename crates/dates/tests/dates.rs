@@ -382,6 +382,10 @@ fn the_date_of_a_letter_has_priority() {
         Some(date!(2021 - 04 - 03))
     );
     let search = search("DMY", "en");
+    assert_eq!(
+        search.letter_date("Order 03.04.2021, Date: 05.06.2022", TODAY, || false),
+        Some(date!(2022 - 06 - 05))
+    );
     for text in [
         "Order 03.04.2021, delivery 05.06.2022",
         "Birthday 03.04.2021",

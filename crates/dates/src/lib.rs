@@ -179,10 +179,16 @@ impl DateSearch {
         let mut scan = scan::Scan::new(text, reading);
         let mut best = None;
         let mut seen = 0;
+        let mut previous_end = 0;
         while seen < 3 {
             match scan.go_on() {
-                Pause::Found(date, start, end) if self.counts(date, today) => {
-                    let rank = self.rank(text, start, end);
+                Pause::Found(date, start, end) => {
+                    let after = previous_end;
+                    previous_end = end;
+                    if !self.counts(date, today) {
+                        continue;
+                    }
+                    let rank = self.rank(text, after, start, end);
                     if rank == 2 {
                         return Some(date);
                     }
@@ -191,7 +197,6 @@ impl DateSearch {
                     }
                     seen += 1;
                 }
-                Pause::Found(..) => {}
                 Pause::Question if !is_over() => {}
                 Pause::Question | Pause::End => break,
             }
@@ -199,14 +204,16 @@ impl DateSearch {
         best.map(|(_, date)| date)
     }
 
-    fn rank(&self, text: &str, start: usize, end: usize) -> u8 {
+    fn rank(&self, text: &str, after: usize, start: usize, end: usize) -> u8 {
         // Only inspect the nearby words, even in a file with no line breaks.
         let from = text.ceil_char_boundary(start.saturating_sub(160));
         let before = text[from..start]
             .rsplit(['\r', '\n'])
             .next()
             .unwrap_or_default();
-        let lower = before.to_lowercase();
+        // A label belongs to the date that follows it, even when two dates share a line.
+        let from = (start - before.len()).max(after.min(start));
+        let lower = text[from..start].to_lowercase();
         let prefix = lower.trim_end_matches(|c: char| !c.is_alphabetic() && c != ',');
         let mut known = false;
         for code in &self.languages.codes {
