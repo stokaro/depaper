@@ -4,16 +4,17 @@
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
+use std::ops::{Bound, RangeBounds};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use depaper_database::sea_query::extension::mysql::{IndexHintScope, MySqlSelectStatementExt};
 use depaper_database::sea_query::{
-    Alias, Condition, Expr, ExprTrait, Func, LikeExpr, LockType, NullOrdering, Order as Direction,
-    Query, SelectStatement,
+    Alias, CaseStatement, Condition, Expr, ExprTrait, Func, LikeExpr, LockType, NullOrdering,
+    Order as Direction, Query, SelectStatement,
 };
-use depaper_database::{Connection, FromRow, Record, System, folded};
+use depaper_database::{Connection, DatePart, FromRow, Record, System, folded};
 use depaper_texts::Text;
 use tokio::time::{Instant, sleep};
 
@@ -313,6 +314,75 @@ impl<T: Object> Filter<T> {
     pub(crate) fn stored_text(column: &'static str, text: TextMatch) -> Self {
         Self::new(move |_, _| text.stored_condition(&T::KIND.column(column)))
     }
+
+    /// By a column with microseconds since 1970.
+    pub(crate) fn time(column: &'static str, range: impl RangeBounds<i64>) -> Self {
+        let range = bounds(&range);
+        Self::new(move |_, _| within(&T::KIND.column(column), &range))
+    }
+
+    /// By the month or the day of such a point in time, in every year. The
+    /// offsets say which date it is in the time zone of the server.
+    pub(crate) fn part_of_time(
+        column: &'static str,
+        part: DatePart,
+        value: i64,
+        offsets: Offsets,
+    ) -> Self {
+        Self::new(move |_, system| {
+            let time = T::KIND.column(column);
+            let offset = local_offset(&time, &offsets);
+            let date = system.date_of(time.add(offset));
+            Condition::all().add(system.date_part(part, date).eq(value))
+        })
+    }
+}
+
+/// The difference of a time zone to UTC in seconds, and from which microsecond
+/// since 1970 on. The newest one is the first, and the last one also counts for
+/// all times before it.
+pub type Offsets = Vec<(i64, i32)>;
+
+pub(crate) fn within<V: Into<Expr> + Copy>(
+    column: &Expr,
+    range: &(Bound<V>, Bound<V>),
+) -> Condition {
+    let column = || column.clone();
+    let start = match range.0 {
+        Bound::Included(value) => Some(column().gte(value)),
+        Bound::Excluded(value) => Some(column().gt(value)),
+        Bound::Unbounded => None,
+    };
+    let end = match range.1 {
+        Bound::Included(value) => Some(column().lte(value)),
+        Bound::Excluded(value) => Some(column().lt(value)),
+        Bound::Unbounded => None,
+    };
+    Condition::all().add_option(start).add_option(end)
+}
+
+pub(crate) fn bounds<V: Copy>(range: &impl RangeBounds<V>) -> (Bound<V>, Bound<V>) {
+    (range.start_bound().cloned(), range.end_bound().cloned())
+}
+
+/// The microseconds from UTC to the local time at this point in time.
+///
+/// All numbers are `i64`. PostgreSQL keeps the types of the first query with
+/// the same text, and refuses a later one with other types.
+fn local_offset(time: &Expr, offsets: &[(i64, i32)]) -> Expr {
+    let micros = |seconds: i32| Expr::val(i64::from(seconds) * 1_000_000);
+    let Some((&(_, last), newer)) = offsets.split_last() else {
+        return micros(0);
+    };
+    if newer.is_empty() {
+        return micros(last);
+    }
+    let cases = newer
+        .iter()
+        .fold(CaseStatement::new(), |cases, &(since, offset)| {
+            cases.case(time.clone().gte(since), micros(offset))
+        });
+    cases.finally(micros(last)).into()
 }
 
 /// How a filter compares a text. Upper and lower case are the same.
@@ -1229,6 +1299,7 @@ mod tests {
     use std::fmt;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use depaper_database::sea_query::PostgresQueryBuilder;
     use sqlx::error::{DatabaseError, ErrorKind};
 
     use super::*;
@@ -1297,6 +1368,19 @@ mod tests {
     fn answer(code: &'static str) -> Error {
         let error = sqlx::Error::Database(Box::new(Answer(code)));
         depaper_database::Error::from(error).into()
+    }
+
+    /// A connection to PostgreSQL uses a statement again by its text, with the
+    /// types of the first use.
+    #[test]
+    fn the_same_text_of_a_query_has_values_of_the_same_types() {
+        let query = |offsets| {
+            let offset = local_offset(&Expr::val(5_i64), offsets);
+            let (text, values) = Query::select().expr(offset).build(PostgresQueryBuilder);
+            let types: Vec<_> = values.iter().map(std::mem::discriminant).collect();
+            (text, types)
+        };
+        assert_eq!(query(&[]), query(&[(0, 3600)]));
     }
 
     #[tokio::test(start_paused = true)]

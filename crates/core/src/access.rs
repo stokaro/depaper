@@ -48,6 +48,10 @@ pub(crate) enum Rule {
     /// The owner, everybody who has a grant, and all actors if the object has
     /// no owner. The text is the name of the kind in the tables of grants.
     Owner(&'static str),
+    /// Only the user who made the object, and superusers. Whoever knows the
+    /// address in it can read a document without an account, so nobody can share
+    /// it, and one without an owner is not there for everybody.
+    Creator,
     /// Whoever may see the document of the object can see the object. Whoever
     /// may change the document can change and delete the object.
     Document,
@@ -69,8 +73,8 @@ pub(crate) struct Place {
 }
 
 impl Place {
-    /// The name of the kind in the tables of grants, if its objects have an
-    /// owner.
+    /// The name of the kind in the tables of grants, if its objects can be
+    /// shared.
     pub fn grants(&self) -> Option<&'static str> {
         match self.rule {
             Rule::Owner(name) => Some(name),
@@ -81,7 +85,7 @@ impl Place {
 
 impl Kind {
     pub(crate) const fn place(self) -> Place {
-        use Rule::{Document, Everybody, Owner, OwnerAndStaff, Unwritten};
+        use Rule::{Creator, Document, Everybody, Owner, OwnerAndStaff, Unwritten};
         let (table, rule) = match self {
             Self::Correspondent => ("depaper_correspondents", Owner("correspondent")),
             Self::Document => ("depaper_documents", Owner("document")),
@@ -90,8 +94,8 @@ impl Kind {
             Self::MailRule => ("depaper_mail_rules", Owner("mail_rule")),
             Self::OcrTemplate => ("depaper_ocr_templates", Owner("ocr_template")),
             Self::SavedView => ("depaper_saved_views", Owner("saved_view")),
-            Self::ShareLink => ("depaper_share_links", Owner("share_link")),
-            Self::ShareLinkBundle => ("depaper_share_link_bundles", Owner("share_link_bundle")),
+            Self::ShareLink => ("depaper_share_links", Creator),
+            Self::ShareLinkBundle => ("depaper_share_link_bundles", Creator),
             Self::StoragePath => ("depaper_storage_paths", Owner("storage_path")),
             Self::Tag => ("depaper_tags", Owner("tag")),
             Self::Note => ("depaper_notes", Document),
@@ -127,7 +131,14 @@ impl Kind {
 
     /// Every kind whose objects have an owner.
     pub(crate) fn with_owner() -> impl Iterator<Item = Self> {
-        Self::ALL.iter().copied().filter(|kind| kind.has_owner())
+        let has_owner = |rule| matches!(rule, Rule::Owner(_) | Rule::Creator);
+        let kinds = Self::ALL.iter().copied();
+        kinds.filter(move |kind| has_owner(kind.place().rule))
+    }
+
+    /// Whether an object is of no use without the user who made it.
+    pub(crate) fn needs_creator(self) -> bool {
+        matches!(self.place().rule, Rule::Creator)
     }
 
     /// Whether the objects of this kind have an owner and can be shared.
@@ -141,6 +152,23 @@ impl Kind {
         match self {
             // The others are in the trash.
             Self::Document => exists.add(self.column("deleted_at").is_null()),
+            // The document of the others is in the trash, or the version that they
+            // send. They come back with it.
+            Self::ShareLink => {
+                let is_kept = |table, named| {
+                    let kept = Query::select()
+                        .expr(Expr::val(1))
+                        .from(Alias::new(table))
+                        .and_where(column(table, "id").eq(self.column(named)))
+                        .and_where(column(table, "deleted_at").is_null())
+                        .take();
+                    Expr::exists(kept)
+                };
+                let version = is_kept("depaper_document_files", "file_id");
+                exists
+                    .add(is_kept("depaper_documents", "document_id"))
+                    .add(self.column("file_id").is_null().or(version))
+            }
             // The others are accounts that an old installation made for itself.
             Self::User => exists.add(self.column("is_internal").eq(false)),
             _ => exists,
@@ -162,6 +190,10 @@ const GROUP_GRANTS: &str = "depaper_object_group_grants";
 
 /// The rows for which a normal user has this right. A kind must have an owner.
 fn of_user(user: i64, access: Access, kind: Kind) -> Condition {
+    let owner = kind.column("owner_id");
+    if kind.needs_creator() {
+        return Condition::any().add(owner.eq(user));
+    }
     let groups = Query::select()
         .column(Alias::new("group_id"))
         .from(Alias::new("depaper_user_groups"))
@@ -169,7 +201,6 @@ fn of_user(user: i64, access: Access, kind: Kind) -> Condition {
         .take();
     let is_user = column(USER_GRANTS, "user_id").eq(user);
     let is_member = column(GROUP_GRANTS, "group_id").in_subquery(groups);
-    let owner = kind.column("owner_id");
     Condition::any()
         .add(owner.clone().is_null())
         .add(owner.eq(user))
@@ -203,8 +234,10 @@ impl Actor {
     pub(crate) fn condition(&self, access: Access, kind: Kind) -> Condition {
         let nobody = || Condition::all().add(Expr::val(1).eq(0));
         match (kind.place().rule, self.limited_user()) {
-            (Rule::Owner(_), Some(user)) => of_user(user, access, kind),
-            (Rule::Owner(_) | Rule::OwnerAndStaff, None) | (Rule::Everybody, _) => Condition::all(),
+            (Rule::Owner(_) | Rule::Creator, Some(user)) => of_user(user, access, kind),
+            (Rule::Owner(_) | Rule::Creator | Rule::OwnerAndStaff, None) | (Rule::Everybody, _) => {
+                Condition::all()
+            }
             (Rule::OwnerAndStaff, Some(_)) if self.is_staff() => Condition::all(),
             (Rule::OwnerAndStaff, Some(user)) => {
                 let owner = kind.column("owner_id");
@@ -299,7 +332,8 @@ impl Actor {
         self.usable(Access::See, kind)
     }
 
-    fn usable(&self, access: Access, kind: Kind) -> SelectStatement {
+    /// The same for the objects that the actor may use in this way.
+    pub(crate) fn usable(&self, access: Access, kind: Kind) -> SelectStatement {
         let mut usable = Query::select()
             .from(Alias::new(kind.place().table))
             .cond_where(kind.exists())

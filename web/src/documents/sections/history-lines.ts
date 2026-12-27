@@ -143,6 +143,8 @@ function customLine(change: unknown, { text }: Context): HistoryLine {
 const others: Readonly<Record<string, (change: unknown[], context: Context) => HistoryLine>> = {
   'Note Added': (_, { text }) => ({ name: text('history-note-added') }),
   'Note Deleted': (_, { text }) => ({ name: text('history-note-deleted') }),
+  'Share Link Added': (_, { text }) => ({ name: text('history-share-link-added') }),
+  'Share Link Deleted': (_, { text }) => ({ name: text('history-share-link-deleted') }),
   'Version Added': ([, id], context) => ({
     name: context.text('history-version-added'),
     ...versionOf(id, context),

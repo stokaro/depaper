@@ -4,11 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
-use depaper_core::{Date, FieldQuery, Filter, Object, TextMatch};
+use depaper_core::{Date, DatePart, FieldQuery, Filter, Object, Offsets, TextMatch};
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
-use super::days::{Limits, today};
+use super::days::{Limits, offsets, times, today, year};
 use super::fields::time;
 use super::{ApiRequest, Failure, Query, Version};
 use crate::texts::{Text, Texts};
@@ -24,6 +24,25 @@ pub(crate) use names;
 
 /// The filter with a query for the values of custom fields. A problem in it has a place.
 pub(super) const FIELD_QUERY: &str = "custom_field_query";
+
+/// The names for [`Filters::moment`].
+pub(crate) struct MomentNames {
+    pub parts: [&'static str; 3],
+    pub limits: [&'static str; 4],
+    pub day_limits: [&'static str; 4],
+}
+
+/// Makes these names from the one of the point in time.
+macro_rules! moment_names {
+    ($name:literal) => {
+        crate::api::MomentNames {
+            parts: crate::api::names!($name: "year", "month", "day"),
+            limits: crate::api::names!($name: "gt", "gte", "lt", "lte"),
+            day_limits: crate::api::names!($name: "date__gt", "date__gte", "date__lt", "date__lte"),
+        }
+    };
+}
+pub(crate) use moment_names;
 
 /// Parameters of a list that do not change which objects are in it. They can be
 /// among the filters for an operation, because clients copy them from the
@@ -151,11 +170,6 @@ impl<'a, T: Object> Filters<'a, T> {
             true => Ok(self.found),
             false => Err(Failure::Invalid(self.problems)),
         }
-    }
-
-    /// The time zone of the server.
-    pub fn zone(&self) -> &'a TimeZone {
-        self.zone
     }
 
     /// Whether the next filters exist in this version. The description has the
@@ -376,6 +390,32 @@ impl<'a, T: Object> Filters<'a, T> {
         let descriptions = words.map(|words| format!("{words} this point in time"));
         let read = |text: &str, zone: &TimeZone| time(text, zone).ok_or(Text::NoTime);
         self.limits(names, descriptions, Parameter::time, read, filter);
+    }
+
+    /// All filters of one point in time: the comparisons with a time and with a
+    /// day, and the parts of the date. The time zone of the server decides which
+    /// day it was.
+    pub fn moment(
+        &mut self,
+        what: &str,
+        names: MomentNames,
+        at: impl Fn(Limits<i64>) -> Filter<T>,
+        at_part: impl Fn(DatePart, i64, Offsets) -> Filter<T>,
+    ) {
+        let zone = self.zone;
+        let [of_year, of_month, of_day] = names.parts;
+        self.number(of_year, format!("The year of the {what}"), |number| {
+            at(times(year(number), zone))
+        });
+        self.number(of_month, format!("The month of the {what}"), |month| {
+            at_part(DatePart::Month, month, offsets(zone))
+        });
+        let text = format!("The day of the month of the {what}");
+        self.number(of_day, text, |day| {
+            at_part(DatePart::Day, day, offsets(zone))
+        });
+        self.time_limits(names.limits, &at);
+        self.day_limits(names.day_limits, |days| at(times(days, zone)));
     }
 
     fn limits<V>(

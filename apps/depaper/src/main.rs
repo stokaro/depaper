@@ -34,10 +34,10 @@ use container::{Start, Step};
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_consumption::Away;
 use depaper_core::{Archive, Imports, Moves, OldFiles, Renewals, Trash, reasons};
-use depaper_database::{Database, Ptah};
+use depaper_database::Ptah;
 use depaper_http::WebFiles;
 use depaper_processing::CHILD_PROCESS;
-use depaper_takeover::{Confirmed, Places};
+use depaper_takeover::{Confirmed, Places, Prepared};
 use rustix::io::Errno;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
@@ -386,15 +386,15 @@ async fn run(
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
-    let database = tokio::select! {
-        database = prepare(settings) => database?,
+    let prepared = tokio::select! {
+        prepared = prepare(settings) => prepared?,
         () = &mut stop => match command {
             Command::Serve => return Ok(()),
             // The next step of the caller needs the database.
             _ => bail!("a signal ended the program before the database was ready"),
         },
     };
-    let archive = Archive::new(database)
+    let archive = Archive::new(prepared.database)
         .with_history(settings.keeps_history)
         .with_search(search::index(settings));
     // The server does not start without a key, and most commands need none.
@@ -402,6 +402,9 @@ async fn run(
         Ok(key) => archive.with_secret_key(key.expose()),
         Err(_) => archive,
     };
+    if prepared.has_adopted {
+        checks::share_links(&archive).await?;
+    }
     match command {
         Command::Serve => {
             checks::history(settings).await?;
@@ -525,7 +528,7 @@ fn is_without_ipv6(error: &io::Error) -> bool {
     errno.is_some_and(|errno| [Errno::AFNOSUPPORT, Errno::ADDRNOTAVAIL].contains(&errno))
 }
 
-async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
+async fn prepare(settings: &Settings) -> anyhow::Result<Prepared> {
     tracing::info!("the archive is in {}", settings.database);
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     Ok(depaper_takeover::prepare(&places(settings), &ptah, VERSION).await?)
