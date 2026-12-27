@@ -29,10 +29,13 @@ const NAMES: [&str; 7] = [
 const CODE: [&str; 7] = [".C", ".H", ".JSON", ".PM", ".PY", ".RS", ".TOML"];
 
 /// Packages without a text, and the texts from the repositories of their projects.
-const MISSING: [(&str, &str); 11] = [
+const MISSING: [(&str, &str); 14] = [
     ("blake2b_simd", BLAKE2),
     ("blake2s_simd", BLAKE2),
     ("difflib", include_str!("licenses/difflib.txt")),
+    ("objc2", OBJC2),
+    ("objc2-encode", OBJC2),
+    ("objc2-foundation", OBJC2),
     ("ratex-font", RATEX),
     ("ratex-layout", RATEX),
     ("ratex-lexer", RATEX),
@@ -43,6 +46,7 @@ const MISSING: [(&str, &str); 11] = [
     ("wuff", include_str!("licenses/wuff.txt")),
 ];
 const BLAKE2: &str = include_str!("licenses/blake2_simd.txt");
+const OBJC2: &str = include_str!("licenses/objc2.txt");
 const RATEX: &str = include_str!("licenses/ratex.txt");
 
 /// Packages that perhaps have code of another project and do not say so.
