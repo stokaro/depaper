@@ -186,6 +186,13 @@ impl Problems {
         });
     }
 
+    /// The problems of an object in a list.
+    pub(crate) fn extend_in_list(&mut self, field: &'static str, position: usize, others: Self) {
+        for problem in others {
+            self.add_in_list(field, position, problem.field, problem.message);
+        }
+    }
+
     fn push(&mut self, problem: Problem) {
         let of_field = self.0.iter().filter(|known| known.field == problem.field);
         if of_field.count() < MOST_OF_FIELD {

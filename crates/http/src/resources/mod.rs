@@ -33,15 +33,12 @@ use depaper_core::{
 };
 
 use crate::State;
-use crate::api::{Api, readable};
+use crate::api::Api;
 
 pub(crate) fn router(state: Arc<State>) -> Router {
     let endpoints = documents::endpoints().into_iter();
     endpoints
         .chain(tasks::endpoints())
-        .chain(readable::<Workflow>())
-        .chain(readable::<WorkflowTrigger>())
-        .chain(readable::<WorkflowAction>())
         .chain(second_factor::endpoints())
         .chain(configuration::endpoints())
         .chain(processed_mails::endpoints())
@@ -62,6 +59,9 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .resource::<SavedView>()
         .resource::<MailAccount>()
         .resource::<MailRule>()
+        .resource::<Workflow>()
+        .resource::<WorkflowTrigger>()
+        .resource::<WorkflowAction>()
         .resource::<Group>()
         .resource::<User>()
         .router()

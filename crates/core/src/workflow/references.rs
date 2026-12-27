@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::Connection;
-use depaper_database::sea_query::{Alias, Expr, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 
-use crate::Error;
+use super::input::{ReferenceField, ReferenceInput};
+use crate::{Actor, Error, Kind, Problems};
 
 /// The objects in the filters of a trigger, or those that an action assigns or removes.
 /// The API has a field for each group of them.
@@ -23,6 +24,70 @@ impl References {
     /// The ID in a field that has one at most.
     pub fn one(&self, field: &str) -> Option<i64> {
         self.0.get(field)?.first().copied()
+    }
+
+    /// The same with the new IDs of some fields.
+    pub(super) fn with(&self, input: ReferenceInput) -> Self {
+        let mut all = self.0.clone();
+        for (field, ids) in input {
+            let ids: Vec<_> = BTreeSet::from_iter(ids).into_iter().collect();
+            match ids.is_empty() {
+                true => all.remove(field),
+                false => all.insert(field.to_owned(), ids),
+            };
+        }
+        Self(all)
+    }
+
+    /// An ID that is not here yet must be one of an object that the actor sees.
+    pub(super) async fn check(
+        &self,
+        connection: &mut Connection,
+        actor: &Actor,
+        old: Option<&Self>,
+        fields: &[ReferenceField],
+    ) -> Result<Problems, Error> {
+        let mut problems = Problems::default();
+        for (field, kind, _) in fields {
+            let before = old.map(|old| old.all(field)).unwrap_or_default();
+            let now = self.all(field);
+            let missing = actor.check_references(connection, field, *kind, &before, &now);
+            problems.extend(missing.await?);
+        }
+        Ok(problems)
+    }
+
+    /// Writes them for a trigger or an action, in place of the old ones.
+    pub(super) async fn write(
+        &self,
+        connection: &mut Connection,
+        (table, owner): (&'static str, &'static str),
+        id: i64,
+        fields: &[ReferenceField],
+    ) -> Result<(), Error> {
+        let delete = Query::delete()
+            .from_table(Alias::new(table))
+            .and_where(Expr::col(Alias::new(owner)).eq(id))
+            .take();
+        connection.execute(&delete).await?;
+        let mut insert = Query::insert()
+            .into_table(Alias::new(table))
+            .columns([owner, "role", "object_kind", "object_id"].map(Alias::new))
+            .take();
+        let mut is_empty = true;
+        for (field, kind, _) in fields {
+            let Some(kind) = name_of(*kind) else {
+                continue;
+            };
+            for object in self.all(field) {
+                insert.values_panic([id.into(), (*field).into(), kind.into(), object.into()]);
+                is_empty = false;
+            }
+        }
+        if !is_empty {
+            connection.execute(&insert).await?;
+        }
+        Ok(())
     }
 
     /// Reads them for several triggers or actions. `owner` is the column with the ID of
@@ -48,5 +113,15 @@ impl References {
             fields.entry(field).or_default().push(object);
         }
         Ok(references)
+    }
+}
+
+/// The name of a kind in the tables with the references, if workflows can name it.
+pub(super) fn name_of(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::CustomField => Some("custom_field"),
+        Kind::Group => Some("group"),
+        Kind::User => Some("user"),
+        _ => kind.place().grants(),
     }
 }

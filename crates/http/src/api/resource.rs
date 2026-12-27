@@ -76,10 +76,20 @@ pub(crate) trait Resource: Object {
 
 /// A resource whose objects a client can create, change and delete by the common
 /// rules of `Editable`.
-pub(crate) trait EditableResource: Resource + Editable {
+pub(crate) trait EditableResource: Resource + Editable + Clone {
     /// Whether an object loses its owner by a `PUT` without one. Everybody can
     /// see it then.
     const PUT_REMOVES_OWNER: bool = true;
+
+    /// Whether [`Self::leave_out_same`] does something.
+    const LEAVES_OUT_SAME: bool = false;
+
+    /// Takes the fields out of a request that the client sends back as it has read them.
+    /// `current` is the object in the form of the API. A missing field keeps its value, so
+    /// an old value stays as it is, also if nobody could enter it today.
+    fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
+        let _ = (sent, current);
+    }
 
     /// Reads what a client can change, without `owner` and `set_permissions`.
     fn input(fields: &mut Fields<'_>) -> Self::Input;
@@ -202,7 +212,13 @@ async fn update<T: EditableResource>(
     let id = call.request.id()?;
     let archive = &call.request.state.archive;
     let opened = archive.open::<T>(&call.actor, id).await?;
-    let mut input = body.read(&call.request).await?;
+    let mut input = if T::LEAVES_OUT_SAME {
+        let current = Shown::new(opened.current().clone(), &call)?.json;
+        let change = |sent: &mut Map<_, _>| T::leave_out_same(sent, &current);
+        body.read_after(&call.request, change).await?
+    } else {
+        body.read(&call.request).await?
+    };
     // Other fields that are missing keep their value.
     if T::PUT_REMOVES_OWNER && call.request.parts.method == Method::PUT {
         input.sharing.owner.get_or_insert(None);

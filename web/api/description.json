@@ -5376,6 +5376,821 @@
         },
         "type": "object"
       },
+      "PatchedWorkflowActionRequest": {
+        "properties": {
+          "ai_create_missing": {
+            "type": "boolean"
+          },
+          "ai_overwrite_existing": {
+            "type": "boolean"
+          },
+          "ai_suggestion_fields": {
+            "description": "A list of names, such as `title` and `tags`",
+            "nullable": true
+          },
+          "assign_change_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_change_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_custom_fields": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_custom_fields_values": {
+            "description": "An object. The ID of a custom field is the name of its value.",
+            "nullable": true
+          },
+          "assign_document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_storage_path": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_title": {
+            "description": "A template with placeholders",
+            "nullable": true,
+            "type": "string"
+          },
+          "assign_view_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_view_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "email": {
+            "description": "Without it, a stored value stays.",
+            "nullable": true,
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "include_document": {
+                "type": "boolean"
+              },
+              "subject": {
+                "maxLength": 256,
+                "type": "string"
+              },
+              "to": {
+                "description": "Addresses with commas between them",
+                "type": "string"
+              }
+            },
+            "required": [
+              "subject",
+              "body",
+              "to"
+            ],
+            "type": "object"
+          },
+          "passwords": {
+            "description": "A list of texts. Ten asterisks in each place stand for the stored passwords.",
+            "nullable": true
+          },
+          "remove_all_correspondents": {
+            "type": "boolean"
+          },
+          "remove_all_custom_fields": {
+            "type": "boolean"
+          },
+          "remove_all_document_types": {
+            "type": "boolean"
+          },
+          "remove_all_owners": {
+            "type": "boolean"
+          },
+          "remove_all_permissions": {
+            "type": "boolean"
+          },
+          "remove_all_storage_paths": {
+            "type": "boolean"
+          },
+          "remove_all_tags": {
+            "type": "boolean"
+          },
+          "remove_change_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_change_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_correspondents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_custom_fields": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_document_types": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_owners": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_storage_paths": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_view_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_view_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "* `1`: Assign something\n* `2`: Remove something\n* `3`: Send a mail\n* `4`: Send a web request\n* `5`: Remove the password of a file\n* `6`: Move the document to the trash\n* `7`: Read the text with a service\n* `8`: Apply suggestions of a language model",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "type": "integer"
+          },
+          "webhook": {
+            "description": "Without it, a stored value stays.",
+            "nullable": true,
+            "properties": {
+              "as_json": {
+                "type": "boolean"
+              },
+              "body": {
+                "nullable": true,
+                "type": "string"
+              },
+              "headers": {
+                "description": "An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same.",
+                "nullable": true
+              },
+              "include_document": {
+                "type": "boolean"
+              },
+              "params": {
+                "description": "An object with names and values",
+                "nullable": true
+              },
+              "url": {
+                "maxLength": 256,
+                "type": "string"
+              },
+              "use_params": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PatchedWorkflowRequest": {
+        "properties": {
+          "actions": {
+            "description": "The complete list, in the order in which they run. The IDs count as for the triggers. In a new workflow, all actions are new.",
+            "items": {
+              "properties": {
+                "ai_create_missing": {
+                  "type": "boolean"
+                },
+                "ai_overwrite_existing": {
+                  "type": "boolean"
+                },
+                "ai_suggestion_fields": {
+                  "description": "A list of names, such as `title` and `tags`",
+                  "nullable": true
+                },
+                "assign_change_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_change_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_correspondent": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_custom_fields": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_custom_fields_values": {
+                  "description": "An object. The ID of a custom field is the name of its value.",
+                  "nullable": true
+                },
+                "assign_document_type": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_owner": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_storage_path": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_title": {
+                  "description": "A template with placeholders",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "assign_view_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_view_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "email": {
+                  "description": "Without it, a stored value stays.",
+                  "nullable": true,
+                  "properties": {
+                    "body": {
+                      "type": "string"
+                    },
+                    "include_document": {
+                      "type": "boolean"
+                    },
+                    "subject": {
+                      "maxLength": 256,
+                      "type": "string"
+                    },
+                    "to": {
+                      "description": "Addresses with commas between them",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "subject",
+                    "body",
+                    "to"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "passwords": {
+                  "description": "A list of texts. Ten asterisks in each place stand for the stored passwords.",
+                  "nullable": true
+                },
+                "remove_all_correspondents": {
+                  "type": "boolean"
+                },
+                "remove_all_custom_fields": {
+                  "type": "boolean"
+                },
+                "remove_all_document_types": {
+                  "type": "boolean"
+                },
+                "remove_all_owners": {
+                  "type": "boolean"
+                },
+                "remove_all_permissions": {
+                  "type": "boolean"
+                },
+                "remove_all_storage_paths": {
+                  "type": "boolean"
+                },
+                "remove_all_tags": {
+                  "type": "boolean"
+                },
+                "remove_change_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_change_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_custom_fields": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_owners": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_view_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_view_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "description": "* `1`: Assign something\n* `2`: Remove something\n* `3`: Send a mail\n* `4`: Send a web request\n* `5`: Remove the password of a file\n* `6`: Move the document to the trash\n* `7`: Read the text with a service\n* `8`: Apply suggestions of a language model",
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ],
+                  "type": "integer"
+                },
+                "webhook": {
+                  "description": "Without it, a stored value stays.",
+                  "nullable": true,
+                  "properties": {
+                    "as_json": {
+                      "type": "boolean"
+                    },
+                    "body": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "headers": {
+                      "description": "An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same.",
+                      "nullable": true
+                    },
+                    "include_document": {
+                      "type": "boolean"
+                    },
+                    "params": {
+                      "description": "An object with names and values",
+                      "nullable": true
+                    },
+                    "url": {
+                      "maxLength": 256,
+                      "type": "string"
+                    },
+                    "use_params": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "order": {
+            "type": "integer"
+          },
+          "triggers": {
+            "description": "The complete list. An entry with the ID of a trigger changes it, one without an ID adds one, and a trigger that is not in the list goes away.",
+            "items": {
+              "properties": {
+                "filter_custom_field_query": {
+                  "description": "A query as JSON in a text, as in the list of documents",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filter_filename": {
+                  "maxLength": 256,
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filter_has_all_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_correspondent": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_document_type": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_not_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_storage_path": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_mailrule": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_path": {
+                  "maxLength": 256,
+                  "nullable": true,
+                  "type": "string"
+                },
+                "id": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "is_insensitive": {
+                  "type": "boolean"
+                },
+                "match": {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "matching_algorithm": {
+                  "description": "* `0`: None\n* `1`: One of the words\n* `2`: All words\n* `3`: The exact text\n* `4`: A regular expression\n* `5`: A similar text",
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "type": "integer"
+                },
+                "schedule_date_custom_field": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "schedule_date_field": {
+                  "enum": [
+                    "added",
+                    "created",
+                    "modified",
+                    "custom_field"
+                  ],
+                  "type": "string"
+                },
+                "schedule_is_recurring": {
+                  "type": "boolean"
+                },
+                "schedule_offset_days": {
+                  "type": "integer"
+                },
+                "schedule_recurring_interval_days": {
+                  "type": "integer"
+                },
+                "sources": {
+                  "description": "An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3.",
+                  "items": {
+                    "description": "* `1`: The consumption folder\n* `2`: The API\n* `3`: A mail\n* `4`: The web interface",
+                    "enum": [
+                      1,
+                      2,
+                      3,
+                      4
+                    ],
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "description": "A new trigger needs it.",
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PatchedWorkflowTriggerRequest": {
+        "properties": {
+          "filter_custom_field_query": {
+            "description": "A query as JSON in a text, as in the list of documents",
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_filename": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_has_all_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_correspondents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_document_types": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_storage_paths": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_not_correspondents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_document_types": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_storage_paths": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_storage_path": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_mailrule": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_path": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "description": "* `0`: None\n* `1`: One of the words\n* `2`: All words\n* `3`: The exact text\n* `4`: A regular expression\n* `5`: A similar text",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          },
+          "schedule_date_custom_field": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "schedule_date_field": {
+            "enum": [
+              "added",
+              "created",
+              "modified",
+              "custom_field"
+            ],
+            "type": "string"
+          },
+          "schedule_is_recurring": {
+            "type": "boolean"
+          },
+          "schedule_offset_days": {
+            "type": "integer"
+          },
+          "schedule_recurring_interval_days": {
+            "type": "integer"
+          },
+          "sources": {
+            "description": "An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3.",
+            "items": {
+              "description": "* `1`: The consumption folder\n* `2`: The API\n* `3`: A mail\n* `4`: The web interface",
+              "enum": [
+                1,
+                2,
+                3,
+                4
+              ],
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "* `1`: The import begins\n* `2`: A document is new\n* `3`: A document has changed\n* `4`: At a time\n* `5`: By hand",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PostDocumentRequest": {
         "properties": {
           "archive_serial_number": {
@@ -7709,6 +8524,242 @@
         ],
         "type": "object"
       },
+      "WorkflowActionRequest": {
+        "properties": {
+          "ai_create_missing": {
+            "type": "boolean"
+          },
+          "ai_overwrite_existing": {
+            "type": "boolean"
+          },
+          "ai_suggestion_fields": {
+            "description": "A list of names, such as `title` and `tags`",
+            "nullable": true
+          },
+          "assign_change_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_change_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_custom_fields": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_custom_fields_values": {
+            "description": "An object. The ID of a custom field is the name of its value.",
+            "nullable": true
+          },
+          "assign_document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_storage_path": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_title": {
+            "description": "A template with placeholders",
+            "nullable": true,
+            "type": "string"
+          },
+          "assign_view_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_view_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "email": {
+            "description": "Without it, a stored value stays.",
+            "nullable": true,
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "include_document": {
+                "type": "boolean"
+              },
+              "subject": {
+                "maxLength": 256,
+                "type": "string"
+              },
+              "to": {
+                "description": "Addresses with commas between them",
+                "type": "string"
+              }
+            },
+            "required": [
+              "subject",
+              "body",
+              "to"
+            ],
+            "type": "object"
+          },
+          "passwords": {
+            "description": "A list of texts. Ten asterisks in each place stand for the stored passwords.",
+            "nullable": true
+          },
+          "remove_all_correspondents": {
+            "type": "boolean"
+          },
+          "remove_all_custom_fields": {
+            "type": "boolean"
+          },
+          "remove_all_document_types": {
+            "type": "boolean"
+          },
+          "remove_all_owners": {
+            "type": "boolean"
+          },
+          "remove_all_permissions": {
+            "type": "boolean"
+          },
+          "remove_all_storage_paths": {
+            "type": "boolean"
+          },
+          "remove_all_tags": {
+            "type": "boolean"
+          },
+          "remove_change_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_change_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_correspondents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_custom_fields": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_document_types": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_owners": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_storage_paths": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_view_groups": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_view_users": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "* `1`: Assign something\n* `2`: Remove something\n* `3`: Send a mail\n* `4`: Send a web request\n* `5`: Remove the password of a file\n* `6`: Move the document to the trash\n* `7`: Read the text with a service\n* `8`: Apply suggestions of a language model",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "type": "integer"
+          },
+          "webhook": {
+            "description": "Without it, a stored value stays.",
+            "nullable": true,
+            "properties": {
+              "as_json": {
+                "type": "boolean"
+              },
+              "body": {
+                "nullable": true,
+                "type": "string"
+              },
+              "headers": {
+                "description": "An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same.",
+                "nullable": true
+              },
+              "include_document": {
+                "type": "boolean"
+              },
+              "params": {
+                "description": "An object with names and values",
+                "nullable": true
+              },
+              "url": {
+                "maxLength": 256,
+                "type": "string"
+              },
+              "use_params": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "WorkflowEmail": {
         "properties": {
           "body": {
@@ -7737,6 +8788,434 @@
           "body",
           "to",
           "include_document"
+        ],
+        "type": "object"
+      },
+      "WorkflowRequest": {
+        "properties": {
+          "actions": {
+            "description": "The complete list, in the order in which they run. The IDs count as for the triggers. In a new workflow, all actions are new.",
+            "items": {
+              "properties": {
+                "ai_create_missing": {
+                  "type": "boolean"
+                },
+                "ai_overwrite_existing": {
+                  "type": "boolean"
+                },
+                "ai_suggestion_fields": {
+                  "description": "A list of names, such as `title` and `tags`",
+                  "nullable": true
+                },
+                "assign_change_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_change_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_correspondent": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_custom_fields": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_custom_fields_values": {
+                  "description": "An object. The ID of a custom field is the name of its value.",
+                  "nullable": true
+                },
+                "assign_document_type": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_owner": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_storage_path": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "assign_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_title": {
+                  "description": "A template with placeholders",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "assign_view_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "assign_view_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "email": {
+                  "description": "Without it, a stored value stays.",
+                  "nullable": true,
+                  "properties": {
+                    "body": {
+                      "type": "string"
+                    },
+                    "include_document": {
+                      "type": "boolean"
+                    },
+                    "subject": {
+                      "maxLength": 256,
+                      "type": "string"
+                    },
+                    "to": {
+                      "description": "Addresses with commas between them",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "subject",
+                    "body",
+                    "to"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "passwords": {
+                  "description": "A list of texts. Ten asterisks in each place stand for the stored passwords.",
+                  "nullable": true
+                },
+                "remove_all_correspondents": {
+                  "type": "boolean"
+                },
+                "remove_all_custom_fields": {
+                  "type": "boolean"
+                },
+                "remove_all_document_types": {
+                  "type": "boolean"
+                },
+                "remove_all_owners": {
+                  "type": "boolean"
+                },
+                "remove_all_permissions": {
+                  "type": "boolean"
+                },
+                "remove_all_storage_paths": {
+                  "type": "boolean"
+                },
+                "remove_all_tags": {
+                  "type": "boolean"
+                },
+                "remove_change_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_change_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_custom_fields": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_owners": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_view_groups": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "remove_view_users": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "description": "* `1`: Assign something\n* `2`: Remove something\n* `3`: Send a mail\n* `4`: Send a web request\n* `5`: Remove the password of a file\n* `6`: Move the document to the trash\n* `7`: Read the text with a service\n* `8`: Apply suggestions of a language model",
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ],
+                  "type": "integer"
+                },
+                "webhook": {
+                  "description": "Without it, a stored value stays.",
+                  "nullable": true,
+                  "properties": {
+                    "as_json": {
+                      "type": "boolean"
+                    },
+                    "body": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "headers": {
+                      "description": "An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same.",
+                      "nullable": true
+                    },
+                    "include_document": {
+                      "type": "boolean"
+                    },
+                    "params": {
+                      "description": "An object with names and values",
+                      "nullable": true
+                    },
+                    "url": {
+                      "maxLength": 256,
+                      "type": "string"
+                    },
+                    "use_params": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "order": {
+            "type": "integer"
+          },
+          "triggers": {
+            "description": "The complete list. An entry with the ID of a trigger changes it, one without an ID adds one, and a trigger that is not in the list goes away.",
+            "items": {
+              "properties": {
+                "filter_custom_field_query": {
+                  "description": "A query as JSON in a text, as in the list of documents",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filter_filename": {
+                  "maxLength": 256,
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filter_has_all_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_correspondent": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_document_type": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_not_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_storage_path": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_mailrule": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_path": {
+                  "maxLength": 256,
+                  "nullable": true,
+                  "type": "string"
+                },
+                "id": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "is_insensitive": {
+                  "type": "boolean"
+                },
+                "match": {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "matching_algorithm": {
+                  "description": "* `0`: None\n* `1`: One of the words\n* `2`: All words\n* `3`: The exact text\n* `4`: A regular expression\n* `5`: A similar text",
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "type": "integer"
+                },
+                "schedule_date_custom_field": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "schedule_date_field": {
+                  "enum": [
+                    "added",
+                    "created",
+                    "modified",
+                    "custom_field"
+                  ],
+                  "type": "string"
+                },
+                "schedule_is_recurring": {
+                  "type": "boolean"
+                },
+                "schedule_offset_days": {
+                  "type": "integer"
+                },
+                "schedule_recurring_interval_days": {
+                  "type": "integer"
+                },
+                "sources": {
+                  "description": "An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3.",
+                  "items": {
+                    "description": "* `1`: The consumption folder\n* `2`: The API\n* `3`: A mail\n* `4`: The web interface",
+                    "enum": [
+                      1,
+                      2,
+                      3,
+                      4
+                    ],
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "description": "A new trigger needs it.",
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "triggers",
+          "actions",
+          "name"
         ],
         "type": "object"
       },
@@ -7918,6 +9397,165 @@
           "schedule_recurring_interval_days",
           "schedule_date_field",
           "schedule_date_custom_field"
+        ],
+        "type": "object"
+      },
+      "WorkflowTriggerRequest": {
+        "properties": {
+          "filter_custom_field_query": {
+            "description": "A query as JSON in a text, as in the list of documents",
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_filename": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_has_all_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_correspondents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_document_types": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_storage_paths": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_not_correspondents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_document_types": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_storage_paths": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_storage_path": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_mailrule": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_path": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "description": "* `0`: None\n* `1`: One of the words\n* `2`: All words\n* `3`: The exact text\n* `4`: A regular expression\n* `5`: A similar text",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          },
+          "schedule_date_custom_field": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "schedule_date_field": {
+            "enum": [
+              "added",
+              "created",
+              "modified",
+              "custom_field"
+            ],
+            "type": "string"
+          },
+          "schedule_is_recurring": {
+            "type": "boolean"
+          },
+          "schedule_offset_days": {
+            "type": "integer"
+          },
+          "schedule_recurring_interval_days": {
+            "type": "integer"
+          },
+          "sources": {
+            "description": "An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3.",
+            "items": {
+              "description": "* `1`: The consumption folder\n* `2`: The API\n* `3`: A mail\n* `4`: The web interface",
+              "enum": [
+                1,
+                2,
+                3,
+                4
+              ],
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "* `1`: The import begins\n* `2`: A document is new\n* `3`: A document has changed\n* `4`: At a time\n* `5`: By hand",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type"
         ],
         "type": "object"
       },
@@ -19180,9 +20818,147 @@
         "tags": [
           "workflow_actions"
         ]
+      },
+      "post": {
+        "operationId": "workflow_actions_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowActionRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowActionRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowAction"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_actions"
+        ]
       }
     },
     "/api/workflow_actions/{id}/": {
+      "delete": {
+        "operationId": "workflow_actions_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_actions"
+        ]
+      },
       "get": {
         "operationId": "workflow_actions_retrieve",
         "parameters": [
@@ -19201,6 +20977,196 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkflowAction"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_actions"
+        ]
+      },
+      "patch": {
+        "operationId": "workflow_actions_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowActionRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowActionRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowAction"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_actions"
+        ]
+      },
+      "put": {
+        "operationId": "workflow_actions_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowActionRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowActionRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowAction"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -19310,9 +21276,147 @@
         "tags": [
           "workflow_triggers"
         ]
+      },
+      "post": {
+        "operationId": "workflow_triggers_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowTriggerRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowTriggerRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowTriggerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowTrigger"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_triggers"
+        ]
       }
     },
     "/api/workflow_triggers/{id}/": {
+      "delete": {
+        "operationId": "workflow_triggers_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_triggers"
+        ]
+      },
       "get": {
         "operationId": "workflow_triggers_retrieve",
         "parameters": [
@@ -19331,6 +21435,196 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkflowTrigger"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_triggers"
+        ]
+      },
+      "patch": {
+        "operationId": "workflow_triggers_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowTriggerRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowTriggerRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowTriggerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowTrigger"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_triggers"
+        ]
+      },
+      "put": {
+        "operationId": "workflow_triggers_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowTriggerRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowTriggerRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowTriggerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowTrigger"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -19472,9 +21766,147 @@
         "tags": [
           "workflows"
         ]
+      },
+      "post": {
+        "operationId": "workflows_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Workflow"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflows"
+        ]
       }
     },
     "/api/workflows/{id}/": {
+      "delete": {
+        "operationId": "workflows_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflows"
+        ]
+      },
       "get": {
         "operationId": "workflows_retrieve",
         "parameters": [
@@ -19493,6 +21925,196 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflows"
+        ]
+      },
+      "patch": {
+        "operationId": "workflows_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedWorkflowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Workflow"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflows"
+        ]
+      },
+      "put": {
+        "operationId": "workflows_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Workflow"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },

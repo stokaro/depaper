@@ -129,8 +129,9 @@ pub use trash::{FilePlace, OldFiles, Trash, TrashOrder, TrashSelection};
 pub use user::{NewPassword, User, UserInput, is_username};
 pub use work::Works;
 pub use workflow::{
-    ActionSecrets, References, Workflow, WorkflowAction, WorkflowEmail, WorkflowTrigger,
-    WorkflowWebhook,
+    ActionSecrets, InputSecret, ReferenceField, ReferenceInput, References, Workflow,
+    WorkflowAction, WorkflowActionInput, WorkflowEmail, WorkflowEmailInput, WorkflowInput,
+    WorkflowTrigger, WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
 };
 
 /// Makes a text safe for a line of the log. The queue for background work needs

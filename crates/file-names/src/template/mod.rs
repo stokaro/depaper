@@ -19,6 +19,7 @@ mod iso;
 mod lists;
 mod localize;
 mod methods;
+mod names;
 mod number;
 mod operators;
 mod percent;
@@ -95,8 +96,8 @@ pub(crate) fn check(source: &str) -> Result<(), Failure> {
 /// field that this document does not have.
 pub(crate) fn check_names(source: &str, variables: &[&str]) -> Result<(), Failure> {
     let is_variable = |name: &str| variables.contains(&name);
-    let unknown = explained(source, || engine::unknown_names(source, is_variable))?;
-    match unknown.first() {
+    let unknown = explained(source, || engine::unknown_name(source, is_variable))?;
+    match unknown {
         Some(name) => Err(Failure::new(format_args!("`{name}` is unknown"))),
         None => Ok(()),
     }

@@ -172,7 +172,11 @@ impl World {
         let ids: Vec<_> = ids.into_iter().chain(clerks).collect();
         let ids: Vec<_> = ids.iter().map(ToString::to_string).collect();
         let ids = ids.join(", ");
-        let mut questions: Vec<_> = self.tables.iter().map(|table| table.rows(&ids)).collect();
+        // Everybody with the permission can change the rows of the other tables. A new row
+        // there can get one of these IDs.
+        let has_owner = |table: &&Table| !FOR_EVERYBODY.contains(&table.name.as_str());
+        let tables = self.tables.iter().filter(has_owner);
+        let mut questions: Vec<_> = tables.map(|table| table.rows(&ids)).collect();
         for holder in ["user", "group"] {
             questions.push(format!(
                 "SELECT '{holder} ' || {holder}_id || ' has a grant for ' || object_kind || ' ' || \

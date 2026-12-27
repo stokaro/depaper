@@ -1,6 +1,7 @@
 use depaper_database::FromRow;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 
+use super::references::name_of;
 use crate::object::Change;
 use crate::{Error, Kind, escaped};
 
@@ -19,14 +20,8 @@ pub(crate) async fn before_deletion(
     kind: Kind,
     ids: Vec<i64>,
 ) -> Result<(), Error> {
-    let kind_name = match kind {
-        Kind::CustomField => "custom_field",
-        Kind::Group => "group",
-        Kind::User => "user",
-        _ => match kind.place().grants() {
-            Some(name) => name,
-            None => return Ok(()),
-        },
+    let Some(kind_name) = name_of(kind) else {
+        return Ok(());
     };
     let connection = &mut *change.connection;
     let system = connection.system();

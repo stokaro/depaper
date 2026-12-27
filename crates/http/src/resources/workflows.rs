@@ -1,13 +1,15 @@
-//! Workflows with their triggers and actions. A client can only read them (#127).
+//! Workflows with their triggers and actions.
 
 use depaper_core::{
-    Found, Order, Workflow, WorkflowAction, WorkflowEmail, WorkflowTrigger, WorkflowWebhook,
+    Found, InputSecret, Order, ReferenceField, ReferenceInput, Workflow, WorkflowAction,
+    WorkflowActionInput, WorkflowEmail, WorkflowEmailInput, WorkflowInput, WorkflowTrigger,
+    WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::api::{Call, Failure, Filters, Resource, Shown};
+use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource, Shown};
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Workflow")]
@@ -325,4 +327,253 @@ impl Resource for WorkflowAction {
     }
 
     fn filters(_: &mut Filters<'_, Self>) {}
+}
+
+/// What the paths of the parts say about a missing value.
+const KEEPS: &str = "Without it, a stored value stays.";
+
+/// Leaves out what the client has not changed. It keeps the name `filter_mailrule`, because
+/// `null` says something there, and the fields in `needed`.
+fn leave_out_same(sent: &mut Map<String, Value>, current: &Value, needed: &[&str]) {
+    sent.retain(|name, value| {
+        let is_needed = name == "filter_mailrule" || needed.contains(&name.as_str());
+        is_needed || current.get(name) != Some(value)
+    });
+}
+
+/// The same for the entries of a list with a known ID.
+fn leave_out_same_in(sent: &mut Map<String, Value>, current: &Value, list: &str) {
+    let entries = sent.get_mut(list).and_then(Value::as_array_mut);
+    let known = current[list]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    for entry in entries
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        let id = entry.get("id").filter(|id| !id.is_null()).cloned();
+        let old = known
+            .iter()
+            .find(|old| id.is_some() && old.get("id") == id.as_ref());
+        if let Some(old) = old {
+            leave_out_same(entry, old, &["id"]);
+        }
+    }
+}
+
+impl EditableResource for Workflow {
+    const LEAVES_OUT_SAME: bool = true;
+
+    fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
+        leave_out_same_in(sent, current, "triggers");
+        leave_out_same_in(sent, current, "actions");
+    }
+
+    fn input(fields: &mut Fields<'_>) -> WorkflowInput {
+        let about = "The complete list. An entry with the ID of a trigger changes it, one without \
+                     an ID adds one, and a trigger that is not in the list goes away.";
+        let triggers = fields.field("triggers").required().about(about);
+        let triggers = triggers.objects(|fields| {
+            let id = fields.field("id").or_null(|field| field.id()).flatten();
+            let mut input = trigger(fields, false);
+            input.id = id;
+            input
+        });
+        let about = "The complete list, in the order in which they run. The IDs count as for the \
+                     triggers. In a new workflow, all actions are new.";
+        let actions = fields.field("actions").required().about(about);
+        let actions = actions.objects(|fields| {
+            let id = fields.field("id").or_null(|field| field.id()).flatten();
+            let mut input = action(fields);
+            input.id = id;
+            input
+        });
+        WorkflowInput {
+            name: fields.field("name").required().text(Self::LONGEST_NAME),
+            position: fields.field("order").number_in(i32::MIN..=i32::MAX),
+            is_enabled: fields.field("enabled").boolean(),
+            triggers,
+            actions,
+        }
+    }
+}
+
+impl EditableResource for WorkflowTrigger {
+    const LEAVES_OUT_SAME: bool = true;
+
+    fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
+        leave_out_same(sent, current, &["type"]);
+    }
+
+    fn input(fields: &mut Fields<'_>) -> WorkflowTriggerInput {
+        trigger(fields, true)
+    }
+}
+
+impl EditableResource for WorkflowAction {
+    const LEAVES_OUT_SAME: bool = true;
+
+    fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
+        leave_out_same(sent, current, &[]);
+    }
+
+    fn input(fields: &mut Fields<'_>) -> WorkflowActionInput {
+        action(fields)
+    }
+}
+
+/// The IDs in all fields that name other objects.
+fn references(fields: &mut Fields<'_>, names: &[ReferenceField]) -> ReferenceInput {
+    let ids = names.iter().filter_map(|(name, _, has_several)| {
+        let field = fields.field(name);
+        let ids = match *has_several {
+            true => field.ids(),
+            false => {
+                let id = field.or_null(|field| field.id());
+                id.map(|id| id.into_iter().collect())
+            }
+        };
+        Some((*name, ids?))
+    });
+    ids.collect()
+}
+
+fn trigger(fields: &mut Fields<'_>, needs_kind: bool) -> WorkflowTriggerInput {
+    let kinds = &WorkflowTrigger::KINDS;
+    let kind = fields.field("type");
+    let kind = match needs_kind {
+        true => kind.required().one_of(kinds),
+        false => kind.about("A new trigger needs it.").one_of(kinds),
+    };
+    let sources = fields
+        .field("sources")
+        .about("An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3.");
+    let sources = sources.some_of(&WorkflowTrigger::SOURCES);
+    let mut text = |name| {
+        let field = fields.field(name);
+        field.text_or_null(WorkflowTrigger::LONGEST)
+    };
+    let (filter_path, filter_filename) = (text("filter_path"), text("filter_filename"));
+    let query = fields.field("filter_custom_field_query");
+    let query = query.about("A query as JSON in a text, as in the list of documents");
+    let query = query.or_null(|field| field.long_text());
+    let words = WorkflowTrigger::DATE_FIELDS.map(|name| (name, name));
+    let days = i32::MIN..=i32::MAX;
+    let references = references(fields, &WorkflowTrigger::REFERENCES);
+    let mail_rule = references
+        .iter()
+        .find(|(name, _)| *name == "filter_mailrule");
+    let mut input = WorkflowTriggerInput::default();
+    input.is_for_every_file = mail_rule.is_some_and(|(_, ids)| ids.is_empty());
+    input.kind = kind;
+    input.sources = sources;
+    input.filter_path = filter_path;
+    input.filter_filename = filter_filename;
+    input.match_text = fields
+        .field("match")
+        .text_or_empty(WorkflowTrigger::LONGEST);
+    input.match_algorithm = fields
+        .field("matching_algorithm")
+        .one_of(&WorkflowTrigger::ALGORITHMS);
+    input.match_ignores_case = fields.field("is_insensitive").boolean();
+    input.filter_custom_field_query = query;
+    input.schedule_offset_days = fields.field("schedule_offset_days").number_in(days);
+    input.schedule_is_recurring = fields.field("schedule_is_recurring").boolean();
+    input.schedule_interval_days = fields
+        .field("schedule_recurring_interval_days")
+        .number_in(1..=i32::MAX);
+    input.schedule_date_field = fields.field("schedule_date_field").word(&words);
+    input.references = references;
+    input
+}
+
+fn action(fields: &mut Fields<'_>) -> WorkflowActionInput {
+    let title = fields
+        .field("assign_title")
+        .about("A template with placeholders");
+    let title = title.or_null(|field| field.long_text());
+    let values = fields.field("assign_custom_fields_values");
+    let values = values
+        .about("An object. The ID of a custom field is the name of its value.")
+        .any();
+    let passwords = fields
+        .field("passwords")
+        .about("A list of texts. Ten asterisks in each place stand for the stored passwords.");
+    let passwords = passwords.any().map(InputSecret::new);
+    let suggestions = fields.field("ai_suggestion_fields");
+    let suggestions = suggestions
+        .about("A list of names, such as `title` and `tags`")
+        .any();
+    let email = fields.field("email").about(KEEPS);
+    let email = email.or_null(|field| field.object(email_input)).flatten();
+    let webhook = fields.field("webhook").about(KEEPS);
+    let webhook = webhook
+        .or_null(|field| field.object(webhook_input))
+        .flatten();
+    let references = references(fields, &WorkflowAction::REFERENCES);
+    let kind = fields.field("type").one_of(&WorkflowAction::KINDS);
+    let mut flag = |name| fields.field(name).boolean();
+    let mut input = WorkflowActionInput::default();
+    input.kind = kind;
+    input.assign_title = title;
+    input.assign_custom_field_values = values;
+    input.remove_all_tags = flag("remove_all_tags");
+    input.remove_all_correspondents = flag("remove_all_correspondents");
+    input.remove_all_document_types = flag("remove_all_document_types");
+    input.remove_all_storage_paths = flag("remove_all_storage_paths");
+    input.remove_all_custom_fields = flag("remove_all_custom_fields");
+    input.remove_all_owners = flag("remove_all_owners");
+    input.remove_all_permissions = flag("remove_all_permissions");
+    input.passwords = passwords;
+    input.ai_suggestion_fields = suggestions;
+    input.ai_create_missing = flag("ai_create_missing");
+    input.ai_overwrite_existing = flag("ai_overwrite_existing");
+    input.references = references;
+    input.email = email;
+    input.webhook = webhook;
+    input
+}
+
+/// A field that is missing here is a problem of the request, and nobody uses the value.
+fn email_input(fields: &mut Fields<'_>) -> WorkflowEmailInput {
+    let longest = WorkflowAction::LONGEST;
+    let subject = fields.field("subject").required().text(longest);
+    let body = fields.field("body").required().filled_text();
+    let to = fields
+        .field("to")
+        .required()
+        .about("Addresses with commas between them");
+    let to = to.filled_text();
+    WorkflowEmailInput {
+        subject: subject.unwrap_or_default(),
+        body: body.unwrap_or_default(),
+        recipients: to.unwrap_or_default(),
+        include_document: fields.field("include_document").boolean().unwrap_or(false),
+    }
+}
+
+fn webhook_input(fields: &mut Fields<'_>) -> WorkflowWebhookInput {
+    let url = fields.field("url").required().text(WorkflowAction::LONGEST);
+    let headers = fields.field("headers").about(
+        "An object with names and values. Ten asterisks in each place stand for the stored \
+         values, as long as the address is the same.",
+    );
+    let headers = InputSecret::new(headers.any().unwrap_or_default());
+    let params = fields
+        .field("params")
+        .about("An object with names and values");
+    let params = params.any().unwrap_or_default();
+    let body = fields.field("body").long_text_or_null().flatten();
+    let mut flag = |name| fields.field(name).boolean();
+    WorkflowWebhookInput {
+        url: url.unwrap_or_default(),
+        use_params: flag("use_params").unwrap_or(true),
+        as_json: flag("as_json").unwrap_or(false),
+        params,
+        body,
+        headers,
+        include_document: flag("include_document").unwrap_or(false),
+    }
 }

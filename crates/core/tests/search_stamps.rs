@@ -20,7 +20,8 @@ use depaper_core::{
     Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
     DocumentInput, DocumentType, Editable, Error, Group, GroupInput, LabelSelection, MailAccount,
     MailAccountInput, MailRule, MailRuleInput, NewPassword, NoteInput, SavedView, SavedViewInput,
-    Secret, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, User, UserInput,
+    Secret, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, User, UserInput, Workflow,
+    WorkflowAction, WorkflowActionInput, WorkflowInput, WorkflowTrigger, WorkflowTriggerInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -644,6 +645,20 @@ async fn every_change_of_a_document_has_a_stamp() {
         ..Default::default()
     };
     let rule = test.create::<MailRule>(rule_named("rule")).await.object.id;
+    let workflow_named = |name: &str| WorkflowInput {
+        name: Some(name.into()),
+        ..WorkflowInput::default()
+    };
+    let workflow = test.create::<Workflow>(workflow_named("workflow")).await;
+    let of_kind = |kind: i32| {
+        let mut input = WorkflowTriggerInput::default();
+        input.kind = Some(kind);
+        input
+    };
+    let trigger = test.create::<WorkflowTrigger>(of_kind(2)).await.object.id;
+    let action = WorkflowActionInput::default;
+    let last_action = test.create::<WorkflowAction>(action()).await.object.id;
+    let workflow = workflow.object.id;
     let files = Files::new();
     let trash = files.trash(&test.archive);
     // The documents that each function changes.
@@ -772,6 +787,51 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::delete Group",
             delete::<Group>(test, group),
+            no_document,
+        ),
+        (
+            "Archive::create Workflow",
+            create::<Workflow>(test, workflow_named("a")),
+            no_document,
+        ),
+        (
+            "Opened::save Workflow",
+            save::<Workflow>(test, workflow, workflow_named("b")),
+            no_document,
+        ),
+        (
+            "Archive::delete Workflow",
+            delete::<Workflow>(test, workflow),
+            no_document,
+        ),
+        (
+            "Archive::create WorkflowTrigger",
+            create::<WorkflowTrigger>(test, of_kind(3)),
+            no_document,
+        ),
+        (
+            "Opened::save WorkflowTrigger",
+            save::<WorkflowTrigger>(test, trigger, of_kind(3)),
+            no_document,
+        ),
+        (
+            "Archive::delete WorkflowTrigger",
+            delete::<WorkflowTrigger>(test, trigger),
+            no_document,
+        ),
+        (
+            "Archive::create WorkflowAction",
+            create::<WorkflowAction>(test, action()),
+            no_document,
+        ),
+        (
+            "Opened::save WorkflowAction",
+            save::<WorkflowAction>(test, last_action, action()),
+            no_document,
+        ),
+        (
+            "Archive::delete WorkflowAction",
+            delete::<WorkflowAction>(test, last_action),
             no_document,
         ),
         (
