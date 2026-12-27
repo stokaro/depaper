@@ -174,6 +174,7 @@ A mistake in the template does not stop the start. The log names it, and files g
 | --- | --- | --- |
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | Remove documents for good that have been in the [trash](trash.md) for too long |
+| `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | Learn from the documents which labels new ones need, see [automatic-matching.md](automatic-matching.md) |
 
 An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, short or in full, such as `jan`, `january` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
 
@@ -338,6 +339,8 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_FILENAME_DATE_ORDER` | The same for a date in the name of the file. Without it, Depaper does not look there. |
 | `PAPERLESS_DATE_PARSER_LANGUAGES` | The languages for the names of months, for example `en+de` or `en-AU+de`. Without it, the languages of `PAPERLESS_OCR_LANGUAGE` count, or all of them if none has names here. An unknown language stops the start. |
 | `PAPERLESS_IGNORE_DATES` | Dates that say nothing about a document, for example your birthday, with commas between them: `03.04.1980,1982-12-31`. They have the forms and the order of the other dates, without a comma inside. Write the year with four digits: `01.02.63` is in 2063. |
+| `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | How certain the [automatic matching](automatic-matching.md#what-a-new-document-gets) must be of a correspondent, a type or a storage path, 0.3 by default. 0 is no limit. |
+| `PAPERLESS_MODEL_FILE` | Where the server keeps [what it has learned](automatic-matching.md#the-files), `classification_model.pickle` in the data directory by default. Depaper replaces the ending with `.depaper` and makes a folder with this name, so that the old file stays as it is. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 
@@ -386,7 +389,7 @@ environment:
 - Depaper removes one newline at the end of the file, because most editors add one. paperless-ngx keeps it.
 - If the file cannot be read, the start stops, because the default could mean another archive or less protection. The start goes on with a warning if the setting also has a value, if it has no effect in this version, or if it is about the [first administrator](#first-administrator). So you can remove the file with this password after the first start. The same is true for the user, the password, the port and the options of a database server if the archive is in SQLite. But if `PAPERLESS_DBHOST_FILE` or `PAPERLESS_DBENGINE_FILE` cannot be read, nobody knows which database is meant, and the start stops.
 - An empty variable, such as `PAPERLESS_DBPASS_FILE=`, counts as not set, and the log has a warning.
-- If `PAPERLESS_SECRET_KEY_FILE` cannot be read, the server does not start. The commands do not need the key, so they work.
+- If `PAPERLESS_SECRET_KEY_FILE` cannot be read, the server does not start. The commands do not need the key, so they work, except for [`document_create_classifier`](commands.md).
 - The log does not show the content. If a message is about the value, it says `[content of PAPERLESS_DBNAME_FILE]` in its place. The exceptions are values that cannot be a password, such as a number, a port, the code of a language or a time zone that Depaper knows.
 - `PAPERLESS_MODEL_FILE` and `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` are settings of their own and do not name a secret file.
 

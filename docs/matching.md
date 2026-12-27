@@ -12,7 +12,7 @@ The rules run once for each new document, as soon as its text is known. A new ve
 
 The files get their names after that. So a template can use a label that a rule has found.
 
-The rule "Automatic" learns from other documents. Depaper stores it and cannot use it yet ([#104](https://github.com/stokaro/depaper/issues/104)).
+The rule "Automatic" has no text and learns from other documents, see [automatic-matching.md](automatic-matching.md). It fills only what the other rules leave empty.
 
 ## The rules
 
