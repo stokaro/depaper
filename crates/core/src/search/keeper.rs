@@ -95,16 +95,27 @@ impl Archive {
 }
 
 /// A problem without the names of files in the folder. Each try makes new ones,
-/// and a full disk stays the same problem.
+/// and a full disk stays the same problem. A part of the index has a random name,
+/// and some errors have only this name, without the folder.
 fn without_files(problem: &str, folder: &Path) -> String {
     let folder = folder.display().to_string();
     let mut parts = problem.split(&*folder);
     let mut text = parts.next().unwrap_or_default().to_owned();
     for part in parts {
-        let end = part.find(|next: char| next.is_whitespace() || matches!(next, '"' | '\''));
+        let end = part.find(ends_name);
         text.push_str(&part[end.unwrap_or(part.len())..]);
     }
-    text
+    let words = text.split_inclusive(ends_name).map(|word| {
+        let name = word.trim_end_matches(ends_name);
+        let id = name.split('.').next().unwrap_or_default();
+        let is_part = id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+        if is_part { &word[name.len()..] } else { word }
+    });
+    words.collect()
+}
+
+fn ends_name(next: char) -> bool {
+    next.is_whitespace() || matches!(next, '"' | '\'')
 }
 
 /// The place of the index. It belongs to this archive, and to the last takeover
@@ -455,6 +466,15 @@ mod tests {
         let expected = "the search index has a problem: No space left on device in \"\", and \
                         nothing else";
         assert_eq!(problem("/index-17/a1.term"), expected);
+        // The name of a part of the index can stand there without the folder.
+        let part = |name: &str| {
+            let text = format!("IoError {{ code: 28, filepath: \"{name}\" }}");
+            without_files(&text, Path::new("/data"))
+        };
+        let first = part("2f0eaef345974cc5b303cf472ac5a84e.fieldnorm");
+        assert_eq!(first, "IoError { code: 28, filepath: \"\" }");
+        assert_eq!(first, part("91d1c0b27f5e4b6c8a3d5e7f90123456.store"));
+        assert_ne!(first, part("meta.json"));
         assert_eq!(
             without_files("another one", Path::new("/data")),
             "another one"
