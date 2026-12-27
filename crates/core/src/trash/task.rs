@@ -35,7 +35,7 @@ impl Trash {
         let user = actor.user_id().ok_or_else(not_allowed)?;
         let archive = &self.0.archive;
         let mut connection = archive.database().connection().await?;
-        let entries = entries::restorable(&mut connection, actor, ids).await?;
+        let entries = entries::still_there(&mut connection, actor, ids, None).await?;
         let mut deleted_at: BTreeMap<_, _> = ids.iter().map(|&id| (id, None)).collect();
         for entry in entries {
             deleted_at.insert(entry.id, Some(entry.deleted_at));
@@ -95,7 +95,11 @@ pub(crate) async fn run(archive: &Archive, task: &Running) -> Result<Outcome, Fa
             "The restore request could not be read. Nothing was restored.",
         ));
     };
-    let ids: Vec<_> = assignment.deleted_at.keys().copied().collect();
+    let known: Vec<_> = assignment
+        .deleted_at
+        .iter()
+        .filter_map(|(&id, deleted)| deleted.map(|_| id))
+        .collect();
     let attempt = || async {
         let mut transaction = archive.database().begin().await?;
         if !task.is_ours(&mut transaction).await? {
@@ -105,13 +109,14 @@ pub(crate) async fn run(archive: &Archive, task: &Running) -> Result<Outcome, Fa
             .await?
             .ok_or_else(not_allowed)?;
         actor.require(DELETE)?;
-        let roots = entries::documents_of(&mut transaction, &ids).await?;
+        let roots = entries::documents_of(&mut transaction, &known).await?;
         lock_these(&mut transaction, &roots).await?;
-        let mut entries = entries::restorable(&mut transaction, &actor, &ids).await?;
+        let mut entries = entries::restorable(&mut transaction, &actor, &known).await?;
         entries.retain(|entry| assignment.deleted_at[&entry.id] == Some(entry.deleted_at));
         let restored: BTreeSet<_> = entries.iter().map(|entry| entry.id).collect();
-        let left_out: Vec<_> = ids
-            .iter()
+        let left_out: Vec<_> = assignment
+            .deleted_at
+            .keys()
             .filter(|id| !restored.contains(id))
             .map(|id| json!({"id": id, "reason": "no_longer_in_trash"}))
             .collect();

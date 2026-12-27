@@ -1204,17 +1204,12 @@ fn a_damaged_part_of_a_file_has_a_line() {
     let footer = cut(&office::docx().parts, "word/footer1.xml");
     check("footer.docx", DOCX, &footer);
 
-    // The file itself is right, but ArcForge does not read it.
+    // A valid package with a trailing line break is compared like the original.
     let mut longer = pack(&office::docx().parts);
     longer.push(b'\n');
     let letter = office(&folder, "longer.docx", DOCX, &longer);
     assert!(letter.text.contains("Headingword"));
-    let expected = [Missing::NotCompared, Missing::CommentsOnlyInText];
-    let missing = letter.missing;
-    assert!(
-        expected.iter().all(|it| missing.contains(it)) && missing.len() == 2,
-        "{missing:?}"
-    );
+    assert_eq!(letter.missing, [Missing::CommentsOnlyInText]);
 }
 
 /// The day of the import would look like a day of the document.

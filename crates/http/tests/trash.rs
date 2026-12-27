@@ -86,6 +86,31 @@ async fn a_document_goes_to_the_trash_and_comes_back() {
 }
 
 #[tokio::test]
+async fn the_restore_task_belongs_to_the_requester() {
+    let server = server().await;
+    let ana = server.user("ana", &USER).await;
+    let bob = server.user("bob", &USER).await;
+    let one = insert(&server, Some(ana.id), "Rent").await;
+    let other = insert(&server, Some(bob.id), "Letter").await;
+    delete(&ana, one).await;
+    delete(&bob, other).await;
+    let queued = ana
+        .send(
+            "POST",
+            "/api/trash/restore/",
+            json!({"documents": [one, other, 9000]}),
+        )
+        .await;
+    let id = queued.ok()["id"].as_i64().unwrap();
+    let path = format!("/api/trash/restore/{id}/");
+    assert_eq!(
+        ana.get(&path).await.ok(),
+        &json!({"status": "pending", "result": {}})
+    );
+    bob.get(&path).await.refused(404);
+}
+
+#[tokio::test]
 async fn the_counts_of_labels_do_not_have_the_trash() {
     let server = server().await;
     let admin = server.superuser("admin").await;

@@ -649,7 +649,7 @@ async fn each_document_gets_a_task_that_reads_it() {
         assert_eq!(record["trigger_source"], "manual");
         assert_eq!(
             (&record["owner"], &record["input_data"]),
-            (&Value::Null, &json!({}))
+            (&json!(admin.id), &json!({}))
         );
         assert_eq!(record["related_document_ids"], json!([id]));
         let message = record["result_data"]["error_message"].as_str().unwrap();
