@@ -259,7 +259,7 @@ fn lists(schema: &Value) -> Vec<String> {
 
 /// What must be the same. The time of a new object is not, and neither is the
 /// random number of a new task or the address of a new share link.
-fn shown(answer: &Answer) -> Value {
+fn shown(path: &str, answer: &Answer) -> Value {
     fn without_new_values(value: &mut Value) {
         match value {
             Value::String(text) if is_new_time(text) => *text = "now".into(),
@@ -289,6 +289,21 @@ fn shown(answer: &Answer) -> Value {
         Value::Null => answer.text.clone().into(),
         json => json.clone(),
     };
+    if path.split('?').next() == Some("/api/status/") {
+        // Other processes use the same disk between the two probes. Keep missing
+        // readings, totals, folder names and all other status fields in the comparison.
+        let space = |place: &mut Value| {
+            if let Some(bytes @ Value::Number(_)) = place.get_mut("available") {
+                *bytes = json!("live disk space");
+            }
+        };
+        if let Some(storage) = content.get_mut("storage") {
+            space(storage);
+        }
+        if let Some(Value::Array(folders)) = content.pointer_mut("/depaper/folders") {
+            folders.iter_mut().for_each(space);
+        }
+    }
     without_new_values(&mut content);
     json!({
         "status": answer.status.as_u16(),
@@ -374,7 +389,7 @@ impl Request {
         let other = self.send(same_reader).await;
         let problem = match status {
             500.. => format!("the server fails: {}", one.text),
-            _ => difference(&shown(&one), &shown(&other))?,
+            _ => difference(&shown(&self.path, &one), &shown(&self.path, &other))?,
         };
         Some((status, format!("{}: {self}\n  {problem}", reader.name)))
     }
