@@ -121,6 +121,45 @@ for (const { name, origin, path, prefix } of places) {
       expect((await page.request.get(settings)).status()).toBe(401);
     });
 
+    test('the home screen gets the address, the title and the icons of this installation', async ({
+      page,
+      request,
+    }) => {
+      const read = async (address: string) => {
+        const answer = await request.get(address);
+        expect(answer.status(), address).toBe(200);
+        return answer;
+      };
+      // Nobody is signed in.
+      const answer = await read(`${base}/manifest.webmanifest`);
+      expect(answer.headers()['content-type']).toBe('application/manifest+json');
+      const { icons, ...manifest } = await answer.json();
+      expect(manifest).toMatchObject({ name: 'Depaper', start_url: `${path}/`, scope: `${path}/` });
+      expect(icons).toHaveLength(3);
+      for (const { src } of icons) {
+        const icon = await read(`${origin}${src}`);
+        expect(icon.headers()['content-type']).toBe('image/png');
+      }
+
+      const problems = watch(page);
+      await page.goto(`${base}/dashboard`);
+      await signIn(page);
+      await expect(userMenu(page)).toBeVisible();
+      for (const rel of ['manifest', 'apple-touch-icon']) {
+        const link = page.locator(`link[rel=${rel}]`);
+        await read(await link.evaluate((element: HTMLLinkElement) => element.href));
+      }
+      if (test.info().project.name === 'chromium') {
+        // The browser reads it itself, with the policy of the page.
+        const session = await page.context().newCDPSession(page);
+        const found = await session.send('Page.getAppManifest');
+        expect(found.url).toBe(`${base}/manifest.webmanifest`);
+        expect(found.errors).toEqual([]);
+        expect(JSON.parse(found.data ?? '')).toMatchObject({ name: 'Depaper' });
+      }
+      expect(problems).toEqual([]);
+    });
+
     test('a link with a foreign address leads to the first page', async ({ page }) => {
       await page.goto(`${base}/accounts/login/?next=https://evil.test/`);
       await signIn(page);

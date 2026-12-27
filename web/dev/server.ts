@@ -40,6 +40,7 @@ const contentPolicy = (nonce: string) =>
     "img-src 'self' blob: data:",
     "font-src 'self' data:",
     "connect-src 'self'",
+    "manifest-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-src 'self'",
@@ -52,6 +53,7 @@ const types: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
+  '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm',
   '.woff2': 'font/woff2',
@@ -70,6 +72,9 @@ async function answer(request: Request, path: string): Promise<Response> {
     return api.answer(new Request(url, request));
   }
   if (path === '/healthz') return new Response('ok');
+  // The real one has the title of the installation, see crates/http/src/home_screen.rs.
+  if (path === '/manifest.webmanifest')
+    return Response.json({ name: 'Depaper' }, { headers: { 'Content-Type': 'application/manifest+json' } });
   // The real server writes these pages itself. Here, a link stands for the form.
   if (path.startsWith('/accounts/')) {
     const next = new URL(request.url).searchParams.get('next') ?? '';

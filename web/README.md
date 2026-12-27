@@ -377,12 +377,16 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 - A missing file below `assets/` gets the status 404.
 - `<base href="/">` becomes the path prefix, for example `<base href="/paperless/">`.
 - `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy allows only frames with a file of the server itself. The viewer of the browser stands in one, if the user prefers it.
+- `<html lang="en">` and `<meta name="color-scheme" content="light dark" />` get the mode that the user has chosen, for example `data-theme="dark"`. So a dark interface does not begin with a white page. The server changes nothing if the user follows the system.
+- `manifest.webmanifest` is for a phone or a computer that puts the interface on its home screen. The server writes it, because it has the title and the path prefix of the installation. It needs no session, so it says no more than the sign-in page. `pnpm icons` draws its pictures from `public/icon.svg`.
 - `<meta name="cookie-prefix" content="">` gets the value of `PAPERLESS_COOKIE_PREFIX`. `src/api/client.ts` needs it to find the CSRF token.
 - Browsers keep the files below `assets/` for a year, because their names change with their content. They never store `index.html`.
 - `vite.config.ts` puts a copy in the format gzip next to each file that gets at least 1 KB smaller, for example `assets/index-a1.js.gz`. The server sends it to browsers that accept gzip. It compresses nothing itself: pages and answers of the API hold secrets, and their compressed size would tell something about them.
 - The folder has only files and folders. The server does not start with a link in it.
 
 A change of one of these places in `index.html` needs the same change in `web.rs`. `dev/server.ts` does the same for the tests, except for the session and the caching.
+
+If a script does not load, nothing of the interface can say so. So `index.html` has the words itself, and `base.css` shows them after ten seconds.
 
 At the start, `src/start/load.ts` asks the server who the user is, before anything is visible. Without a session the browser goes to the sign-in page and comes back afterwards.
 

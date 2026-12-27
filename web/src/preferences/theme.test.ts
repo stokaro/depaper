@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { contrast, ownColor, productColor, tagColors } from './theme.ts';
+import { barColors, contrast, ownColor, productColor, tagColors } from './theme.ts';
 
 const pair = (value: string | undefined) =>
   value?.match(/^light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)$/)?.slice(1) ?? [];
@@ -28,6 +28,11 @@ it('a readable color stays as it is', () => {
 it('the color of the product is the one of the style sheet', () => {
   const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
   expect(tokens).toContain(`--press: light-dark(${productColor}, `);
+  // The first page has these two before any style.
+  expect(tokens).toContain(`--steel: light-dark(${barColors.light}, ${barColors.dark});`);
+  const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  for (const [mode, color] of Object.entries(barColors))
+    expect(page).toContain(`media="(prefers-color-scheme: ${mode})" content="${color}"`);
 });
 
 it('the text on a tag is readable on every color', () => {

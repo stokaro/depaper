@@ -49,3 +49,36 @@ test('a change carries the token of the cookie with the prefix of the server', a
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   expect(await (await change).headerValue('x-csrftoken')).toBe('right');
 });
+
+test.describe('before the interface has started', () => {
+  test.use({ expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|access control/] });
+
+  test('a page without its scripts says so after some seconds, and loads again', async ({ page }) => {
+    await page.route(/\/assets\/.*\.js$/, (route) => route.abort());
+    await page.goto('documents');
+    const again = page.getByRole('button', { name: 'Load the page again' });
+    await expect(page.getByText('Loading')).toBeVisible();
+    await expect(again).toBeHidden();
+    // Nobody has to wait for the ten seconds here.
+    await page.locator('.slow').evaluate((part) => {
+      for (const animation of part.getAnimations()) animation.finish();
+    });
+    await expect(page.getByRole('alert')).toContainText('Depaper has not started yet.');
+    await page.unroute(/\/assets\/.*\.js$/);
+    await again.click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
+    await expect(again).toHaveCount(0);
+  });
+
+  test('a page has the mode that the server has written into it', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.route('**/documents', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.text()).replace('<html lang="en">', '<html lang="en" data-theme="dark">');
+      await route.fulfill({ response: answer, body });
+    });
+    await page.route(/\/assets\/.*\.js$/, (route) => route.abort());
+    await page.goto('documents');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(18, 24, 28)');
+  });
+});

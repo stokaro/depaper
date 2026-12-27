@@ -80,6 +80,37 @@ for (const { dark_mode, scheme, isDark } of [
   });
 }
 
+/** The color that a phone gives to its own bar. Browsers take the first one that fits to the mode of the system. */
+const barColor = (page: Page) =>
+  page.evaluate(
+    () =>
+      [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')].find(
+        ({ media }) => matchMedia(media).matches,
+      )?.content,
+  );
+
+test('"as the system" follows the system without a reload, and the bar of the browser too', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await asUser(page, { settings: { dark_mode: { use_system: true } } });
+  await page.goto('dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  expect(await token(page, '--steel')).toBe('rgb(223, 229, 233)');
+  expect(await barColor(page)).toBe('#dfe5e9');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await token(page, '--steel')).toBe('rgb(18, 24, 28)');
+  expect(await barColor(page)).toBe('#12181c');
+});
+
+test('the bar of the browser has the mode that the user has chosen', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await asUser(page, { settings: { dark_mode: { use_system: false, enabled: true } } });
+  await page.goto('dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  expect(await barColor(page)).toBe('#12181c');
+});
+
 test('two tabs keep the changes of each other', async ({ context }) => {
   const [first, second] = [await context.newPage(), await context.newPage()];
   const stored = await asUser(first, { settings: { x_other: 1 } });

@@ -14,6 +14,7 @@ use axum::http::uri::PathAndQuery;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use depaper_storage::Folder;
+use serde_json::{Map, Value};
 
 use crate::api::{Answer, Content, StoredFile, Use, Validators, blocking, disposition, mark_of};
 use crate::pages::{self, server_problem};
@@ -25,6 +26,9 @@ const INDEX: &str = "index.html";
 const BASE: &str = r#"<base href="/">"#;
 const NONCE: &str = r#"<meta property="csp-nonce" content="">"#;
 const COOKIE_PREFIX: &str = r#"<meta name="cookie-prefix" content="">"#;
+const ROOT: &str = r#"<html lang="en">"#;
+/// The browser draws an empty page in this mode, before it has any style.
+const COLOR_SCHEME: &str = r#"<meta name="color-scheme" content="light dark" />"#;
 
 /// Browsers keep these files for a year, because a changed file has another
 /// name.
@@ -43,7 +47,7 @@ impl WebFiles {
     /// Reads the list of the files. Later changes in the folder do not count.
     pub fn open(folder: &Path) -> io::Result<Self> {
         let index = std::fs::read_to_string(folder.join(INDEX))?;
-        for place in [BASE, NONCE, COOKIE_PREFIX] {
+        for place in [BASE, NONCE, COOKIE_PREFIX, ROOT, COLOR_SCHEME] {
             if index.matches(place).count() != 1 {
                 let text = format!("{INDEX} does not have {place} exactly once");
                 return Err(io::Error::new(io::ErrorKind::InvalidData, text));
@@ -115,8 +119,8 @@ impl Web {
         }
     }
 
-    /// The start page with a new nonce.
-    fn page(&self) -> Response {
+    /// The start page with a new nonce, in the mode that the user has chosen.
+    fn page(&self, mode: Option<Mode>) -> Response {
         let Some(files) = &self.files else {
             return texts::plain(StatusCode::NOT_FOUND, Text::InterfaceMissing);
         };
@@ -124,7 +128,12 @@ impl Web {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         };
         let with_nonce = format!(r#"<meta property="csp-nonce" content="{nonce}">"#);
-        let page = files.index.replace(NONCE, &with_nonce);
+        let mut page = files.index.replace(NONCE, &with_nonce);
+        if let Some(mode) = mode.map(Mode::name) {
+            let root = format!(r#"<html lang="en" data-theme="{mode}">"#);
+            let scheme = format!(r#"<meta name="color-scheme" content="{mode}" />"#);
+            page = page.replace(ROOT, &root).replace(COLOR_SCHEME, &scheme);
+        }
         pages::html(StatusCode::OK, &content_policy(&nonce), page)
     }
 
@@ -144,6 +153,39 @@ impl Web {
         in_own
             .or(in_static)
             .or(path.strip_prefix('/').filter(|name| is_known(name)))
+    }
+}
+
+/// A user has chosen it, in place of the mode of the system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Light,
+    Dark,
+}
+
+impl Mode {
+    /// Reads the preferences in the same way as the interface. Other clients
+    /// store some switches as texts.
+    fn chosen(preferences: &Map<String, Value>) -> Option<Self> {
+        let is_on = |name: &str| match preferences.get("dark_mode")?.get(name)? {
+            Value::Bool(is_on) => Some(*is_on),
+            Value::String(text) => text.parse().ok(),
+            _ => None,
+        };
+        if is_on("use_system").unwrap_or(true) {
+            return None;
+        }
+        Some(match is_on("enabled") {
+            Some(true) => Self::Dark,
+            _ => Self::Light,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
     }
 }
 
@@ -169,8 +211,8 @@ fn content_policy(nonce: &str) -> String {
     format!(
         "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; \
          style-src 'self' 'nonce-{nonce}'; img-src 'self' blob: data:; font-src 'self' data:; \
-         connect-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'; \
-         frame-ancestors 'self'"
+         connect-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'self'; \
+         form-action 'self'; frame-ancestors 'self'"
     )
 }
 
@@ -183,18 +225,26 @@ pub(crate) async fn answer(state: &State, request: Request) -> Response {
     {
         return file(&state.web, name, headers).await;
     }
-    match authentication::session(state, headers).await {
-        Ok(Some(_)) => {}
+    let user = match authentication::session(state, headers).await {
+        Ok(Some(user)) => user,
         Ok(None) => return to_sign_in(state, &request),
         Err(failure) => return server_problem(state, headers, failure),
-    }
+    };
     let token = state.cookies.csrf_token(headers).map(str::to_owned);
     let Some(token) = token.or_else(random_text) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let methods = [(ALLOW, "GET, HEAD, OPTIONS")];
     let mut answer = match *method {
-        _ if is_reading => state.web.page(),
+        _ if is_reading => {
+            let preferences = state.archive.preferences(&user).await;
+            // The interface asks again, and says what is wrong.
+            let preferences = preferences.unwrap_or_else(|error| {
+                tracing::error!(%error, "the mode of the page cannot be read");
+                Map::new()
+            });
+            state.web.page(Mode::chosen(&preferences))
+        }
         Method::OPTIONS => methods.into_response(),
         _ => {
             let page = [(CONTENT_TYPE, "text/html; charset=utf-8")];
@@ -352,6 +402,37 @@ pub(crate) async fn icon() -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_mode_of_the_user_counts_only_in_place_of_the_system() {
+        use Mode::{Dark, Light};
+        for (stored, expected) in [
+            (json!({}), None),
+            (json!({ "dark_mode": null }), None),
+            (json!({ "dark_mode": { "enabled": true } }), None),
+            (
+                json!({ "dark_mode": { "use_system": 0, "enabled": true } }),
+                None,
+            ),
+            (json!({ "dark_mode": { "use_system": false } }), Some(Light)),
+            (
+                json!({ "dark_mode": { "use_system": false, "enabled": true } }),
+                Some(Dark),
+            ),
+            (
+                json!({ "dark_mode": { "use_system": "false", "enabled": "true" } }),
+                Some(Dark),
+            ),
+            (
+                json!({ "dark_mode": { "use_system": false, "enabled": "<b>" } }),
+                Some(Light),
+            ),
+        ] {
+            let preferences = stored.as_object().unwrap();
+            assert_eq!(Mode::chosen(preferences), expected, "{stored}");
+        }
+    }
 
     #[test]
     fn a_client_says_whether_it_can_unpack_a_file() {

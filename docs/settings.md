@@ -63,7 +63,9 @@ Administrators change some settings while the server runs. Depaper keeps them in
 
 A language without data for Tesseract can be saved, because only an import finds out. The import of a scan then fails, and the reason names the language.
 
-### Logo
+### Title and logo
+
+The title stands in the bar above every page, in the browser window, on the page for the sign-in, and under the icon when somebody puts Depaper on a home screen. A saved title wins over `PAPERLESS_APP_TITLE`.
 
 The logo is a JPEG, PNG, GIF or SVG file. Depaper looks at the content and not at the name. It writes JPEG and PNG files again without their metadata. `PAPERLESS_MAX_IMAGE_PIXELS` is the limit for the size of the picture.
 

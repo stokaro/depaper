@@ -9,15 +9,29 @@
     <!-- The server puts the beginning of the names of its cookies here. -->
     <meta name="cookie-prefix" content="">
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The server puts the mode of the user here, and into `data-theme` of the first element. -->
     <meta name="color-scheme" content="light dark" />
+    <!-- The bar of the browser on a phone. src/preferences/theme.ts follows the choice of the user. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#dfe5e9" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12181c" />
     <meta name="robots" content="noindex" />
     <title>Depaper</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-180.png" />
+    <!-- The server writes it. A proxy with a sign-in of its own wants its cookies. -->
+    <link vite-ignore rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
     <script type="module" src="./src/main.tsx"></script>
   </head>
   <body>
     <!-- The first text, before any script. src/parts/loading.tsx then shows the same at the same place. -->
-    <div id="root"><p class="loading" role="status">Loading</p></div>
+    <div id="root">
+      <p class="loading" role="status">Loading</p>
+      <!-- base.css shows it after some seconds, so it needs no script. The form loads the same address again. -->
+      <form class="slow">
+        <p role="alert">Depaper has not started yet. The connection is slow, or something in the browser stops a script of this page.</p>
+        <button type="submit">Load the page again</button>
+      </form>
+    </div>
     <noscript>
       <p>Depaper needs JavaScript. Turn it on for this page, and load the page again.</p>
       <p><a href="./accounts/logout/">Sign out</a></p>
