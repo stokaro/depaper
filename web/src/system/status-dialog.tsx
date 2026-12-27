@@ -13,7 +13,7 @@ import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { groupsOf, type Job, type Part, reportOf, type State, type SystemStatus } from './parts.ts';
-import { runningQuery, startJob, systemStatusQuery } from './queries.ts';
+import { deniedStatus, runningQuery, startJob, systemStatusQuery } from './queries.ts';
 import styles from './status.module.css';
 import { useIsLive } from './use-live.ts';
 
@@ -37,7 +37,10 @@ const isDatabase = (type: string): type is keyof typeof databases => Object.hasO
 export function StatusDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { text } = useLanguage();
   const { data: last, error, refetch } = useQuery({ ...systemStatusQuery(isOpen), enabled: isOpen });
-  const denied = error instanceof RequestError && (error.kind === 'forbidden' || error.kind === 'signed-out');
+  const denied = deniedStatus(error);
+  useEffect(() => {
+    if (isOpen && denied) onClose();
+  }, [denied, isOpen, onClose]);
   const data = denied ? undefined : last;
   const isLive = useIsLive();
   const copy = async () => {
@@ -220,7 +223,7 @@ function StartButton({ job, name }: { job: Job; name: string }) {
     queryFn: skipToken,
     gcTime: Infinity,
   });
-  const { data: isRunning = true } = useQuery(runningQuery(task ?? undefined));
+  const { data: isRunning = true, error, refetch } = useQuery(runningQuery(task ?? undefined));
   const isBusy = isAsked || (!!task && isRunning);
   useEffect(() => {
     if (!task || isRunning) return;
@@ -233,8 +236,22 @@ function StartButton({ job, name }: { job: Job; name: string }) {
     onSuccess: (id) => {
       queries.setQueryData(['started-job', job], id);
     },
-    onError: () => notify({ kind: 'alarm', text: text('job-not-started', { name }) }),
+    onError: (failure) => {
+      const unsure = !(failure instanceof RequestError) || failure.kind === 'away';
+      const message = unsure ? text('job-unconfirmed', { name }) : text('job-not-started', { name });
+      notify({ kind: 'alarm', text: message });
+    },
   });
+  if (task && error) {
+    return (
+      <>
+        <span role="alert">{text('job-unknown')}</span>
+        <ActionButton aria-label={text('job-retry', { name })} onPress={() => void refetch()}>
+          {text('try-again')}
+        </ActionButton>
+      </>
+    );
+  }
   return (
     <>
       <ActionButton

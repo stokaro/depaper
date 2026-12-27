@@ -27,11 +27,11 @@ export function StatusButton() {
   const isAllowed = mayWatch(myself);
   const [isOpen, setOpen] = useState(false);
   const { data, isError } = useQuery({
-    ...systemStatusQuery(isAllowed && !isOpen),
+    ...systemStatusQuery(!isOpen),
     enabled: isAllowed || limited,
   });
   const isLive = useIsLive();
-  if (!isAllowed && !(limited && data && !isError)) return null;
+  if (!isAllowed && !(limited && data)) return null;
   // Without an answer, nobody knows whether the server is fine.
   const { name, icon, style } = marks[isError ? 'ERROR' : data ? worstOf(data, isLive) : 'loading'];
   return (

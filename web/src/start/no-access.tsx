@@ -1,5 +1,6 @@
 import { type ComponentType, useEffect, useState } from 'react';
 import { pageAddress } from '../address.ts';
+import { Popups } from '../notices/popups.tsx';
 import { Page } from '../parts/page.tsx';
 import { useLanguage } from '../text/language.tsx';
 
@@ -24,6 +25,7 @@ export function NoAccess() {
           <a href={pageAddress('accounts/logout/')}>{text('sign-out')}</a>
         </p>
       </Page>
+      <Popups />
     </main>
   );
 }

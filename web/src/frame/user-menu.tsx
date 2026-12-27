@@ -117,7 +117,9 @@ export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
       </MenuOf>
       <AccountDialog isOpen={dialog === 'account'} onClose={close} />
       <LaterDialog load={loadLanguage} isOpen={dialog === 'language'} onClose={close} />
-      <LaterDialog load={loadStatusDialog} isOpen={dialog === 'server'} onClose={close} />
+      {mayWatch(myself) && (
+        <LaterDialog load={loadStatusDialog} isOpen={dialog === 'server'} onClose={close} />
+      )}
     </>
   );
 }

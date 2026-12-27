@@ -2807,3 +2807,6 @@ job-start = Start now: { $name }
 job-runs = Is running
 job-runs-of = Is running: { $name }
 job-not-started = This did not start: { $name }
+job-unconfirmed = The server did not confirm the start of “{ $name }”. Check the task list before starting it again.
+job-unknown = The task status is unknown.
+job-retry = Try again to check the status of “{ $name }”

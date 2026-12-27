@@ -1621,4 +1621,7 @@ export interface Messages {
   'job-runs': undefined;
   'job-runs-of': { name: string | number };
   'job-not-started': { name: string | number };
+  'job-unconfirmed': { name: string | number };
+  'job-unknown': undefined;
+  'job-retry': { name: string | number };
 }

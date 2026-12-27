@@ -2454,3 +2454,6 @@ job-start = Jetzt starten: { $name }
 job-runs = Läuft
 job-runs-of = Läuft: { $name }
 job-not-started = Das wurde nicht gestartet: { $name }
+job-unconfirmed = Der Server hat den Start von „{ $name }“ nicht bestätigt. Prüfen Sie vor einem erneuten Start die Aufgabenliste.
+job-unknown = Der Stand der Aufgabe ist unbekannt.
+job-retry = Stand von „{ $name }“ erneut abfragen

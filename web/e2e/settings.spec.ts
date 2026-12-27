@@ -796,7 +796,35 @@ test.describe('the state of the server', () => {
   });
 
   test.describe('when a request fails', () => {
-    test.use({ expectedMessages: [/status of (?:403|500)/] });
+    test.use({ expectedMessages: [/status of (?:403|500|504)/] });
+
+    test('a lost start reply warns about another job', async ({ page }) => {
+      await page.route('**/api/tasks/run/', (route) => route.fulfill({ status: 504, json: {} }));
+      await open(page);
+      await state(page).click();
+      const check = line(page, 'Check of the files');
+      await check.getByRole('button', { name: /^Start now/ }).click();
+      await expect(page.getByText(/Check the task list before starting it again/)).toBeVisible();
+    });
+
+    test('a failed task lookup offers a retry without starting another check', async ({ page }) => {
+      await page.route('**/api/tasks/run/', (route) => route.fulfill({ json: { task_id: 'check-2' } }));
+      let failed = true;
+      await page.route(/\/api\/tasks\/\?.*task_id=check-2/, (route) =>
+        failed
+          ? route.fulfill({ status: 500, json: {} })
+          : route.fulfill({ json: { count: 1, results: [{ status: 'success' }] } }),
+      );
+      await open(page);
+      await state(page).click();
+      const check = line(page, 'Check of the files');
+      await check.getByRole('button', { name: /^Start now/ }).click();
+      await expect(check).toContainText('The task status is unknown.');
+      await expect(check.getByRole('button', { name: /^Start now/ })).toHaveCount(0);
+      failed = false;
+      await check.getByRole('button', { name: /Try again/ }).click();
+      await expect(check.getByRole('button', { name: /^Start now/ })).toBeEnabled();
+    });
 
     test('a failed refresh takes precedence over an old good answer', async ({ page }) => {
       await answer(page, isFine);
@@ -809,7 +837,31 @@ test.describe('the state of the server', () => {
       await expect(state(page)).toHaveAccessibleName(/There is a problem\.$/);
     });
 
+    test('closes an open status when the server withdraws access', async ({ page }) => {
+      await asUser(page, { permissions: ['view_uisettings', 'view_system_monitoring'] });
+      await page.goto('dashboard');
+      const account = page.getByRole('button', { name: /your account/ });
+      await account.click();
+      const entry = page.getByRole('menuitem', { name: 'State of the server' });
+      await entry.click();
+      await expect(line(page, 'Check of the files')).toBeVisible();
+      await asUser(page, { permissions: ['view_uisettings'] });
+      let requests = 0;
+      await page.route('**/api/status/', (route) =>
+        route.fulfill({ status: ++requests === 1 ? 403 : 500, json: {} }),
+      );
+      await expect(dialog(page)).toHaveCount(0, { timeout: 12_000 });
+      await account.click();
+      await expect(entry).toHaveCount(0);
+      expect(requests).toBe(1);
+    });
+
     test('the monitoring right alone opens a read-only status', async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async () => Promise.reject(new Error('Denied')) },
+        });
+      });
       await asUser(page, { permissions: ['view_system_monitoring'] });
       await page.route('**/api/ui_settings/', (route) => route.fulfill({ status: 403, json: {} }));
       await page.goto('settings');
@@ -818,6 +870,19 @@ test.describe('the state of the server', () => {
       await expect(line(page, 'Check of the files')).toBeVisible();
       await expect(page.getByRole('button', { name: /^Start now/ })).toHaveCount(0);
       await expect(menu(page)).toHaveCount(0);
+      await button(page, 'Copy for an error report').click();
+      await expect(page.getByText('The browser did not copy the report.')).toBeVisible();
+    });
+
+    test('a temporary error keeps a read-only monitor open', async ({ page }) => {
+      await asUser(page, { permissions: ['view_system_monitoring'] });
+      await page.route('**/api/ui_settings/', (route) => route.fulfill({ status: 403, json: {} }));
+      await page.goto('settings');
+      await expect(state(page)).toBeVisible();
+      await page.route('**/api/status/', (route) => route.fulfill({ status: 500, json: {} }));
+      await state(page).click();
+      await expect(dialog(page)).toContainText('The states below are from the last answer.');
+      await expect(dialog(page).getByRole('button', { name: 'Try again' })).toBeVisible();
     });
   });
 
