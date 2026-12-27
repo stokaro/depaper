@@ -90,6 +90,6 @@ api.use({
 /** Returns the body of a successful answer and throws a RequestError for any other. */
 export function body<Data>(answer: { data?: Data; error?: unknown; response: Response }): Data {
   const { ok, status, headers } = answer.response;
-  if (!ok) throw new RequestError(status, answer.error, headers);
+  if (!ok) throw new RequestError(status, answer.error, headers, answer.response.url);
   return answer.data as Data;
 }

@@ -104,12 +104,15 @@ export function notify(
   const closePopup = () => key !== undefined && popups.close(key);
   const leaveList = () => id !== undefined && removeNotice(id);
   const { undo } = notice;
+  let undone = false;
   const shown: Notice = undo
     ? {
         ...notice,
         undo: {
           ...undo,
           run: () => {
+            if (undone) return;
+            undone = true;
             closePopup();
             leaveList();
             undo.run();
@@ -122,8 +125,7 @@ export function notify(
     id = lastId;
     keep([{ ...shown, id, time: Date.now(), isSeen: isListOpen }, ...kept]);
   }
-  // The open list shows the notice already.
-  if (hasPopup && !(isKept && isListOpen))
+  if (hasPopup && !isListOpen)
     key = popups.add(shown, stays ? {} : { timeout: undo ? lifetimeWithUndo : lifetime[notice.kind] });
   return () => {
     closePopup();
@@ -133,7 +135,10 @@ export function notify(
 
 export function showNotices(isOpen: boolean): void {
   isListOpen = isOpen;
-  if (isOpen) keep(kept.map((notice) => ({ ...notice, isSeen: true })));
+  if (isOpen) {
+    popups.clear();
+    keep(kept.map((notice) => ({ ...notice, isSeen: true })));
+  }
 }
 
 /** Without an ID, all of them. */

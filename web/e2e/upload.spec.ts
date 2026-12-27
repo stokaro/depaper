@@ -81,12 +81,17 @@ test('of three files goes on when one is refused, and leads to the documents', a
     /^\W*0\W* in progress, \W*1\W* failed, \W*2\W* done$/,
   );
 
-  // The failure calls for attention once and stays in the panel. The results stay behind the bell.
+  // The failure calls for attention once. All results stay behind the bell.
   await expect(page.getByRole('alertdialog').getByText(/program.bin.* was not added/)).toBeVisible();
-  await page.getByRole('button', { name: /^Notifications, .2. new/ }).click();
+  await page.getByRole('button', { name: /^Notifications, .3. new/ }).click();
   const list = page.getByRole('dialog', { name: 'Notifications' });
   await expect(list.getByRole('link', { name: 'two' })).toBeVisible();
-  await expect(list.getByText('program.bin')).toHaveCount(0);
+  await expect(list.getByText(/program.bin.* was not added/)).toBeVisible();
+  await list.getByText('Details', { exact: true }).click();
+  await expect(list).toContainText('/paperless/api/documents/post_document/ 400');
+  await expect(list).toContainText('This type of file cannot be imported.');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /^\W*1\W* failed. Import status$/ })).toBeVisible();
 
@@ -489,6 +494,16 @@ test.describe('a transfer', () => {
     const gone = page.waitForEvent('close');
     await page.close({ runBeforeUnload: true });
     await gone;
+  });
+
+  test('keeps the gateway status when the server may have received the file', async ({ page }) => {
+    await page.route('**/api/documents/post_document/', (route) => route.fulfill({ status: 504 }));
+    await page.goto('dashboard');
+    await choose(page, [file('timeout.pdf')]);
+    const message = page.getByRole('alertdialog').filter({ hasText: 'timeout.pdf' });
+    await expect(message).toContainText('The connection was lost');
+    await message.getByText('Details', { exact: true }).click();
+    await expect(message).toContainText('/paperless/api/documents/post_document/ 504');
   });
 
   test('that is lost tells so and can be repeated', async ({ page }) => {
