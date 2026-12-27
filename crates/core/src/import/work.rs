@@ -40,6 +40,7 @@ use super::shares::{At, NoAnswer, Visit};
 use super::target::{ImportTarget, sender};
 use super::values::title;
 use super::{Imports, Inner, blocking, progress};
+use crate::automatic::{AutomaticLabels, Reader};
 use crate::configuration::{Effect, Saved};
 use crate::document::creation::{
     ArchiveCopy, FileNotes, NewDocument, NewFile, create_document, viewer_of_new,
@@ -422,10 +423,11 @@ impl Imports {
         Ok(outcome)
     }
 
-    /// Gives the document the labels whose rules fit its text. What the sender has chosen
-    /// stays. The files get their names after this, because these can have the labels in
-    /// them. A label that somebody deletes before the document is there is left out with the
-    /// same check as one that the sender has chosen.
+    /// Gives the document the labels whose rules fit its text, and those that similar
+    /// documents have. What the sender has chosen stays. The files get their names after
+    /// this, because these can have the labels in them. A label that somebody deletes before
+    /// the document is there is left out with the same check as one that the sender has
+    /// chosen.
     async fn add_fitting(
         &self,
         task: &Running,
@@ -437,28 +439,39 @@ impl Imports {
         let rules = self.persist(task, name, || async {
             let mut connection = database.connection().await?;
             let owner = progress::owner(&mut connection, task).await?;
-            Ok(match viewer_of_new(&mut connection, owner).await? {
-                Some(viewer) => Some(LabelRules::read(&mut connection, &viewer).await?),
-                None => None,
-            })
+            let Some(viewer) = viewer_of_new(&mut connection, owner).await? else {
+                return Ok(None);
+            };
+            let rules = LabelRules::read(&mut connection, &viewer).await?;
+            let archive = &self.0.archive;
+            let reader = owner.map_or(Reader::Everybody, |_| Reader::User(&viewer));
+            let automatic = AutomaticLabels::read(archive, &mut connection, reader).await?;
+            Ok(Some((rules, automatic)))
         });
-        let Some(rules) = rules.await?.filter(|rules| !rules.is_empty()) else {
+        let Some((rules, automatic)) = rules.await? else {
             return Ok(());
         };
+        if rules.is_empty() && automatic.is_none() {
+            return Ok(());
+        }
         let text = std::mem::take(&mut new.file.text);
         let own = self.0.processing.own_program().to_owned();
         let time = self.0.settings.expression_time;
         let of_search = stop.clone();
         let work = move || {
             let answers = rules.search(&text, &own, time, &of_search);
-            (text, rules, answers)
+            let automatic = automatic.map(|automatic| (automatic.search(&text), automatic));
+            (text, rules, answers, automatic)
         };
-        let (text, rules, answers) = blocking(work).await;
+        let (text, rules, answers, automatic) = blocking(work).await;
         new.file.text = text;
         if stop.is_stopped() {
             return Err(End::Stopped);
         }
-        let fitting = rules.fitting(answers);
+        let mut fitting = rules.fitting(answers);
+        if let Some((findings, automatic)) = automatic {
+            automatic.add_to(&mut fitting, findings);
+        }
         let first = |ids: &[i64]| ids.first().copied();
         new.correspondent_id = new.correspondent_id.or(first(&fitting.correspondents));
         new.document_type_id = new.document_type_id.or(first(&fitting.document_types));

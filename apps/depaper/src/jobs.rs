@@ -7,8 +7,11 @@ use depaper_database::counted;
 use depaper_tasks::{Failure, Jobs, Outcome, Schedule};
 use jiff::Timestamp;
 
+use crate::learning;
+
 pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash) -> Jobs {
     let sessions = archive.clone();
+    let (planner, learner) = (archive.clone(), archive.clone());
     let (trash, days) = (trash.clone(), settings.trash_delay);
     Jobs::new(settings.time_zone.clone())
         .with_silent(
@@ -18,6 +21,13 @@ pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash) -> Jobs {
         )
         .with(TaskKind::EmptyTrash, settings.trash_schedule, move |_| {
             empty_trash(trash.clone(), days)
+        })
+        // The schedule only looks, and adds a task if there is something to learn.
+        .with_silent("train_classifier", settings.automatic.schedule, move || {
+            learning::plan(planner.clone())
+        })
+        .with(TaskKind::TrainClassifier, Schedule::Disabled, move |task| {
+            learning::learn(learner.clone(), task)
         })
 }
 

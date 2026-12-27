@@ -14,7 +14,7 @@ use std::time::Duration;
 use depaper_config::{
     Accounts, ArchiveFileGeneration, Cleaning, ColorConversion, Confirmation, Environment,
     Files as SettingsFiles, HttpsHeader, Language, Loaded, MailLayout, MailSettings, OcrMode,
-    OutputType, Password, Rate, Settings, load,
+    OutputType, Password, Rate, Schedule, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
 use depaper_mail::Encryption;
@@ -357,15 +357,15 @@ fn two_settings_end_in_file_and_name_no_secret_file() {
         ("PAPERLESS_MODEL_FILE", &path),
         ("PAPERLESS_OCR_SKIP_ARCHIVE_FILE", "always"),
     ]);
-    loaded.settings.unwrap();
-    let [replaced, planned] = &loaded.warnings[..] else {
+    let folder = Path::new(&path).with_extension("depaper");
+    assert_eq!(loaded.settings.unwrap().automatic.folder, folder);
+    let [replaced] = &loaded.warnings[..] else {
         panic!("{:?}", loaded.warnings)
     };
     assert!(
         replaced.contains("PAPERLESS_ARCHIVE_FILE_GENERATION"),
         "{replaced}"
     );
-    assert!(planned.ends_with(": PAPERLESS_MODEL_FILE"), "{planned}");
 }
 
 /// All forms of an address that an installation can have. None is an error, and
@@ -456,6 +456,41 @@ fn the_pages_of_a_mail_have_one_of_four_layouts() {
             "{problems}"
         );
     }
+}
+
+#[test]
+fn the_server_learns_in_a_folder_of_its_own() {
+    const LIMIT: &str = "PAPERLESS_CLASSIFIER_MATCH_THRESHOLD";
+    let automatic = |values: &[(&str, &str)]| settings(values).automatic;
+    let usual = automatic(&[("PAPERLESS_DATA_DIR", "/data")]);
+    assert_eq!(usual.schedule, "5 */1 * * *".parse().unwrap());
+    assert_eq!(
+        usual.folder,
+        Path::new("/data/classification_model.depaper")
+    );
+    assert_eq!(usual.limit, 0.3);
+    // Another program can still use the file of this name.
+    for (old, expected) in [
+        ("/models/old.pickle", "/models/old.depaper"),
+        ("/models/old", "/models/old.depaper"),
+        ("/models/new.depaper", "/models/new.depaper"),
+    ] {
+        let own = automatic(&[("PAPERLESS_MODEL_FILE", old)]).folder;
+        assert_eq!(own, Path::new(expected));
+    }
+    for (given, expected) in [
+        ("0", 0.0),
+        ("-1", 0.0),
+        ("0.75", 0.75),
+        ("1", 1.0),
+        ("2", 2.0),
+    ] {
+        assert_eq!(automatic(&[(LIMIT, given)]).limit, expected);
+        let warnings = load_text(&[(LIMIT, given)]).warnings;
+        assert_eq!(!warnings.is_empty(), given == "2", "{warnings:?}");
+    }
+    let never = automatic(&[("PAPERLESS_TRAIN_TASK_CRON", "disable")]);
+    assert_eq!(never.schedule, Schedule::Disabled);
 }
 
 #[test]
@@ -850,6 +885,7 @@ fn a_wrong_value_names_the_variable() {
         ("PAPERLESS_SANITY_TASK_CRON", "nonsense"),
         ("PAPERLESS_SEARCH_LANGUAGE", "German"),
         ("PAPERLESS_TIME_ZONE", "Europe/Atlantis"),
+        ("PAPERLESS_TRAIN_TASK_CRON", "hourly"),
         ("PAPERLESS_TOKEN_THROTTLE_RATE", "5/year"),
         ("PAPERLESS_URL", "docs.example.com"),
         ("PAPERLESS_URL", "docs.example.com:8000"),

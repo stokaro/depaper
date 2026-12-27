@@ -22,13 +22,26 @@ const KINDS: [Kind; 4] = [
     Kind::StoragePath,
 ];
 
-/// The objects whose rules fit a text, each kind in the order of the names.
+/// The objects that fit a text: first those with a rule, each kind in the order of the
+/// names, and then those of the automatic matching, the most probable one first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Fitting {
     pub correspondents: Vec<i64>,
     pub document_types: Vec<i64>,
     pub tags: Vec<i64>,
     pub storage_paths: Vec<i64>,
+}
+
+impl Fitting {
+    /// The place for the objects of a kind.
+    pub fn of(&mut self, kind: Kind) -> &mut Vec<i64> {
+        match kind {
+            Kind::Correspondent => &mut self.correspondents,
+            Kind::DocumentType => &mut self.document_types,
+            Kind::StoragePath => &mut self.storage_paths,
+            _ => &mut self.tags,
+        }
+    }
 }
 
 /// The rules of the objects that one user may see. They are good for many texts.
@@ -131,12 +144,7 @@ impl LabelRules {
                 Answer::No => {}
                 Answer::Yes(reason) => {
                     tracing::debug!("{} fits: {reason}", what());
-                    match kind {
-                        Kind::Correspondent => fitting.correspondents.push(label.id),
-                        Kind::DocumentType => fitting.document_types.push(label.id),
-                        Kind::StoragePath => fitting.storage_paths.push(label.id),
-                        _ => fitting.tags.push(label.id),
-                    }
+                    fitting.of(*kind).push(label.id);
                 }
                 Answer::Mistake(mistake) => tracing::error!(
                     "the rule of {} finds nothing, because its expression {pattern:?} has a \

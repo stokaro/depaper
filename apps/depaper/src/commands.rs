@@ -30,6 +30,7 @@ use crate::consumption::Consumer;
 use crate::conversion::ConvertUuids;
 use crate::history::PruneHistory;
 use crate::imports::Engines;
+use crate::learning::LearnCommand;
 use crate::reader::{Archiver, Thumbnails};
 use crate::renamer::RenamerCommand;
 use crate::search::IndexCommand;
@@ -45,7 +46,7 @@ const COMMANDS: [Entry; 19] = [
     here::<ConvertUuids>(),
     here::<Archiver>(),
     here::<Consumer>(),
-    missing("document_create_classifier", 104),
+    here::<LearnCommand>(),
     missing("document_exporter", 142),
     missing("document_fuzzy_match", 214),
     missing("document_importer", 144),

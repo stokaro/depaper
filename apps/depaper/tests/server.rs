@@ -208,6 +208,7 @@ async fn the_schedule_empties_the_trash() {
     let task = Query::select()
         .columns(["kind", "trigger_source", "status", "result"])
         .from("depaper_tasks")
+        .and_where(Expr::col("kind").eq("empty_trash"))
         .take();
     let mut connection = database.connection().await.unwrap();
     let tasks: Vec<(String, String, String, String)> = connection.fetch_all(&task).await.unwrap();

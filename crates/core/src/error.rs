@@ -125,6 +125,24 @@ pub enum Error {
     #[error("there is no search index")]
     NoSearch,
 
+    #[error("the automatic matching is not known here; it needs PAPERLESS_SECRET_KEY")]
+    NoAutomaticMatching,
+
+    #[error(
+        "there is nothing to learn from, because no document in the archive is without an inbox \
+         tag; an inbox tag says that nobody has checked the document yet"
+    )]
+    NothingToLearn,
+
+    #[error("cannot learn from the documents")]
+    Learning(#[source] depaper_learning::ProcessError),
+
+    #[error("cannot write what the server has learned to {}", path.display())]
+    ModelFile {
+        path: std::path::PathBuf,
+        source: std::io::Error,
+    },
+
     #[error("PAPERLESS_SECRET_KEY is not known here, and stored passwords need it")]
     NoSecretKey,
 
