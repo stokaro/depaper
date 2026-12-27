@@ -227,6 +227,7 @@ function createOne(archive: Archive): Api {
       // Explicit lookups find the imported documents too. Ordinary lists use a fixed fixture.
       const ids = new Set((query.get('id__in')?.split(',') ?? []).map(Number));
       const imported = [...ids].flatMap((id) => {
+        if (archive.documents.some((document) => document.id === id)) return [];
         const document = imports.document(id);
         return document && accessOf(document, reader, rights).view ? [document] : [];
       });
