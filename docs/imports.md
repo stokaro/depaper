@@ -185,7 +185,7 @@ A file becomes a document when all of this is true:
 - Nothing hides it: a pattern or a folder name of the settings, or one of the names that systems and sync tools use for themselves. These are the files `.DS_Store`, `desktop.ini`, `Thumbs.db` and everything that begins with `._`, and the folders `.stfolder`, `.stversions`, `.localized`, `@eaDir`, `.Spotlight-V100`, `.Trashes` and `__MACOSX`.
 - It is a regular file. Depaper follows no links there, because a link could lead to any file that the server can read. The log names each link once. The folder itself can be a link.
 - It is not empty, and nobody has changed it for the time of `PAPERLESS_CONSUMER_STABILITY_DELAY`, 5 seconds by default. Each write starts this time again. This also holds for files that are there when the server starts.
-- If it is a PDF file or a picture, its end is there. [Without an end](#a-file-without-an-end), it waits until nobody has changed it for five minutes.
+- If it is a PDF file, a picture or a new office file, its end is there. [Without an end](#a-file-without-an-end), it waits until nobody has changed it for five minutes.
 
 The document has no owner, so everybody with the permission to view documents sees it. Its task has the source `folder_consume`.
 
@@ -276,7 +276,7 @@ A scanner can make a pause in the middle of a file, or lose its connection. The 
 - After five minutes without a change, the file is imported as it is. If a part of a picture is missing, the [task says so](#what-an-import-does).
 - The five minutes begin when Depaper sees the file with this size and this time first. A file on a local disk that nobody has changed for so long before the server starts does not wait again. The clock of a network share can be wrong, so there it waits again after each start.
 
-This is about PDF files and pictures in the formats PNG, JPEG, TIFF, GIF, BMP and WebP. Half an office file or half a HEIC picture is no document, so its import fails, and Depaper tries it again when it changes. Nobody can see the end of a text, a table in CSV or a mail.
+This is about PDF files, all kinds of pictures, and the new office files, such as `.docx` and `.odt`. Nobody can see the end of a text, a table in CSV, a mail or an old office file such as `.doc`.
 
 Some good files seem to have no end, and are imported five minutes later. Such a file has more than 4 KB of something else behind its end. Many phones write a short film behind a JPEG picture. Depaper knows this form, and does not wait. A phone with another form makes each of its pictures wait.
 
