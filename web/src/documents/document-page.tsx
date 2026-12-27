@@ -63,6 +63,8 @@ import {
 import styles from './document-page.module.css';
 import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
+import { canMail } from './mail.ts';
+import type { MailDialogProps } from './mail-dialog.tsx';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { TagsUnknown } from './newest-tags.ts';
@@ -366,7 +368,7 @@ function DocumentView({
           isAsked={section === 'permissions'}
           onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
         />
-        {!isGone && mayChange && <MoreMenu document={document} />}
+        {!isGone && <MoreMenu document={document} mayChange={mayChange} />}
         {!isGone && (
           <DeleteButton
             document={document}
@@ -500,26 +502,39 @@ function DownloadMenu({ document }: { document: Document }) {
   );
 }
 
+const loadMail = async () => (await import('./mail-dialog.tsx')).MailDialog;
 const loadReadOne = async () => (await import('./bulk/read-one.tsx')).ReadOne;
 
 /** What nobody needs often. */
-function MoreMenu({ document }: { document: Document }) {
+function MoreMenu({ document, mayChange }: { document: Document; mayChange: boolean }) {
   const { text } = useLanguage();
-  const [asks, setAsks] = useState(false);
+  const mayMail = canMail(useMyself());
+  const [asks, setAsks] = useState<'mail' | 'read'>();
+  const close = () => setAsks(undefined);
+  // An open dialog stays when a right goes away, so that the user can read what the server says.
+  if (!mayChange && !mayMail && !asks) return null;
   return (
     <>
       <MenuOf
         aria-label={text('bulk-more')}
         button={<IconButton label={text('bulk-more')} icon={<MoreIcon />} />}
-        onAction={() => setAsks(true)}
+        onAction={(id) => setAsks(id === 'mail' ? 'mail' : 'read')}
       >
-        <Action id="read">{text('read-again')}</Action>
+        {mayMail && <Action id="mail">{text('send-by-mail')}</Action>}
+        {mayChange && <Action id="read">{text('read-again')}</Action>}
       </MenuOf>
       <LaterDialog<ReadOneProps>
         load={loadReadOne}
         document={document}
-        isOpen={asks}
-        onClose={() => setAsks(false)}
+        isOpen={asks === 'read'}
+        onClose={close}
+      />
+      <LaterDialog<MailDialogProps>
+        load={loadMail}
+        ids={[document.id]}
+        count={1}
+        isOpen={asks === 'mail'}
+        onClose={close}
       />
     </>
   );
