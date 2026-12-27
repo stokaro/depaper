@@ -24,7 +24,10 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 2] {
         Endpoint::new("logs/", Permission::Staff).get("list", list),
         Endpoint::new("logs/{id}/", Permission::Staff)
             .get("retrieve", retrieve)
-            .parameters(vec![Parameter::number(LIMIT, limit)]),
+            .parameters(vec![
+                Parameter::part("id", "The name of a log, for example `paperless`"),
+                Parameter::number(LIMIT, limit),
+            ]),
     ]
 }
 

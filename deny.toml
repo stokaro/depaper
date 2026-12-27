@@ -52,8 +52,3 @@ allow-git = [
 
 [advisories]
 unmaintained = "workspace"
-ignore = [
-    # `zbus` comes with the ArcForge SDK, and nothing in the finished program calls it, so the linker
-    # leaves it out. #526 has the evidence. This goes away with the next commit of ArcForge, see #530.
-    { id = "RUSTSEC-2026-0724", reason = "only the password store of a desktop uses zbus, and Depaper never calls it, see #530" },
-]

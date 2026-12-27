@@ -242,7 +242,11 @@ impl Editable for MailAccount {
 
 /// Where a secret of an account belongs. After a move to another account or
 /// another server, nobody can open it.
-fn place(id: i64, column: &str, (server, port, security): (&str, Option<i32>, i32)) -> Place {
+pub(crate) fn place(
+    id: i64,
+    column: &str,
+    (server, port, security): (&str, Option<i32>, i32),
+) -> Place {
     let use_for = &[server.into(), port.into(), security.into()];
     Place::new(Kind::MailAccount.place().table, id, column, use_for)
 }

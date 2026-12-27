@@ -1606,6 +1606,8 @@ email/mails that are refused: POST /api/documents/email/ {"addresses":"ada@examp
 email/mails that are refused: POST /api/documents/email/ {"addresses":"ada@example.org, bad","documents":["{document.contract}"],"message":"x","subject":"x"} (admin, v10)
 email/mails that are refused: POST /api/documents/email/ {} (admin, v10)
 email/mails that are refused: POST /api/documents/{document.contract}/email/ {"addresses":"bad","message":"x","subject":"x"} (admin, v10)
+exports/only the data (admin, v10)
+exports/wrong calls (admin, v10)
 file-names/custom fields: POST /api/storage_paths/test/ {"document":"{document.contract}","path":"{{ custom_fields.Pages.value + 1 }} {{ '{:03}'.format(custom_fields.Pages.value) }}"} (admin, v10)
 file-names/custom fields: POST /api/storage_paths/test/ {"document":"{document.contract}","path":"{{ custom_fields.State.value }}/{{ custom_fields.Website.value }}"} (admin, v10)
 file-names/custom fields: POST /api/storage_paths/test/ {"document":"{document.invoice-march}","path":"{% for name, field in custom_fields.items() | sort %}{{ name }}={{ field.value }};{… (admin, v10)

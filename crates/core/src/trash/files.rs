@@ -54,6 +54,8 @@ pub(super) struct Run {
     /// The versions whose files wait for the end of the old database, and whose
     /// notes have said so before.
     waiting: BTreeSet<i64>,
+    /// An export reads the files, so all of them stay for now.
+    pub is_exported: bool,
 }
 
 /// Files that must stay, whatever a note says.
@@ -253,22 +255,25 @@ impl Trash {
             return;
         }
         let _turn = self.0.turn.lock().await;
-        if let Err(error) = self.0.follow(versions).await {
-            tracing::error!(
+        match self.0.follow(versions).await {
+            Ok(false) => {}
+            Ok(true) => self.wait_for_export(),
+            Err(error) => tracing::error!(
                 "the files of removed documents stay for now, and the server tries it again at its \
                  next start and when it empties the trash: {}",
                 reasons(&error)
-            );
+            ),
         }
     }
 }
 
 impl Inner {
-    async fn follow(&self, versions: Option<&[i64]>) -> Result<(), Error> {
+    /// The result says whether the files wait for the end of an export.
+    async fn follow(&self, versions: Option<&[i64]>) -> Result<bool, Error> {
         let mut connection = self.archive.database().connection().await?;
         let notes = notes::read(&mut connection, versions).await?;
         if notes.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         drop(connection);
         if versions.is_none() {
@@ -281,6 +286,9 @@ impl Inner {
             let lock = self.lock().await?;
             let together = self.follow_these(&lock, portion, &mut run).await;
             drop(lock);
+            if run.is_exported {
+                return Ok(true);
+            }
             let Err(error) = together else {
                 continue;
             };
@@ -314,7 +322,7 @@ impl Inner {
                 counted(waiting, "version")
             );
         }
-        Ok(())
+        Ok(run.is_exported)
     }
 
     /// Does what the notes of these versions say.
@@ -330,6 +338,12 @@ impl Inner {
         drop(connection);
         // The old ones are in use until then.
         let mut notes = self.place_thumbnails(lock, notes).await?;
+        // A document that was removed after the start of an export is still in it.
+        let media = self.media.clone();
+        run.is_exported = blocking(move || media.is_exported()).await?;
+        if run.is_exported {
+            return Ok(());
+        }
         // Only the trash knows where a removed original goes.
         notes.retain(|note| note.renewal.is_some() || !self.only_renewals);
         let kept = self.kept(lock, &notes).await?;

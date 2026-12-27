@@ -40,6 +40,7 @@ use depaper_storage::MediaLock;
 use tokio::sync::Mutex;
 
 pub(crate) use files::open_moved;
+pub(crate) use notes::TABLE as NOTES;
 pub(crate) use notes::{
     MoreName, all_names, give_up, give_up_archive, hand_over, is_open, mark, mark_first,
     mark_for_fields, noted_move, noted_places,

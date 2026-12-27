@@ -179,7 +179,7 @@ dependencies = [
 [[package]]
 name = "arcforge-asar"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 dependencies = [
  "serde",
  "serde_json",
@@ -189,7 +189,7 @@ dependencies = [
 [[package]]
 name = "arcforge-core"
 version = "0.4.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 dependencies = [
  "aes",
  "arcforge-asar",
@@ -243,7 +243,7 @@ dependencies = [
 [[package]]
 name = "arcforge-lzma-rust2"
 version = "0.27.0+arcforge"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 dependencies = [
  "sha2 0.11.3",
 ]
@@ -251,7 +251,7 @@ dependencies = [
 [[package]]
 name = "arcforge-platform-fs"
 version = "0.4.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 dependencies = [
  "async-io",
  "futures-lite",
@@ -269,7 +269,7 @@ dependencies = [
 [[package]]
 name = "arcforge-quantum"
 version = "0.4.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 
 [[package]]
 name = "arcforge-rars"
@@ -298,7 +298,7 @@ dependencies = [
 [[package]]
 name = "arcforge-sdk"
 version = "0.4.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 dependencies = [
  "arcforge-core",
  "serde_json",
@@ -307,7 +307,7 @@ dependencies = [
 [[package]]
 name = "arcforge-sfx"
 version = "0.4.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 dependencies = [
  "crc32fast",
  "sevenz-rust2",
@@ -316,7 +316,7 @@ dependencies = [
 [[package]]
 name = "arcforge-zip"
 version = "9.10.1+arcforge"
-source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+source = "git+https://github.com/stokaro/arcforge?rev=1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9#1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9"
 dependencies = [
  "aes",
  "constant_time_eq 0.6.2",
@@ -6971,12 +6971,12 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 [[package]]
 name = "uturis-base"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 
 [[package]]
 name = "uturis-craft-pdf"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "thiserror 2.0.21",
  "uturis-krilla",
@@ -6985,7 +6985,7 @@ dependencies = [
 [[package]]
 name = "uturis-deckcraft-fonts"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "craft-font-catalog",
  "harfrust 0.13.3",
@@ -6999,7 +6999,7 @@ dependencies = [
 [[package]]
 name = "uturis-deckcraft-render"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
  "deckcraft-anim",
@@ -7019,7 +7019,7 @@ dependencies = [
 [[package]]
 name = "uturis-deckcraft-text"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "chrono",
  "craft-text 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
@@ -7036,7 +7036,7 @@ dependencies = [
 [[package]]
 name = "uturis-gridcraft-engine"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "cap-std",
  "craft-csv",
@@ -7068,7 +7068,7 @@ dependencies = [
 [[package]]
 name = "uturis-krilla"
 version = "0.8.2"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "base64 0.22.1",
  "bumpalo",
@@ -7095,12 +7095,12 @@ dependencies = [
 [[package]]
 name = "uturis-last-font"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 
 [[package]]
 name = "uturis-odf-pages"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "craft-math 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
@@ -7116,7 +7116,7 @@ dependencies = [
 [[package]]
 name = "uturis-odf-sheets"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
@@ -7134,7 +7134,7 @@ dependencies = [
 [[package]]
 name = "uturis-office"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "base64 0.22.1",
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
@@ -7176,7 +7176,7 @@ dependencies = [
 [[package]]
 name = "uturis-old-sheets"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "thiserror 2.0.21",
@@ -7185,7 +7185,7 @@ dependencies = [
 [[package]]
 name = "uturis-pdf-pictures"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "image",
  "rayon",
@@ -7194,7 +7194,7 @@ dependencies = [
 [[package]]
 name = "uturis-picture"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "fax 0.3.0",
  "flate2",
@@ -7213,7 +7213,7 @@ dependencies = [
 [[package]]
 name = "uturis-sheet-pdf"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "image",
  "unicode-bidi",
@@ -7225,7 +7225,7 @@ dependencies = [
 [[package]]
 name = "uturis-slide-pdf"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "deckcraft-geom",
  "deckcraft-model",
@@ -7243,7 +7243,7 @@ dependencies = [
 [[package]]
 name = "uturis-wordcraft-pdf"
 version = "0.22.0"
-source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
 dependencies = [
  "chrono",
  "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",

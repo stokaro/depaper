@@ -17,6 +17,8 @@
 #           because their number has no meaning
 #   sorted  the order of the list has no meaning
 #
+# A key such as `["*-manifest.json"]` stands for each name with this end.
+#
 # A shape with `offset` is a time. It must belong to this run. `<local time>`
 # is older than the case, and `<local time of this case>` is not.
 
@@ -437,6 +439,7 @@ fields:
   - {on: files export, field: $, keys: slug}
   - {on: files export, field: "*", is: picture}
   - {on: files export, field: '["manifest.json"]', is: file of an export}
+  - {on: files export, field: '["*-manifest.json"]', is: file of an export}
   - {on: files export, field: '["metadata.json"]', is: file of an export}
 
   - {on: GET /api/profile/totp/, field: secret, is: secret of an authenticator app}

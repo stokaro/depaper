@@ -72,10 +72,14 @@ fn describe(
         .filter(|part| !part.is_empty() && !part.starts_with('{'))
         .collect();
     let id = format!("{}_{}", words.join("_"), operation.action);
-    // Each of them is a number.
+    let is_word = |name: &str| {
+        let mut others = operation.parameters.iter();
+        others.any(|other| other.place == "path" && other.name == name)
+    };
+    // Each of them is a number, if nobody says more about it.
     let names = endpoint.path.split('/').filter_map(|part| {
-        let name = part.strip_prefix('{')?;
-        name.strip_suffix('}')
+        let name = part.strip_prefix('{')?.strip_suffix('}')?;
+        (!is_word(name)).then_some(name)
     });
     let names = names.map(|name| {
         json!({
@@ -93,7 +97,12 @@ fn describe(
             description,
             schema,
         } = parameter;
-        json!({ "name": name, "in": place, "description": description, "schema": schema })
+        let mut described =
+            json!({ "name": name, "in": place, "description": description, "schema": schema });
+        if *place == "path" {
+            described["required"] = true.into();
+        }
+        described
     }));
     let mut answer = json!({ "description": "Success" });
     if let Some(schema) = (operation.schema)(schemas) {

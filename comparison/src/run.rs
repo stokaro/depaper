@@ -11,6 +11,7 @@ use crate::Suite;
 use crate::case::{Case, Step};
 use crate::client::{Body, Client, Live, Part, form_body, multipart_body};
 use crate::clock::{Clock, Period};
+use crate::exported;
 use crate::leftovers::Objects;
 use crate::limit;
 use crate::names::Names;
@@ -411,6 +412,9 @@ impl Scene<'_> {
             self.heard(step, user)?
         } else if let Some(folder) = &step.files {
             return self.stored_files(folder, operation);
+        } else if let Some(folder) = &step.records {
+            let files = self.host()?.files(folder)?;
+            json_answer(&exported::describe(&files)?)?
         } else if let Some(file) = &step.put {
             let document = self.suite.document(file)?;
             self.host()?.put(&document.file, &document.content)?;
