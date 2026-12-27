@@ -88,8 +88,8 @@ impl Kind {
     /// upload waits for it, and it waits for none.
     pub fn own_places(self) -> Option<usize> {
         match self {
-            // It can take many minutes, and has a low priority.
-            Self::TrainClassifier => Some(1),
+            // Both can take many minutes, and have a low priority.
+            Self::SanityCheck | Self::TrainClassifier => Some(1),
             // It needs the network and only a little of the computer. The second one can say
             // that the first one works already.
             Self::MailFetch => Some(2),
@@ -98,9 +98,15 @@ impl Kind {
     }
 
     /// Whether the work can take as long as it needs. A mail server can be slow, and there
-    /// can be many accounts.
+    /// can be many accounts. And every file of a large archive can need hours.
     pub fn has_no_time_limit(self) -> bool {
-        self == Self::MailFetch
+        matches!(self, Self::MailFetch | Self::SanityCheck)
+    }
+
+    /// Whether the work reads every file of the archive. Then one runs at a time on all
+    /// servers together.
+    pub fn reads_all_files(self) -> bool {
+        self == Self::SanityCheck
     }
 
     /// Whether everything else goes first. The document is there already, and there

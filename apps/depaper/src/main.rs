@@ -18,6 +18,7 @@ mod own_folders;
 mod processing;
 mod reader;
 mod renamer;
+mod sanity;
 mod search;
 mod share;
 
@@ -455,7 +456,8 @@ async fn run(
             let room = mail::room(settings, &imports);
             let schedule = mail::schedule(settings, imports.archive()).await?;
             let follow_up = mail::follow_up(&schedule, room.clone()).await?;
-            let jobs = jobs::jobs(settings, imports.archive(), &trash);
+            let sanity = sanity::sanity(settings, imports.archive(), imports.media());
+            let jobs = jobs::jobs(settings, imports.archive(), &trash, sanity);
             let jobs = mail::with_fetches(jobs, schedule, room);
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;

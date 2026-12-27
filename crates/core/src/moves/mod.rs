@@ -41,8 +41,8 @@ use tokio::sync::Mutex;
 
 pub(crate) use files::open_moved;
 pub(crate) use notes::{
-    MoreName, all_names, give_up, give_up_archive, hand_over, is_open, mark, mark_first,
-    mark_for_fields, noted_move, noted_places,
+    MoreName, all_names, all_places, give_up, give_up_archive, hand_over, is_open, mark,
+    mark_first, mark_for_fields, names_beside, noted_move, noted_places,
 };
 pub use worker::Renamed;
 pub(crate) use worker::Signal;

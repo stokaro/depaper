@@ -346,6 +346,52 @@ pub(crate) fn all_names(
         .collect()
 }
 
+/// Every name that is not the one in the database, of one document or of all: the files on their
+/// way, with both names, and the names that have to stay for now. Each has its version.
+async fn other_names(
+    connection: &mut Connection,
+    document: Option<i64>,
+) -> Result<Vec<(i64, FilePlace)>, Error> {
+    let mut rows = Query::select()
+        .columns(["document_id", "note", "old_names"].map(Alias::new))
+        .from(Alias::new(TABLE))
+        .take();
+    if let Some(document) = document {
+        rows.and_where(Expr::col(Alias::new("document_id")).eq(document));
+    }
+    let rows: Vec<(i64, Option<String>, Option<String>)> = connection.fetch_all(&rows).await?;
+    let mut names = Vec::new();
+    for (document, note, old_names) in rows {
+        let note = note.and_then(|note| read_text::<Note>(document, &note));
+        for file in note.into_iter().flat_map(|note| note.files) {
+            names.extend(file.places().map(|place| (file.version, place)));
+        }
+        let old = old_names.and_then(|names| read_text::<Vec<OldName>>(document, &names));
+        let old = old.into_iter().flatten();
+        names.extend(old.map(|old| (old.version, old.place())));
+    }
+    Ok(names)
+}
+
+/// The names that the files of this version can have beside the ones in the database.
+pub(crate) async fn names_beside(
+    connection: &mut Connection,
+    document: i64,
+    version: i64,
+) -> Result<Vec<FilePlace>, Error> {
+    let names = other_names(connection, Some(document)).await?.into_iter();
+    Ok(names
+        .filter(|(of, _)| *of == version)
+        .map(|(_, place)| place)
+        .collect())
+}
+
+/// The same for all versions.
+pub(crate) async fn all_places(connection: &mut Connection) -> Result<Vec<FilePlace>, Error> {
+    let names = other_names(connection, None).await?.into_iter();
+    Ok(names.map(|(_, place)| place).collect())
+}
+
 /// A name of a file that is not the one in the database: the file is on its way,
 /// or the name has to stay for now.
 #[derive(Clone, Debug, PartialEq, Eq)]

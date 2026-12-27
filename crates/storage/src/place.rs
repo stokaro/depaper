@@ -121,11 +121,20 @@ impl<'a> Place<'a> {
     }
 
     pub fn open_file(&self) -> Result<File, Error> {
+        self.open_file_with(|folder, name| {
+            openat(folder, name, OPEN_FILE, Mode::empty()).map(File::from)
+        })
+    }
+
+    /// The same in another way. `open` gets the open folder and the name in it, and must
+    /// follow no link.
+    pub fn open_file_with(
+        &self,
+        open: impl FnOnce(&File, &str) -> Result<File, Errno>,
+    ) -> Result<File, Error> {
         let folder = self.open_folder()?;
         let depth = self.folders.len();
-        let file = openat(&folder, self.file, OPEN_FILE, Mode::empty())
-            .map(File::from)
-            .map_err(|errno| self.explain(&folder, depth, errno))?;
+        let file = open(&folder, self.file).map_err(|errno| self.explain(&folder, depth, errno))?;
         let stat = fstat(&file).map_err(|errno| Error::at(self.path(), errno))?;
         self.regular(stat)?;
         Ok(file)

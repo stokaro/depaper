@@ -87,6 +87,7 @@ mod rename;
 mod second_name;
 mod source;
 mod space;
+mod survey;
 mod trash;
 mod write;
 
@@ -103,5 +104,6 @@ pub use removal::{Imported, Removed, Why, invented_name, is_removal_name, remova
 pub use second_name::{Extra, NameRemoved, SecondName};
 pub use source::{Entry, SourceFolder, forget_pages, is_of_the_network};
 pub use space::free_space;
+pub use survey::{Found, FoundFile};
 pub use trash::TrashFolder;
 pub use write::{Leftovers, PreparedFile, is_temporary_name};

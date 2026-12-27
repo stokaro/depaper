@@ -149,58 +149,7 @@ impl Question<'_> {
         places: &[FilePlace],
         moves: Option<&[(i64, FilePlace)]>,
     ) -> Result<Vec<(Holder, FilePlace, String)>, Error> {
-        if places.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut wanted: HashMap<_, Vec<_>> = HashMap::new();
-        for place in places {
-            let key = (place.0, folded_path(&place.1));
-            wanted.entry(key).or_default().push(place);
-        }
-        let mut found = Vec::new();
-        let mut add = |holder: Holder, (folder, path): FilePlace| {
-            let these = wanted.get(&(folder, folded_path(&path)));
-            for place in these.into_iter().flatten() {
-                found.push((holder, (*place).clone(), path.clone()));
-            }
-        };
-        let mut connection = database.connection().await?;
-        for (task, place) in import::noted_places(&mut connection).await? {
-            if self.asker != Asker::Import(task) {
-                add(Holder::Import(task), place);
-            }
-        }
-        let read = match moves {
-            Some(_) => Vec::new(),
-            None => moves::noted_places(&mut connection).await?,
-        };
-        for (document, place) in moves.unwrap_or(&read) {
-            add(Holder::Move(*document), place.clone());
-        }
-        for (version, place) in versions_with(&mut connection, places).await? {
-            add(Holder::Version(version), place);
-        }
-        if self.asker != Asker::Removal {
-            for (version, place) in trash::noted_places(&mut connection).await? {
-                add(Holder::Removal(version), place);
-            }
-        }
-        let old = match self.old {
-            OldNames::Ask(question) => {
-                let has_old_data = connection.fetch_optional::<(i32,)>(&old_data()).await?;
-                has_old_data.map(|_| question)
-            }
-            OldNames::Impossible => None,
-        };
-        drop(connection);
-        if let Some(question) = old {
-            let unknown = |reason: String| Error::OldFilesUnknown(reason);
-            let question =
-                question.ok_or_else(|| unknown("this program has not looked for it".into()))?;
-            for place in question.named(places.to_vec()).await.map_err(unknown)? {
-                add(Holder::OldDatabase, place);
-            }
-        }
+        let mut found = in_database(database, places, self.asker, moves, self.old).await?;
         if found.iter().any(|(_, place, path)| place.1 != *path) {
             let lock = Arc::clone(self.lock);
             found = blocking(move || {
@@ -214,6 +163,83 @@ impl Question<'_> {
         }
         Ok(found)
     }
+}
+
+/// Which of these names anything knows, each with the form that the holder has. This needs no
+/// lock, so the answer can be old, see `sanity/strays.rs`. Do not give a name or delete a file
+/// because of it.
+pub(crate) async fn names_in_database(
+    database: &Database,
+    places: &[FilePlace],
+    old: OldNames<'_>,
+) -> Result<Vec<(FilePlace, String)>, Error> {
+    let found = in_database(database, places, Asker::Nobody, None, old).await?;
+    let names = found.into_iter().map(|(_, place, name)| (place, name));
+    Ok(names.collect())
+}
+
+/// Asks everything that knows names, in the order of [`Question::holders`]. A name can have
+/// several holders.
+async fn in_database(
+    database: &Database,
+    places: &[FilePlace],
+    asker: Asker,
+    moves: Option<&[(i64, FilePlace)]>,
+    old: OldNames<'_>,
+) -> Result<Vec<(Holder, FilePlace, String)>, Error> {
+    if places.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut wanted: HashMap<_, Vec<_>> = HashMap::new();
+    for place in places {
+        let key = (place.0, folded_path(&place.1));
+        wanted.entry(key).or_default().push(place);
+    }
+    let mut found = Vec::new();
+    let mut add = |holder: Holder, (folder, path): FilePlace| {
+        let these = wanted.get(&(folder, folded_path(&path)));
+        for place in these.into_iter().flatten() {
+            found.push((holder, (*place).clone(), path.clone()));
+        }
+    };
+    let mut connection = database.connection().await?;
+    for (task, place) in import::noted_places(&mut connection).await? {
+        if asker != Asker::Import(task) {
+            add(Holder::Import(task), place);
+        }
+    }
+    let read = match moves {
+        Some(_) => Vec::new(),
+        None => moves::noted_places(&mut connection).await?,
+    };
+    for (document, place) in moves.unwrap_or(&read) {
+        add(Holder::Move(*document), place.clone());
+    }
+    for (version, place) in versions_with(&mut connection, places).await? {
+        add(Holder::Version(version), place);
+    }
+    if asker != Asker::Removal {
+        for (version, place) in trash::noted_places(&mut connection).await? {
+            add(Holder::Removal(version), place);
+        }
+    }
+    let old = match old {
+        OldNames::Ask(question) => {
+            let has_old_data = connection.fetch_optional::<(i32,)>(&old_data()).await?;
+            has_old_data.map(|_| question)
+        }
+        OldNames::Impossible => None,
+    };
+    drop(connection);
+    if let Some(question) = old {
+        let unknown = |reason: String| Error::OldFilesUnknown(reason);
+        let question =
+            question.ok_or_else(|| unknown("this program has not looked for it".into()))?;
+        for place in question.named(places.to_vec()).await.map_err(unknown)? {
+            add(Holder::OldDatabase, place);
+        }
+    }
+    Ok(found)
 }
 
 /// The number, the type, the paths of the original and of the archive file, and

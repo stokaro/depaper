@@ -38,6 +38,7 @@ mod queue;
 mod random;
 mod renewal;
 mod right;
+mod sanity;
 mod saved_view;
 mod search;
 mod second_factor;
@@ -107,6 +108,10 @@ pub use password::problem as password_problem;
 pub use preferences::Appearance;
 pub use renewal::{ReadCounts, Renewals, Unread, WhatAgain};
 pub use right::{Action, Kind, Right};
+pub use sanity::{
+    DamagedDocument, Level, OtherProblem, Problem as FileProblem, Sanity, SanityCounts,
+    SanityReport,
+};
 pub use saved_view::{FilterRule, SavedView, SavedViewInput};
 pub use search::{
     Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,

@@ -34,6 +34,7 @@ use crate::learning::LearnCommand;
 use crate::mail::MailFetcher;
 use crate::reader::{Archiver, Thumbnails};
 use crate::renamer::RenamerCommand;
+use crate::sanity::SanityChecker;
 use crate::search::IndexCommand;
 
 /// All commands with an own name. `check`, `migrate` and `old-database` are in
@@ -53,7 +54,7 @@ const COMMANDS: [Entry; 19] = [
     missing("document_importer", 144),
     missing("document_llmindex", 211),
     missing("document_retagger", 192),
-    missing("document_sanity_checker", 146),
+    here::<SanityChecker>(),
     here::<Thumbnails>(),
     missing("invalidate_cachalot", 222),
     here::<MailFetcher>(),

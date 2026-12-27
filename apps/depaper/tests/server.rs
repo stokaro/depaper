@@ -177,7 +177,7 @@ async fn the_schedule_empties_the_trash() {
          INSERT INTO depaper_document_files (id, document_id, version_number, added_at, \
          mime_type, checksum) SELECT n, n, 0, 5, 'text/plain', checksum FROM ages;
          UPDATE depaper_installation SET last_document_id = 4;
-         UPDATE depaper_job_runs SET due_at = due_at - 2 * 86400000000;
+         UPDATE depaper_job_runs SET due_at = due_at - 2 * 86400000000 WHERE job = 'empty_trash';
          COMMIT;"
     ))
     .await;
