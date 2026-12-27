@@ -12,6 +12,7 @@ use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::{Log, older};
 
@@ -181,27 +182,38 @@ impl LogFile {
             return Ok(found.len());
         }
         let (open, size) = Open::at(&self.path)?;
-        self.open = Some(open);
         // The power can have failed, or the disk was full for another process.
-        self.is_cut |= ends_in_a_line(&self.path, size);
+        self.is_cut = open.ends_in_a_line(size).unwrap_or(self.is_cut);
+        self.open = Some(open);
         Ok(size)
     }
 }
 
 impl Open {
     fn at(path: &Path) -> io::Result<(Self, u64)> {
-        let file = OpenOptions::new().append(true).create(true).open(path)?;
+        let mut options = OpenOptions::new();
+        let file = options.read(true).append(true).create(true).open(path)?;
         let found = file.metadata()?;
         let identity = identity(&found);
         Ok((Self { file, identity }, found.len()))
     }
-}
 
-/// Whether the last line has no end. If nobody can say it, the line has one.
-fn ends_in_a_line(path: &Path, size: u64) -> bool {
-    let mut last = *b"\n";
-    let read = |file: File| file.read_exact_at(&mut last, size.saturating_sub(1));
-    size > 0 && File::open(path).and_then(read).is_ok() && last != *b"\n"
+    /// Whether the last line has no end, and nobody is writing it.
+    fn ends_in_a_line(&self, size: u64) -> io::Result<bool> {
+        let Some(place) = size.checked_sub(1) else {
+            return Ok(false);
+        };
+        let mut last = [0];
+        self.file.read_exact_at(&mut last, place)?;
+        if last == *b"\n" {
+            return Ok(false);
+        }
+        // Another process can be in the middle of a long line, because its parts become visible
+        // one by one. The system changes the time of a file only when no write is on its way.
+        // So a line that has not grown until then has no more parts.
+        self.file.set_modified(SystemTime::now())?;
+        Ok(self.file.metadata()?.len() == size)
+    }
 }
 
 fn identity(found: &Metadata) -> (u64, u64) {
@@ -342,22 +354,33 @@ mod tests {
         assert_eq!(names(folder.path()).len(), 1);
     }
 
-    /// Each writer has its own open files and its own lock, as in another process.
+    /// Each writer has its own open files and its own lock, as in another process. A line that
+    /// is longer than a page of the memory is visible in parts.
     #[test]
     fn several_processes_lose_no_line_and_mix_none() {
+        write_together(3000, 1500, 1);
+        write_together(100_000, 400, 100);
+    }
+
+    fn write_together(size: u64, lines: usize, width: usize) {
         let folder = tempfile::tempdir().unwrap();
         let limits = Limits {
-            size: 3000,
+            size,
             older_files: 100_000,
         };
-        let (writers, lines) = (6, 1500);
+        let writers = 6;
         std::thread::scope(|scope| {
             for writer in 0..writers {
                 let folder = folder.path();
                 scope.spawn(move || {
                     let mut own = Writer::open(folder, limits).unwrap();
                     for number in 0..lines {
-                        let line = format!("{writer} {number} {}\n", "x".repeat(number % 90));
+                        // A command begins while the others write.
+                        if number % 10 == 0 {
+                            own = Writer::open(folder, limits).unwrap();
+                        }
+                        let rest = "x".repeat(number % 90 * width);
+                        let line = format!("{writer} {number} {rest}\n");
                         assert_eq!(own.write(Log::Tasks, &line, note), Change::Nothing);
                     }
                 });
@@ -372,7 +395,7 @@ mod tests {
                     panic!("{line:?} is not one line");
                 };
                 let number: usize = number.parse().unwrap();
-                assert_eq!(rest, "x".repeat(number % 90), "{line:?}");
+                assert_eq!(rest, "x".repeat(number % 90 * width), "{line:?}");
                 assert!(found.insert((writer.to_owned(), number)), "{line:?} twice");
             }
         }
@@ -382,7 +405,7 @@ mod tests {
         // Two of them never turn the same file over.
         let small = files.iter().filter(|file| {
             let length = read(folder.path(), file).len();
-            length < 2500 && *file != "celery.log"
+            length < limits.size as usize - 500 * width && *file != "celery.log"
         });
         assert_eq!(small.count(), 0);
     }
