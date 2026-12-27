@@ -4,6 +4,7 @@
  */
 
 import type { components } from '../src/api/schema.ts';
+import { createAccounts, type Group, type User } from './accounts.ts';
 
 type Schemas = components['schemas'];
 
@@ -117,8 +118,8 @@ export interface Archive {
   storagePaths: Schemas['StoragePath'][];
   tags: Schemas['Tag'][];
   customFields: Schemas['CustomField'][];
-  groups: Schemas['Group'][];
-  users: Pick<Schemas['User'], 'id' | 'username' | 'first_name' | 'last_name'>[];
+  groups: Group[];
+  users: User[];
   views: Schemas['SavedView'][];
 }
 
@@ -240,13 +241,8 @@ export function createArchive(count = 10_000): Archive {
     correspondents: correspondentNames.map(completeLabel),
     documentTypes: typeNames.map(completeLabel),
     storagePaths: pathDefinitions.map(([name, path], index) => ({ ...completeLabel(name, index), path })),
-    users: [
-      { id: 1, username: 'anna', first_name: 'Anna', last_name: 'Example' },
-      { id: 2, username: 'bert', first_name: '', last_name: '' },
-      { id: 3, username: 'office', first_name: 'Clara', last_name: 'Birch' },
-    ],
+    ...createAccounts(),
     tags,
-    groups: ['Accounting', 'Family'].map((name, index) => ({ id: index + 1, name, permissions: [] })),
     customFields: fieldDefinitions.map(([name, data_type], index) => ({
       id: index + 1,
       name,

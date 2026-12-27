@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   CheckboxButton,
   CheckboxField,
@@ -57,12 +58,24 @@ export function CheckField({
   );
 }
 
+/** The box without a visible name, large enough for a finger. Another part can put something beside it. */
+export const RowBox = ({
+  className = '',
+  children,
+}: {
+  className?: string | undefined;
+  children?: ReactNode;
+}) => (
+  <CheckboxButton className={`${styles.button} ${styles.row} ${className}`}>
+    <Box />
+    {children}
+  </CheckboxButton>
+);
+
 /** The box of a row in a table, or of all rows at the top. The name of the row belongs to its name. */
 export const RowCheck = (props: Pick<CheckboxFieldProps, 'aria-label'>) => (
   <CheckboxField {...props} slot="selection">
-    <CheckboxButton className={`${styles.button} ${styles.row}`}>
-      <Box />
-    </CheckboxButton>
+    <RowBox />
   </CheckboxField>
 );
 
@@ -79,8 +92,6 @@ export const LooseCheck = ({
   isDisabled?: boolean;
 }) => (
   <CheckboxField aria-label={label} isSelected={value} onChange={onChange} isDisabled={isDisabled}>
-    <CheckboxButton className={`${styles.button} ${styles.row}`}>
-      <Box />
-    </CheckboxButton>
+    <RowBox />
   </CheckboxField>
 );

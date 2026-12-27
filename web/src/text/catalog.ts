@@ -4,6 +4,10 @@ import { catalogFor, intlCodes, standardCode } from './languages.ts';
 import type { Messages } from './messages.ts';
 
 export type MessageId = keyof Messages;
+/** The texts without placeholders. */
+export type PlainMessageId = {
+  [Id in MessageId]: Messages[Id] extends undefined ? Id : never;
+}[MessageId];
 
 /** Looks up a text. A text with placeholders needs their values as second argument. */
 export type Translate = <Id extends MessageId>(

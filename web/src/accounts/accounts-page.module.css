@@ -1,0 +1,73 @@
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.section + .section {
+  margin-block-start: var(--space-4);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: var(--text-body);
+}
+
+.name {
+  display: grid;
+  justify-items: start;
+  max-width: 100%;
+  padding-block: var(--space-1);
+}
+
+/* A long name, or many groups. The table must not become wider than the page. */
+.name,
+.long {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.open {
+  /* The smallest height that a finger or an unsteady hand can hit. */
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 550;
+  text-align: start;
+  cursor: pointer;
+}
+
+.open:hover {
+  color: var(--press);
+  text-decoration: underline;
+}
+
+.dimmed {
+  color: var(--ink-soft);
+}
+
+.more,
+.mark {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.mark {
+  font-style: italic;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-1);
+}
