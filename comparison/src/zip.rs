@@ -2,10 +2,12 @@
 //! bytes.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
-use arcforge_sdk::{Archive, CreateOptions, EntryKind, ExtractOptions, Job, OpenOptions, create};
+use arcforge_sdk::{
+    Archive, EntryKind, EntryOptions, ExtractOptions, Job, OpenOptions, ZipMethod, ZipOptions,
+    ZipWriter,
+};
 
 /// One file in a ZIP file.
 #[derive(Debug, PartialEq)]
@@ -53,27 +55,20 @@ pub fn read(content: &[u8]) -> Result<Entries> {
     Ok(entries)
 }
 
-/// Makes a ZIP file. All its files are compressed, or none is.
+/// Rebuilds the small recorded files, including an empty selection.
 pub fn write(entries: &Entries) -> Result<Vec<u8>> {
-    let directory = tempfile::tempdir()?;
-    let folder = directory.path().join("content");
-    std::fs::create_dir(&folder)?;
+    let mut archive = ZipWriter::stream(Vec::new(), &ZipOptions::default(), &Job::new())?;
     for (name, entry) in entries {
-        let file = folder.join(name);
-        std::fs::create_dir_all(file.parent().unwrap_or(Path::new("")))?;
-        std::fs::write(file, &entry.content)?;
+        let method = if entry.is_compressed {
+            ZipMethod::Deflate
+        } else {
+            ZipMethod::Stored
+        };
+        let options = EntryOptions::default().with_method(method);
+        archive.add(name, entry.content.as_slice(), &options)?;
     }
-    let inputs = std::fs::read_dir(&folder)?.map(|entry| Ok(entry?.path()));
-    let inputs = inputs.collect::<Result<Vec<_>>>()?;
-    let level = if entries.values().any(|entry| entry.is_compressed) {
-        9
-    } else {
-        0
-    };
-    let file = directory.path().join("a.zip");
-    let options = CreateOptions::default().with_level(level);
-    create(&inputs, &file, &options, &Job::new())?;
-    Ok(std::fs::read(file)?)
+    let (content, _) = archive.finish()?;
+    Ok(content)
 }
 
 #[cfg(test)]
@@ -93,6 +88,7 @@ mod tests {
 
     #[test]
     fn a_zip_file_gives_its_files_back() {
+        assert!(read(&write(&Entries::new()).unwrap()).unwrap().is_empty());
         for is_compressed in [false, true] {
             let entries = entries(is_compressed);
             assert_eq!(read(&write(&entries).unwrap()).unwrap(), entries);
