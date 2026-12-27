@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { rightCode } from '../dev/profile.ts';
 import { cutTexts, tooWide } from './rules.ts';
 import {
   allDocuments,
@@ -574,6 +575,21 @@ test('the lines of a log wrap, and fill the window', async ({ page }) => {
   // Only the lines scroll, and not the page around them too.
   const content = page.getByRole('main');
   expect(await content.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThan(2);
+});
+
+test('the second step of the sign-in is set up with taps', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('dashboard');
+  await page.getByRole('button', { name: /your account/ }).tap();
+  await page.getByRole('menuitem', { name: 'Your account' }).tap();
+  const factor = page.getByRole('region', { name: 'Second step of the sign-in' });
+  await factor.getByRole('button', { name: 'Set it up' }).tap();
+  await expect(factor.getByRole('img')).toBeVisible();
+  await staysInWidth(page);
+  await factor.getByLabel('Code from the app').fill(rightCode);
+  await factor.getByRole('button', { name: 'Turn it on' }).tap();
+  await expect(factor.getByRole('listitem')).toHaveCount(10);
+  await staysInWidth(page);
 });
 
 test.describe('in a window of 320 pixels', () => {

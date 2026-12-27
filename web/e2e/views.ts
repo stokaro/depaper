@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
+import { rightCode } from '../dev/profile.ts';
 import { dismissedTask } from '../dev/tasks.ts';
 import { pages as table } from '../src/pages/table.ts';
 import {
@@ -41,6 +42,14 @@ export interface View {
   accepted?: string[];
   /** Opens it again in a window of another size, if its button can be out of sight now. */
   again?: (page: Page) => Promise<void>;
+}
+
+async function openProfile(page: Page) {
+  await ownArchive(page);
+  await page.goto('dashboard');
+  await page.getByRole('button', { name: /your account/ }).click();
+  await page.getByRole('menuitem', { name: 'Your account' }).click();
+  await expect(page.getByLabel('First name')).toHaveValue('Anna');
 }
 
 const all = table.flatMap(({ parts, ...page }) =>
@@ -467,6 +476,31 @@ const documentViews: View[] = [
       await expect(page.getByText('Another user has this name.')).toBeVisible();
       await page.getByRole('button', { name: 'Turn the code off' }).click();
       await expect(page.getByText(/^Only do this if/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the own profile with a new password, a shown token and the setup of an app',
+    prepare: async (page) => {
+      await openProfile(page);
+      await page.getByLabel('Mail address', { exact: true }).fill('anna@example.org');
+      await page.getByLabel('New password', { exact: true }).fill('a long new password');
+      await page.getByLabel('Password again').fill('another one');
+      await page.getByRole('button', { name: 'Show', exact: true }).press('Enter');
+      await page.getByRole('button', { name: 'Create a new token' }).press('Enter');
+      await page.getByRole('button', { name: 'Set it up' }).press('Enter');
+      await page.getByLabel('Code from the app').fill('000000');
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(/^This code is not right/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the own profile with recovery codes',
+    prepare: async (page) => {
+      await openProfile(page);
+      await page.getByRole('button', { name: 'Set it up' }).press('Enter');
+      await page.getByLabel('Code from the app').fill(rightCode);
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('list', { name: 'Recovery codes' })).toBeVisible();
     },
   },
   {

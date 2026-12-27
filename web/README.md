@@ -348,6 +348,16 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **All lines are in the page**, also the ones out of sight, so that the search of the browser finds them.
 - The area has no role that reads new lines out. A screen reader would never be silent.
 
+### User profile
+
+`src/profile/` has the dialog behind "Your account" in the user menu. [User profile](../docs/profile.md) describes the API.
+
+- **The profile shares the account form.** It uses `useRecordForm()` and `AccountDialogFrame`. Changes to tokens, connected accounts and the second step take effect immediately. Those controls sit outside the form in `others`.
+- **The initial request omits the token.** The dialog selects fields with `?fields=` and leaves out `auth_token`. "Show" and "Copy" request the token alone. The client keeps it out of query keys, notices, URLs and browser storage. Mutations with a secret in the response use `gcTime: 0`.
+- **`copyLater()` gives the clipboard a promise,** because Safari lets a page copy only while it handles the press.
+- **The recovery codes come once.** If the answer gets lost, the dialog looks whether the second step is on, and says how to get new codes.
+- A new password ends the session. The dialog says it for two seconds, and then the page for the sign-in opens.
+
 ### Tags, correspondents and document types
 
 `src/attributes/` has their lists and their dialog. `kinds.ts` is the only file with the requests, so a new kind needs its entry there and in the tables of texts. A storage path has a template too, and `template-fields.tsx` asks the server for the name that it gives to a document. Only the server knows the language of the templates, so the interface checks nothing itself. `LabelDialog` creates or changes one label from any page, and knows nothing about it. It stays open if the user types something while it saves. After a new label, the next save then changes this label. So `onSaved` can run more than once. Load it with `LaterDialog`, as the fields of a document do.
