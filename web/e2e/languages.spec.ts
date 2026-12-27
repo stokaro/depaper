@@ -10,6 +10,9 @@ test.describe('in German', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dokumente');
     await expect(documentCount(page)).toHaveText(/^\u2068(?:12\.\d{3}|11\.9\d\d)\u2069 Dokumente$/);
     await expect(page.locator('[data-document]').first()).toContainText(/\d{1,2}\. ?(\S+ |\d{2}\.)20\d\d/);
+    await page.goto('documents/12/details');
+    const dates = page.getByRole('toolbar', { name: /^Vorschläge für \W?Datum/ });
+    await expect(dates.getByRole('button').first()).toHaveText(/^\d{1,2}\. ?(\S+ |\d{2}\.)20\d\d$/);
   });
 });
 
@@ -53,7 +56,15 @@ test.describe('in the language with marked texts', () => {
   test('shows no text that is missing in the catalog', async ({ page }) => {
     await page.goto('documents/12/details');
     await expect(page.locator('main form').getByRole('button').last()).toBeVisible();
-    const labels = await page.locator('form label, form button, nav a, [class*=label]').allTextContents();
+    // The suggestions are names from the archive. Their area has a label from the catalog, and so has their menu.
+    const names = '[data-between-fields] button:has([dir=auto])';
+    const areas = page.locator('[data-between-fields] [role=toolbar]');
+    await expect(areas.first()).toBeVisible();
+    for (const area of await areas.all())
+      await expect(area).toHaveAttribute('aria-label', /[\u00c0-\u1fff].*[\u00c0-\u1fff]/);
+    const labels = await page
+      .locator(`form label, form button:not(${names}), nav a, [class*=label]`)
+      .allTextContents();
     const plain = labels.filter((label) => /[a-z]{2}/.test(label) && !/[^\x20-\x7e]/.test(label));
     expect(plain.filter((label) => !['Inbox', 'House', 'Waiting for reply'].includes(label))).toEqual([]);
   });

@@ -18,6 +18,7 @@ import type { Listen } from './live.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { statisticsOf } from './statistics.ts';
+import { suggestionsFor } from './suggestions.ts';
 import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
 import { answerViews } from './views.ts';
@@ -266,6 +267,9 @@ function createOne(archive: Archive): Api {
     const part = await notes.answer(document, { id: reader, rights }, action, request);
     if (part) return part;
     const may = accessOf(document, reader, rights);
+    if (action === 'suggestions') {
+      return may.change ? json(suggestionsFor(document, archive)) : forbidden();
+    }
     if (action === 'update_version') {
       const sent = (await request.formData()).get('document');
       if (!(sent instanceof File)) return json({ document: ['No file was sent.'] }, 400);
