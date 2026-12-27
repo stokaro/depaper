@@ -430,6 +430,16 @@ async fn a_secret_of_the_configuration_stays_and_is_nowhere_to_see() {
     assert_eq!(stored.len(), 1);
     let value = &stored[0].0;
     assert!(value.starts_with("sealed:1:") && !reveals(value, &secret));
+    drop(connection);
+    drop(database);
+
+    serve.env("PAPERLESS_SECRET_KEY", random_password());
+    let mut restarted = Server::run(&mut serve);
+    restarted.wait_for("cannot read llm_api_key");
+    let address = restarted.wait_for("listening on ");
+    assert!(get(&address, "/healthz").starts_with("HTTP/1.1 200 OK"));
+    restarted.signal("-TERM");
+    assert!(restarted.wait_for_end().success());
 }
 
 #[tokio::test]

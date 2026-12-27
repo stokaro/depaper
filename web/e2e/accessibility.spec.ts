@@ -441,9 +441,9 @@ for (const touch of [true, false]) {
       await press(page.getByRole('button', { name: 'Remove Inbox' }));
       const tags = page.getByRole('combobox', { name: 'Tags' });
       if (touch) {
-        await tags.tap();
-        await page.getByRole('option', { name: 'Warranty' }).tap();
-        await page.getByRole('heading', { level: 1 }).tap();
+        await page.getByRole('button', { name: 'Show choices Tags' }).tap();
+        await page.getByRole('option', { name: 'House', exact: true }).tap();
+        await page.touchscreen.tap(8, 8);
       } else {
         await tags.pressSequentially('Warr');
         await expect(page.getByRole('option', { name: 'Warranty' })).toBeVisible();
@@ -451,7 +451,8 @@ for (const touch of [true, false]) {
         await tags.press('Enter');
         await page.keyboard.press('Escape');
       }
-      await expect(page.getByRole('button', { name: 'Remove Warranty' })).toBeAttached();
+      const remove = touch ? 'Remove House' : 'Remove Warranty';
+      await expect(page.getByRole('button', { name: remove })).toBeAttached();
       await press(page.getByRole('button', { name: 'Save', exact: true }));
       await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
       await press(page.getByRole('button', { name: 'Next document' }));

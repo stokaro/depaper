@@ -64,8 +64,8 @@ pub fn draw(data: &[u8], pixels: Option<u64>, fonts: &[PathBuf]) -> Result<Dynam
         .ok_or_else(|| refused("its size cannot be used"))
 }
 
-/// Uturis bounds numbers in the drawing. A logo can name a much larger outer
-/// viewport, of which only the proportions matter for the requested size.
+/// Keep the largest viewport Uturis accepts, so that a small absolute length
+/// still takes up very little space even when the file has no viewBox.
 fn fit_viewport(text: &str, root: Node) -> Option<String> {
     let dimension = |name: &str| {
         let attr = root.attribute_node(name)?;
@@ -77,7 +77,7 @@ fn fit_viewport(text: &str, root: Node) -> Option<String> {
     if w.max(h) <= 1e9 {
         return None;
     }
-    let scale = f64::from(LONGEST_SIDE) / w.max(h);
+    let scale = 1e9 / w.max(h);
     let mut fitted = text.to_owned();
     let mut sizes = [(width, w), (height, h)];
     sizes.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
@@ -260,6 +260,16 @@ mod tests {
         assert_eq!(picture.dimensions(), (2000, 1000));
         assert_eq!(*picture.get_pixel(10, 990), RED);
         assert_eq!(*picture.get_pixel(1990, 10), NOTHING);
+    }
+
+    #[test]
+    fn a_small_shape_stays_small_on_an_enormous_page() {
+        let file = format!(
+            r#"<svg xmlns="{SVG}" width="1e30" height="1e30">
+                <rect width="1000" height="1000"/>
+            </svg>"#
+        );
+        assert_eq!(*picture(&file).get_pixel(500, 500), NOTHING);
     }
 
     #[test]
