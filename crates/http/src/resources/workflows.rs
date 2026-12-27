@@ -7,7 +7,7 @@ use depaper_core::{
 };
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource, Shown};
 
@@ -332,7 +332,45 @@ impl Resource for WorkflowAction {
 /// What the paths of the parts say about a missing value.
 const KEEPS: &str = "Without it, a stored value stays.";
 
+/// Leaves out what the client has not changed. It keeps the name `filter_mailrule`, because
+/// `null` says something there, and the fields in `needed`.
+fn leave_out_same(sent: &mut Map<String, Value>, current: &Value, needed: &[&str]) {
+    sent.retain(|name, value| {
+        let is_needed = name == "filter_mailrule" || needed.contains(&name.as_str());
+        is_needed || current.get(name) != Some(value)
+    });
+}
+
+/// The same for the entries of a list with a known ID.
+fn leave_out_same_in(sent: &mut Map<String, Value>, current: &Value, list: &str) {
+    let entries = sent.get_mut(list).and_then(Value::as_array_mut);
+    let known = current[list]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    for entry in entries
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        let id = entry.get("id").filter(|id| !id.is_null()).cloned();
+        let old = known
+            .iter()
+            .find(|old| id.is_some() && old.get("id") == id.as_ref());
+        if let Some(old) = old {
+            leave_out_same(entry, old, &["id"]);
+        }
+    }
+}
+
 impl EditableResource for Workflow {
+    const LEAVES_OUT_SAME: bool = true;
+
+    fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
+        leave_out_same_in(sent, current, "triggers");
+        leave_out_same_in(sent, current, "actions");
+    }
+
     fn input(fields: &mut Fields<'_>) -> WorkflowInput {
         let about = "The complete list. An entry with the ID of a trigger changes it, one without \
                      an ID adds one, and a trigger that is not in the list goes away.";
@@ -363,12 +401,24 @@ impl EditableResource for Workflow {
 }
 
 impl EditableResource for WorkflowTrigger {
+    const LEAVES_OUT_SAME: bool = true;
+
+    fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
+        leave_out_same(sent, current, &["type"]);
+    }
+
     fn input(fields: &mut Fields<'_>) -> WorkflowTriggerInput {
         trigger(fields, true)
     }
 }
 
 impl EditableResource for WorkflowAction {
+    const LEAVES_OUT_SAME: bool = true;
+
+    fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
+        leave_out_same(sent, current, &[]);
+    }
+
     fn input(fields: &mut Fields<'_>) -> WorkflowActionInput {
         action(fields)
     }

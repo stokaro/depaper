@@ -46,11 +46,11 @@ Depaper refuses more, where a workflow could never work:
 | `match` with `matching_algorithm` 4 | a regular expression that Depaper can search for |
 | `assign_custom_fields_values` | an object with the IDs of custom fields. The values of the assigned fields must fit their types. An empty text and `null` stand for no value. |
 | `params` | an object, and each value is a text, a number, `true` or `false` |
-| `headers` | an object with names and values that a web request can have |
+| `headers` | an object with names and values that a web request can have, up to 8,000 characters for each header |
 | `passwords` | a list of texts |
 | numbers such as `order` and `schedule_offset_days` | up to 2,147,483,647 |
 
-**What was there before stays.** A workflow from an old installation can have a value that Depaper would refuse, or a filter with a tag that the user does not see. It can still be renamed, turned off and sent back as a whole. Only a new mistake gives 400.
+**What was there before stays.** A workflow from an old installation can have a value that Depaper would refuse, or a filter with a tag that the user does not see. It can still be renamed, turned off and sent back as a whole. A field that comes back as it was read is not touched, also not the spaces around its text. Only a new mistake gives 400. `email` and `webhook` are replaced as a whole, so whoever changes a part of them needs right values in all of it.
 
 ## Passwords and headers
 

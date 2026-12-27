@@ -192,6 +192,12 @@ impl Values {
         self.repeated.is_some()
     }
 
+    /// The fields of a JSON object. A form has only texts, so nobody can compare them.
+    pub fn json_mut(&mut self) -> Option<&mut Map<String, Value>> {
+        let is_json = !self.is_form();
+        is_json.then_some(&mut self.fields)
+    }
+
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.fields.get(name)
     }

@@ -126,6 +126,9 @@ fn in_clear(value: &Value) -> Value {
     format!("{CLEAR}{value}").into()
 }
 
+/// The longest header, with its name. Web servers refuse longer ones.
+const LONGEST_HEADER: usize = 8000;
+
 /// Whether HTTP can send it. A line break in a value would begin another header.
 fn is_header(name: &str, value: &Value) -> bool {
     let is_sign = |sign: u8| sign.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&sign);
@@ -133,7 +136,8 @@ fn is_header(name: &str, value: &Value) -> bool {
         Value::String(text) => !text.chars().any(|sign| sign.is_control() && sign != '\t'),
         value => value.is_number() || value.is_boolean(),
     };
-    !name.is_empty() && name.bytes().all(is_sign) && is_value
+    let length = name.len() + value.as_str().map_or(0, str::len);
+    !name.is_empty() && name.bytes().all(is_sign) && is_value && length <= LONGEST_HEADER
 }
 
 fn close(seal: &Seal, value: &Value, place: &Place) -> Result<Value, Error> {

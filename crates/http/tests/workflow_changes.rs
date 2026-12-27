@@ -580,6 +580,63 @@ async fn an_old_workflow_can_get_another_name() {
     assert_eq!(admin.get(&place).await.ok(), &whole);
 }
 
+/// Nobody could enter these values today, and spaces around a text would go away.
+#[tokio::test]
+async fn an_unchanged_value_stays_as_it_is() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let body = json!({"name": "Old", "triggers": [{"type": 2}], "actions": [
+        {"type": 3, "email": {"subject": "s", "body": "b", "to": "a@example.org"}},
+    ]});
+    let old = admin.create(WORKFLOWS, body).await;
+    server
+        .test
+        .sql(
+            "UPDATE depaper_workflow_triggers SET match_text = ' a ', match_algorithm = 3,
+                 sources = '5', schedule_interval_days = 0, filter_filename = ' *.pdf',
+                 schedule_date_field = 'never';
+             UPDATE depaper_workflow_emails SET subject = '', recipients = ' x ';
+             UPDATE depaper_workflow_actions SET assign_title = ' {{ doc_id }} ';",
+        )
+        .await;
+    let place = path(WORKFLOWS, &old);
+    let read = admin.get(&place).await.ok().clone();
+    assert_eq!(read["triggers"][0]["match"], " a ");
+    let mut whole = read.clone();
+    whole["order"] = json!(7);
+    assert_eq!(admin.send("PUT", &place, whole.clone()).await.ok(), &whole);
+    for (path, part) in [
+        (path(TRIGGERS, &read["triggers"][0]), &read["triggers"][0]),
+        (path(ACTIONS, &read["actions"][0]), &read["actions"][0]),
+    ] {
+        assert_eq!(admin.send("PUT", &path, part.clone()).await.ok(), part);
+    }
+    // Another field of the same trigger does not touch them either.
+    whole["triggers"][0]["filter_path"] = json!("/a/*");
+    assert_eq!(admin.send("PUT", &place, whole.clone()).await.ok(), &whole);
+    // What somebody enters has the usual form.
+    whole["triggers"][0]["match"] = json!(" b ");
+    let answer = admin.send("PUT", &place, whole.clone()).await;
+    assert_eq!(answer.ok()["triggers"][0]["match"], "b");
+    whole["actions"][0]["email"]["include_document"] = json!(true);
+    let answer = admin.send("PUT", &place, whole).await;
+    assert_eq!(wrong(&answer), ["actions.0.email.subject"]);
+}
+
+#[tokio::test]
+async fn a_header_has_a_limit() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    for (length, is_good) in [(7_990, true), (8_000, false)] {
+        let headers = json!({"X-Long-Key": "x".repeat(length)});
+        let webhook = json!({"url": "https://example.org/", "headers": headers});
+        let answer = admin
+            .send("POST", ACTIONS, json!({"type": 4, "webhook": webhook}))
+            .await;
+        assert_eq!(answer.status == 201, is_good, "{length}");
+    }
+}
+
 #[tokio::test]
 async fn each_path_needs_its_own_right() {
     let server = server().await;
