@@ -357,9 +357,11 @@ pub(crate) fn server_problem(state: &State, headers: &HeaderMap, failure: Failur
         Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::PasswordsBusy) => Text::ServerBusy,
         Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::DatabaseAway) => Text::DatabaseAway,
         Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, _) => Text::ServerOverloaded,
-        Failure::Broken(_) | Failure::Refused(StatusCode::INSUFFICIENT_STORAGE, _) => {
-            Text::ServerBroken
-        }
+        Failure::Broken(_)
+        | Failure::Refused(
+            StatusCode::INSUFFICIENT_STORAGE | StatusCode::INTERNAL_SERVER_ERROR,
+            _,
+        ) => Text::ServerBroken,
         _ => Text::FormNotReadable,
     };
     // The status, the other headers and the line in the log stay the same.

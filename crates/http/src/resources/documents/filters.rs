@@ -3,7 +3,7 @@
 use depaper_core::{DatePart, Document, Filter, Order, Related, TextMatch, TimeOf};
 
 use super::search;
-use crate::api::{Filters, names, offsets, times, year};
+use crate::api::{Filters, moment_names, names, year};
 use crate::texts::Text;
 
 pub(super) const ORDERS: &[(&str, Order<Document>)] = &[
@@ -214,36 +214,12 @@ fn numbers_and_dates(filters: &mut Filters<'_, Document>) {
     filters.day_limits(limit_names!("created"), Document::created);
     filters.day_limits(limit_names!("created__date"), Document::created);
 
-    // The time zone of the server decides which day it was.
-    let zone = filters.zone();
-    for (what, time, [of_year, of_month, of_day], limits, day_limits) in [
-        (
-            "import",
-            TimeOf::Import,
-            names!("added": "year", "month", "day"),
-            limit_names!("added"),
-            limit_names!("added__date"),
-        ),
-        (
-            "last change",
-            TimeOf::LastChange,
-            names!("modified": "year", "month", "day"),
-            limit_names!("modified"),
-            limit_names!("modified__date"),
-        ),
+    for (what, names, time) in [
+        ("import", moment_names!("added"), TimeOf::Import),
+        ("last change", moment_names!("modified"), TimeOf::LastChange),
     ] {
-        filters.number(of_year, format!("The year of the {what}"), |number| {
-            Document::at(time, times(year(number), zone))
-        });
-        filters.number(of_month, format!("The month of the {what}"), |month| {
-            Document::at_part(time, DatePart::Month, month, offsets(zone))
-        });
-        let text = format!("The day of the month of the {what}");
-        filters.number(of_day, text, |day| {
-            Document::at_part(time, DatePart::Day, day, offsets(zone))
-        });
-        filters.time_limits(limits, |limits| Document::at(time, limits));
-        filters.day_limits(day_limits, |days| Document::at(time, times(days, zone)));
+        let at_part = |part, value, offsets| Document::at_part(time, part, value, offsets);
+        filters.moment(what, names, |limits| Document::at(time, limits), at_part);
     }
 }
 

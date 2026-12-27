@@ -549,6 +549,8 @@ export interface Messages {
   'history-private-field': undefined;
   'history-note-added': undefined;
   'history-note-deleted': undefined;
+  'history-share-link-added': undefined;
+  'history-share-link-deleted': undefined;
   'history-version-added': undefined;
   'history-version-deleted': undefined;
   'history-version-label': undefined;

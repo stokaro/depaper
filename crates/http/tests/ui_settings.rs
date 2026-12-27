@@ -95,6 +95,7 @@ async fn the_values_of_the_server_win() {
         "auditlog_enabled": false,
         "update_checking": { "enabled": true, "backend_setting": true },
         "email_enabled": false,
+        "public_address": null,
         "remote_ocr": { "configured": false, "mode": "always" },
         "ai_enabled": false,
     });

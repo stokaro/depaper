@@ -120,6 +120,20 @@ pub async fn waiting_workflows(archive: &Archive) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Says after a takeover which links somebody could miss. Depaper gives a visitor
+/// no more than the creator of the link can open.
+pub async fn share_links(archive: &Archive) -> anyhow::Result<()> {
+    let (stopped, all) = archive.stopped_share_links().await?;
+    if stopped > 0 {
+        tracing::warn!(
+            "new with Depaper: {stopped} of {all} share links do not work, because the account of \
+             the creator is gone or inactive, or cannot open the document. They work again when \
+             the account can. docs/migration.md says how to find them"
+        );
+    }
+    Ok(())
+}
+
 /// Checks the folders with the rights of this process, so it must be the user of
 /// the server.
 pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Findings) {

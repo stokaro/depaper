@@ -28,7 +28,7 @@ Who does not need the trash can hide it from the navigation, in the settings und
 | `POST /api/trash/` with `{"action": "empty", "documents": [15]}` | removes them **for good**. Nobody can undo this. |
 | `POST /api/trash/` with `{"action": "empty"}` | removes everything that the user sees in the trash |
 
-- A document in the trash is missing in lists, searches and counts, and its share links do not work. It keeps its number, its tags, notes, values and files, and it still counts as a [duplicate](imports.md#the-same-file-again).
+- A document in the trash is missing in lists, searches and counts, and its [share links](share-links.md) do not work. It keeps its number, its tags, notes, values and files, and it still counts as a [duplicate](imports.md#the-same-file-again).
 - After a restore, everything is as before, also the time of the last change. If the file of a document is lost or somebody has replaced it, the document comes back too, and shows what each document with a lost file shows.
 - A version that was deleted alone is an entry of its own. It goes back to its document. While the document is in the trash too, the version has no entry, and cannot be restored alone. When the document comes back, such a version stays in the trash.
 - With one wrong ID in the list, or one that is there twice, nothing happens at all. An empty list of documents changes nothing.

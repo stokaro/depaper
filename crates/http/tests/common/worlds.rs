@@ -442,8 +442,9 @@ impl Table {
         // a table that connects two kinds, this is the first one.
         let is_first = !self.has("id") && self.columns[0].name == column.name;
         let is_part = self.has("id") && column.is_required;
-        // Somebody else can share a document that a reader sees.
-        let is_shared = self.name == "depaper_share_links" && HIDDEN.contains(&id);
+        // Somebody else can share a document that a reader sees. Only somebody who may
+        // change the document learns about it.
+        let is_shared = self.name == "depaper_share_links" && id == HIDDEN[1];
         if (is_first || is_part) && !is_shared {
             return id.to_string();
         }

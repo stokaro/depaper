@@ -185,6 +185,15 @@ Depaper takes the history over and goes on with it. `PAPERLESS_AUDIT_LOG_ENABLED
 
 A script that expects a name in each entry can use the account of a superuser.
 
+## Share links
+
+The links of paperless-ngx keep their addresses and go on working, with two differences:
+
+- **A link works only as long as its creator can open the document.** It stops when the account is deactivated or deleted, or loses the right to see the document. The log of the takeover says how many links this is about. `GET /api/share_links/?link_details=true` as a superuser lists them with the state `creator_without_right`. Give the account the right again, or make a new link.
+- **A link for the original shows the newest version** of the document, and not its first file.
+
+[Share links](share-links.md) has all rules.
+
 ## Notes on documents
 
 All notes are there after the takeover, also those of a single version. `PUT` and `PATCH` for notes answer with the status 405 instead of 403, because nobody can change a note.

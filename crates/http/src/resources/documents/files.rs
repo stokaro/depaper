@@ -8,7 +8,7 @@ use axum::extract;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use depaper_core::{
-    Action, FileCheck, Kind, Location, NotOpened, OpenedFile, Right, StoredVersion,
+    Action, Actor, FileCheck, Kind, Location, NotOpened, OpenedFile, Right, StoredVersion,
 };
 use depaper_storage::{Error, Folder, Refusal};
 
@@ -17,8 +17,8 @@ use crate::api::{
     Validators, blocking, digits, disposition, mark_of,
 };
 use crate::notices::escaped;
-use crate::redirect;
 use crate::texts::Text;
+use crate::{State, redirect};
 
 pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
     let permission = Permission::Always(Right::To(Action::View, Kind::Document));
@@ -86,21 +86,20 @@ async fn version(call: &Call) -> Result<StoredVersion, Failure> {
 
 /// Opens the original or the archive file, also while it gets another name. The
 /// version has the present names afterward.
-pub(super) async fn open(
-    call: &Call,
+pub(crate) async fn open(
+    state: &State,
+    actor: &Actor,
     version: &mut StoredVersion,
     folder: Folder,
 ) -> Result<OpenedFile, Failure> {
-    let state = &call.request.state;
-    let opened = state
-        .archive
-        .open_version(&call.actor, &state.media, version, folder);
+    let archive = &state.archive;
+    let opened = archive.open_version(actor, &state.media, version, folder);
     let opened = opened.await.map_err(|reason| match reason {
         NotOpened::Lost => lost(version),
         NotOpened::Storage(error) => missing(version, &error),
         NotOpened::Archive(error) => error.into(),
     })?;
-    note(call, version, folder, &opened.path, &opened.check).await;
+    note(state, version, folder, &opened.path, &opened.check).await;
     if opened.check == FileCheck::Other {
         let path = state.media.folder(folder).join(&opened.path);
         return Err(another(version, folder, &path, opened.metadata.len()));
@@ -117,7 +116,8 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
         Some(_) if !wants_original => Folder::ArchiveFiles,
         _ => Folder::Originals,
     };
-    let opened = open(&call, &mut version, folder).await?;
+    let state = &call.request.state;
+    let opened = open(state, &call.actor, &mut version, folder).await?;
     let (media_type, checksum) = match folder {
         // An archive file without a checksum comes from an old database.
         Folder::ArchiveFiles => (
@@ -132,16 +132,12 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
     });
     let name = match wants_path && !version.has_hidden_name() {
         true => opened.path,
-        false => {
-            let extension = Path::new(&opened.path).extension().unwrap_or_default();
-            version.file_name(&extension.to_string_lossy())
-        }
+        false => name_of(&version, &opened),
     };
     let file = ToSend {
         media_type: match (usage, media_type) {
-            // A browser would save a table and not show it.
-            (Use::Show, "text/csv" | "application/csv") => "text/plain",
-            (_, media_type) => media_type,
+            (Use::Show, media_type) => shown_as(media_type),
+            (Use::Save, media_type) => media_type,
         },
         disposition: disposition(usage, &name),
         checksum,
@@ -149,6 +145,20 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
         is_kept: usage == Use::Show,
     };
     Ok(file.send(&call, &version, Content::Open(opened.file), opened.metadata))
+}
+
+/// The name for a client, with the extension of the stored file.
+pub(crate) fn name_of(version: &StoredVersion, opened: &OpenedFile) -> String {
+    let extension = Path::new(&opened.path).extension().unwrap_or_default();
+    version.file_name(&extension.to_string_lossy())
+}
+
+/// The type for a file that a browser shall show. It would save a table.
+pub(crate) fn shown_as(media_type: &str) -> &str {
+    match media_type {
+        "text/csv" | "application/csv" => "text/plain",
+        media_type => media_type,
+    }
 }
 
 async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
@@ -169,7 +179,7 @@ async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
             check = FileCheck::Known;
         }
     }
-    note(&call, &version, folder, &path, &check).await;
+    note(&call.request.state, &version, folder, &path, &check).await;
     if check == FileCheck::Other {
         let path = call.request.state.media.folder(folder).join(&path);
         return Err(another(&version, folder, &path, loaded.metadata.len()));
@@ -220,8 +230,13 @@ impl ToSend<'_> {
 }
 
 /// Notes what a look at a file has found.
-async fn note(call: &Call, version: &StoredVersion, folder: Folder, path: &str, check: &FileCheck) {
-    let state = &call.request.state;
+async fn note(
+    state: &State,
+    version: &StoredVersion,
+    folder: Folder,
+    path: &str,
+    check: &FileCheck,
+) {
     if let Err(error) = state.archive.note_check(version, folder, check).await {
         let path = state.media.folder(folder).join(path);
         tracing::warn!(
