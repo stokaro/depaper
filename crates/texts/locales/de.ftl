@@ -320,6 +320,11 @@ group-name-taken = Eine andere Gruppe hat diesen Namen.
 wrong-user-name = Ein Name hat höchstens 150 Zeichen: Buchstaben, Ziffern und @ . + - _
 last-superuser = Das ist der einzige aktive Superuser. Machen Sie zuerst ein anderes Konto zum Superuser.
 user-has-objects = Diesem Benutzer gehören Objekte: { $objects }. Auch Dokumente im Papierkorb zählen. Ohne Eigentümer könnten andere Benutzer sie sehen. Geben Sie sie zuerst jemand anderem, oder behalten Sie das Konto und schalten Sie es aus.
+user-gets-documents =
+    { $count ->
+        [one] Ein Workflow gibt diesem Benutzer Dokumente. Ohne den Benutzer hätten neue Dokumente keinen Eigentümer, und andere Benutzer könnten sie sehen. Ändern Sie zuerst den Workflow, oder behalten Sie das Konto und schalten Sie es aus. Auch ein ausgeschalteter Workflow zählt.
+       *[other] { $count } Workflows geben diesem Benutzer Dokumente. Ohne den Benutzer hätten neue Dokumente keinen Eigentümer, und andere Benutzer könnten sie sehen. Ändern Sie zuerst die Workflows, oder behalten Sie das Konto und schalten Sie es aus. Auch ausgeschaltete Workflows zählen.
+    }
 owned-objects =
     { $kind ->
         [correspondent] Korrespondenten ({ $count })
@@ -578,6 +583,11 @@ unreadable-pages =
        *[other] Die Datei nennt { $said } Seiten, aber nur { $found } davon sind lesbar.
     }
 missing-not-known = Depaper konnte nicht prüfen, ob das Dokument alle Wörter der Datei hat.
+missing-workflows =
+    { $count ->
+        [one] Ein Workflow ist nicht gelaufen, weil niemand sagen kann, ob seine Regel für den Text auf dieses Dokument passt. Prüfen Sie den Eigentümer und die Berechtigungen des Dokuments. Das Protokoll des Servers nennt den Workflow.
+       *[other] { $count } Workflows sind nicht gelaufen, weil niemand sagen kann, ob ihre Regeln für den Text auf dieses Dokument passen. Prüfen Sie den Eigentümer und die Berechtigungen des Dokuments. Das Protokoll des Servers nennt die Workflows.
+    }
 missing-other = Depaper konnte nicht die ganze Datei lesen, deshalb kann etwas fehlen oder anders aussehen. Vergleichen Sie die Seiten mit dem Original.
 only-text-comments = Die Kommentare stehen nur im Text und nicht auf den Seiten.
 only-text-notes = Die Notizen stehen nur im Text und nicht auf den Seiten.

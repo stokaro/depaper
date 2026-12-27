@@ -191,6 +191,7 @@ on_every_system! {
                 step: ImportStep::ParsingDocument,
                 document_id: None,
                 audience: audience.clone(),
+                sender: None,
             })]
         };
         for browser in [&mut owner, &mut root, &mut friend, &mut member] {
@@ -222,6 +223,7 @@ on_every_system! {
                 step: ImportStep::Finished,
                 document_id: id,
                 audience: audience.clone(),
+                sender: None,
             })]
         };
         // Anna has sent the file, and somebody has given the document to Ben.
@@ -231,6 +233,19 @@ on_every_system! {
         assert_eq!(ben.heard(&test).await, end(Some(id), &of_ben));
         let of_anna = audience(Some(anna.user), &[], &[]);
         assert_eq!(anna.heard(&test).await, end(None, &of_anna));
+
+        // A workflow can decide it before the document is there. Anna still hears each step,
+        // and not who gets the document.
+        for (step, document) in [("parsing_document", None), ("finished", Some(id))] {
+            let mut message = progress(step, document, &of_ben);
+            message["sender"] = json!(anna.user);
+            tell(&test, message).await;
+            let [LiveMessage::Import(heard)] = &anna.heard(&test).await[..] else {
+                panic!("not one message");
+            };
+            assert_eq!((heard.document_id, &heard.audience), (None, &of_anna), "{step}");
+            assert_eq!(ben.heard(&test).await.len(), 1);
+        }
 
         // A document that is not there is no secret for its sender either.
         tell(&test, progress("finished", Some(987_654), &at_the_import)).await;

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Order, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Func, Order, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_texts::Text;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -488,6 +488,19 @@ pub(crate) async fn before_deletion_of_user(
     }
     if !objects.is_empty() {
         return Err(Problems::one("error", Text::UserHasObjects { objects }).into());
+    }
+
+    // Without the user, the action would give the next documents to nobody. Whoever turns a
+    // workflow on again does not see that either.
+    let workflows = Query::select()
+        .expr(Func::count_distinct(Expr::col(Alias::new("action_id"))))
+        .from(Alias::new("depaper_workflow_action_objects"))
+        .and_where(Expr::col(Alias::new("role")).eq("assign_owner"))
+        .and_where(Expr::col(Alias::new("object_id")).eq(user))
+        .take();
+    let (count,): (i64,) = connection.fetch_one(&workflows).await?;
+    if count > 0 {
+        return Err(Problems::one("error", Text::UserGetsDocuments { count }).into());
     }
 
     if let Some((superuser,)) = superuser {

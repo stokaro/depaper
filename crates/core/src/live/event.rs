@@ -46,6 +46,10 @@ pub struct ImportProgress {
     pub document_id: Option<i64>,
     /// Who will see the document.
     pub audience: Audience,
+    /// Who has sent the file, if somebody else gets the document. This user hears how the
+    /// import goes on too, and nothing about the others.
+    #[serde(default)]
+    pub sender: Option<i64>,
 }
 
 /// The owner of a document, and the users and groups who may see it besides.

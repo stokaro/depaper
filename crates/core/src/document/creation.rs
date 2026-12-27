@@ -8,11 +8,15 @@ use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 
 use super::CustomValue;
-use super::change::{DocumentInput, NumberProblem, change_document, problem_of_number, write_text};
-use super::custom_field::{self, Definition, Linked, NewValues, Values, hold_fields};
+use super::change::{
+    DocumentInput, NumberProblem, change_document, move_into_trash, problem_of_number, write_text,
+};
+use super::custom_field::{self, Definition, Linked, NewValues, Values, hold_fields, read_fields};
 use crate::history::{CREATE, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, existing};
+use crate::tree::Tree;
+use crate::workflow::run::{self, Event, Subject};
 use crate::{
     Access, Actor, Date, Error, Grants, Kind, SharingInput, Tag, history, moves, now, search,
     sharing,
@@ -34,6 +38,112 @@ pub(crate) struct NewDocument {
     pub custom_fields: Vec<(i64, Value)>,
     pub grants: Grants,
     pub file: NewFile,
+    pub owner: NewOwner,
+    /// The workflows that ran for it already. What they did is in the other values.
+    pub runs: Vec<(i64, Event)>,
+    /// Whether `tags` has the inbox tags. A workflow can have removed them, and then they
+    /// must not come back.
+    pub has_inbox_tags: bool,
+    pub goes_to_trash: bool,
+    /// See [`Outcome::unanswered`](run::Outcome::unanswered).
+    pub unanswered: usize,
+}
+
+/// Who gets a new document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum NewOwner {
+    /// The user whose task creates it.
+    #[default]
+    OfTask,
+    /// A workflow has decided it. Without a user, everybody can see the document.
+    Chosen(Option<i64>),
+}
+
+impl NewOwner {
+    pub fn or(self, of_task: Option<i64>) -> Option<i64> {
+        match self {
+            Self::OfTask => of_task,
+            Self::Chosen(owner) => owner,
+        }
+    }
+}
+
+impl NewDocument {
+    /// A copy without the text, which can be long.
+    pub fn without_text(&mut self) -> Self {
+        let text = std::mem::take(&mut self.file.text);
+        let copy = self.clone();
+        self.file.text = text;
+        copy
+    }
+
+    /// Forgets everything since [`Self::without_text`].
+    pub fn go_back_to(&mut self, before: &Self) {
+        let text = std::mem::take(&mut self.file.text);
+        *self = before.clone();
+        self.file.text = text;
+    }
+
+    /// The document as the workflows see it, with the inbox tags.
+    pub async fn subject(
+        &self,
+        connection: &mut Connection,
+        owner: Option<i64>,
+    ) -> Result<Subject, Error> {
+        let mut tags = existing_of(connection, Kind::Tag, &self.tags).await?;
+        if !self.has_inbox_tags {
+            tags.extend(inbox_tags_for(connection, owner).await?);
+        }
+        let tree = Actor::system().visible(Kind::Tag);
+        let tree = Tree::read(connection, tree, Kind::Tag).await?;
+        let mut subject = Subject {
+            correspondent: self.correspondent_id,
+            document_type: self.document_type_id,
+            storage_path: self.storage_path_id,
+            fields: read_values(connection, &self.custom_fields).await?,
+            owner,
+            grants: self.grants.clone(),
+            ..Subject::default()
+        };
+        subject.add_tags(&tree, &tags);
+        Ok(subject)
+    }
+
+    /// Takes over what the workflows have made of [`Self::subject`].
+    pub fn become_subject(&mut self, subject: Subject, owner: Option<i64>) {
+        self.correspondent_id = subject.correspondent;
+        self.document_type_id = subject.document_type;
+        self.storage_path_id = subject.storage_path;
+        self.tags = subject.tags;
+        self.has_inbox_tags = true;
+        self.custom_fields = in_api_form(subject.fields);
+        self.grants = subject.grants;
+        if subject.owner != owner {
+            self.owner = NewOwner::Chosen(subject.owner);
+        }
+    }
+}
+
+/// The values of custom fields, without the fields that are gone. A value that does not fit
+/// any more is none.
+pub(crate) async fn read_values(
+    connection: &mut Connection,
+    values: &[(i64, Value)],
+) -> Result<Vec<(i64, Option<CustomValue>)>, Error> {
+    let ids: Vec<_> = values.iter().map(|(id, _)| *id).collect();
+    let fields = read_fields(connection, &ids).await?;
+    let values = values.iter().filter_map(|(id, value)| {
+        let value = fields.get(id)?.read(value).unwrap_or_default();
+        Some((*id, value))
+    });
+    Ok(values.collect())
+}
+
+/// The opposite of [`read_values`].
+pub(crate) fn in_api_form(values: Vec<(i64, Option<CustomValue>)>) -> Vec<(i64, Value)> {
+    let values = values.into_iter();
+    let values = values.map(|(id, value)| (id, value.map_or(Value::Null, |value| value.json())));
+    values.collect()
 }
 
 #[derive(Clone, Debug)]
@@ -142,8 +252,10 @@ pub(crate) async fn create_document(
     if values.as_object().is_some_and(|values| !values.is_empty()) {
         history::record(change, UPDATE, new.id, new.id, &values).await?;
     }
-    let inbox = inbox_tags_for(change.connection, owner).await?;
-    add_tags(change, new.id, &inbox).await?;
+    if !new.has_inbox_tags {
+        let inbox = inbox_tags_for(change.connection, owner).await?;
+        add_tags(change, new.id, &inbox).await?;
+    }
     if new.grants != Grants::default() {
         sharing::copy(change.connection, Kind::Document, new.id, &new.grants).await?;
     }
@@ -153,6 +265,10 @@ pub(crate) async fn create_document(
     moves::mark(change.connection, &[new.id]).await?;
     let this = Query::select().expr(Expr::val(new.id)).take();
     search::update_later(change.connection, this).await?;
+    run::store(change.connection, new.id, &new.runs).await?;
+    if new.goes_to_trash {
+        move_into_trash(change.connection, &[new.id]).await?;
+    }
     Ok(Ok(()))
 }
 

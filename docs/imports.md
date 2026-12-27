@@ -493,7 +493,7 @@ let task_id = imports.add(&Actor::system(), import).await?;
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
 - **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.
 
-A step that changes values during the import, such as the [rules of tags](matching.md#how-it-works) or a workflow ([#129](https://github.com/stokaro/depaper/issues/129)), belongs into `import` in [`work.rs`](../crates/core/src/import/work.rs), before the files are stored. `tell` in the same file says to open pages that a step begins, see [live-connection.md](live-connection.md). Keep slow work out of the last transaction, because all imports wait for each other there.
+A step that changes values during the import, such as the [rules of tags](matching.md#how-it-works) or a [workflow](workflows.md#when-they-run), belongs into `import` in [`work.rs`](../crates/core/src/import/work.rs), before the files are stored. `tell` in the same file says to open pages that a step begins, see [live-connection.md](live-connection.md). Keep slow work out of the last transaction, because all imports wait for each other there.
 
 ## Another kind of background work
 

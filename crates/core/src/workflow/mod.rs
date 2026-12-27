@@ -1,11 +1,12 @@
-//! Workflows: at some events, they change documents that fit their filters. Depaper
-//! keeps them and does not run them yet (#128).
+//! Workflows: at some events, they change documents that fit their filters. [`run`] has the
+//! events and the actions that work.
 
 mod action;
 mod change;
 mod deletion;
 mod input;
 mod references;
+pub(crate) mod run;
 mod secrets;
 mod titles;
 mod trigger;
@@ -108,13 +109,25 @@ fn may_change_workflows(actor: &Actor) -> bool {
 }
 
 impl Archive {
-    /// How many workflows wait until Depaper can run them.
-    pub async fn enabled_workflows(&self) -> Result<i64, Error> {
-        let table = Kind::Workflow.place().table;
+    /// How many of the workflows that are turned on have an event or an action that Depaper
+    /// does not have yet.
+    pub async fn waiting_workflows(&self) -> Result<i64, Error> {
+        let with = |part: Kind, built: &[i32]| {
+            let workflows = Query::select()
+                .column(Alias::new("workflow_id"))
+                .from(Alias::new(part.place().table))
+                .and_where(Expr::col(Alias::new("kind")).is_not_in(built.iter().copied()))
+                .and_where(Expr::col(Alias::new("workflow_id")).is_not_null())
+                .take();
+            Expr::col(Alias::new("id")).in_subquery(workflows)
+        };
+        let waits =
+            with(Kind::WorkflowTrigger, &run::EVENTS).or(with(Kind::WorkflowAction, &run::ACTIONS));
         let count = Query::select()
             .expr(Expr::col(Alias::new("id")).count())
-            .from(Alias::new(table))
+            .from(Alias::new(Kind::Workflow.place().table))
             .and_where(Expr::col(Alias::new("is_enabled")).eq(true))
+            .and_where(waits)
             .take();
         let mut connection = self.database().connection().await?;
         let (count,): (i64,) = connection.fetch_one(&count).await?;

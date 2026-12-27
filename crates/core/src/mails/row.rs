@@ -14,6 +14,7 @@ use depaper_database::sea_query::{
 };
 use depaper_database::{Connection, Error as DatabaseError, FromRow};
 use depaper_tasks::Task;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -103,10 +104,24 @@ pub(super) fn about_lost(files: &[String]) -> Option<String> {
 /// How the import of one file has ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FileEnd<'a> {
-    /// The archive has the content, as a new document or as one from before. The text is
-    /// its checksum.
-    Stored(&'a str),
+    /// The archive has the content, as a new document or as one from before.
+    Stored(&'a StoredFile),
     Failed(&'a str),
+}
+
+/// What shows later that the archive still has a file of a mail.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum StoredFile {
+    /// The checksum. The owner of the rule must see a document that has it.
+    Seen(String),
+    /// A workflow of the import has given the new document to this user. The owner of the
+    /// rule does not have to see it, as long as nobody has given it to somebody else.
+    Given {
+        checksum: String,
+        document: i64,
+        owner: i64,
+    },
 }
 
 #[derive(FromRow)]
@@ -121,12 +136,6 @@ struct Row {
     lost_files: Option<String>,
     stored_files: Option<String>,
     error: Option<String>,
-}
-
-impl Row {
-    fn stored_files(&self) -> Vec<String> {
-        list(self.stored_files.as_deref())
-    }
 }
 
 /// Makes certain that the rule still reads this mailbox, until the end of the
@@ -329,9 +338,9 @@ pub(crate) async fn settle(
         (None, FileEnd::Failed(words)) => Some(words.to_owned()),
         (None, FileEnd::Stored(_)) => None,
     };
-    let mut stored: Vec<String> = row.stored_files();
-    if let FileEnd::Stored(checksum) = end {
-        stored.push(checksum.to_owned());
+    let mut stored: Vec<StoredFile> = list(row.stored_files.as_deref());
+    if let FileEnd::Stored(file) = end {
+        stored.push(file.clone());
     }
     if left.is_empty()
         && let Some(error) = &error
@@ -487,8 +496,8 @@ fn json(list: &impl Serialize) -> String {
     serde_json::to_string(list).expect("a list is JSON")
 }
 
-/// A list of texts from the database.
-pub(super) fn list(json: Option<&str>) -> Vec<String> {
+/// A list from the database.
+pub(super) fn list<T: DeserializeOwned>(json: Option<&str>) -> Vec<T> {
     json.and_then(|json| serde_json::from_str(json).ok())
         .unwrap_or_default()
 }

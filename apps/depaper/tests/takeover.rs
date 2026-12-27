@@ -277,8 +277,9 @@ on_every_old_system! {
         let server = serve(&old);
         let (first, _) = server.read_until("the passwords and headers of 2 workflow actions are encrypted");
         assert!(first.contains("workflows that are turned on: 1."), "{first}");
-        server.wait_for("workflows that are turned on: 1.");
-        let address = server.wait_for("listening on ");
+        let (start, address) = server.read_until("listening on ");
+        // Depaper has everything that this workflow needs.
+        assert!(!start.contains("workflows with an event"), "{start}");
         let mut compared = 0;
         for (request, expected) in &answers {
             let (user, path) = request.split_once(' ').unwrap();
