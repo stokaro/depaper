@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, body, RequestError } from '../api/client.ts';
-import { isAway } from '../api/failure.ts';
 import type { components } from '../api/schema.ts';
 import { detailsOf } from '../attributes/kinds.ts';
 import { notify } from '../notices/store.ts';
@@ -36,6 +35,9 @@ export interface MailDialogProps {
 }
 
 /** Why the mail did not leave, in the words of the server where it has some. */
+// A response can also end in the middle of the JSON after the server sent the mail.
+const unconfirmed = (error: unknown) => !(error instanceof RequestError) || error.kind === 'away';
+
 function reasonOf(error: unknown, text: Translate): string {
   if (error instanceof RequestError && error.status === 429 && error.wait)
     return text('mail-too-often', { minutes: Math.ceil(error.wait / 60) });
@@ -93,7 +95,7 @@ function OpenDialog({ ids, count, change, onClose, onFocusLost }: MailDialogProp
       // A server error can quote a private address. Keep only the outcome after closing.
       notify({
         kind: 'alarm',
-        text: isAway(error) ? text('mail-open') : text('mail-failed', { count: documents.length }),
+        text: unconfirmed(error) ? text('mail-open') : text('mail-failed', { count: documents.length }),
       });
     },
     onSettled: () => {
@@ -199,7 +201,7 @@ function OpenDialog({ ids, count, change, onClose, onFocusLost }: MailDialogProp
       {isPending && <Message kind="info">{text('mail-wait')}</Message>}
       {error &&
         !isAtField &&
-        (isAway(error) ? (
+        (unconfirmed(error) ? (
           <Message kind="alarm">{text('mail-open')}</Message>
         ) : error instanceof RequestError && error.kind === 'signed-out' ? (
           <Failure error={error} />

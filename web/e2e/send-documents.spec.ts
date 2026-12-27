@@ -238,7 +238,23 @@ test.describe('a mail that does not leave', () => {
     await expect(field(dialog, 'To')).toHaveValue('away@example.org');
   });
 
-  for (const address of ['ada@example.org', 'bad-private-address']) {
+  test('an incomplete reply after sending warns about a second copy', async ({ page }) => {
+    await page.route('**/api/documents/email/', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{' }),
+    );
+    await openForDocument(page, 101);
+    const dialog = writing(page);
+    await write(dialog, 'ada@example.org');
+    await button(dialog, 'Send').click();
+    await expect(dialog.getByRole('alert')).toContainText('may send a second copy');
+    await expect(field(dialog, 'To')).toHaveValue('ada@example.org');
+  });
+
+  for (const [address, result] of [
+    ['ada@example.org', 'document is sent'],
+    ['bad-private-address', 'document was not sent'],
+    ['incomplete@example.org', 'may send a second copy'],
+  ] as const) {
     test(`the notification list gets the result for ${address} without the address`, async ({ page }) => {
       let release = () => {};
       const wait = new Promise<void>((done) => {
@@ -246,6 +262,10 @@ test.describe('a mail that does not leave', () => {
       });
       await page.route('**/api/documents/email/', async (route) => {
         await wait;
+        if (address === 'incomplete@example.org') {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
+          return;
+        }
         await route.continue();
       });
       await openForDocument(page, 101);
@@ -260,7 +280,7 @@ test.describe('a mail that does not leave', () => {
       } finally {
         release();
       }
-      await expect(list).toContainText(address.includes('@') ? 'document is sent' : 'document was not sent');
+      await expect(list).toContainText(result);
       await expect(list).not.toContainText(address);
     });
   }
