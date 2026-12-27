@@ -77,6 +77,34 @@ test.describe('the page', () => {
     await expect(page.getByText(/^No name contains/)).toBeVisible();
   });
 
+  test('opens exactly the documents with a field, also where it is empty', async ({ page }) => {
+    const id = await selection(page, 'State', ['Open', 'Paid']);
+    await give(page, 101, id, 'open');
+    await give(page, 102, id, null);
+    await page.goto(address);
+    await row(page, 'State')
+      .getByRole('link', { name: /2\W* documents/ })
+      .click();
+    await expect(page).toHaveURL(/\/documents\?custom_field_query=/);
+    await expect(page.locator('[data-document]')).toHaveCount(2);
+    for (const document of [101, 102])
+      await expect(page.locator(`[data-document="${document}"]`)).toBeVisible();
+  });
+
+  test('has no way to the documents for a field without any, and for a user who may not see them', async ({
+    page,
+  }) => {
+    const id = await selection(page, 'State', ['Open']);
+    await page.goto(address);
+    await expect(row(page, 'State')).toContainText(/0/);
+    await expect(row(page, 'State').getByRole('link')).toHaveCount(0);
+    await give(page, 101, id, 'open');
+    await asUser(page, { permissions: ['view_uisettings', 'view_customfield'] });
+    await page.reload();
+    await expect(row(page, 'State')).toContainText(/1/);
+    await expect(row(page, 'State').getByRole('link')).toHaveCount(0);
+  });
+
   test('shows only what the user may do', async ({ page }) => {
     await asUser(page, { permissions: ['view_uisettings', 'view_customfield'] });
     await page.goto(address);
@@ -111,6 +139,15 @@ test.describe('the page', () => {
     await page.getByRole('navigation').getByRole('link', { name: 'Documents', exact: true }).click();
     await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
     await expect(column).toHaveCount(0);
+  });
+
+  test('counts the documents again before it asks about a field', async ({ page }) => {
+    const id = await selection(page, 'State', ['Open']);
+    await page.goto(address);
+    await expect(row(page, 'State')).toContainText(/0/);
+    for (const document of [101, 102]) await give(page, document, id, 'open');
+    await button(row(page, 'State'), /^Delete/).click();
+    await expect(question(page, 'Delete for good?')).toContainText(/with its values in \W*2\W* documents/);
   });
 
   test('says so when there is no field', async ({ page }) => {
@@ -150,6 +187,26 @@ test.describe('a new field', () => {
     const { extra_data } = results.find(({ name }: CustomField) => name === 'Room');
     expect(extra_data.select_options.map(({ label }: { label: string }) => label)).toEqual(names);
     expect(new Set(extra_data.select_options.map(({ id }: { id: string }) => id)).size).toBe(9);
+  });
+
+  test('is created once, also when two presses come before the page shows the first', async ({ page }) => {
+    let created = 0;
+    await page.route('**/api/custom_fields/', async (route) => {
+      if (route.request().method() === 'POST') created += 1;
+      await route.continue();
+    });
+    await page.goto(address);
+    await button(page, 'New custom field').click();
+    await named(dialog(page)).fill('Room');
+    await dialog(page)
+      .locator('form')
+      .evaluate((form: HTMLFormElement) => {
+        form.requestSubmit();
+        form.requestSubmit();
+      });
+    await expect(notice(page, /^Created: \W*Room/)).toBeVisible();
+    await expect(row(page, 'Room')).toBeVisible();
+    expect(created).toBe(1);
   });
 
   test('takes several pasted lines as several choices', async ({ page }) => {
@@ -278,7 +335,7 @@ test.describe('a field that exists', () => {
     await button(dialog(page), /^Remove the choice \W*Open/).click();
     const asked = dialog(page).getByRole('group', { name: 'Remove this choice?' });
     await expect(asked).toBeFocused();
-    await expect(asked).toContainText(/Every document with the choice “\W*Open\W*” loses this value/);
+    await expect(asked).toContainText(/1\W* document has the choice “\W*Open\W*” and loses this value/);
     // Escape is for the question, and the entries of the dialog stay.
     await page.keyboard.press('Escape');
     await expect(asked).toHaveCount(0);
@@ -299,6 +356,32 @@ test.describe('a field that exists', () => {
       { extra_data: { select_options: [{ id: 'paid', label: 'Paid' }] }, removed_options: ['open'] },
     ]);
     expect(await valuesOf(page, 101)).toEqual([{ field: id, value: null }]);
+  });
+
+  test('names the least number of documents to a user who does not see all of them', async ({ page }) => {
+    const id = await selection(page, 'State', ['Open', 'Paid']);
+    for (const document of [101, 102]) await give(page, document, id, 'open');
+    const permissions = ['view_uisettings', 'view_document', 'view_customfield', 'change_customfield'];
+    await asUser(page, { permissions });
+    await edit(page, 'State');
+    await button(dialog(page), /^Remove the choice \W*Open/).click();
+    const asked = dialog(page).getByRole('group', { name: 'Remove this choice?' });
+    await expect(asked).toContainText(/At least \W*2\W* documents have the choice “\W*Open/);
+  });
+
+  test.describe('on a server that cannot count', () => {
+    test.use({ expectedMessages: [/status of 500/] });
+
+    test('asks about a choice without the number', async ({ page }) => {
+      await selection(page, 'State', ['Open', 'Paid']);
+      await edit(page, 'State');
+      await page.route(/\/api\/documents\/\?/, (route) => route.fulfill({ status: 500 }));
+      await button(dialog(page), /^Remove the choice \W*Open/).click();
+      const asked = dialog(page).getByRole('group', { name: 'Remove this choice?' });
+      await expect(asked).toContainText(/Every document with the choice “\W*Open\W*” loses this value/);
+      await button(asked, 'Remove the choice').click();
+      await expect(choice(page, 1)).toHaveValue('Paid');
+    });
   });
 
   test('can have another order, with the keys too', async ({ page }) => {
@@ -406,6 +489,27 @@ test.describe('somebody else', () => {
     expect(await valuesOf(page, 101)).toEqual([{ field: id, value: 'late' }]);
   });
 
+  test('changes the choices again and again, and the user reads that in plain words', async ({ page }) => {
+    const id = await selection(page, 'State', ['Open', 'Paid']);
+    const sent = changes(page);
+    await edit(page, 'State');
+    let isBusy = true;
+    await page.route(`**/api/custom_fields/${id}/`, (route) =>
+      isBusy && route.request().method() === 'PATCH'
+        ? route.fulfill({ status: 409, json: { detail: 'Read `removed_options` again.' } })
+        : route.continue(),
+    );
+    await choice(page, 1).fill('Not paid');
+    await save(page);
+    await expect(dialog(page)).toContainText('Other people are changing the choices of this field');
+    await expect(dialog(page)).not.toContainText('removed_options');
+    expect(sent).toHaveLength(3);
+    isBusy = false;
+    await save(page);
+    await expect(notice(page, /^Saved: \W*State/)).toBeVisible();
+    expect(await labels(page, id)).toEqual(['Not paid', 'Paid']);
+  });
+
   test('has given the same choice another name, and the user decides', async ({ page }) => {
     const id = await selection(page, 'State', ['Open', 'Paid']);
     const sent = changes(page);
@@ -501,6 +605,22 @@ test.describe('a server that does not answer', () => {
     comeBack();
     return id;
   };
+
+  test('can have documents with the new choice, and the question does not say that there are none', async ({
+    page,
+  }) => {
+    await withLate(page);
+    const counted: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('custom_field_query')) counted.push(request.url());
+    });
+    await button(dialog(page), /^Remove the choice \W*Late/).click();
+    const asked = dialog(page).getByRole('group', { name: 'Remove this choice?' });
+    await page.waitForLoadState('networkidle');
+    await expect(asked).toContainText(/Every document with the choice “\W*Late\W*” loses this value/);
+    // Nobody can ask for a choice whose ID is not known.
+    expect(counted).toEqual([]);
+  });
 
   test('has the change already, and the next save does not add the choice twice', async ({ page }) => {
     const id = await withLate(page);

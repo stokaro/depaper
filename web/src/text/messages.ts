@@ -944,8 +944,11 @@ export interface Messages {
   'choice-remove': { name: string | number };
   'choice-empty': undefined;
   'choice-double': undefined;
+  'field-outrun': undefined;
   'choice-ask': undefined;
   'choice-ask-reason': { name: string | number };
+  'choice-ask-count': { count: number; name: string | number };
+  'choice-ask-least': { count: number; name: string | number };
   'choice-ask-confirm': undefined;
   'choice-ask-keep': undefined;
   'choice-renamed': { before: string | number; own: string | number; other: string | number };

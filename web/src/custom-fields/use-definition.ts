@@ -35,6 +35,9 @@ const mostTries = 3;
 /** Somebody else has changed the same or added the same name, and the user has to decide first. Nothing was sent. */
 export class Undecided extends Error {}
 
+/** Others change the choices so often that no save has come in between. Nothing was saved. */
+export class Outrun extends Error {}
+
 /** No answer came to a change, and the server does not say whether it has it. */
 export class Unanswered extends Error {
   readonly lost: Lost;
@@ -150,7 +153,10 @@ export function useDefinition({
         return { id: known, name: sent.name ?? now.name, isNew: false };
       } catch (error) {
         // Somebody has added a choice since the reading. The next try has it in the list.
-        if (error instanceof RequestError && error.status === 409 && tries < mostTries) continue;
+        if (error instanceof RequestError && error.status === 409) {
+          if (tries < mostTries) continue;
+          throw new Outrun();
+        }
         if (!isAway(error)) throw error;
         const own: Lost = { edits: draft.edits, before: choicesOf(now) };
         const after = await readField(known).catch(() => undefined);
@@ -239,7 +245,8 @@ export function useDefinition({
     /** Whether documents can have the choice. After a save without an answer, that is also true for a new one. */
     isStored: (key: ChoiceKey) => !isNewChoice(key) || !!lost?.edits[key]?.trim(),
     loading: { error: stored.error, again: () => void stored.refetch() },
-    error: error instanceof Undecided || lost ? undefined : error,
+    error: error instanceof Undecided || error instanceof Outrun || lost ? undefined : error,
+    isOutrun: error instanceof Outrun,
     /** Another one for each save that has stopped because of somebody else. */
     undecided: error instanceof Undecided ? error : undefined,
     isUnanswered: !!lost,

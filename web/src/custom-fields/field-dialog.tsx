@@ -21,6 +21,7 @@ import styles from './field-dialog.module.css';
 import {
   type DataType,
   type DefinitionForm,
+  Outrun,
   Unanswered,
   Undecided,
   useDefinition,
@@ -76,12 +77,14 @@ function OpenDialog({ id, suggested = '', onClose, onCreated }: FieldDialogProps
       if (isHere.current) return;
       const { text } = language.current();
       const isUnknown = error instanceof Unanswered || isAway(error);
-      const reason =
-        error instanceof Undecided ? text('label-conflict') : detailsOf(error) || failureText(error);
+      const words = () => {
+        if (error instanceof Undecided) return text('label-conflict');
+        return error instanceof Outrun ? text('field-outrun') : detailsOf(error) || failureText(error);
+      };
       notify({
         kind: 'alarm',
         text: text(isUnknown ? 'label-save-open' : 'label-not-saved', { name }),
-        ...(!isUnknown && { details: reason }),
+        ...(!isUnknown && { details: words() }),
       });
     },
   });
@@ -162,6 +165,7 @@ function OpenDialog({ id, suggested = '', onClose, onCreated }: FieldDialogProps
         <Loading />
       )}
       {form.isRefused && <Message kind="alarm">{text('label-incomplete')}</Message>}
+      {form.isOutrun && <Message kind="alarm">{text('field-outrun')}</Message>}
       {form.isUnanswered && <Message kind="alarm">{text('save-unanswered')}</Message>}
       {form.questions[0] && <Decision form={form} question={form.questions[0]} />}
       {dataType === 'select' && settingsError && <Message kind="alarm">{settingsError}</Message>}

@@ -7,6 +7,8 @@ interface Column<Item> {
   cell: (item: Item) => ReactNode;
   /** Numbers stand under each other at the end of the column. */
   isNumber?: boolean;
+  /** Only a screen reader gets the title, for example over a column of buttons. */
+  hasNoTitle?: boolean;
 }
 
 interface TableProps<Item> {
@@ -29,9 +31,9 @@ export function Table<Item extends { id: number }>({ label, items, columns }: Ta
       <table className={styles.table}>
         <thead>
           <tr>
-            {columns.map(({ title, isNumber }) => (
+            {columns.map(({ title, isNumber, hasNoTitle }) => (
               <th key={title} scope="col" className={isNumber ? styles.number : undefined}>
-                {title}
+                {hasNoTitle ? <span className={styles.unseen}>{title}</span> : title}
               </th>
             ))}
           </tr>

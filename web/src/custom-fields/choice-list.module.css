@@ -31,7 +31,8 @@
 
 .name {
   flex: 1;
-  min-width: 8rem;
+  /* On the narrowest phone, the four buttons of a choice still stand beside it. */
+  min-width: 5rem;
 }
 
 .question {

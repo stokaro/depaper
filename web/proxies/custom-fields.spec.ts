@@ -111,3 +111,49 @@ test('a choice that somebody adds right before the save stays, and so does its v
   expect(field.extra_data.select_options).toEqual([open, late]);
   expect((await archive.read(document)).custom_fields).toEqual([{ field: id, value: 'late' }]);
 });
+
+test('the number of a field leads to its documents, and the question for a choice counts what the user sees', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const archive = await Archive.open(page, request, base, more);
+  const name = `State ${randomBytes(4).toString('hex')}`;
+  const select_options = [
+    { id: 'open', label: 'Open' },
+    { id: 'paid', label: 'Paid' },
+  ];
+  const id = await archive.create('custom_fields', {
+    name,
+    data_type: 'select',
+    extra_data: { select_options },
+  });
+  const other = await Archive.open(await browser.newPage(), request, base, more);
+  const give = async (owner: Archive, file: string, value: string | null) => {
+    const document = await owner.import(`${file}-${name}.txt`, `${file} ${name}\n`);
+    await owner.change(document, { custom_fields: [{ field: id, value }] });
+    return document;
+  };
+  const own = [await give(archive, 'one', 'open'), await give(archive, 'two', null)];
+  await archive.import(`none-${name}.txt`, `none ${name}\n`);
+  // The user of this page cannot see these two.
+  for (const file of ['three', 'four']) await give(other, file, 'open');
+
+  await page.goto(`${base}/attributes/customfields`);
+  await row(page, name)
+    .getByRole('link', { name: /2\W* documents with/ })
+    .click();
+  const shown = page.locator('[data-document]');
+  await expect(shown).toHaveCount(2);
+  const ids = await shown.evaluateAll((all) => all.map((one) => Number(one.getAttribute('data-document'))));
+  expect(ids.toSorted()).toEqual(own.toSorted());
+  await page.goBack();
+  await row(page, name).getByRole('button', { name: /^Edit/ }).click();
+  await dialog(page)
+    .getByRole('button', { name: /^Remove the choice \W*Open/ })
+    .click();
+  await expect(dialog(page).getByRole('group', { name: 'Remove this choice?' })).toContainText(
+    /At least \W*1\W* document has the choice “\W*Open/,
+  );
+  await button(page, 'Keep it').click();
+});

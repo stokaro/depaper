@@ -387,6 +387,8 @@ test.describe('custom fields', () => {
     const id = ownDocument(208);
     await open(page, id);
     const name = `Room ${Math.random()}`;
+    const sent = sentChanges(page);
+    await title(page).fill('Not saved yet');
     await page.getByRole('button', { name: 'Add a field' }).click();
     await search(page).fill(name);
     await page.getByRole('button', { name: /^Create/ }).click();
@@ -402,6 +404,8 @@ test.describe('custom fields', () => {
     await expect(dialog).toHaveCount(0);
     const choice = page.getByRole('combobox', { name });
     await expect(choice).toBeFocused();
+    // The dialog has its own form, and "Create" does not save the document behind it.
+    expect(sent).toEqual([]);
     await page.keyboard.type('attic');
     await page.keyboard.press('Enter');
     await saves(page);
