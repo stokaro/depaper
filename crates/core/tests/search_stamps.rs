@@ -292,6 +292,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Renewals::unread",
     "Renewed::is_written",
     "Renewed::write",
+    "Sanity::check",
     "Settlement::write",
     "Shares::visit",
     "ShownViews::read",
