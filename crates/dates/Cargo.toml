@@ -1,0 +1,21 @@
+[package]
+name = "depaper-dates"
+description = "Finds the printed date in the text of a document"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+depaper-file-names = { path = "../file-names" }
+thiserror = "2.0.21"
+time = "0.3.55"
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+time = { version = "0.3.55", features = ["macros"] }
+
+[lints]
+workspace = true

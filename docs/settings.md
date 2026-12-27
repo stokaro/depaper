@@ -96,8 +96,9 @@ An empty value is a wrong truth value, number, choice or JSON text. For addresse
 
 The log says at the start which database Depaper uses.
 
-Some wrong values for the text recognition give only a warning, because paperless-ngx starts with them too. Then the default counts:
+Some wrong values for the text recognition and for dates give only a warning, because paperless-ngx starts with them too. Then the default counts:
 
+- `PAPERLESS_DATE_ORDER` and `PAPERLESS_FILENAME_DATE_ORDER`: anything but the three letters `D`, `M` and `Y`
 - `PAPERLESS_OCR_IMAGE_DPI`: a whole number below 1 or above 9600
 - `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD`: `nan`, `inf` or a number below 0
 - `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY`: an empty or unknown value
@@ -151,7 +152,7 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 
 - The API returns points in time with the offset of this zone, and the lines of the log begin with such a time. If a wrong setting stops the start, the log uses UTC.
 - "Today" and other days in filters and in the search are days of this zone.
-- A new document gets the day of its file in this zone. The date of a document is only a day. It never moves, whatever the zone of the server or of the browser is.
+- A new document without a [printed date](imports.md#the-date-on-the-paper) gets the day of its file in this zone, and a printed date after today in this zone does not count. The date of a document is only a day. It never moves, whatever the zone of the server or of the browser is.
 - Regular jobs run by the clock of this zone.
 
 The database has points in time in UTC. So another zone changes how they are shown and nothing else.
@@ -331,6 +332,10 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | Which pages a [mail](imports.md#mails) gets, `1` by default. `1`: the header with the plain text, then the HTML. `2`: the HTML first. `3`: only the HTML. `4`: only the header with the plain text. Another value stops the start. |
 | `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
 | `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | How long the search for one [regular expression](matching.md#regular-expressions) in one document may take, 0.1 seconds by default. It counts the time of the processor, not the time on the clock, and not the preparation of the expression. After it, the rule does not fit this document, and the log has a warning with the expression. |
+| `PAPERLESS_DATE_ORDER` | How to read a [date on the paper](imports.md#the-date-on-the-paper) such as `03/04/2021`: the letters `D`, `M` and `Y` in one order, `DMY` by default |
+| `PAPERLESS_FILENAME_DATE_ORDER` | The same for a date in the name of the file. Without it, Depaper does not look there. |
+| `PAPERLESS_DATE_PARSER_LANGUAGES` | The languages for the names of months, for example `en+de` or `en-AU+de`. Without it, the languages of `PAPERLESS_OCR_LANGUAGE` count, or all of them if none has names here. An unknown language stops the start. |
+| `PAPERLESS_IGNORE_DATES` | Dates that say nothing about a document, for example your birthday, with commas between them: `03.04.1980,1982-12-31`. They are in numbers and in the order of `PAPERLESS_DATE_ORDER`. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 

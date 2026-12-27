@@ -410,6 +410,7 @@ mod tests {
             thumbnails: ThumbnailSettings::default(),
             takes_office_files: true,
             mail_layout: depaper_processing::MailLayout::default(),
+            printed_dates: depaper_core::PrintedDates::default(),
             names: depaper_core::FileNames::default(),
             expression_time: Duration::from_millis(100),
             apart: Arc::default(),

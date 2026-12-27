@@ -99,12 +99,36 @@ A value from the source wins over a value that the import finds itself.
 | Value | Without one |
 | --- | --- |
 | Title | the name of the file without its extension. A title has at most 127 characters, and a longer one is cut. |
-| Date | the day of creation in an [office file](#office-files), and the day in the header of a [mail](#mails). For other files the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
+| Date | the day of creation in an [office file](#office-files), and the day in the header of a [mail](#mails). For other files the [date on the paper](#the-date-on-the-paper), or else the day of the last change of the file, in the time zone of the server. For an upload it is the day of the upload. |
 | Owner | nobody, and then everybody with the permission to view documents sees it. An upload belongs to the user who sent it. |
 | Tags | all inbox tags that the owner can see. They come in any case, together with the tags of the source and with the tags above them. |
 | Correspondent, type, storage path, number, custom fields | empty |
 
 The server checks the values when the source gives them, and refuses a wrong one at once. A tag or another object can be deleted while the file waits. The document is more important, so it comes without this value, and the log has a warning. If another document got the archive serial number in the meantime, the import fails and names the number. If the user is deleted, a superuser gets the task and the document.
+
+### The date on the paper
+
+Depaper takes the first date in the text that counts. A letter from last year gets the date of last year, also if it was scanned today.
+
+A date counts if it is in the calendar, after the year 1900, not after today in the time zone of the server, and not in `PAPERLESS_IGNORE_DATES`. Depaper goes over all others and reads on.
+
+| Form | Examples |
+| --- | --- |
+| Three numbers with `.`, `/` or `-` between them | `03.04.2021`, `3/4/21`, `2021-04-03` |
+| A day, the name of a month and a year | `3 April 2021`, `3rd of April, 2021`, `03-Apr-21`, `5. März 2021` |
+| The name of a month, a day and a year | `April 3, 2021` |
+| The name of a month and a year. It stands for the first day. | `April 2021` |
+| Chinese, Japanese and Korean dates | `2021年4月3日` |
+
+- `PAPERLESS_DATE_ORDER` decides what `03/04/2021` is: 3 April with `DMY`, which is the default, and 4 March with `MDY`. If this gives no date, the day and the month change places, so `04/13/2021` is always 13 April. A year with four digits is always the year. If it stands first, the month comes next, except with `YDM`.
+- The names of the months are known in more than 80 languages, in full and short, with and without accents. Depaper uses the languages of `PAPERLESS_DATE_PARSER_LANGUAGES`, or else the ones of `PAPERLESS_OCR_LANGUAGE`.
+- A year with two digits is the latest one that makes no date of the future. In 2026, `01.02.26` is in 2026 and `01.02.27` in 1927.
+- A date must stand alone. A digit directly before it, or a digit or letter directly behind it, makes something else of it, for example a number of an order. `20210403` is no date, and `10.12.10.11` is the address of a computer.
+- A date stands on one line. Only the year behind the name of a month can be on the next one. The numbers have the digits 0 to 9, and not the ones of another script.
+- With `PAPERLESS_FILENAME_DATE_ORDER`, for example `YMD`, a date in the name of the file wins over the text. Without this setting, nobody looks at the name.
+- After 10 seconds, Depaper stops the search and takes the date of the file. The log has a warning then. A usual text of 10 MB needs less than a second.
+
+A document that has its date from a mail or an office file is not searched, and a [new version](#a-new-version-of-a-document) never changes the date of its document.
 
 ### The same file again
 

@@ -52,7 +52,7 @@ use crate::mails::{self, FileEnd};
 use crate::matching::LabelRules;
 use crate::pages::{self, Part, Settled};
 use crate::persistence::{GaveUp, Tries, concerns_all, persist};
-use crate::{Actor, Error, FilePlace, ImportStep, reasons};
+use crate::{Actor, Date, Error, FilePlace, ImportStep, reasons};
 
 /// After how many seconds the log says that an import waits for the lock of the
 /// media folder.
@@ -329,11 +329,14 @@ impl Imports {
         // The date of a document stays when it gets a new version.
         let zone = &self.0.settings.time_zone;
         let own_date = created.and_then(|created| dates::day_of_text(&created, zone));
-        if let ImportTarget::Document(values) = &target
-            && values.created.or(own_date).is_none()
-        {
-            self.tell(task, ImportStep::ParseDate).await;
-        }
+        let (text, date) = match &target {
+            ImportTarget::Document(values) if values.created.or(own_date).is_none() => {
+                self.tell(task, ImportStep::ParseDate).await;
+                self.printed_date(&name, text, stop).await?
+            }
+            ImportTarget::Document(values) => (text, values.created.or(own_date)),
+            ImportTarget::Version { .. } => (text, None),
+        };
         self.tell(task, ImportStep::SaveDocument).await;
         // The number, the names and the notes come with the stored files.
         let new_file = NewFile {
@@ -351,10 +354,7 @@ impl Imports {
             ImportTarget::Document(values) => New::Document(NewDocument {
                 id: 0,
                 title: title(values.title.as_deref(), &name),
-                created: values
-                    .created
-                    .or(own_date)
-                    .unwrap_or_else(|| dates::day_of(file_time, zone)),
+                created: date.unwrap_or_else(|| dates::day_of(file_time, zone)),
                 correspondent_id: values.correspondent_id,
                 document_type_id: values.document_type_id,
                 storage_path_id: values.storage_path_id,
@@ -547,6 +547,28 @@ impl Imports {
         let database = self.0.archive.database();
         let holders = question.holders(database, &places).await?;
         Ok(holders.into_iter().map(|(_, place)| place).collect())
+    }
+
+    /// The first date in the name of the file or in the text, which comes back with it.
+    async fn printed_date(
+        &self,
+        name: &str,
+        text: String,
+        stop: &Stop,
+    ) -> Result<(String, Option<Date>), End> {
+        let (imports, name, own_stop) = (self.clone(), name.to_owned(), stop.clone());
+        let found = blocking(move || {
+            let settings = &imports.0.settings;
+            let today = dates::day_of(SystemTime::now(), &settings.time_zone);
+            let dates = &settings.printed_dates;
+            let date = dates.first(&name, &text, today, &own_stop);
+            (text, date)
+        });
+        let found = found.await;
+        match stop.is_stopped() {
+            true => Err(End::Stopped),
+            false => Ok(found),
+        }
     }
 
     /// Tells the browsers which step begins. The import goes on without the

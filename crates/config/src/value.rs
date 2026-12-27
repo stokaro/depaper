@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use depaper_dates::Languages;
 use depaper_search::Language;
 use depaper_tasks::{NotASchedule, Schedule};
 use jiff::tz::TimeZone;
@@ -128,6 +129,18 @@ impl Value for f64 {
             AnyNumber(number) if number.is_finite() => Ok(number),
             _ => Refusal::expected("a number"),
         }
+    }
+}
+
+impl Value for Languages {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        Self::of_codes(text).or_else(|_| {
+            Refusal::expected("codes of languages with + between them, for example en+de")
+        })
     }
 }
 

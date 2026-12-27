@@ -2324,6 +2324,7 @@ dependencies = [
  "depaper-consumption",
  "depaper-core",
  "depaper-database",
+ "depaper-dates",
  "depaper-file-names",
  "depaper-http",
  "depaper-mail",
@@ -2400,6 +2401,7 @@ name = "depaper-config"
 version = "0.0.0"
 dependencies = [
  "depaper-database",
+ "depaper-dates",
  "depaper-mail",
  "depaper-search",
  "depaper-tasks",
@@ -2407,6 +2409,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "url",
  "uuid",
 ]
@@ -2432,6 +2435,7 @@ dependencies = [
  "argon2",
  "base64 0.22.1",
  "depaper-database",
+ "depaper-dates",
  "depaper-file-names",
  "depaper-mail",
  "depaper-matching",
@@ -2478,6 +2482,16 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "depaper-dates"
+version = "0.0.0"
+dependencies = [
+ "depaper-file-names",
+ "thiserror 2.0.21",
+ "time",
+ "unicode-normalization",
 ]
 
 [[package]]

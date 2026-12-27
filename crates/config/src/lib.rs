@@ -25,7 +25,7 @@ pub use hidden::Hidden;
 pub use jiff::tz::TimeZone;
 pub use settings::{
     Accounts, Administrator, Confirmation, Connections, Consumption, Container, ContainerFolder,
-    ContainerUser, Directories, Import, Listen, Ocr, Proxy, Settings, SignIn,
+    ContainerUser, Dates, Directories, Import, Listen, Ocr, Proxy, Settings, SignIn,
 };
 pub use url::Url;
 pub use value::{

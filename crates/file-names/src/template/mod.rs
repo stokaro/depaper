@@ -34,6 +34,8 @@ use minijinja::value::{Rest, ValueKind, ValueOrKwargs};
 use minijinja::{Error, ErrorKind, State, Value};
 use serde::{Deserialize, Serialize};
 
+pub use localize::{DateWords, date_words};
+
 pub(crate) use date::{Date, month_name};
 pub(crate) use lists::{List, Map};
 pub(crate) use record::Record;

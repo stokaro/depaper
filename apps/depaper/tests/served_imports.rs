@@ -291,7 +291,9 @@ on_every_system! {
             .env("PAPERLESS_TIME_ZONE_FILE", &file);
         let mut server = installation.start();
         let ada = installation.client(&server);
-        let task = ada.upload("letter.txt", b"The pelican sends a letter").unwrap();
+        // Where this day has not begun, it is a date of the future and does not count.
+        let text = format!("The pelican sends a letter on {today}, after the one of 2021-04-03");
+        let task = ada.upload("letter.txt", text.as_bytes()).unwrap();
         let record = ada.end_of(&task, SOON);
         let id = record["related_document"].as_i64().unwrap();
 
@@ -707,6 +709,37 @@ async fn a_stop_does_not_wait_for_a_long_import() {
         .iter()
         .filter(|record| record["status"] == "success");
     assert_eq!(successes.count(), tasks.len());
+}
+
+#[tokio::test]
+async fn the_settings_decide_about_the_date_of_a_document() {
+    const TEXT: &str = "Order 03.04.2021, delivery 05.06.2022";
+    const NAME: &str = "2020-05-06 invoice.txt";
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = Installation::new(&database.settings);
+    for (setting, value, text, expected) in [
+        ("PAPERLESS_DATE_ORDER", "", TEXT, "2021-04-03"),
+        ("PAPERLESS_DATE_ORDER", "MDY", TEXT, "2021-03-04"),
+        ("PAPERLESS_IGNORE_DATES", "03.04.2021", TEXT, "2022-06-05"),
+        ("PAPERLESS_FILENAME_DATE_ORDER", "YMD", TEXT, "2020-05-06"),
+        (
+            "PAPERLESS_DATE_PARSER_LANGUAGES",
+            "de",
+            "Bezahlt am 5. März 2021",
+            "2021-03-05",
+        ),
+    ] {
+        installation.command.env(setting, value);
+        let server = installation.start();
+        installation.command.env_remove(setting);
+        let ada = installation.client(&server);
+        let task = ada.upload(NAME, text.as_bytes()).unwrap();
+        let task = ada.end_of(&task, SOON);
+        assert_eq!(task["status"], "SUCCESS", "{task}");
+        let id = task["related_document"].as_i64().unwrap();
+        let document = ada.json(&format!("/api/documents/{id}/"), &[]);
+        assert_eq!(document["created"], expected, "{setting}={value}");
+    }
 }
 
 #[tokio::test]

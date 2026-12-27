@@ -54,6 +54,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-tasks` | Queue, claims, schedules and progress | started. The messages about the progress are in `depaper-core` |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started |
 | `depaper-file-names` | The language of the templates for [file names](../file-names.md), and the rules for a name. It knows no files and no database | started |
+| `depaper-dates` | Finds the [printed date](../imports.md#the-date-on-the-paper) in a text, with the names of months in all languages. It knows no documents and no database | started |
 | `depaper-child` | Child processes with limits, for documents and for templates. It knows neither of them | started |
 | `depaper-processing` | OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-office` | Reads office files and draws their pages, see [office-files.md](office-files.md). It gets the content of a file and returns its type, or text, properties and a PDF. It knows no settings, no database and no server, and only `depaper-processing` uses it, in a child process | built for six types (#116) |
