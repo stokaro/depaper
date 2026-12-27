@@ -6,6 +6,11 @@
           "all": {
             "type": "boolean"
           },
+          "filters": {
+            "additionalProperties": true,
+            "description": "Only Depaper has it. The parameters of the list of tasks. With them, `all` means the tasks that pass, and not every task.",
+            "type": "object"
+          },
           "tasks": {
             "items": {
               "type": "integer"
@@ -6633,6 +6638,22 @@
             "description": "`failure` and `revoked`",
             "format": "int64",
             "type": "integer"
+          },
+          "task_types": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Only with the parameter `with_choices`: how many of these tasks each\n`task_type` has. One without a task is missing.",
+            "type": "object"
+          },
+          "trigger_sources": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "The same for each `trigger_source`.",
+            "type": "object"
           }
         },
         "required": [
@@ -16286,6 +16307,15 @@
             }
           },
           {
+            "description": "Ended at this time or earlier. Only Depaper has it",
+            "in": "query",
+            "name": "date_done_before",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
             "description": "A part of the file name, or of the words for the kind and for the trigger",
             "in": "query",
             "name": "name",
@@ -16717,6 +16747,15 @@
             }
           },
           {
+            "description": "Ended at this time or earlier. Only Depaper has it",
+            "in": "query",
+            "name": "date_done_before",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
             "description": "A part of the file name, or of the words for the kind and for the trigger",
             "in": "query",
             "name": "name",
@@ -16754,6 +16793,14 @@
                 "type": "string"
               },
               "type": "array"
+            }
+          },
+          {
+            "description": "Shows `task_types` and `trigger_sources` in the answer",
+            "in": "query",
+            "name": "with_choices",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

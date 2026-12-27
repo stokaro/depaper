@@ -1,11 +1,13 @@
 //! The records of the work in the background. Version 9 shows them in another
 //! form, for clients that are older than version 10.
 
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::http::StatusCode;
 use depaper_core::{
-    Action, DuplicateOfTask, Kind, Order, Page, Right, Selection, SharingDetails, TaskDetails,
-    TaskKind, TaskRecord, TaskStatus, Trigger, words,
+    Action, DuplicateOfTask, Kind, Order, Page, Right, SeenTasks, Selection, SharingDetails,
+    TaskDetails, TaskKind, TaskRecord, TaskStatus, Trigger, words,
 };
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
@@ -14,9 +16,12 @@ use serde_json::{Map, Value};
 
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, Filters, Input, PageOf, Parameter, Permission, Resource,
-    Shown, Target, Version, common_parameters, list_parameters, page_of, whole_list,
+    Shown, Target, Version, common_parameters, list_parameters, page_of, read_strictly, whole_list,
 };
 use crate::texts::{Text, Texts};
+
+/// A parameter for the counts. It is an addition of Depaper.
+const WITH_CHOICES: &str = "with_choices";
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Task")]
@@ -123,6 +128,15 @@ struct CountsJson {
     /// `pending` and `started`
     in_progress: i64,
     completed: i64,
+    /// Only with the parameter `with_choices`: how many of these tasks each
+    /// `task_type` has. One without a task is missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "BTreeMap<String, i64>")]
+    task_types: Option<BTreeMap<String, i64>>,
+    /// The same for each `trigger_source`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "BTreeMap<String, i64>")]
+    trigger_sources: Option<BTreeMap<String, i64>>,
 }
 
 /// The tasks of one kind in the period.
@@ -186,9 +200,12 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
     let acknowledge =
         Endpoint::new("tasks/acknowledge/", right(Action::Change)).post("acknowledge", acknowledge);
     let active = Endpoint::new("tasks/active/", right(Action::View)).get("active_list", active);
+    let with_choices = "Shows `task_types` and `trigger_sources` in the answer";
+    let mut for_counts = Filters::describe(filters_without_status);
+    for_counts.push(Parameter::boolean(WITH_CHOICES, with_choices));
     let counts = Endpoint::new("tasks/status_counts/", right(Action::View))
         .get("status_counts", status_counts)
-        .parameters(Filters::describe(filters_without_status));
+        .parameters(for_counts);
     let watcher = Right::ViewSystemMonitoring;
     let permission = Permission::Either(watcher, Right::To(Action::View, Kind::Task));
     let summary = Endpoint::new("tasks/summary/", permission)
@@ -256,14 +273,23 @@ async fn active(call: Call) -> Result<Json<Active>, Failure> {
 }
 
 async fn status_counts(call: Call) -> Result<Json<CountsJson>, Failure> {
-    let filters = Filters::read(&call.request, filters_without_status)?;
+    let read = || Filters::read(&call.request, filters_without_status);
     let archive = &call.request.state.archive;
-    let counts = archive.count_tasks(&call.actor, filters).await?;
+    let counts = archive.count_tasks(&call.actor, read()?).await?;
+    let choices = match call.request.query.is_on(WITH_CHOICES) {
+        true => Some(archive.count_task_choices(&call.actor, read()?).await?),
+        false => None,
+    };
+    let (task_types, trigger_sources) = choices
+        .map(|choices| (choices.kinds, choices.triggers))
+        .unzip();
     Ok(Json(CountsJson {
         all: counts.all,
         needs_attention: counts.needs_attention,
         in_progress: counts.in_progress,
         completed: counts.completed,
+        task_types,
+        trigger_sources,
     }))
 }
 
@@ -339,33 +365,49 @@ impl Input for Job {
     }
 }
 
-async fn acknowledge(call: Call, body: Body<SeenTasks>) -> Result<Json<AcknowledgedJson>, Failure> {
-    let SeenTasks { tasks, all } = body.read(&call.request).await?;
-    let is_all = all == Some(true);
-    if tasks.is_some() == is_all {
-        return Err(Failure::invalid("non_field_errors", Text::TasksOrAll));
-    }
+async fn acknowledge(call: Call, body: Body<Seen>) -> Result<Json<AcknowledgedJson>, Failure> {
+    let Seen {
+        tasks,
+        all,
+        filters,
+    } = body.read(&call.request).await?;
+    let seen = match (&tasks, all == Some(true)) {
+        (Some(_), false) if filters.is_some() => {
+            return Err(Failure::invalid("filters", Text::FiltersWithoutAll));
+        }
+        (Some(tasks), false) => SeenTasks::These(tasks),
+        (None, true) => {
+            let zone = &call.request.state.settings.time_zone;
+            let filters = read_strictly(&filters.unwrap_or_default(), zone, TaskRecord::filters)?;
+            SeenTasks::Matching(filters)
+        }
+        _ => return Err(Failure::invalid("non_field_errors", Text::TasksOrAll)),
+    };
     let archive = &call.request.state.archive;
-    let result = archive.acknowledge_tasks(&call.actor, tasks.as_deref());
+    let result = archive.acknowledge_tasks(&call.actor, seen);
     Ok(Json(AcknowledgedJson {
         result: result.await?,
     }))
 }
 
-struct SeenTasks {
+struct Seen {
     tasks: Option<Vec<i64>>,
     all: Option<bool>,
+    filters: Option<Map<String, Value>>,
 }
 
-impl Input for SeenTasks {
+impl Input for Seen {
     fn name() -> String {
         "AcknowledgeTasks".into()
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
+        let of_filters = "Only Depaper has it. The parameters of the list of tasks. With them, \
+                          `all` means the tasks that pass, and not every task.";
         Self {
             tasks: fields.field("tasks").ids(),
             all: fields.field("all").boolean(),
+            filters: fields.field("filters").about(of_filters).any_object(),
         }
     }
 }
@@ -502,6 +544,11 @@ fn filters_without_status(filters: &mut Filters<'_, TaskRecord>) {
         "date_created_before",
         "Added at this time or earlier",
         TaskRecord::created_until,
+    );
+    filters.time(
+        "date_done_before",
+        "Ended at this time or earlier. Only Depaper has it",
+        TaskRecord::finished_until,
     );
     filters.text(
         "name",

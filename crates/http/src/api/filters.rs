@@ -509,10 +509,18 @@ pub(crate) fn read_strictly<T: Object>(
 ) -> Result<Vec<Filter<T>>, Failure> {
     let mut query = Query::default();
     let mut problems = BTreeMap::new();
+    let mut lists = BTreeSet::new();
     for (name, value) in values {
-        match filter_text(value) {
-            Some(text) => query.0.push((name.clone(), text)),
-            None => {
+        match (filter_text(value), texts(value)) {
+            (Some(text), _) => query.0.push((name.clone(), text)),
+            // In an address, the parameter would be there several times.
+            (None, Some(texts)) => {
+                lists.insert(name);
+                query
+                    .0
+                    .extend(texts.into_iter().map(|text| (name.clone(), text)));
+            }
+            (None, None) => {
                 let problem = Texts::List(vec![Text::FilterWrongType]);
                 problems.insert(name.clone(), problem);
             }
@@ -528,10 +536,14 @@ pub(crate) fn read_strictly<T: Object>(
         if NOT_FILTERS.contains(&name.as_str()) {
             continue;
         }
-        if !filters.described.iter().any(|known| known.name == name) {
-            filters.refuse(name, Text::FilterUnknown);
-        } else if value.trim().is_empty() {
-            filters.refuse(name, Text::FilterEmpty);
+        let known = filters.described.iter().find(|known| known.name == name);
+        let takes_list = known.map(|known| known.schema["type"] == "array");
+        match takes_list {
+            None => filters.refuse(name, Text::FilterUnknown),
+            // Only the last value would count.
+            Some(false) if lists.contains(name) => filters.refuse(name, Text::FilterWrongType),
+            Some(_) if value.trim().is_empty() => filters.refuse(name, Text::FilterEmpty),
+            Some(_) => {}
         }
     }
     filters.finish()
@@ -550,6 +562,13 @@ pub(crate) fn filter_text(value: &Value) -> Option<String> {
         }
         Value::Null | Value::Object(_) => None,
     }
+}
+
+/// A list with several texts, for a parameter that can be there more than once.
+fn texts(value: &Value) -> Option<Vec<String>> {
+    let items = value.as_array()?;
+    let texts = items.iter().map(|item| item.as_str().map(str::to_owned));
+    texts.collect()
 }
 
 fn number(text: &str, _: &TimeZone) -> Result<i64, Text> {

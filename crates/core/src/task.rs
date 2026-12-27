@@ -11,13 +11,13 @@ use serde_json::{Map, Value};
 
 use crate::access::column;
 use crate::import::missing_texts;
-use crate::object::Reading;
+use crate::object::{Reading, filtered};
 use crate::{
     Access, Action, Actor, Archive, Column, Error, Filter, Kind, Object, Order, Problems, Right,
     TextMatch,
 };
 
-pub use numbers::{TaskCounts, TaskSummary};
+pub use numbers::{TaskChoices, TaskCounts, TaskSummary};
 
 const FILES: &str = "depaper_document_files";
 
@@ -84,7 +84,7 @@ pub struct TaskDetails {
 impl TaskRecord {
     pub const BY_ID: Order<Self> = Order::by("id");
     pub const BY_CREATED: Order<Self> = Order::by("created_at");
-    pub const BY_FINISHED: Order<Self> = Order::by("finished_at");
+    pub const BY_FINISHED: Order<Self> = Order::by_optional("finished_at");
     pub const BY_STATUS: Order<Self> = Order::by("status");
     pub const BY_KIND: Order<Self> = Order::by("kind");
     pub const BY_DURATION: Order<Self> = Order::by("duration_seconds");
@@ -141,6 +141,19 @@ impl TaskRecord {
     /// Added at this moment or earlier.
     pub fn created_until(time: i64) -> Filter<Self> {
         Self::filter(move |_| Self::KIND.column("created_at").lte(time))
+    }
+
+    /// Ended at this moment or earlier. An old installation can have tasks that
+    /// ended at an unknown time.
+    pub fn finished_until(time: i64) -> Filter<Self> {
+        let open = [TaskStatus::Pending, TaskStatus::Started].map(TaskStatus::name);
+        Self::filter(move |_| {
+            let finished_at = || Self::KIND.column("finished_at");
+            let is_open = Self::KIND.column("status").is_in(open);
+            is_open
+                .not()
+                .and(finished_at().is_null().or(finished_at().lte(time)))
+        })
     }
 
     /// Looks for a part of the file name, and of the words for the kind and for
@@ -413,14 +426,22 @@ impl Object for TaskRecord {
     }
 }
 
+/// The tasks whose results a user has seen.
+pub enum SeenTasks<'a> {
+    /// One number that is wrong refuses all of them.
+    These(&'a [i64]),
+    /// All tasks that pass the filters. The ones that somebody has noted before
+    /// do not count.
+    Matching(Vec<Filter<TaskRecord>>),
+}
+
 impl Archive {
-    /// Notes that a user has seen the results of these tasks, or of all tasks
-    /// that nobody has seen yet. Returns how many they are. One number that is
-    /// wrong refuses all of them.
+    /// Notes that a user has seen the results of these tasks. Returns how many
+    /// they are.
     pub async fn acknowledge_tasks(
         &self,
         actor: &Actor,
-        tasks: Option<&[i64]>,
+        tasks: SeenTasks<'_>,
     ) -> Result<u64, Error> {
         for action in [Action::View, Action::Change] {
             actor.require(Right::To(action, Kind::Task))?;
@@ -428,37 +449,41 @@ impl Archive {
         let mut transaction = self.database().begin().await?;
         let id = || Kind::Task.column("id");
         let usable = || actor.condition(Access::Change, Kind::Task);
-        let mut update = Query::update()
-            .table(Alias::new(Kind::Task.place().table))
-            .value(Alias::new("is_acknowledged"), true)
-            .cond_where(usable())
-            .take();
-        let count = match tasks {
-            None => {
-                let is_new = Kind::Task.column("is_acknowledged").eq(false);
-                transaction.execute(update.and_where(is_new)).await?
-            }
-            Some(tasks) => {
-                let system = transaction.system();
+        let ids: Vec<i64> = match tasks {
+            SeenTasks::These(tasks) => {
                 let found = Query::select()
                     .expr(id().count())
                     .from(Alias::new(Kind::Task.place().table))
                     .cond_where(usable())
-                    .and_where(system.id_in_set(id(), tasks))
+                    .and_where(transaction.system().id_in_set(id(), tasks))
                     .take();
                 let (found,): (i64,) = transaction.fetch_one(&found).await?;
                 // A repeated number counts once here.
                 if found.unsigned_abs() != tasks.len() as u64 {
                     return Err(Problems::one("tasks", Text::TasksNotUnique).into());
                 }
-                transaction
-                    .execute(update.and_where(system.id_in_set(id(), tasks)))
-                    .await?;
-                found.unsigned_abs()
+                tasks.to_vec()
+            }
+            SeenTasks::Matching(filters) => {
+                let mut found = filtered(&mut transaction, actor, &filters).await?;
+                found
+                    .expr(id())
+                    .cond_where(usable())
+                    .and_where(Kind::Task.column("is_acknowledged").eq(false));
+                let found: Vec<(i64,)> = transaction.fetch_all(&found).await?;
+                found.into_iter().map(|(id,)| id).collect()
             }
         };
+        if !ids.is_empty() {
+            let update = Query::update()
+                .table(Alias::new(Kind::Task.place().table))
+                .value(Alias::new("is_acknowledged"), true)
+                .and_where(transaction.system().id_in_set(id(), &ids))
+                .take();
+            transaction.execute(&update).await?;
+        }
         transaction.commit().await?;
-        Ok(count)
+        Ok(ids.len() as u64)
     }
 }
 
