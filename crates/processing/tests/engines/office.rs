@@ -1314,7 +1314,7 @@ fn a_part_with_a_wrong_checksum_does_not_refuse_the_file() {
             PPTX,
             &talk,
             "ppt/slides/slide1.xml",
-            "Notesword",
+            "Secondslide",
             Some(slide),
         ),
         (
@@ -1333,20 +1333,12 @@ fn a_part_with_a_wrong_checksum_does_not_refuse_the_file() {
             "Headingword",
             None,
         ),
-        (
-            "drawing.odg",
-            ODG,
-            &drawing,
-            "styles.xml",
-            "Headingword",
-            None,
-        ),
+        ("drawing.odg", ODG, &drawing, "styles.xml", "Rectword", None),
         ("table.ods", ODS, &table, "styles.xml", "Headingword", None),
     ] {
         for is_unreadable in [false, true] {
             let content = spoiled(parts, part, is_unreadable);
             let file = office(&folder, name, kind, &content);
-            println!("{name} {part}: {:?} {:?}", file.text, file.missing);
             assert!(file.text.contains(word), "{name} {part}: {}", file.text);
             let lines = [Some(Missing::NotCompared), line.clone()];
             for line in lines.iter().flatten() {
@@ -1369,7 +1361,6 @@ fn a_part_with_a_wrong_checksum_does_not_refuse_the_file() {
             for is_unreadable in [false, true] {
                 let content = spoiled(parts, part, is_unreadable);
                 let file = office(&folder, name, kind, &content);
-                println!("{name} {part}: {:?}", file.missing);
                 assert_eq!(file.text, whole.text, "{name} {part}");
                 let is_new = |line: &&Missing| !whole.missing.contains(line);
                 let new: Vec<_> = file.missing.iter().filter(is_new).collect();
