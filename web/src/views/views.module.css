@@ -27,7 +27,7 @@
 }
 
 /* The controls above the list keep one line on a small window. */
-@container (width < 48rem) {
+@container (width < 68rem) {
   .word {
     display: none;
   }

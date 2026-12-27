@@ -382,6 +382,8 @@ document-count-filtered =
     }
 # In place of the number of documents, as soon as the user has selected one.
 documents-selected = { $selected } of { $count } selected
+# Short form beside the actions on a phone.
+selection-count = { $count } selected
 # A button with a menu. The user selects documents with it.
 select = Select
 # The box at the top of the table, and a key.
@@ -487,6 +489,12 @@ page-size = Documents on a page
 ## Filters
 
 filters = Filters
+# A button that shows and hides the filters on a phone. $count says how many are in use, and 0 is not shown.
+filters-in-use =
+    { $count ->
+        [0] Filters
+       *[other] Filters ({ $count })
+    }
 # On a phone. A press shows the menus for all filters, the next press only those in use.
 more-filters = More filters
 # $name is what the menu filters by, for example "Tags".

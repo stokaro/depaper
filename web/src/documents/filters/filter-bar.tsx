@@ -169,18 +169,18 @@ interface Menu {
 }
 
 /**
- * A phone has no room for all menus above the documents. It shows the ones in use, and the others on request.
+ * A small desktop shows the menus in use, and the others on request.
  * A menu that was in use stays when its filter goes, because the focus or the finger is still there.
  */
-function Menus({ menus, open }: { menus: Menu[]; open: MenuName | undefined }) {
+function Menus({ menus, open, all }: { menus: Menu[]; open: MenuName | undefined; all: boolean }) {
   const { text } = useLanguage();
-  const isPhone = useNarrow('phone');
+  const compact = useNarrow('compactList');
   const [isOpen, setOpen] = useState(false);
   const used = menus.filter(({ id, isUsed }) => isUsed || id === open).map(({ id }) => id);
   const [kept, setKept] = useState(used);
   if (used.some((id) => !kept.includes(id))) setKept([...new Set([...kept, ...used])]);
-  const isShown = ({ id }: Menu) => !isPhone || isOpen || kept.includes(id);
-  const hasButton = isPhone && (isOpen || !menus.every(isShown));
+  const isShown = ({ id }: Menu) => all || !compact || isOpen || kept.includes(id);
+  const hasButton = compact && !all && (isOpen || !menus.every(isShown));
   return (
     <div className={styles.menus}>
       {menus.filter(isShown).map(({ id, menu }) => (
@@ -207,6 +207,8 @@ export function FilterBar(props: BarProps) {
   const { filters, names, onChange, onRemoveAll, removeAllText, path, hasFocus, openMenu } = props;
   const { text } = useLanguage();
   const myself = useMyself();
+  const phone = useNarrow('phone');
+  const [expanded, setExpanded] = useState(false);
   const menuOf = (field: keyof typeof menus) => {
     const { names: used } = readOneOf(filters, field);
     return { id: field, used, menu: <OneOfMenu {...props} field={field} /> };
@@ -243,15 +245,28 @@ export function FilterBar(props: BarProps) {
   ];
   const used = [...(readText(textFilters)?.names ?? []), ...shown.flatMap((menu) => menu.used)];
   const others = Object.fromEntries(Object.entries(textFilters).filter(([name]) => !used.includes(name)));
+  const count = shown.filter((menu) => menu.used.length).length + Object.keys(others).length;
+  const show = expanded || openMenu !== undefined;
   return (
     <section className={styles.bar} aria-label={text('filters')}>
       <TextFilter filters={textFilters} onChange={changeText} hasFocus={hasFocus} path={path} />
-      <Menus
-        menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))}
-        open={openMenu}
-      />
-      <OtherFilters filters={others} names={names} onRemove={(name) => changeText([name], {})} />
-      {onRemoveAll && <ActionButton onPress={onRemoveAll}>{removeAllText}</ActionButton>}
+      {phone && (
+        <ActionButton aria-expanded={show} onPress={() => setExpanded(!show)}>
+          {text('filters-in-use', { count })}
+          {show ? <UpIcon /> : <DownIcon />}
+        </ActionButton>
+      )}
+      {(!phone || show) && (
+        <>
+          <Menus
+            all={phone}
+            menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))}
+            open={openMenu}
+          />
+          <OtherFilters filters={others} names={names} onRemove={(name) => changeText([name], {})} />
+          {onRemoveAll && <ActionButton onPress={onRemoveAll}>{removeAllText}</ActionButton>}
+        </>
+      )}
     </section>
   );
 }

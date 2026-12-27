@@ -171,7 +171,8 @@ Reading again has two ends. The task of the request only makes a task for each d
 1. Remove `planned` from the entry of the page.
 2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it. The name there is the whole address, for example `attributes/tags`. The interface does not start with a name that is wrong or missing.
 3. Begin the page with `Page` from `src/parts/page.tsx`. It sets the heading and the name of the browser tab.
-4. Run `pnpm e2e --project=accessibility -g <address>`. The page is there without more work. Add its other states and its dialogs to `e2e/views.ts`. A dialog that is missing there fails a test, also one of React Aria in a popover.
+4. Give the parts of a page to `Tabs` from `src/parts/tabs.tsx`, one link for each. On a phone, they stand in one line that scrolls sideways, and the open one is in sight.
+5. Run `pnpm e2e --project=accessibility -g <address>`. The page is there without more work. Add its other states and its dialogs to `e2e/views.ts`. A dialog that is missing there fails a test, also one of React Aria in a popover.
 
 ### A form
 
@@ -301,6 +302,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 `src/tasks/` has the page with the tasks. It asks again every five seconds, and a switch stops this.
 
 - **It is a list and no table,** because an entry can be opened, and a phone has no room for columns. `Entry` draws only when its task has changed. The open entries and the selected ones are kept by their IDs, so nothing closes when new tasks come.
+- **On a phone, the tasks come first.** The filters are behind a button that says how many are in use, and the orders for the selected tasks are in a menu. `orders` in `tasks-page.tsx` has them for the menu and for the buttons of a wider window.
 - **Nothing on the page is read out by itself.** A number that changes every five seconds would interrupt a screen reader. So the list has no `role="status"`.
 - **Only a task that has ended can be dismissed.** The failure of one that still runs would be hidden too.
 - **"Dismiss all" is about the tasks that had ended when the question opened.** `readEnded()` in `requests.ts` reads the end of the newest one, and counts all until then. The request has the same filters and the same time. So the server can hide 50,000 tasks without a list of their IDs, and a failure that came meanwhile stays.
@@ -376,7 +378,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 `src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API, with its `versions`, and shows the newest file of it. `mime_type` and `archived_file_name` of a document belong to its first file, so nothing but `fileOf()` in `file.ts` reads them. The addresses name the version, and `file-parts.ts` compares the header `Depaper-File-Mark` of all parts, so a page never gets a mix of two files. The `ETag` is no use for that, because a new title changes it:
 
-- **`FilePreview`** is the large preview. It fills its place. `words` are marked in the file from the start. A new version opens at the page of the old one.
+- **`FilePreview`** is the large preview. It fills its place. On a phone, its controls have one line, and the field for the search comes with a tap. `words` are marked in the file from the start. A new version opens at the page of the old one.
 - **`PreviewControl`** is a sign for a row or a card. A click opens the file in a new tab. After half a second of rest, a small window shows the file. A row can have it without a cost, because nothing is loaded before that.
 - **`PrintButton`** opens the print dialog with the same file that the preview shows. It renders nothing for a file without a preview.
 

@@ -242,6 +242,7 @@ export interface Messages {
   'document-count': { count: number };
   'document-count-filtered': { count: number };
   'documents-selected': { selected: string | number; count: string | number };
+  'selection-count': { count: string | number };
   'select': undefined;
   'select-page': undefined;
   'select-page-of': { count: number };
@@ -302,6 +303,7 @@ export interface Messages {
   'visible-fields': undefined;
   'page-size': undefined;
   'filters': undefined;
+  'filters-in-use': { count: number };
   'more-filters': undefined;
   'filter-of': { name: string | number };
   'remove-filter': { name: string | number };

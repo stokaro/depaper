@@ -339,13 +339,14 @@ test('a user sees no menu for what the rights hide, but every filter that works'
   await expect(bar(page)).toContainText(/Correspondent\W*ID 3/);
 });
 
-test('a phone shows the menus in use, and the others on request', async ({ page }) => {
+test('a phone counts the active filters and shows their menus on request', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('documents?correspondent__id__in=2');
   const menu = (name: RegExp) => bar(page).getByRole('button', { name });
-  await expect(menu(/^Correspondent/)).toBeVisible();
+  await expect(menu(/^Correspondent/)).toHaveCount(0);
   await expect(menu(/^Tags/)).toHaveCount(0);
-  const more = menu(/^More filters/);
+  const more = menu(/^Filters/);
+  await expect(more).toHaveText(/Filters \(\W?1\W?\)/);
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
@@ -354,6 +355,9 @@ test('a phone shows the menus in use, and the others on request', async ({ page 
   await page.keyboard.press('Escape');
   await more.click();
   await expect(menu(/^Document type/)).toHaveCount(0);
+  await expect(menu(/^Tags/)).toHaveCount(0);
+  await expect(more).toHaveText(/Filters \(\W?2\W?\)/);
+  await more.click();
   await expect(menu(/^Tags/).first()).toBeVisible();
 
   // The menu stays open while its filter goes through "excluded" to "gone", and it stays in the bar.
@@ -365,4 +369,26 @@ test('a phone shows the menus in use, and the others on request', async ({ page 
   await expect(page.getByRole('option', { name: /^School/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu(/^Tags/)).toBeFocused();
+});
+
+test('the controls fit beside the document count on a small desktop', async ({ page }) => {
+  for (const width of [768, 900, 1024, 1200]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const search of ['', '?tags__id__all=8&correspondent__id__in=1&document_type__id__in=2']) {
+      await page.goto(`documents${search}`);
+      await expect(page.locator('[data-document]').first()).toBeVisible();
+      const header = page.getByRole('main').locator('header').first();
+      expect((await header.boundingBox())?.height, String(width)).toBeLessThanOrEqual(search ? 150 : 110);
+      await expect(page.getByRole('button', { name: /^Order:/ })).toBeVisible();
+      if (search) {
+        for (const name of [/^Tags/, /^Correspondent/, /^Document type/]) {
+          await expect(bar(page).getByRole('button', { name }).first()).toBeVisible();
+        }
+      } else {
+        const more = bar(page).getByRole('button', { name: 'More filters' });
+        await more.click();
+        await expect(bar(page).getByRole('button', { name: /^Owner/ })).toBeVisible();
+      }
+    }
+  }
 });

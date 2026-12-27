@@ -479,7 +479,9 @@ function DownloadMenu({ document }: { document: Document }) {
         <ActionButton aria-label={text('download')}>
           <DownloadIcon />
           <span className={styles.word}>{text('download')}</span>
-          <DownIcon />
+          <span className={styles.arrow}>
+            <DownIcon />
+          </span>
         </ActionButton>
       }
     >

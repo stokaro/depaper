@@ -321,6 +321,7 @@ document-count-filtered =
        *[other] { $count } Dokumente mit diesen Filtern
     }
 documents-selected = { $selected } von { $count } ausgewählt
+selection-count = { $count } ausgewählt
 select = Auswählen
 select-page = Alle Dokumente der Seite auswählen
 select-page-of =
@@ -404,6 +405,11 @@ page-size = Dokumente auf einer Seite
 ## Filters
 
 filters = Filter
+filters-in-use =
+    { $count ->
+        [0] Filter
+       *[other] Filter ({ $count })
+    }
 more-filters = Weitere Filter
 filter-of = Filter: { $name }
 remove-filter = Filter entfernen: { $name }

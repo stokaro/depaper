@@ -40,3 +40,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+@container (width < 68rem) {
+  .menus {
+    display: contents;
+  }
+}
+
+@media (width < 48rem) {
+  .bar {
+    gap: var(--space-1);
+  }
+
+  .bar:has(> button[aria-expanded="true"]) {
+    max-height: 50dvh;
+    overflow: auto;
+    padding: var(--space-1);
+  }
+}

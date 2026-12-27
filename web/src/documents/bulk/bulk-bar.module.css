@@ -27,3 +27,9 @@
 .names > p {
   margin-block-start: var(--space-2);
 }
+
+@media (width < 48rem) {
+  .bar {
+    gap: var(--space-1);
+  }
+}
