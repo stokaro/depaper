@@ -144,7 +144,12 @@ fn fetch(
             && match &file.checksum {
                 _ if believed => modified.is_some_and(|time| is_same_time(time, there.modified)),
                 Some(checksum) => target.read(&file.name)?.sha256 == *checksum,
-                None => false,
+                // A different spelling can still lead to the same thumbnail. Without
+                // a stored checksum or a known owner, compare both files.
+                None => match media.checksum(file.folder, path) {
+                    Ok(actual) => target.read(&file.name)? == actual,
+                    Err(error) => return Ok(Found::Nothing(error)),
+                },
             };
         if is_same {
             return Ok(Found::Unchanged);

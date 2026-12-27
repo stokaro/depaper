@@ -691,6 +691,26 @@ impl Backup {
     }
 }
 
+/// After a change of spelling, the new name can already lead to the old copy.
+#[tokio::test]
+async fn a_thumbnail_at_the_new_name_is_compared_by_content() {
+    let backup = Backup::on_sqlite().await;
+    let id = backup.document("Rent", "Lease.pdf").await;
+    backup.run_well(delete()).await;
+    // Give the file its new name explicitly, so the test also runs on case-sensitive disks.
+    let thumbnail = |title: &str| backup.path(&format!("2024-03-31 {title}-thumbnail.webp"));
+    fs::rename(thumbnail("Rent"), thumbnail("Lease")).unwrap();
+    backup
+        .test
+        .sql(&format!(
+            "UPDATE depaper_documents SET title = 'Lease' WHERE id = {id}"
+        ))
+        .await;
+    let exported = backup.run_well(delete()).await;
+    assert_eq!((exported.copied, exported.unchanged), (2, 1));
+    backup.check_files([""; 3]);
+}
+
 /// The size and the time of a file say nothing if its name has another owner now.
 #[tokio::test]
 async fn a_name_can_go_to_another_document() {
