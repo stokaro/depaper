@@ -20,6 +20,8 @@ export interface Option<Id extends string> {
   label: string;
   /** Says more about the option, for example an example. */
   note?: string | undefined;
+  /** Nobody can choose it now, for example because it would find nothing. */
+  isDisabled?: boolean | undefined;
 }
 
 export interface OptionGroup<Id extends string> {
@@ -45,8 +47,14 @@ export function SelectField<Id extends string>({
   instead?: string | undefined;
 }) {
   const items = (options: Option<Id>[]) =>
-    options.map(({ id, label: name, note }) => (
-      <ListBoxItem key={id} id={id} textValue={name} className={`${styles.choice} ${styles.option}`}>
+    options.map(({ id, label: name, note, isDisabled = false }) => (
+      <ListBoxItem
+        key={id}
+        id={id}
+        textValue={name}
+        isDisabled={isDisabled}
+        className={`${styles.choice} ${styles.option}`}
+      >
         <Text slot="label">{name}</Text>
         {note && (
           <Text slot="description" className={styles.note}>

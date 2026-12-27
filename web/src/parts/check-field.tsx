@@ -65,3 +65,22 @@ export const RowCheck = (props: Pick<CheckboxFieldProps, 'aria-label'>) => (
     </CheckboxButton>
   </CheckboxField>
 );
+
+/** The box of an entry in a list that is no table. It is large enough for a finger, and only its name is hidden. */
+export const LooseCheck = ({
+  label,
+  value,
+  onChange,
+  isDisabled = false,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  isDisabled?: boolean;
+}) => (
+  <CheckboxField aria-label={label} isSelected={value} onChange={onChange} isDisabled={isDisabled}>
+    <CheckboxButton className={`${styles.button} ${styles.row}`}>
+      <Box />
+    </CheckboxButton>
+  </CheckboxField>
+);

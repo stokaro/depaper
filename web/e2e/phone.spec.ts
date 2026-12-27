@@ -385,3 +385,18 @@ test('a tap at the edge of a choice begins to type, although buttons are close t
     await expect(choice).toBeFocused();
   }
 });
+
+test('a task opens with a tap, and has the time and the reason only then', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('tasks');
+  const entry = page.locator('[data-task]').filter({ hasText: 'Bill of the garage.pdf' });
+  await expect(entry).toContainText('Failed');
+  await expect(entry).not.toContainText('The file is damaged');
+  await staysInWidth(page);
+  await entry.getByRole('button', { name: /^Details/ }).tap();
+  await expect(entry).toContainText('The file is damaged');
+  await expect(entry).toContainText('Added');
+  await staysInWidth(page);
+  await entry.getByRole('button', { name: /^Dismiss/ }).tap();
+  await expect(entry).toHaveCount(0);
+});

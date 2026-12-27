@@ -442,7 +442,7 @@ impl<'a, T: Object> Filters<'a, T> {
 
     /// One of these words, or several if the parameter is there more than once.
     /// A word can stand for several values. Any other word is an error, or with
-    /// `ignores_others` as good as nothing.
+    /// `ignores_others` as good as nothing. An operation never ignores it.
     pub fn choices<V: Copy>(
         &mut self,
         name: &'static str,
@@ -465,7 +465,7 @@ impl<'a, T: Object> Filters<'a, T> {
             let before = found.len();
             let of_word = choices.iter().filter(|(known, _)| *known == word);
             found.extend(of_word.map(|(_, value)| *value));
-            if found.len() == before && !ignores_others {
+            if found.len() == before && (self.is_strict || !ignores_others) {
                 self.refuse(name, Text::NoChoice);
             }
         }
@@ -504,34 +504,48 @@ impl<'a, T: Object> Filters<'a, T> {
 /// values of parameters.
 pub(crate) fn read_strictly<T: Object>(
     values: &Map<String, Value>,
-    zone: &TimeZone,
+    request: &ApiRequest,
     read: impl FnOnce(&mut Filters<'_, T>),
 ) -> Result<Vec<Filter<T>>, Failure> {
     let mut query = Query::default();
     let mut problems = BTreeMap::new();
+    let mut lists = BTreeSet::new();
     for (name, value) in values {
-        match filter_text(value) {
-            Some(text) => query.0.push((name.clone(), text)),
-            None => {
+        match (filter_text(value), texts(value)) {
+            (Some(text), _) => query.0.push((name.clone(), text)),
+            // In an address, the parameter would be there several times.
+            (None, Some(texts)) => {
+                lists.insert(name);
+                query
+                    .0
+                    .extend(texts.into_iter().map(|text| (name.clone(), text)));
+            }
+            (None, None) => {
                 let problem = Texts::List(vec![Text::FilterWrongType]);
                 problems.insert(name.clone(), problem);
             }
         }
     }
+    let zone = &request.state.settings.time_zone;
     let mut filters = Filters {
         is_strict: true,
         problems,
-        ..Filters::new(&query, zone, None)
+        // An old name is unknown in a newer version.
+        ..Filters::new(&query, zone, Some(request.version))
     };
     read(&mut filters);
     for (name, value) in &query.0 {
         if NOT_FILTERS.contains(&name.as_str()) {
             continue;
         }
-        if !filters.described.iter().any(|known| known.name == name) {
-            filters.refuse(name, Text::FilterUnknown);
-        } else if value.trim().is_empty() {
-            filters.refuse(name, Text::FilterEmpty);
+        let known = filters.described.iter().find(|known| known.name == name);
+        let takes_list = known.map(|known| known.schema["type"] == "array");
+        match takes_list {
+            None => filters.refuse(name, Text::FilterUnknown),
+            // Only the last value would count.
+            Some(false) if lists.contains(name) => filters.refuse(name, Text::FilterWrongType),
+            Some(_) if value.trim().is_empty() => filters.refuse(name, Text::FilterEmpty),
+            Some(_) => {}
         }
     }
     filters.finish()
@@ -550,6 +564,13 @@ pub(crate) fn filter_text(value: &Value) -> Option<String> {
         }
         Value::Null | Value::Object(_) => None,
     }
+}
+
+/// A list with several texts, for a parameter that can be there more than once.
+fn texts(value: &Value) -> Option<Vec<String>> {
+    let items = value.as_array()?;
+    let texts = items.iter().map(|item| item.as_str().map(str::to_owned));
+    texts.collect()
 }
 
 fn number(text: &str, _: &TimeZone) -> Result<i64, Text> {

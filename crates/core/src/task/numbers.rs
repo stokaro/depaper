@@ -1,6 +1,8 @@
 //! Numbers about the tasks, for the overview of an administrator and for the
 //! badges of the task list.
 
+use std::collections::BTreeMap;
+
 use depaper_database::FromRow;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order};
 use depaper_tasks::{Kind as TaskKind, Status as TaskStatus};
@@ -17,6 +19,13 @@ pub struct TaskCounts {
     /// Waiting or running.
     pub in_progress: i64,
     pub completed: i64,
+}
+
+/// How many tasks each kind and each trigger has. One without a task is missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TaskChoices {
+    pub kinds: BTreeMap<String, i64>,
+    pub triggers: BTreeMap<String, i64>,
 }
 
 /// The tasks of one kind within a period.
@@ -69,6 +78,30 @@ impl Archive {
             tasks.expr_as(count, Alias::new(name));
         }
         Ok(connection.fetch_one(&tasks).await?)
+    }
+
+    /// Counts the same tasks by kind and by trigger.
+    pub async fn count_task_choices(
+        &self,
+        actor: &Actor,
+        filters: Vec<Filter<TaskRecord>>,
+    ) -> Result<TaskChoices, Error> {
+        actor.require(Right::To(Action::View, Kind::Task))?;
+        let mut connection = self.database().connection().await?;
+        let mut choices = TaskChoices::default();
+        for (name, counts) in [
+            ("kind", &mut choices.kinds),
+            ("trigger_source", &mut choices.triggers),
+        ] {
+            let column = || Kind::Task.column(name);
+            let mut tasks = filtered(&mut connection, actor, &filters).await?;
+            tasks
+                .exprs([column(), Kind::Task.column("id").count()])
+                .add_group_by([column()]);
+            let found: Vec<(String, i64)> = connection.fetch_all(&tasks).await?;
+            *counts = found.into_iter().collect();
+        }
+        Ok(choices)
     }
 
     /// Describes the tasks that were added at this moment or later, by kind. An

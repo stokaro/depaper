@@ -584,6 +584,7 @@ text-too-long-for-database = Der Text ist zu lang für die Datenbank. Sie nimmt 
 ## The API: tasks
 
 tasks-or-all = Senden Sie entweder `tasks` mit einer Liste von Zahlen oder `all` mit true.
+filters-without-all = `filters` funktioniert nur zusammen mit `all`.
 tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen keine Aufgabe mit ihr.
 job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
 job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.

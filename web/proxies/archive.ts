@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, type Page } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page } from '@playwright/test';
 import { type Account, headersOf, newUser, headers as ofAdmin, signIn } from './users.ts';
 
 const kinds = ['document', 'tag', 'correspondent', 'documenttype', 'storagepath'];
@@ -111,4 +111,5 @@ export class Archive {
 export const cards = (page: Page) => page.locator('[data-document]');
 export const count = (page: Page) => page.locator('h1 + [role=status]');
 export const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
-export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+export const button = (place: Page | Locator, name: string | RegExp) =>
+  place.getByRole('button', { name, exact: true });

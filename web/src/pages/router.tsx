@@ -59,6 +59,10 @@ const ready: Record<string, RouteObject> = {
   settings: {
     lazy: async () => ({ Component: (await import('../settings/settings-page.tsx')).SettingsPage }),
   },
+  tasks: {
+    lazy: async () => ({ Component: (await import('../tasks/tasks-page.tsx')).TasksPage }),
+    shouldRevalidate: withoutFilters,
+  },
   trash: {
     lazy: async () => ({ Component: (await import('../trash/trash-page.tsx')).TrashPage }),
   },

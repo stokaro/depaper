@@ -359,6 +359,8 @@ The task has the result. `GET /api/tasks/?task_id=<answer of the upload>` finds 
 
 A user with the permission to view tasks sees their own tasks and those without an owner. Staff and superusers see all. A task about a document that the reader cannot see tells neither its number nor its title nor the name of its file. There is one exception: the owner of a task always sees the name and the values that they sent.
 
+In the web interface, the page `/tasks` shows all tasks with their results, also of files from the folder. A task that failed stays there until somebody dismisses it.
+
 An open page hears of each step through the [live connection](live-connection.md#status_update).
 
 A failure of the installation is not a failure of the file. When Tesseract is missing, a disk is full or the media folder is read-only, the reason says so.
@@ -374,7 +376,7 @@ Depaper deletes a file only after a success, or when it refuses a duplicate, bec
 
 The reason in the task ends with the place of the file in the data folder. Only the log has the full path. The filter `result` of `/api/tasks/` does not search the place, because the digits of a random name would fit the number of any document. Depaper does not try an upload again by itself, and it never deletes it. This is what an administrator does:
 
-1. Find the failed tasks with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
+1. Find the failed tasks on the page `/tasks` under "Needs attention", with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
 2. Remove the cause that the reason names, for example a full disk or a missing language.
 3. Upload the file again. The document belongs to the user who does it:
 

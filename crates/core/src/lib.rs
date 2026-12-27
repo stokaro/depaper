@@ -116,7 +116,10 @@ pub use sharing::{
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use storage_path::{StoragePath, StoragePathInput};
 pub use tag::{Tag, TagInput};
-pub use task::{DuplicateOfTask, TaskCounts, TaskDetails, TaskRecord, TaskSummary, words};
+pub use task::{
+    DuplicateOfTask, SeenTasks, TaskChoices, TaskCounts, TaskDetails, TaskRecord, TaskSummary,
+    words,
+};
 pub use time::{Date, Month};
 pub use trash::{FilePlace, OldFiles, Trash, TrashOrder, TrashSelection};
 pub use user::{NewPassword, User, UserInput, is_username};

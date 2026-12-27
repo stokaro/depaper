@@ -149,6 +149,20 @@ export const documentQuery = (id: number) =>
     refetchOnWindowFocus: 'always',
   });
 
+/** Everything about tasks begins with this key. */
+export const tasks = 'tasks';
+
+/** How many tasks are in which state, without the ones that somebody has dismissed. */
+export const taskCountsQuery = queryOptions({
+  queryKey: [tasks, 'counts'],
+  queryFn: async ({ signal }) => {
+    const limited = AbortSignal.any([signal, answerLimit()]);
+    const query = { acknowledged: false };
+    return body(await api.GET('/api/tasks/status_counts/', { params: { query }, signal: limited }));
+  },
+  retry: false,
+});
+
 /** What the page of the trash shows of an entry. */
 const trashFields = [
   'id',
@@ -276,6 +290,37 @@ export const titlesQuery = (ids: readonly number[]) =>
         return body(await api.GET('/api/documents/', { params: { query }, signal })).results;
       });
       return new Map((await Promise.all(answers)).flat().map(({ id, title }) => [id, title]));
+    },
+    enabled: ids.length > 0,
+    placeholderData: keepPreviousData,
+    ...names,
+  });
+
+/** A document with the same file as another one. */
+export interface OlderCopy {
+  id: number;
+  isInTrash: boolean;
+}
+
+/** Which of these documents have a file that an older document has too, and the oldest one of these. */
+export const olderCopiesQuery = (ids: readonly number[]) =>
+  queryOptions({
+    queryKey: [lists, 'older-copies', ids],
+    queryFn: async ({ signal }) => {
+      const query = { id__in: ids.join(), has_duplicates: true, page_size: ids.length, fields: 'id' };
+      const { results } = body(await api.GET('/api/documents/', { params: { query }, signal }));
+      const found = await Promise.all(
+        results.map(async ({ id }): Promise<[number, OlderCopy][]> => {
+          const params = { path: { id }, query: { fields: 'id,duplicate_documents' } };
+          const { duplicate_documents: copies } = body(
+            await api.GET('/api/documents/{id}/', { params, signal }),
+          );
+          // The numbers of the documents are in the order of the imports.
+          const [oldest] = copies.filter((copy) => copy.id < id).sort((one, other) => one.id - other.id);
+          return oldest ? [[id, { id: oldest.id, isInTrash: oldest.deleted_at !== null }]] : [];
+        }),
+      );
+      return new Map(found.flat());
     },
     enabled: ids.length > 0,
     placeholderData: keepPreviousData,

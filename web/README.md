@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, and the settings of a user.
 
 ## Work on it
 
@@ -250,7 +250,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 ### A short list with actions
 
-`src/trash/trash-page.tsx` is the example, for a list with pages of 25 rows where the user does something with one row or with several. `src/attributes/labels-page.tsx` adds a filter, an order and a choice over all pages.
+`src/trash/trash-page.tsx` is the example, for a list with pages of 25 rows where the user does something with one row or with several. `src/attributes/labels-page.tsx` adds a filter (`SearchFilter`), an order and a choice over all pages.
 
 | Part                     | What it does                                                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -262,6 +262,18 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **A question with a number is about exactly the objects that it has counted.** The page reads their IDs before the question opens, and sends these IDs. What comes to the list meanwhile stays, because nobody has agreed to it. If one of them is gone, the server refuses the request with it, and the page says so. A tag also takes the tags below it. So the page names these too, in `expected_ids`. If the server finds one more, it deletes nothing, and the page asks again with the new number.
 - **A button that this user cannot use for one row has a `reason`.** `IconButton` then does nothing but say it, for the pointer, a finger and a screen reader. A function that the user has for no row is not there at all.
 - **Many documents go in portions.** `src/trash/work.ts` sends 200 at once, one request after the other. The work goes on when the user opens another page. If something fails, the message says how many are gone for good, and only then what went wrong. Labels go in one request, because the server deletes thousands of them in a few seconds. So all of them go or none.
+
+### Background tasks
+
+`src/tasks/` has the page with the tasks. It asks again every five seconds, and a switch stops this.
+
+- **It is a list and no table,** because an entry can be opened, and a phone has no room for columns. `Entry` draws only when its task has changed. The open entries and the selected ones are kept by their IDs, so nothing closes when new tasks come.
+- **Nothing on the page is read out by itself.** A number that changes every five seconds would interrupt a screen reader. So the list has no `role="status"`.
+- **Only a task that has ended can be dismissed.** The failure of one that still runs would be hidden too.
+- **"Dismiss all" is about the tasks that had ended when the question opened.** `readEnded()` in `requests.ts` reads the end of the newest one, and counts all until then. The request has the same filters and the same time. So the server can hide 50,000 tasks without a list of their IDs, and a failure that came meanwhile stays.
+- **`task_id` in the address** comes from other programs. The page makes a filter of it. This search also finds dismissed tasks, and all others leave them out.
+- The parts of a task that depend on its type have no fixed form in the API. `task.ts` reads them, and an unknown value counts as missing.
+- A task does not say that its file was in the archive already, unless the server has refused it. So the page asks which of the new documents have an older copy (`olderCopiesQuery`).
 
 ### Tags, correspondents and document types
 

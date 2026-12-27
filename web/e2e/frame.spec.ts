@@ -24,7 +24,6 @@ const addresses = {
   config: 'Configuration',
   usersgroups: 'Users and groups',
   tasks: 'Tasks',
-  'tasks?task_id=7': 'Tasks',
   logs: 'Logs',
   '404': 'Nothing is here',
 };
@@ -46,6 +45,7 @@ const older = {
   'settings/usersgroups': 'usersgroups',
   'settings/savedviews': 'savedviews',
   'documents?view=1': 'view/1',
+  'tasks?task_id=7': 'tasks?in=id&text=7',
   'view/999': '404',
 };
 
