@@ -6,6 +6,8 @@ import {
   expect,
   type Locator,
   type Page,
+  type Request,
+  type WebSocketRoute,
 } from '@playwright/test';
 import { firstWithTrash, serverSettings } from '../dev/trash.ts';
 import type { components } from '../src/api/schema.ts';
@@ -283,8 +285,34 @@ export const muchLater = { 'Retry-After': '30' };
 export const withoutLiveConnection = (page: Page): Promise<void> =>
   page.routeWebSocket(liveAddress, (socket) => socket.close());
 
+/** Messages of the server. This one does not send them after a change of a single document, as the real one does. */
+export async function messages(page: Page): Promise<(message: object) => void> {
+  let current: WebSocketRoute | undefined;
+  await page.routeWebSocket(liveAddress, (socket) => {
+    socket.connectToServer();
+    current = socket;
+  });
+  return (message) => current?.send(JSON.stringify(message));
+}
+
 /** A test that goes over midnight begins here. */
 export const beforeMidnight = new Date('2026-03-10T23:59:00Z');
+
+/**
+ * Waits until the page has no question on its way, as often as a test needs it. `networkidle` does not wait when the
+ * page was idle once.
+ */
+function questionsOf(page: Page): () => Promise<void> {
+  const open = new Set<Request>();
+  page.on('request', (request) => void open.add(request));
+  page.on('requestfinished', (request) => void open.delete(request));
+  page.on('requestfailed', (request) => void open.delete(request));
+  return async () => {
+    // The browser tells the test about a new question a moment later.
+    await page.waitForTimeout(20);
+    await expect.poll(() => open.size).toBe(0);
+  };
+}
 
 /**
  * Goes from `beforeMidnight` to the next day, with a clock that the test has installed. `change` is what the server
@@ -292,12 +320,18 @@ export const beforeMidnight = new Date('2026-03-10T23:59:00Z');
  * begun for the page. The steps are shorter than a minute. After a jump of a minute, a question that is on its way
  * seems to have no answer, and the page would take the server for away and load everything again.
  */
-export async function passMidnight(page: Page, change = () => {}): Promise<void> {
+export async function passMidnight(page: Page, change: () => void | Promise<void> = () => {}): Promise<void> {
+  const isAnswered = questionsOf(page);
   await page.clock.runFor(20_000);
-  await page.waitForLoadState('networkidle');
-  await page.clock.pauseAt(beforeMidnight.getTime() + 59_999);
-  await page.waitForLoadState('networkidle');
-  change();
+  await isAnswered();
+  await page.clock.pauseAt(beforeMidnight.getTime() + 59_980);
+  // An answer can lead to the next question, and the page needs some time of its clock for that.
+  for (let step = 0; step < 10; step += 1) {
+    await isAnswered();
+    await page.clock.runFor(1);
+  }
+  await isAnswered();
+  await change();
   // The page looks at the clock every 15 seconds.
   await page.clock.runFor(20_000);
   await page.clock.resume();
