@@ -263,7 +263,9 @@ A stop takes less than ten seconds, also during an import. The next start begins
 
 ### Memory
 
-The server needs about 40 MB after the start and about 50 MB after an import. Reading a document needs more, for each page that Depaper reads at the same time. These are as many as there are processors, or as `PAPERLESS_THREADS_PER_WORKER` says.
+`top` and similar tools show 65 to 80 MB for the server after an import. About two thirds of this are pages of the program file, which Linux takes back when something else needs the memory. The rest is what the server really holds: about 15 MB after the start, and 18 to 26 MB after imports. It does not grow with their number.
+
+Reading a document needs more, for each page that Depaper reads at the same time. These are as many as there are processors, or as `PAPERLESS_THREADS_PER_WORKER` says.
 
 With two pages at a time, the smallest limit that worked in all trials for a scan of 20 pages was 210 MB. With 200 MB, one of four imports succeeded, and with 190 MB none. On a machine with 16 processors, an earlier build of the image needed between 350 and 700 MB for this scan.
 

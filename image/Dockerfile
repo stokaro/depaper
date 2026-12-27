@@ -276,7 +276,9 @@ RUN apk add --no-cache curl g++ git make
 # it. The library of the compiler for errors goes into the program all the same:
 # the linker finds these lines in place of the shared file.
 RUN mkdir /link && echo 'INPUT(-lgcc_eh -lgcc)' >/link/libgcc_s.so
-ENV RUSTFLAGS="-C target-feature=-crt-static -L native=/link"
+# The loader reads all addresses that it has to correct at the start. In the packed form,
+# these are 50 KB and not 4 MB, which would count as memory of the server.
+ENV RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-Wl,-z,pack-relative-relocs -L native=/link"
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install
 COPY image/dependencies.sh /
@@ -429,7 +431,8 @@ COPY --from=files /program /
 # With DEPAPER_CONTAINER, the program gives up root when it has read the settings.
 # The other two are for mimalloc in this program: it gives memory back to the system
 # at once, also the 64 MB of each sign-in, and takes no pages of 2 MB. After a scan
-# of 20 pages, the server has about 50 MB this way and not 130 MB.
+# of 20 pages, an early version of the server had 50 MB this way and not 130 MB.
+# docs/image.md has the numbers of today.
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     DEPAPER_CONTAINER=true \
     MIMALLOC_PURGE_DELAY=0 \
