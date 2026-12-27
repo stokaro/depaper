@@ -701,6 +701,9 @@ test('no field makes an iPhone enlarge the page', async ({ page }) => {
     'attributes/tags',
   ]) {
     await page.goto(address);
+    // These two have their fields behind a button.
+    if (address.endsWith('preview')) await page.getByRole('button', { name: 'Find in the document' }).tap();
+    if (address === 'tasks') await page.getByRole('button', { name: /^Filters/ }).tap();
     const fields = page
       .locator('main')
       .locator('input:not([type=checkbox], [type=radio], [type=file]), textarea');
@@ -776,3 +779,128 @@ for (const width of [320, 390])
       await staysInWidth(page);
     }
   });
+
+test.describe('the content begins high', () => {
+  test.use({ viewport: { width: 390, height: 780 } });
+  const top = async (part: Locator) => Math.round((await part.boundingBox())?.y ?? 0);
+
+  test('the tasks, and their filters and actions are behind two buttons', async ({ page }) => {
+    await ownArchive(page);
+    await page.goto('tasks');
+    const first = page.locator('[data-task]').first();
+    await expect(first).toBeVisible();
+    expect(await top(first)).toBeLessThanOrEqual(330);
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await expect(filters).toHaveAttribute('aria-expanded', 'false');
+    await filters.tap();
+    await page.getByRole('searchbox', { name: 'Search' }).fill('Rent');
+    await expect(page).toHaveURL(/text=Rent/);
+    await filters.tap();
+    await expect(filters).toHaveText(/Filters \(\W?1\W?\)/);
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await expect(page.locator('[data-task]')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Actions' }).tap();
+    await page.getByRole('menuitem', { name: /^Select the shown ones/ }).tap();
+    await expect(page.locator('[data-task]').getByRole('checkbox')).toBeChecked();
+    await page.getByRole('button', { name: 'Actions' }).tap();
+    await page.getByRole('menuitem', { name: /^Dismiss the selected ones/ }).tap();
+    await expect(page.locator('[data-task]')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Keep the list up to date' })).toBeChecked();
+    await staysInWidth(page);
+  });
+
+  test('a document, with all its buttons in one line', async ({ page }) => {
+    await ownArchive(page);
+    await page.goto('documents?id__in=101,102,103');
+    await page
+      .locator('[data-document]')
+      .first()
+      .getByRole('link', { name: /^Open / })
+      .first()
+      .tap();
+    const title = page.locator('[data-field=title]');
+    await expect(title).toBeVisible();
+    await expect(page.getByText(/^\W?1\W? of \W?3\W?$/)).toBeVisible();
+    expect(await top(title)).toBeLessThanOrEqual(260);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 780 });
+      const places = [];
+      for (const name of [
+        'Print',
+        'Download',
+        'Owner and access',
+        'Actions',
+        'Back to the list',
+        'Next document',
+      ]) {
+        const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+        expect(box?.width, name).toBeGreaterThanOrEqual(24);
+        places.push((box?.y ?? 0) + (box?.height ?? 0) / 2);
+      }
+      expect(Math.max(...places) - Math.min(...places), `${width}`).toBeLessThan(2);
+      await staysInWidth(page);
+    }
+  });
+
+  test('the preview, and its search comes with a tap', async ({ page }) => {
+    await page.goto(`documents/${ownDocument(3)}/preview`);
+    const sheet = page.locator('.page').first();
+    await expect(sheet.locator('canvas')).toBeVisible();
+    expect(await top(sheet)).toBeLessThanOrEqual(330);
+    const tools = page.getByRole('toolbar');
+    await expect(tools.getByRole('searchbox')).toHaveCount(0);
+    await tools.getByRole('button', { name: 'Find in the document' }).tap();
+    await expect(tools.getByRole('searchbox')).toBeFocused();
+    await tools.getByRole('searchbox').fill('page');
+    await expect(tools.getByRole('button', { name: 'Next match' })).toBeVisible();
+    await staysInWidth(page);
+  });
+
+  test('a new number in a section does not move the line back', async ({ page }) => {
+    let all = 100;
+    await page.clock.install();
+    await page.route('**/api/tasks/status_counts/**', async (route) => {
+      const response = await route.fetch();
+      all += 1;
+      await route.fulfill({ json: { ...(await response.json()), all } });
+    });
+    await page.goto('tasks');
+    const line = page.getByRole('navigation', { name: 'Tasks', exact: true });
+    const open = line.locator('[aria-current=page]');
+    await expect(open).toContainText('10');
+    const before = await open.textContent();
+    const place = await line.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+      return element.scrollLeft;
+    });
+    expect(place).toBeGreaterThan(20);
+    await page.clock.runFor(5000);
+    await expect(open).not.toHaveText(before ?? '');
+    expect(await line.evaluate((element) => element.scrollLeft)).toBe(place);
+  });
+
+  test('the sections have one line, and the open one is in sight', async ({ page }) => {
+    const isInSight = (link: Locator) =>
+      link.evaluate((element) => {
+        const { left, right } = element.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth;
+      });
+    for (const [address, label] of [
+      [`documents/${ownDocument(3)}`, 'Sections of the document'],
+      ['settings', 'Parts of the settings'],
+      ['attributes', 'Attributes'],
+    ] as const) {
+      await page.goto(`${address}${address.startsWith('documents') ? '/metadata' : ''}`);
+      const line = page.getByRole('navigation', { name: label });
+      await expect(line.getByRole('link').first()).toBeAttached();
+      expect((await line.boundingBox())?.height, address).toBeLessThan(70);
+      expect(await isInSight(line.locator('[aria-current=page]')), address).toBe(true);
+      // The keyboard brings each one into sight.
+      for (const link of await line.getByRole('link').all()) {
+        await link.focus();
+        await expect.poll(() => isInSight(link), address).toBe(true);
+      }
+      await staysInWidth(page);
+    }
+  });
+});

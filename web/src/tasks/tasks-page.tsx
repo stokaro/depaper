@@ -12,7 +12,10 @@ import { ActionButton } from '../parts/button.tsx';
 import { CheckField } from '../parts/check-field.tsx';
 import { useFocusStays } from '../parts/focus.ts';
 import { useIsHere } from '../parts/here.ts';
+import { DownIcon, UpIcon } from '../parts/icons.tsx';
 import { Loading } from '../parts/loading.tsx';
+import { useNarrow } from '../parts/media.ts';
+import { Action, MenuOf } from '../parts/menu.tsx';
 import { EmptyState, Failure, useFailureText } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { Pager } from '../parts/pager.tsx';
@@ -23,6 +26,7 @@ import { Tabs } from '../parts/tabs.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import {
+  countOfFilters,
   filtersFrom,
   type Group,
   groupFrom,
@@ -191,40 +195,90 @@ export function TasksPage() {
       {amount === undefined ? name : text('tasks-tab', { name, count: amount })}
     </Link>
   );
+  // On a phone, the tasks come first, and what narrows and changes the list is behind two buttons.
+  const isPhone = useNarrow('phone');
+  const [showsFilters, setShowsFilters] = useState(false);
+  const orders =
+    mayDismiss && ended > 0
+      ? [
+          {
+            id: 'choose',
+            name: text('tasks-choose-shown', { count: selectable }),
+            isPossible: !isBusy && selectable > 0 && chosen.length !== selectable,
+            run: () => selection.onKeys('all'),
+          },
+          {
+            id: 'chosen',
+            name: text('tasks-dismiss-chosen', { count: chosen.length }),
+            isPossible: !isBusy && chosen.length > 0,
+            run: askForChosen,
+          },
+          ...(hasAll
+            ? [
+                {
+                  id: 'all',
+                  name: text('tasks-dismiss-all', { count: ended }),
+                  isPossible: !isBusy,
+                  run: askForAll,
+                },
+              ]
+            : []),
+        ]
+      : [];
+  const live = (
+    <span className={styles.live}>
+      <CheckField label={text('tasks-live')} value={isLive} onChange={setLive} />
+    </span>
+  );
   return (
     <Page title={text('title-tasks')}>
       <Tabs label={text('title-tasks')}>
         {tab(undefined, text('tasks-all'), counts?.all)}
         {groups.map((group) => tab(group, text(titles[group]), counts?.[group]))}
       </Tabs>
-      <TaskFilterFields
-        filters={filters}
-        pause={again.refetchInterval}
-        onChange={(changes) => setAddress((before) => withFilters(before, changes), { replace: true })}
-      />
-      <div className={styles.tools}>
-        {mayDismiss && ended > 0 && (
-          <>
-            <ActionButton
-              isDisabled={isBusy || !selectable || chosen.length === selectable}
-              onPress={() => selection.onKeys('all')}
+      {isPhone && (
+        <div className={styles.tools}>
+          <ActionButton aria-expanded={showsFilters} onPress={() => setShowsFilters(!showsFilters)}>
+            {text('filters-in-use', { count: countOfFilters(filters) })}
+            {showsFilters ? <UpIcon /> : <DownIcon />}
+          </ActionButton>
+          {orders.length > 0 && (
+            <MenuOf
+              aria-label={text('bulk-more')}
+              button={
+                <ActionButton>
+                  {text('bulk-more')}
+                  <DownIcon />
+                </ActionButton>
+              }
+              disabledKeys={orders.filter(({ isPossible }) => !isPossible).map(({ id }) => id)}
             >
-              {text('tasks-choose-shown', { count: selectable })}
+              {orders.map(({ id, name, run }) => (
+                <Action key={id} id={id} onAction={run}>
+                  {name}
+                </Action>
+              ))}
+            </MenuOf>
+          )}
+        </div>
+      )}
+      {(!isPhone || showsFilters) && (
+        <TaskFilterFields
+          filters={filters}
+          pause={again.refetchInterval}
+          onChange={(changes) => setAddress((before) => withFilters(before, changes), { replace: true })}
+        />
+      )}
+      {!isPhone && (
+        <div className={styles.tools}>
+          {orders.map(({ id, name, isPossible, run }) => (
+            <ActionButton key={id} isDisabled={!isPossible} onPress={run}>
+              {name}
             </ActionButton>
-            <ActionButton isDisabled={isBusy || !chosen.length} onPress={askForChosen}>
-              {text('tasks-dismiss-chosen', { count: chosen.length })}
-            </ActionButton>
-            {hasAll && (
-              <ActionButton isDisabled={isBusy} onPress={askForAll}>
-                {text('tasks-dismiss-all', { count: ended })}
-              </ActionButton>
-            )}
-          </>
-        )}
-        <span className={styles.live}>
-          <CheckField label={text('tasks-live')} value={isLive} onChange={setLive} />
-        </span>
-      </div>
+          ))}
+          {live}
+        </div>
+      )}
       {failed && !isBeyond && (
         <Failure error={failed.error} onRetry={() => lists.forEach((list) => void list.refetch())} />
       )}
@@ -265,6 +319,7 @@ export function TasksPage() {
         })}
       </section>
       {shown && <Pager page={page} pages={pages} onPage={goTo} />}
+      {isPhone && live}
       <Question
         asked={asked}
         isOpen={isAsking}

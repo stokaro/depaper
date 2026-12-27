@@ -302,6 +302,7 @@ export interface Messages {
   'visible-fields': undefined;
   'page-size': undefined;
   'filters': undefined;
+  'filters-in-use': { count: number };
   'more-filters': undefined;
   'filter-of': { name: string | number };
   'remove-filter': { name: string | number };

@@ -32,6 +32,9 @@ import {
  */
 const behindOpenChoices = ['^aria_hidden_nontabbable:'];
 
+/** On a phone, a page can have a button or a menu in front of what a wider window shows at once. */
+const isNarrow = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+
 export interface View {
   name: string;
   prepare: (page: Page) => Promise<void>;
@@ -735,6 +738,7 @@ const documentViews: View[] = [
     prepare: async (page) => {
       await page.goto('tasks?text=nothing+like+this');
       await expect(page.getByText('No task matches these filters.')).toBeVisible();
+      if (isNarrow(page)) await page.getByRole('button', { name: /^Filters/ }).click();
       await page.getByRole('button', { name: /Type$/ }).click();
       await expect(page.getByRole('option', { name: 'Fetching mail' })).toBeVisible();
     },
@@ -1692,9 +1696,12 @@ export const dialogs: Record<string, DialogView> = {
     opener: async (page) => {
       await ownArchive(page);
       await page.goto('tasks');
-      return page.getByRole('button', { name: /^Dismiss all/ });
+      return page.getByRole('button', { name: isNarrow(page) ? 'Actions' : /^Dismiss all/ });
     },
-    open: press,
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      if (isNarrow(page)) await page.getByRole('menuitem', { name: /^Dismiss all/ }).press('Enter');
+    },
   },
   'trash-ask': {
     opener: async (page) => {

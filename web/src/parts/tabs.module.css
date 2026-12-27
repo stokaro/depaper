@@ -23,3 +23,22 @@
   color: var(--on-manila);
   font-weight: var(--weight-strong);
 }
+
+/* One line, so that the content begins higher. A finger moves it, and the keyboard scrolls to the link with the focus. */
+@media (width < 48rem) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    outline: none;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    scroll-padding-inline: 2.5rem;
+  }
+
+  .tabs a {
+    flex-shrink: 0;
+    /* The line would cut a mark outside of the link. */
+    outline-offset: -2px;
+    white-space: nowrap;
+  }
+}

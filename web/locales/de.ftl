@@ -404,6 +404,11 @@ page-size = Dokumente auf einer Seite
 ## Filters
 
 filters = Filter
+filters-in-use =
+    { $count ->
+        [0] Filter
+       *[other] Filter ({ $count })
+    }
 more-filters = Weitere Filter
 filter-of = Filter: { $name }
 remove-filter = Filter entfernen: { $name }

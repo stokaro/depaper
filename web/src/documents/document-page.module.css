@@ -112,7 +112,68 @@
     overflow: visible;
   }
 
-  .word {
+  .word,
+  .tools .arrow {
     display: none;
+  }
+}
+
+/* The title in one line, and all buttons in the next one. They share it, also at 320 pixels. */
+@media (width < 48rem) {
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) 0;
+    align-items: center;
+    padding: var(--space-3) var(--space-3) var(--space-1);
+  }
+
+  .top::before {
+    order: 2;
+    flex-basis: 100%;
+    content: "";
+  }
+
+  .heading,
+  .moves {
+    display: contents;
+  }
+
+  .heading > :not(.tools) {
+    margin-inline-end: var(--space-3);
+  }
+
+  .tools {
+    display: contents;
+  }
+
+  .tools > *,
+  .moves > * {
+    order: 3;
+  }
+
+  /* They begin with the smallest size, because a line breaks before anything in it gets smaller. */
+  .tools > *,
+  .moves > button {
+    flex: 1 1 1.5rem;
+    min-width: 1.5rem;
+    max-width: var(--control);
+    padding-inline: 0;
+  }
+
+  .moves > span {
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+
+  /* The bin is right before it. */
+  .moves > button:first-child {
+    margin-inline-start: var(--space-3);
+  }
+
+  .messages {
+    order: 4;
+    flex-basis: 100%;
+    padding: 0;
   }
 }
