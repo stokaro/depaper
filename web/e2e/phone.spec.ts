@@ -78,7 +78,7 @@ test('a long list of tags scrolls inside the menu and a tap applies the last tag
   }
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });
-  await filters.getByRole('button', { name: 'Filters' }).tap();
+  await filters.getByRole('button', { name: /^Filters/ }).tap();
   await filters.getByRole('button', { name: /^Tags/ }).tap();
   const menu = page.getByRole('dialog', { name: /Tags/ });
   await expect(menu).toBeInViewport({ ratio: 1 });

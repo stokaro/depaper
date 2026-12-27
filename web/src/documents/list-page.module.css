@@ -20,7 +20,12 @@
   align-items: center;
 }
 
-.heading > p {
+.total {
+  display: none;
+}
+
+.heading > p,
+.total {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -51,6 +56,22 @@
  * The number of documents changes its width. Next to it, the controls would jump
  * to another line under the pointer. So they share a line only where both always fit.
  */
+@container (width < 68rem) {
+  /* Keep the complete count for screen readers. A phone also shows the selection in the sticky bar. */
+  .heading > p:has(+ .total) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .total {
+    display: block;
+  }
+}
+
 @container (46rem <= width < 68rem) {
   .heading {
     column-gap: var(--space-2);
