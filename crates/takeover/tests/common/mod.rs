@@ -207,7 +207,8 @@ impl Installation {
     }
 
     pub async fn start(&self) -> Result<Database, Error> {
-        let database = prepare(&self.places, &ptah().await, "1.0.0").await?;
+        let prepared = prepare(&self.places, &ptah().await, "1.0.0").await?;
+        let database = prepared.database;
         check_path_keys(&database).await;
         Ok(database)
     }

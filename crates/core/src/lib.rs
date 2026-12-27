@@ -41,6 +41,7 @@ mod search;
 mod second_factor;
 mod secret;
 mod session;
+mod share_link;
 mod sharing;
 mod sign_in;
 mod storage_path;
@@ -72,7 +73,7 @@ pub use document::{
     Barcode, BulkAction, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts,
     DocumentDetails, DocumentInput, DocumentSelection, Duplicate, FieldQuery, FieldValue,
     FileCheck, FileFacts, FileNames, Location, NotOpened, Note, NoteAuthor, NoteFormat, NoteInput,
-    Offsets, OpenedFile, QueryProblem, Related, StoredVersion, Text, TimeOf, Version,
+    OpenedFile, QueryProblem, Related, StoredVersion, Text, TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
@@ -92,8 +93,8 @@ pub use mail_rule::{MailRule, MailRuleInput};
 pub use mails::{Fetch, Mailroom};
 pub use moves::{Moves, Renamed};
 pub use object::{
-    Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,
-    TextMatch, Written,
+    Change, Column, Editable, Filter, Found, List, Object, Offsets, Opened, Order, Page, Reading,
+    Selection, TextMatch, Written,
 };
 pub use pages::{
     FilePassword, Merge, PageChoice, PageEdit, PageOutput, PageRequest, SourceMode, VersionMerge,
@@ -109,6 +110,9 @@ pub use search::{
 };
 pub use secret::Secret;
 pub use session::{CodeCheck, SECOND_STEP};
+pub use share_link::{
+    LinkDetails, LinkState, LinkTime, LinkedFile, ShareLink, ShareLinkInput, SharedFile, Visited,
+};
 pub use sharing::{
     Allowed, Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingDetails, SharingInput,
     SharingWay,
@@ -116,7 +120,10 @@ pub use sharing::{
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use storage_path::{StoragePath, StoragePathInput};
 pub use tag::{Tag, TagInput};
-pub use task::{DuplicateOfTask, TaskCounts, TaskDetails, TaskRecord, TaskSummary, words};
+pub use task::{
+    DuplicateOfTask, SeenTasks, TaskChoices, TaskCounts, TaskDetails, TaskRecord, TaskSummary,
+    words,
+};
 pub use time::{Date, Month};
 pub use trash::{FilePlace, OldFiles, Trash, TrashOrder, TrashSelection};
 pub use user::{NewPassword, User, UserInput, is_username};

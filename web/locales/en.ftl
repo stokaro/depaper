@@ -887,6 +887,8 @@ history-hidden-tags =
 history-private-field = A private custom field
 history-note-added = Note added
 history-note-deleted = Note deleted
+history-share-link-added = Share link created
+history-share-link-deleted = Share link deleted
 history-version-added = Version added
 history-version-deleted = Version deleted
 history-version-label = Name of a version
@@ -1406,6 +1408,148 @@ matching-none-help = Only people assign it.
 matching-pattern = Pattern
 matching-ignore-case = Ignore upper and lower case
 matching-planned = Depaper stores this rule, but cannot use it yet. Until then, assign it by hand.
+
+## The page of the background tasks
+
+# Tabs with the groups. $name is one of the next four texts.
+tasks-tab = { $name } ({ $count })
+tasks-all = All
+# Tasks that have failed, or that were canceled
+tasks-attention = Needs attention
+tasks-progress = In progress
+tasks-completed = Completed
+# The place with all entries, for a screen reader
+tasks-list = List of the tasks
+tasks-none = There are no tasks.
+tasks-none-help = Imports, changes of many documents and regular jobs appear here.
+tasks-no-match = No task matches these filters.
+tasks-no-match-help = Change a filter, or remove them to see everything.
+# Filters above the list
+tasks-filter-type = Type
+tasks-every-type = All types
+tasks-filter-source = Started by
+tasks-every-source = Everything
+tasks-search-in = Search in
+tasks-in-name = Name
+tasks-in-result = Result
+# The number of a task, for example the answer to an upload by a script
+tasks-in-number = ID of the task
+tasks-search = Search
+tasks-no-filters = Remove all filters
+# A box. Without it, the list stays as it is.
+tasks-live = Keep the list up to date
+# Only tasks that have ended can be selected.
+tasks-choose-shown = Select the shown ones ({ $count })
+tasks-dismiss-chosen = Dismiss the selected ones ({ $count })
+tasks-dismiss-all = Dismiss all ({ $count })
+# A link below the first ten entries of a group
+tasks-show-all =
+    { $group ->
+        [needs_attention] Show all { $count } that need attention
+        [in_progress] Show all { $count } in progress
+       *[completed] Show all { $count } completed
+    }
+# The question before several entries go away
+tasks-ask = Dismiss these entries?
+tasks-ask-confirm = Dismiss
+tasks-ask-count =
+    { $count ->
+        [one] { $count } entry disappears from this page, for all users.
+       *[other] { $count } entries disappear from this page, for all users.
+    }
+tasks-ask-failed =
+    { $count ->
+        [one] { $count } of them has failed or was canceled.
+       *[other] { $count } of them have failed or were canceled.
+    }
+tasks-ask-help = Documents stay as they are. What still runs, or ends from now on, stays on the page.
+tasks-gone =
+    { $count ->
+        [one] { $count } entry dismissed
+       *[other] { $count } entries dismissed
+    }
+tasks-dismiss-failed = No entry was dismissed.
+tasks-dismiss-open = The server did not answer, so nobody knows yet whether the entries are dismissed. The list shows it as soon as the server answers.
+
+# One entry. $time tells two entries with the same name apart, for a screen reader.
+task-entry = { $name }, added { $time }
+# What the task does. $name is for a type that this version does not know.
+task-type =
+    { $type ->
+        [consume_file] Import of a file
+        [mail_fetch] Fetching mail
+        [bulk_update] Change of documents
+        [bulk_delete] Deletion of documents
+        [reprocess_document] Reading a document again
+        [apply_ai_suggestions] Suggestions of the language model
+        [build_share_link] Files for a share link
+        [check_workflows] Check of the workflows
+        [empty_trash] Emptying the trash
+        [sanity_check] Check of the files
+        [train_classifier] Learning the assignments
+        [llm_index] Index of the language model
+       *[other] { $name }
+    }
+# What has started the task. $name is for something that this version does not know, as in the next two texts.
+task-source =
+    { $source ->
+        [web_ui] Web interface
+        [api_upload] Other program
+        [folder_consume] Folder for imports
+        [email_consume] Mail
+        [scheduled] Schedule
+        [manual] By hand
+        [system] Server
+       *[other] { $name }
+    }
+# The operation on many documents. The number of documents stands below it.
+task-operation =
+    { $operation ->
+        [set_correspondent] New correspondent
+        [set_document_type] New document type
+        [set_storage_path] New storage path
+        [add_tag] New tag
+        [remove_tag] Tag removed
+        [modify_tags] Change of tags
+        [modify_custom_fields] Change of custom fields
+        [set_permissions] Change of the access
+        [run_workflow] Workflow
+        [delete] Moved to the trash
+        [reprocess] Reading again
+        [rotate] Pages turned
+        [merge] Documents joined
+        [edit_pdf] Pages changed
+        [remove_password] Password removed
+       *[other] { $name }
+    }
+task-status =
+    { $status ->
+        [pending] Waiting
+        [started] Running
+        [success] Completed
+        [failure] Failed
+        [revoked] Canceled
+       *[other] { $name }
+    }
+# Marks beside a name
+task-copy = File was there already
+task-dismissed = Dismissed
+# Links to documents: the new one, the one that the task is about, and the one that had the same file before
+task-document = Open the document
+task-subject = Show the document
+task-older = Open the document that was there before
+task-older-trash = The document that was there before is in the trash
+# Controls of an entry. $name is the name of the file or of the operation.
+task-choose = Select { $name }
+task-details = Details of { $name }
+task-dismiss = Dismiss { $name }
+task-created = Added
+task-started = Begun
+task-ended = Ended
+task-number = ID of the task
+# Headings above the data that the server has stored, for somebody who looks for a reason
+task-input = Input
+task-result = Result
 
 ## Trash
 

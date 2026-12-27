@@ -7682,12 +7682,12 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 [[package]]
 name = "uturis-base"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=59f3c6e7031d0576cbcbd5cdb84e5b9002896358#59f3c6e7031d0576cbcbd5cdb84e5b9002896358"
+source = "git+https://github.com/stokaro/uturis?rev=1d0c60c93c4e2da6953eb9c3a3038af279263d46#1d0c60c93c4e2da6953eb9c3a3038af279263d46"
 
 [[package]]
 name = "uturis-picture"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=59f3c6e7031d0576cbcbd5cdb84e5b9002896358#59f3c6e7031d0576cbcbd5cdb84e5b9002896358"
+source = "git+https://github.com/stokaro/uturis?rev=1d0c60c93c4e2da6953eb9c3a3038af279263d46#1d0c60c93c4e2da6953eb9c3a3038af279263d46"
 dependencies = [
  "fax 0.3.0",
  "flate2",

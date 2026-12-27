@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { Key, Selection } from 'react-aria-components';
 
 export interface RowSelection {
@@ -7,6 +7,8 @@ export interface RowSelection {
   /** For the table. */
   keys: Selection;
   onKeys: (keys: Selection) => void;
+  /** For a list that is no table. The function stays the same. */
+  choose: (id: number, isChosen: boolean) => void;
   clear: () => void;
 }
 
@@ -27,6 +29,11 @@ export function useRowSelection(shown: readonly number[]): RowSelection {
     ids,
     keys: keys as Set<Key>,
     onKeys: (next) => setKeys(next === 'all' ? new Set(shown) : next),
+    choose: useCallback(
+      (id, isChosen) =>
+        setKeys((before) => new Set(isChosen ? [...before, id] : [...before].filter((one) => one !== id))),
+      [],
+    ),
     clear: () => setKeys(new Set()),
   };
 }

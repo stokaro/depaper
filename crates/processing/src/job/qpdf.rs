@@ -45,15 +45,13 @@ pub fn look(context: &Context<'_>, input: &Path) -> Result<Vec<String>> {
 /// How many pages the tree of the pages has. PDFium only reads the number that
 /// the file says.
 pub fn page_count(context: &Context<'_>, input: &Path) -> Result<usize> {
-    let input = context.as_pdf(input)?;
+    let input = &*context.as_pdf(input)?;
     let arguments = vec![SHOW_PAGES.into(), input.into()];
     let program = &context.programs.qpdf;
     let end = end_of_question(context);
     let ended = context.run("qpdf", program, arguments, Vec::new(), end)?;
-    match ended.code {
-        0 | 3 => Ok(shown_pages(&ended)),
-        code => Err(Error::answer("qpdf", format!("exit code {code}"))),
-    }
+    warnings(&ended, &input.to_string_lossy())?;
+    Ok(shown_pages(&ended))
 }
 
 /// The question for [`shown_pages`].

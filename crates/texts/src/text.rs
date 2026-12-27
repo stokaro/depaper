@@ -375,6 +375,9 @@ texts! {
     "missing-parts" => MissingParts { count: u64 },
     "missing-mail-parts" => MissingMailParts { count: u64 },
     "unknown-charsets" => UnknownCharsets { count: u64, names: String },
+    "ends-too-early" => EndsTooEarly,
+    "damaged-pdf" => DamagedPdf,
+    "unreadable-pages" => UnreadablePages { said: u64, found: u64 },
     "missing-not-known" => MissingNotKnown,
     "missing-other" => MissingOther,
     "only-text-comments" => OnlyTextComments,
@@ -395,6 +398,7 @@ texts! {
 
     // Tasks.
     "tasks-or-all" => TasksOrAll,
+    "filters-without-all" => FiltersWithoutAll,
     "tasks-not-unique" => TasksNotUnique,
     "job-needs-superuser" => JobNeedsSuperuser,
     "job-not-by-hand" => JobNotByHand,

@@ -545,7 +545,6 @@ async fn the_folder_must_not_lead_to_the_archive() {
     }
 }
 
-/// Depaper leaves some files alone, and says so once and not at each look.
 /// A scanner makes a pause that is longer than the delay. The first half of these files
 /// could be a document of its own, and the second half would be lost.
 #[tokio::test]
@@ -568,6 +567,7 @@ async fn half_a_scan_waits_for_its_end() {
     assert_eq!(tasks[0]["input_data"]["filename"], "scan.pdf");
 }
 
+/// Depaper leaves some files alone, and says so once and not at each look.
 #[tokio::test]
 async fn the_folder_can_need_a_look_at_an_interval() {
     let database = sqlite().await;

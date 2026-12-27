@@ -216,7 +216,7 @@ type Handler<C> = Box<dyn Fn(C, Content) -> Handled + Send + Sync>;
 
 /// Whether the actor may send a method to one object. It is only for the
 /// answer to `OPTIONS`.
-pub(super) type MayChange<C> =
+pub type MayChange<C> =
     Box<dyn Fn(C) -> Pin<Box<dyn Future<Output = Result<bool, Failure>> + Send>> + Send + Sync>;
 
 struct Operation<C> {
@@ -302,7 +302,7 @@ impl<C: Caller> Endpoint<C> {
         self
     }
 
-    pub(super) fn may_change(mut self, may_change: MayChange<C>) -> Self {
+    pub fn may_change(mut self, may_change: MayChange<C>) -> Self {
         self.may_change = Some(may_change);
         self
     }

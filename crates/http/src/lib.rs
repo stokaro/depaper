@@ -18,6 +18,7 @@ mod random;
 mod requests;
 mod resources;
 mod second_step;
+mod share;
 mod sign_in;
 mod sign_up;
 mod texts;
@@ -144,6 +145,8 @@ pub(crate) struct State {
     /// account. The page has a limit of its own, so a broken app does not close
     /// it.
     code_limit: Limit<String>,
+    /// The addresses of shared files that did not work.
+    share_limit: Limit<Option<IpAddr>>,
     account_mail: AccountMail,
     mailboxes: Mailboxes,
     mail_tests: MailTests,
@@ -263,6 +266,7 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
         token_limit: Limit::new(settings.sign_in.token_rate),
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
         code_limit: Limit::new(sign_in::ATTEMPTS),
+        share_limit: Limit::new(share::WRONG_ADDRESSES),
         archive,
         media: imports.media().clone(),
         requests: requests.clone(),
@@ -304,6 +308,7 @@ fn router_for(state: &Arc<State>) -> Router {
         .merge(account_pages::router(state))
         .merge(sign_up::router(state))
         .merge(new_password::router(state))
+        .merge(share::router(state))
         .merge(resources::router(Arc::clone(state)))
         .fallback(any(others));
     front::around(state.requests.around(server), Arc::clone(state))

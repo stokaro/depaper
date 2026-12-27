@@ -24,7 +24,17 @@ Some PDFs get only their text and no archive file, also with `PAPERLESS_ARCHIVE_
 - A PDF that needs a password. It has no text and no number of pages.
 - A PDF that everybody can open, but that forbids printing or copying. Its text is stored, and a scan is read.
 
-A damaged PDF is read as far as possible, and the original in the archive is always the file as it came. The log says what happened:
+A damaged PDF is read as far as possible, and the original in the archive is always the file as it came. If something is lost, the task has a line for it in `missing`, in the language of the reader, and the upload panel shows it:
+
+- **The file ends too early**, for example after a download or a scanner that stopped. A PDF has the list of its parts at its end, so Depaper sees it when this end is not there. If only a piece of this list is cut off, all pages are there, and there is no line. Two kinds of files get one in this case too. A file with changes that were saved later shows the state before them, and a protected one shows empty pages.
+- **The file is damaged.** Bytes are missing in the middle: the list is not where the file says, or a part has another length than the file says. The same line comes if only PDFium can read the file.
+- **The file names more pages than can be read**, with both numbers.
+
+**Compare such a document with the paper, or with another copy of the file.** The original in the archive is damaged too.
+
+Most repairs lose nothing, so they are only in the log. Many programs write small mistakes, and a line for each of them would teach people to ignore it. Of 2,694 [test files of veraPDF](decisions/document-engines.md), 344 need a repair, and none has a line. Nobody can see two kinds of damage: bytes that are wrong but not missing, for example a block of zeros in a picture, and a file with later changes that is cut in front of them. It looks like the file before the change.
+
+The log says more about a damaged file:
 
 - If the file had to be repaired, the log names the first damage, and each page that is empty after the repair, for example at the end of a file that was cut off. If the document keeps only its text and gets no archive file, Depaper looks for damage only if PDFium cannot read the file, or if a page is empty. So a page can lose a part of its text without a line in the log.
 - If the file says a wrong number of pages, the document gets all pages that are there, and the log names both numbers. The same holds if the file names pages that it does not have. If the number is 0, below 0 or very large, the log has this line only if an archive file is made.
@@ -335,6 +345,8 @@ The task has the result. `GET /api/tasks/?task_id=<answer of the upload>` finds 
 
 A user with the permission to view tasks sees their own tasks and those without an owner. Staff and superusers see all. A task about a document that the reader cannot see tells neither its number nor its title nor the name of its file. There is one exception: the owner of a task always sees the name and the values that they sent.
 
+In the web interface, the page `/tasks` shows all tasks with their results, also of files from the folder. A task that failed stays there until somebody dismisses it.
+
 An open page hears of each step through the [live connection](live-connection.md#status_update).
 
 A failure of the installation is not a failure of the file. When Tesseract is missing, a disk is full or the media folder is read-only, the reason says so.
@@ -350,7 +362,7 @@ Depaper deletes a file only after a success, or when it refuses a duplicate, bec
 
 The reason in the task ends with the place of the file in the data folder. Only the log has the full path. The filter `result` of `/api/tasks/` does not search the place, because the digits of a random name would fit the number of any document. Depaper does not try an upload again by itself, and it never deletes it. This is what an administrator does:
 
-1. Find the failed tasks with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
+1. Find the failed tasks on the page `/tasks` under "Needs attention", with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
 2. Remove the cause that the reason names, for example a full disk or a missing language.
 3. Upload the file again. The document belongs to the user who does it:
 

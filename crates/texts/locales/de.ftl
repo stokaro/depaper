@@ -16,7 +16,7 @@ too-many-attempts =
 ## Notices on the sign-in page
 
 signed-out = Sie sind abgemeldet.
-share-link-missing = Diesen Freigabelink gibt es nicht.
+share-link-missing = Dieser Freigabelink ist nicht gültig. Bitten Sie den Absender um einen neuen.
 share-link-expired = Dieser Freigabelink ist abgelaufen. Bitten Sie den Absender um einen neuen.
 sign-in-over = Diese Anmeldung ist beendet. Geben Sie Ihr Passwort noch einmal ein.
 no-account-yet = Dieses Archiv hat noch kein Konto. Das erste darf alles. Legen Sie es an, bevor es jemand anderes tut.
@@ -555,6 +555,13 @@ unknown-charsets =
         [one] Buchstaben dieser E-Mail können falsch sein, weil Depaper den Zeichensatz nicht lesen kann: { $names }
        *[other] Buchstaben dieser E-Mail können falsch sein, weil Depaper die Zeichensätze nicht lesen kann: { $names }
     }
+ends-too-early = Die Datei hört zu früh auf. Es können Seiten oder Teile davon fehlen. Vergleichen Sie das Dokument mit dem Papier oder mit einer anderen Kopie der Datei.
+damaged-pdf = Die Datei ist beschädigt. Seiten oder Teile davon können fehlen oder falsch sein. Vergleichen Sie das Dokument mit dem Papier oder mit einer anderen Kopie der Datei.
+unreadable-pages =
+    { $found ->
+        [one] Die Datei nennt { $said } Seiten, aber nur 1 davon ist lesbar.
+       *[other] Die Datei nennt { $said } Seiten, aber nur { $found } davon sind lesbar.
+    }
 missing-not-known = Depaper konnte nicht prüfen, ob das Dokument alle Wörter der Datei hat.
 missing-other = Depaper konnte nicht die ganze Datei lesen, deshalb kann etwas fehlen oder anders aussehen. Vergleichen Sie die Seiten mit dem Original.
 only-text-comments = Die Kommentare stehen nur im Text und nicht auf den Seiten.
@@ -585,6 +592,7 @@ text-too-long-for-database = Der Text ist zu lang für die Datenbank. Sie nimmt 
 ## The API: tasks
 
 tasks-or-all = Senden Sie entweder `tasks` mit einer Liste von Zahlen oder `all` mit true.
+filters-without-all = `filters` funktioniert nur zusammen mit `all`.
 tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen keine Aufgabe mit ihr.
 job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
 job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.

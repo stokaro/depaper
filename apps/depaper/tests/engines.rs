@@ -16,6 +16,7 @@ mod program;
 mod renewals;
 mod signed;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -26,8 +27,9 @@ use std::time::Duration;
 
 use common::{TestDatabase, random_password};
 use depaper_core::{
-    Actor, ConfigurationInput, Document, ImportTarget, ImportValues, Language, Location, Property,
-    SearchIndex, SearchOrder, SearchText, Within,
+    Actor, BulkAction, BulkEdit, ConfigurationInput, Document, DocumentSelection, ImportTarget,
+    ImportValues, Language, Location, Property, SearchIndex, SearchOrder, SearchText, Trigger,
+    Within,
 };
 use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages, Pages, Programs};
@@ -632,11 +634,18 @@ async fn a_damaged_pdf_is_read_and_its_file_stays_as_it_is() {
             ("application/pdf", &*sum)
         );
         assert!(stored(&importer, "originals", id, "pdf").as_ref() == Some(&start));
+        // Nothing is lost, so nobody has to compare anything.
+        assert_eq!(record.result["missing"], Value::Null);
     }
 
     let name = "damaged-end.pdf";
     let cut_off = create(name).unwrap();
-    let document = import_document(&importer, &working, name, &cut_off.content).await;
+    let record = import(&importer, &working, name, &cut_off.content).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    let missing = json!([{ "kind": "end_of_pdf" }]);
+    assert_eq!(record.result["missing"], missing);
+    let id = record.result["document_id"].as_i64().unwrap();
+    let document = importer.document(&Actor::system(), id).await;
     assert_eq!(document.page_count, Some(3));
     for word in cut_off.pages[..2].iter().flat_map(|page| &page.words) {
         assert!(document.content.contains(&word.text), "{word:?}");
@@ -648,6 +657,29 @@ async fn a_damaged_pdf_is_read_and_its_file_stays_as_it_is() {
     );
     assert!(log.contains("the file was repaired: "), "{log}");
     assert!(stored(&importer, "originals", document.id, "pdf") == Some(cut_off.content));
+
+    // Whoever reads it again hears it again.
+    let records = async || importer.records().await.into_iter().map(|(id, _)| id);
+    let before: BTreeSet<_> = records().await.collect();
+    let again = BulkEdit {
+        method: "reprocess",
+        action: BulkAction::ReadAgain,
+        trigger: Trigger::ApiUpload,
+    };
+    let selection = DocumentSelection::Ids(vec![id]);
+    let permissions = ["view_document", "change_document"];
+    let (editor, _) = importer.test.user("editor", &permissions).await;
+    let editor = importer.test.actor(editor).await;
+    let archive = &importer.test.archive;
+    let task = archive.start_bulk_edit(&editor, &selection, &again);
+    let task = task.await.unwrap();
+    assert_eq!(importer.end_of(&task).await.status, "success");
+    let mut new = records()
+        .await
+        .filter(|id| !before.contains(id) && *id != task);
+    let record = importer.end_of(&new.next().unwrap()).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    assert_eq!(record.result["missing"], missing);
     working.stop().await;
 }
 

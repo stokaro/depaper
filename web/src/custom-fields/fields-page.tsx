@@ -7,7 +7,6 @@ import { customFieldsQuery } from '../api/queries.ts';
 import { nameFrom, withName } from '../attributes/address.ts';
 import { detailsOf } from '../attributes/kinds.ts';
 import labelStyles from '../attributes/labels-page.module.css';
-import { NameFilter } from '../attributes/name-filter.tsx';
 import { typeNames } from '../documents/custom-text.ts';
 import { notify } from '../notices/store.ts';
 import { AttributeTabs } from '../pages/attribute-tabs.tsx';
@@ -22,6 +21,7 @@ import { EmptyState, Failure, useFailureText } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { RowButton } from '../parts/row-link.tsx';
+import { SearchFilter } from '../parts/search-filter.tsx';
 import { Table } from '../parts/table.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
@@ -71,7 +71,9 @@ export function FieldsPage() {
       {!data && !error && <Loading />}
       {all && all.length > 0 && (
         <div className={labelStyles.tools}>
-          <NameFilter
+          <SearchFilter
+            label={text('labels-filter')}
+            className={labelStyles.filter}
             value={name}
             onChange={(next) => setAddress((current) => withName(current, next), { replace: true })}
           />

@@ -3,6 +3,7 @@
 //! saved.
 
 use axum::Json;
+use depaper_config::Proxy;
 use depaper_core::Kind;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -102,6 +103,13 @@ async fn read(call: Call) -> Result<WithCookie<Json<UiSettings>>, Failure> {
     Ok(WithCookie(content, cookie))
 }
 
+/// The address of this server for everybody, with the base path, if an
+/// administrator has set it.
+fn public_address(proxy: &Proxy) -> Option<String> {
+    let origin = proxy.url.as_ref()?.origin().ascii_serialization();
+    Some(origin + proxy.base_path.as_str())
+}
+
 /// Adds the values of the server. They win over a stored key with the same
 /// name, because clients send back everything that they got.
 async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Result<(), Failure> {
@@ -121,6 +129,9 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "time_zone": own.time_zone.iana_name(),
         "auditlog_enabled": own.keeps_history,
         "email_enabled": own.mail.is_configured(),
+        // For the addresses that users give to others. The one in the browser of a
+        // user can be good only at home.
+        "public_address": public_address(&own.proxy),
         // Depaper has none of these functions yet: #200 and #209.
         "remote_ocr": { "configured": false, "mode": ocr_mode.unwrap_or("always") },
         "ai_enabled": false,

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
+import { dismissedTask } from '../dev/tasks.ts';
 import { pages as table } from '../src/pages/table.ts';
 import {
   asUser,
@@ -648,6 +649,36 @@ const documentViews: View[] = [
       await page.goto('trash');
       await expect(page.getByText(/^You do not have the right to restore or delete/)).toBeVisible();
     },
+  },
+  {
+    name: 'the tasks with an open entry and a selected one',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('tasks');
+      const entry = (name: string) => page.locator('[data-task]').filter({ hasText: name });
+      await entry('Rent.pdf').getByRole('checkbox').press('Space');
+      await entry('Contract of the house.docx')
+        .getByRole('button', { name: /^Details/ })
+        .press('Enter');
+      await expect(page.getByRole('region', { name: 'Result', exact: true })).toBeVisible();
+    },
+  },
+  {
+    name: 'a dismissed task, found by its number',
+    prepare: async (page) => {
+      await page.goto(`tasks?task_id=${dismissedTask}`);
+      await expect(page.getByText('Dismissed', { exact: true })).toBeVisible();
+    },
+  },
+  {
+    name: 'the tasks without a match, and with choices that find nothing',
+    prepare: async (page) => {
+      await page.goto('tasks?text=nothing+like+this');
+      await expect(page.getByText('No task matches these filters.')).toBeVisible();
+      await page.getByRole('button', { name: /Type$/ }).click();
+      await expect(page.getByRole('option', { name: 'Fetching mail' })).toBeVisible();
+    },
+    accepted: behindOpenChoices,
   },
   {
     name: 'the empty trash, and a server that does not empty it by itself',
@@ -1391,6 +1422,14 @@ export const dialogs: Record<string, DialogView> = {
     opener: async (page) => {
       await openNotes(page);
       return page.getByRole('button', { name: /^Delete note: / }).first();
+    },
+    open: press,
+  },
+  'tasks-ask': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await page.goto('tasks');
+      return page.getByRole('button', { name: /^Dismiss all/ });
     },
     open: press,
   },

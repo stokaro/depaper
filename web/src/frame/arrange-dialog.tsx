@@ -16,7 +16,16 @@ import styles from './arrange-dialog.module.css';
  * Hides entries of the navigation and sorts the saved views in it (#148). Each change is saved at once, and the
  * navigation behind the dialog shows it.
  */
-export function ArrangeDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+export function ArrangeDialog({
+  isOpen,
+  onClose,
+  onFocusLost,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  /** For a narrow window, where the menu with the button is gone by then. */
+  onFocusLost?: (() => void) | undefined;
+}) {
   const { text } = useLanguage();
   const id = useId();
   const myself = useMyself();
@@ -29,6 +38,7 @@ export function ArrangeDialog({ isOpen, onClose }: { isOpen: boolean; onClose: (
       title={text('arrange')}
       isOpen={isOpen}
       onClose={onClose}
+      onFocusLost={onFocusLost}
       actions={<ActionButton onPress={onClose}>{text('close')}</ActionButton>}
     >
       <p>{text('arrange-help')}</p>

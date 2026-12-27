@@ -58,7 +58,9 @@ export function TopBar({
   const { text } = useLanguage();
   return (
     <header className={styles.bar}>
-      {onMenu && <IconButton label={text('open-navigation')} icon={<MenuIcon />} onPress={onMenu} />}
+      {onMenu && (
+        <IconButton id="menu-button" label={text('open-navigation')} icon={<MenuIcon />} onPress={onMenu} />
+      )}
       <Brand />
       <div className={styles.actions}>
         {actions}

@@ -36,7 +36,7 @@ too-many-attempts =
 
 signed-out = You are signed out.
 # A share link lets somebody without an account see a document.
-share-link-missing = This share link does not exist.
+share-link-missing = This share link is not valid. Ask the sender for a new one.
 share-link-expired = This share link has expired. Ask the sender for a new one.
 # The user gave the right password, but not the code of the app in time.
 sign-in-over = This sign-in is over. Enter your password again.
@@ -699,6 +699,14 @@ unknown-charsets =
         [one] Letters of this mail can be wrong, because Depaper cannot read its character set: { $names }
        *[other] Letters of this mail can be wrong, because Depaper cannot read its character sets: { $names }
     }
+# The three about a PDF file. The original is damaged too, so nobody can compare with it.
+ends-too-early = The file ends too early, so pages or parts of them can be missing. Compare the document with the paper, or with another copy of the file.
+damaged-pdf = The file is damaged, so pages or parts of them can be missing or wrong. Compare the document with the paper, or with another copy of the file.
+unreadable-pages =
+    { $found ->
+        [one] The file says that it has { $said } pages, but only 1 of them can be read.
+       *[other] The file says that it has { $said } pages, but only { $found } of them can be read.
+    }
 missing-not-known = Depaper could not check whether the document has all words of the file.
 missing-other = Depaper could not read all of the file, so something can be missing or look different. Compare the pages with the original.
 only-text-comments = The comments are only in the text, and not on the pages.
@@ -734,6 +742,7 @@ text-too-long-for-database = The text is too long for the database. It takes les
 
 # `tasks` and `all` are names of fields.
 tasks-or-all = Send either `tasks` with a list of numbers, or `all` with true.
+filters-without-all = `filters` works only together with `all`.
 tasks-not-unique = A number in this list is there twice, or you see no task with it.
 # Work in the background that a person starts, for example the check of all files.
 job-needs-superuser = Only a superuser can start this work.

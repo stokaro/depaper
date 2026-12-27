@@ -93,6 +93,11 @@ fn all_files_of_verapdf_become_valid_and_keep_their_look() {
                             continue;
                         }
                     };
+                    // Their mistakes are deliberate, and all of their bytes are there.
+                    if !processed.missing.is_empty() {
+                        let missing = &processed.missing;
+                        wrong.lock().unwrap().push(format!("{name}: {missing:?}"));
+                    }
                     let Some(archive) = processed.archive else {
                         count("no archive file: signed or protected");
                         continue;

@@ -185,6 +185,15 @@ Depaper takes the history over and goes on with it. `PAPERLESS_AUDIT_LOG_ENABLED
 
 A script that expects a name in each entry can use the account of a superuser.
 
+## Share links
+
+The links of paperless-ngx keep their addresses and go on working, with two differences:
+
+- **A link works only as long as its creator can open the document.** It stops when the account is deactivated or deleted, or loses the right to see the document. The log of the takeover says how many links this is about. `GET /api/share_links/?link_details=true` as a superuser lists them with the state `creator_without_right`. Give the account the right again, or make a new link.
+- **A link for the original shows the newest version** of the document, and not its first file.
+
+[Share links](share-links.md) has all rules.
+
 ## Notes on documents
 
 All notes are there after the takeover, also those of a single version. `PUT` and `PATCH` for notes answer with the status 405 instead of 403, because nobody can change a note.
@@ -225,3 +234,9 @@ All notes are there after the takeover, also those of a single version. `PUT` an
 - `merge_as_versions/` moves the notes to the document that stays. In v3.6.3 they stay with the version, where no page shows them. In both, whoever can see the document that stays can read the notes of the others too.
 - The name of the new file from `merge/` has at most 255 bytes. With very many documents, the last numbers are missing in it.
 - `rotate/` takes `all` only together with `filters`, like `bulk_edit/`.
+
+## The page of the tasks
+
+- Only a task that has ended can be dismissed there. Otherwise nobody would see it when it fails later. `POST /api/tasks/acknowledge/` still takes every task, as before.
+- "Dismiss all" dismisses what the filters of the page find. What ends while the question is open stays.
+- A second import of the same file is marked, and leads to the older document.

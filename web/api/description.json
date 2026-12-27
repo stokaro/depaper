@@ -6,6 +6,11 @@
           "all": {
             "type": "boolean"
           },
+          "filters": {
+            "additionalProperties": true,
+            "description": "Only Depaper has it. The parameters of the list of tasks. With them, `all` means the tasks that pass, and not every task.",
+            "type": "object"
+          },
           "tasks": {
             "items": {
               "type": "integer"
@@ -3647,6 +3652,43 @@
         ],
         "type": "object"
       },
+      "PaginatedShareLinkList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ShareLink"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedStoragePathList": {
         "properties": {
           "all": {
@@ -5924,6 +5966,131 @@
         ],
         "type": "object"
       },
+      "ShareLink": {
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "document": {
+            "description": "The ID of the document, or of the version that the link always sends",
+            "format": "int64",
+            "type": "integer"
+          },
+          "document_title": {
+            "description": "Empty if you cannot see the document",
+            "type": "string"
+          },
+          "expiration": {
+            "description": "Null for a link without an end",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "file_version": {
+            "description": "`archive` or `original`",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "link_details": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShareLinkDetails"
+              }
+            ],
+            "description": "Only with the parameter `link_details`. Only Depaper has it."
+          },
+          "slug": {
+            "description": "The last part of the public address, which is `/share/<slug>`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "expiration",
+          "slug",
+          "document",
+          "document_title",
+          "file_version"
+        ],
+        "type": "object"
+      },
+      "ShareLinkCreateRequest": {
+        "properties": {
+          "document": {
+            "description": "The ID of a document, or of a version that the link always sends",
+            "type": "integer"
+          },
+          "expiration": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "file_version": {
+            "enum": [
+              "archive",
+              "original"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
+      "ShareLinkCreator": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username"
+        ],
+        "type": "object"
+      },
+      "ShareLinkDetails": {
+        "properties": {
+          "can_be_deleted": {
+            "description": "Whether you may delete the link",
+            "type": "boolean"
+          },
+          "creator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShareLinkCreator"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "Null if the account is gone, or if you may not see it"
+          },
+          "state": {
+            "description": "`works`, `expired`, `creator_without_right` or `file_missing`. With the third\none, the account of the creator is gone or inactive, or it cannot open the\ndocument anymore.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "creator",
+          "can_be_deleted"
+        ],
+        "type": "object"
+      },
       "StartTaskRequest": {
         "properties": {
           "task_type": {
@@ -6663,6 +6830,22 @@
             "description": "`failure` and `revoked`",
             "format": "int64",
             "type": "integer"
+          },
+          "task_types": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Only with the parameter `with_choices`: how many of these tasks each\n`task_type` has. One without a task is missing.",
+            "type": "object"
+          },
+          "trigger_sources": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "The same for each `trigger_source`.",
+            "type": "object"
           }
         },
         "required": [
@@ -12448,6 +12631,78 @@
         ]
       }
     },
+    "/api/documents/{id}/share_links/": {
+      "get": {
+        "operationId": "documents_share_links_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Adds `link_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it.",
+            "in": "query",
+            "name": "link_details",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ShareLink"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/{id}/thumb/": {
       "get": {
         "operationId": "documents_thumb_retrieve",
@@ -14988,6 +15243,473 @@
         ]
       }
     },
+    "/api/share_links/": {
+      "get": {
+        "operationId": "share_links_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of created, expiration, document__title, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Adds `link_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it.",
+            "in": "query",
+            "name": "link_details",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The year of the creation",
+            "in": "query",
+            "name": "created__year",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The month of the creation",
+            "in": "query",
+            "name": "created__month",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The day of the month of the creation",
+            "in": "query",
+            "name": "created__day",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "After this point in time",
+            "in": "query",
+            "name": "created__gt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or after this point in time",
+            "in": "query",
+            "name": "created__gte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this point in time",
+            "in": "query",
+            "name": "created__lt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or before this point in time",
+            "in": "query",
+            "name": "created__lte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "created__date__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "created__date__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "created__date__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "created__date__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The year of the end",
+            "in": "query",
+            "name": "expiration__year",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The month of the end",
+            "in": "query",
+            "name": "expiration__month",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The day of the month of the end",
+            "in": "query",
+            "name": "expiration__day",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "After this point in time",
+            "in": "query",
+            "name": "expiration__gt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or after this point in time",
+            "in": "query",
+            "name": "expiration__gte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this point in time",
+            "in": "query",
+            "name": "expiration__lt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or before this point in time",
+            "in": "query",
+            "name": "expiration__lte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "expiration__date__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "expiration__date__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "expiration__date__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "expiration__date__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedShareLinkList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_links"
+        ]
+      },
+      "post": {
+        "operationId": "share_links_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkCreateRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkCreateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLink"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_links"
+        ]
+      }
+    },
+    "/api/share_links/{id}/": {
+      "delete": {
+        "operationId": "share_links_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_links"
+        ]
+      },
+      "get": {
+        "operationId": "share_links_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Adds `link_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it.",
+            "in": "query",
+            "name": "link_details",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLink"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_links"
+        ]
+      }
+    },
     "/api/storage_paths/": {
       "get": {
         "operationId": "storage_paths_list",
@@ -16316,6 +17038,15 @@
             }
           },
           {
+            "description": "Ended at this time or earlier. Only Depaper has it",
+            "in": "query",
+            "name": "date_done_before",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
             "description": "A part of the file name, or of the words for the kind and for the trigger",
             "in": "query",
             "name": "name",
@@ -16747,6 +17478,15 @@
             }
           },
           {
+            "description": "Ended at this time or earlier. Only Depaper has it",
+            "in": "query",
+            "name": "date_done_before",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
             "description": "A part of the file name, or of the words for the kind and for the trigger",
             "in": "query",
             "name": "name",
@@ -16784,6 +17524,14 @@
                 "type": "string"
               },
               "type": "array"
+            }
+          },
+          {
+            "description": "Shows `task_types` and `trigger_sources` in the answer",
+            "in": "query",
+            "name": "with_choices",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

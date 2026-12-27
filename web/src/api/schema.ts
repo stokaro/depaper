@@ -449,6 +449,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/share_links/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_share_links_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/thumb/": {
         parameters: {
             query?: never;
@@ -655,6 +671,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["saved_views_partial_update"];
+        trace?: never;
+    };
+    "/api/share_links/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_links_list"];
+        put?: never;
+        post: operations["share_links_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/share_links/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_links_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["share_links_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/storage_paths/": {
@@ -1047,6 +1095,10 @@ export interface components {
     schemas: {
         AcknowledgeTasksRequest: {
             all?: boolean;
+            /** @description Only Depaper has it. The parameters of the list of tasks. With them, `all` means the tasks that pass, and not every task. */
+            filters?: {
+                [key: string]: unknown;
+            };
             tasks?: number[];
         };
         AcknowledgedTasks: {
@@ -2239,6 +2291,16 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["SavedView"][];
         };
+        PaginatedShareLinkList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["ShareLink"][];
+        };
         PaginatedStoragePathList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -3014,6 +3076,55 @@ export interface components {
             selected_storage_paths: components["schemas"]["DocumentCount"][];
             selected_tags: components["schemas"]["DocumentCount"][];
         };
+        ShareLink: {
+            /** Format: date-time */
+            created: string;
+            /**
+             * Format: int64
+             * @description The ID of the document, or of the version that the link always sends
+             */
+            document: number;
+            /** @description Empty if you cannot see the document */
+            document_title: string;
+            /**
+             * Format: date-time
+             * @description Null for a link without an end
+             */
+            expiration: string | null;
+            /** @description `archive` or `original` */
+            file_version: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Only with the parameter `link_details`. Only Depaper has it. */
+            link_details?: components["schemas"]["ShareLinkDetails"];
+            /** @description The last part of the public address, which is `/share/<slug>` */
+            slug: string;
+        };
+        ShareLinkCreateRequest: {
+            /** @description The ID of a document, or of a version that the link always sends */
+            document: number;
+            /** Format: date-time */
+            expiration?: string | null;
+            /** @enum {string} */
+            file_version?: "archive" | "original";
+        };
+        ShareLinkCreator: {
+            /** Format: int64 */
+            id: number;
+            username: string;
+        };
+        ShareLinkDetails: {
+            /** @description Whether you may delete the link */
+            can_be_deleted: boolean;
+            /** @description Null if the account is gone, or if you may not see it */
+            creator: components["schemas"]["ShareLinkCreator"] | (null);
+            /**
+             * @description `works`, `expired`, `creator_without_right` or `file_missing`. With the third
+             *     one, the account of the creator is gone or inactive, or it cannot open the
+             *     document anymore.
+             */
+            state: string;
+        };
         StartTaskRequest: {
             task_type: string;
         };
@@ -3298,6 +3409,17 @@ export interface components {
              * @description `failure` and `revoked`
              */
             needs_attention: number;
+            /**
+             * @description Only with the parameter `with_choices`: how many of these tasks each
+             *     `task_type` has. One without a task is missing.
+             */
+            task_types?: {
+                [key: string]: number;
+            };
+            /** @description The same for each `trigger_source`. */
+            trigger_sources?: {
+                [key: string]: number;
+            };
         };
         /** @description The form of version 9. */
         TaskOfVersion9: {
@@ -6045,6 +6167,49 @@ export interface operations {
             };
         };
     };
+    documents_share_links_list: {
+        parameters: {
+            query?: {
+                /** @description Adds `link_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it. */
+                link_details?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_thumb_retrieve: {
         parameters: {
             query?: {
@@ -7495,6 +7660,222 @@ export interface operations {
             };
         };
     };
+    share_links_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of created, expiration, document__title, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Adds `link_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it. */
+                link_details?: boolean;
+                /** @description The year of the creation */
+                created__year?: number;
+                /** @description The month of the creation */
+                created__month?: number;
+                /** @description The day of the month of the creation */
+                created__day?: number;
+                /** @description After this point in time */
+                created__gt?: string;
+                /** @description At or after this point in time */
+                created__gte?: string;
+                /** @description Before this point in time */
+                created__lt?: string;
+                /** @description At or before this point in time */
+                created__lte?: string;
+                /** @description After this day */
+                created__date__gt?: string;
+                /** @description On or after this day */
+                created__date__gte?: string;
+                /** @description Before this day */
+                created__date__lt?: string;
+                /** @description On or before this day */
+                created__date__lte?: string;
+                /** @description The year of the end */
+                expiration__year?: number;
+                /** @description The month of the end */
+                expiration__month?: number;
+                /** @description The day of the month of the end */
+                expiration__day?: number;
+                /** @description After this point in time */
+                expiration__gt?: string;
+                /** @description At or after this point in time */
+                expiration__gte?: string;
+                /** @description Before this point in time */
+                expiration__lt?: string;
+                /** @description At or before this point in time */
+                expiration__lte?: string;
+                /** @description After this day */
+                expiration__date__gt?: string;
+                /** @description On or after this day */
+                expiration__date__gte?: string;
+                /** @description Before this day */
+                expiration__date__lt?: string;
+                /** @description On or before this day */
+                expiration__date__lte?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedShareLinkList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_links_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ShareLinkCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ShareLinkCreateRequest"];
+                "multipart/form-data": components["schemas"]["ShareLinkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_links_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Adds `link_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it. */
+                link_details?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_links_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     storage_paths_list: {
         parameters: {
             query?: {
@@ -8146,6 +8527,8 @@ export interface operations {
                 date_created_after?: string;
                 /** @description Added at this time or earlier */
                 date_created_before?: string;
+                /** @description Ended at this time or earlier. Only Depaper has it */
+                date_done_before?: string;
                 /** @description A part of the file name, or of the words for the kind and for the trigger */
                 name?: string;
                 /** @description A part of the message, or the ID of the document */
@@ -8337,6 +8720,8 @@ export interface operations {
                 date_created_after?: string;
                 /** @description Added at this time or earlier */
                 date_created_before?: string;
+                /** @description Ended at this time or earlier. Only Depaper has it */
+                date_done_before?: string;
                 /** @description A part of the file name, or of the words for the kind and for the trigger */
                 name?: string;
                 /** @description A part of the message, or the ID of the document */
@@ -8345,6 +8730,8 @@ export interface operations {
                 task_name?: string;
                 /** @description What started the task, in version 9 */
                 type?: ("auto_task" | "manual_task" | "scheduled_task")[];
+                /** @description Shows `task_types` and `trigger_sources` in the answer */
+                with_choices?: boolean;
             };
             header?: never;
             path?: never;

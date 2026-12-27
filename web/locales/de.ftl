@@ -735,6 +735,8 @@ history-hidden-tags =
 history-private-field = Ein privates eigenes Feld
 history-note-added = Notiz hinzugefügt
 history-note-deleted = Notiz gelöscht
+history-share-link-added = Freigabelink erstellt
+history-share-link-deleted = Freigabelink gelöscht
 history-version-added = Version hinzugefügt
 history-version-deleted = Version gelöscht
 history-version-label = Name einer Version
@@ -1210,6 +1212,131 @@ matching-none-help = Nur Menschen ordnen es zu.
 matching-pattern = Muster
 matching-ignore-case = Groß- und Kleinschreibung ignorieren
 matching-planned = Depaper speichert diese Regel, kann sie aber noch nicht anwenden. Bis dahin ordnen Sie von Hand zu.
+
+## The page of the background tasks
+
+tasks-tab = { $name } ({ $count })
+tasks-all = Alle
+tasks-attention = Braucht Aufmerksamkeit
+tasks-progress = In Arbeit
+tasks-completed = Erledigt
+tasks-list = Liste der Aufgaben
+tasks-none = Es gibt keine Aufgaben.
+tasks-none-help = Hier erscheinen Importe, Änderungen vieler Dokumente und regelmäßige Arbeiten.
+tasks-no-match = Keine Aufgabe passt zu diesen Filtern.
+tasks-no-match-help = Ändern Sie einen Filter, oder entfernen Sie alle, um alles zu sehen.
+tasks-filter-type = Art
+tasks-every-type = Alle Arten
+tasks-filter-source = Gestartet von
+tasks-every-source = Alles
+tasks-search-in = Suchen in
+tasks-in-name = Name
+tasks-in-result = Ergebnis
+tasks-in-number = ID der Aufgabe
+tasks-search = Suche
+tasks-no-filters = Alle Filter entfernen
+tasks-live = Liste aktuell halten
+tasks-choose-shown = Angezeigte auswählen ({ $count })
+tasks-dismiss-chosen = Ausgewählte ausblenden ({ $count })
+tasks-dismiss-all = Alle ausblenden ({ $count })
+tasks-show-all =
+    { $group ->
+        [needs_attention] Alle { $count } zeigen, die Aufmerksamkeit brauchen
+        [in_progress] Alle { $count } zeigen, die in Arbeit sind
+       *[completed] Alle { $count } erledigten zeigen
+    }
+tasks-ask = Diese Einträge ausblenden?
+tasks-ask-confirm = Ausblenden
+tasks-ask-count =
+    { $count ->
+        [one] { $count } Eintrag verschwindet von dieser Seite, für alle Benutzer.
+       *[other] { $count } Einträge verschwinden von dieser Seite, für alle Benutzer.
+    }
+tasks-ask-failed =
+    { $count ->
+        [one] { $count } davon ist fehlgeschlagen oder wurde abgebrochen.
+       *[other] { $count } davon sind fehlgeschlagen oder wurden abgebrochen.
+    }
+tasks-ask-help = Dokumente bleiben, wie sie sind. Was noch läuft oder ab jetzt endet, bleibt auf der Seite.
+tasks-gone =
+    { $count ->
+        [one] { $count } Eintrag ausgeblendet
+       *[other] { $count } Einträge ausgeblendet
+    }
+tasks-dismiss-failed = Es wurde kein Eintrag ausgeblendet.
+tasks-dismiss-open = Der Server hat nicht geantwortet, also weiß noch niemand, ob die Einträge ausgeblendet sind. Die Liste zeigt es, sobald der Server antwortet.
+
+task-entry = { $name }, hinzugefügt { $time }
+task-type =
+    { $type ->
+        [consume_file] Import einer Datei
+        [mail_fetch] Abruf von E-Mails
+        [bulk_update] Änderung von Dokumenten
+        [bulk_delete] Löschen von Dokumenten
+        [reprocess_document] Neues Lesen eines Dokuments
+        [apply_ai_suggestions] Vorschläge des Sprachmodells
+        [build_share_link] Dateien für einen Freigabelink
+        [check_workflows] Prüfung der Abläufe
+        [empty_trash] Leeren des Papierkorbs
+        [sanity_check] Prüfung der Dateien
+        [train_classifier] Lernen der Zuordnungen
+        [llm_index] Index des Sprachmodells
+       *[other] { $name }
+    }
+task-source =
+    { $source ->
+        [web_ui] Weboberfläche
+        [api_upload] Anderes Programm
+        [folder_consume] Ordner für Importe
+        [email_consume] E-Mail
+        [scheduled] Zeitplan
+        [manual] Von Hand
+        [system] Server
+       *[other] { $name }
+    }
+task-operation =
+    { $operation ->
+        [set_correspondent] Neuer Korrespondent
+        [set_document_type] Neue Dokumentart
+        [set_storage_path] Neuer Speicherpfad
+        [add_tag] Neues Schlagwort
+        [remove_tag] Schlagwort entfernt
+        [modify_tags] Änderung von Schlagwörtern
+        [modify_custom_fields] Änderung eigener Felder
+        [set_permissions] Änderung des Zugriffs
+        [run_workflow] Ablauf
+        [delete] In den Papierkorb gelegt
+        [reprocess] Neu lesen
+        [rotate] Seiten gedreht
+        [merge] Dokumente verbunden
+        [edit_pdf] Seiten geändert
+        [remove_password] Passwort entfernt
+       *[other] { $name }
+    }
+task-status =
+    { $status ->
+        [pending] Wartet
+        [started] Läuft
+        [success] Erledigt
+        [failure] Fehlgeschlagen
+        [revoked] Abgebrochen
+       *[other] { $name }
+    }
+task-copy = Datei war schon da
+task-dismissed = Ausgeblendet
+task-document = Dokument öffnen
+task-subject = Dokument zeigen
+task-older = Älteres Dokument mit dieser Datei öffnen
+task-older-trash = Das ältere Dokument mit dieser Datei liegt im Papierkorb
+task-choose = { $name } auswählen
+task-details = Einzelheiten zu { $name }
+task-dismiss = { $name } ausblenden
+task-created = Hinzugefügt
+task-started = Begonnen
+task-ended = Beendet
+task-number = ID der Aufgabe
+task-input = Eingabe
+task-result = Ergebnis
 
 ## Trash
 

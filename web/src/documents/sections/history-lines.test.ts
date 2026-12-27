@@ -86,6 +86,8 @@ describe('a change in the history', () => {
     ],
     ['a new note', { 'Note Added': ['None', 4] }, ['Note added']],
     ['a deleted note', { 'Note Deleted': [4, 'None'] }, ['Note deleted']],
+    ['a new share link', { 'Share Link Added': ['None', 4] }, ['Share link created']],
+    ['a deleted share link', { 'Share Link Deleted': [4, 'None'] }, ['Share link deleted']],
     ['a new version', { 'Version Added': ['None', 7] }, ['Version added: signed']],
     ['a version that is gone', { 'Version Added': ['None', 9] }, ['Version added']],
     ['the name of a version', { 'Version Label': ['old', null] }, ['Name of a version: No value (old)']],

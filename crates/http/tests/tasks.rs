@@ -255,6 +255,8 @@ on_every_system! {
             ("acknowledged=true", &[]),
             ("date_created_after=2026-01-01T00:00:01Z", &[3]),
             ("date_created_before=2026-01-01T00:00:00Z", &[1, 2, 4, 5, 6]),
+            ("date_done_before=2026-01-01T00:00:05Z", &[1, 2, 5, 6]),
+            ("date_done_before=2026-01-01T00:00:04Z", &[]),
             ("name=PHOTO", &[2]),
             ("name=GR%C3%96SSE", &[]),
             ("name=gr%C3%B6%C3%9Fe", &[1, 3]),
@@ -277,6 +279,7 @@ on_every_system! {
             ("trigger_source=manual_task", "trigger_source"),
             ("owner=abc", "owner"),
             ("date_created_after=garbage", "date_created_after"),
+            ("date_done_before=garbage", "date_done_before"),
         ] {
             let answer = admin.get(&format!("{PATH}?{query}")).await;
             if query == "status=" {
@@ -341,6 +344,80 @@ on_every_system! {
         let dora = server.user("dora", &["view_document"]).await;
         dora.get(PATH).await.refused(403);
         dora.get("/api/tasks/3/").await.refused(403);
+    }
+
+    /// A person agrees to dismiss what a list shows. Everything else stays, also what ends
+    /// after that.
+    async fn only_the_tasks_of_the_filters_are_acknowledged(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let bert = server.user("bert", &READER).await;
+        let mail = |created_at| Row {
+            kind: "mail_fetch", file: "", created_at, ..Default::default()
+        };
+        let rows = [
+            Row { owner: Some(ada.id), ..Default::default() },
+            Row::failure(Some(ada.id), "Größe.pdf: It is damaged"),
+            Row { status: "started", ..Default::default() },
+            mail(NEW_YEAR),
+            mail(NEW_YEAR + SECOND),
+            Row { owner: Some(bert.id), ..Default::default() },
+        ];
+        for (id, row) in (1..).zip(rows) {
+            row.insert(&server, id).await;
+        }
+        // An old installation can have a task that ended at an unknown time.
+        server.test.sql("UPDATE depaper_tasks SET finished_at = NULL WHERE id = 1").await;
+        assert_eq!(ids(&ada, "?date_done_before=1970-01-01T00:00:00Z").await, [1]);
+        // A client takes the end of the newest task for `date_done_before`.
+        for (order, expected) in [("-date_done", [5, 2, 4, 1]), ("date_done", [2, 4, 5, 1])] {
+            let query = format!("?is_complete=true&ordering={order}");
+            assert_eq!(ids(&ada, &query).await, expected, "{order}");
+        }
+        let path = "/api/tasks/acknowledge/";
+        let matching = |filters: Value| json!({ "all": true, "filters": filters });
+        for (json, field) in [
+            (json!({ "tasks": [1], "filters": {} }), "filters"),
+            (json!({ "filters": {} }), "non_field_errors"),
+            (matching(json!([])), "filters"),
+            // An ignored filter would dismiss what the user does not mean.
+            (matching(json!({ "task_kind": "mail_fetch" })), "task_kind"),
+            (matching(json!({ "task_type": "" })), "task_type"),
+            (matching(json!({ "status": "gone" })), "status"),
+            (matching(json!({ "status": ["failure", "gone"] })), "status"),
+            (matching(json!({ "status": ["failure", 1] })), "status"),
+            (matching(json!({ "name": ["a", "b"] })), "name"),
+            // Version 9 has these names and words.
+            (matching(json!({ "type": "auto_task" })), "type"),
+            (matching(json!({ "task_name": "consume_file" })), "task_name"),
+            (matching(json!({ "status": "FAILURE" })), "status"),
+        ] {
+            ada.send("POST", path, json).await.wrong(&[field]);
+        }
+        assert_eq!(ids(&ada, "?acknowledged=true").await, [0; 0]);
+
+        // A list ignores an unknown word there. Here, it would mean every task.
+        for filters in [json!({ "type": "mail_fetch" }), json!({ "type": ["auto_task", "x"] })] {
+            let request = ada.request("POST", path).header("accept", OLD).json(&matching(filters));
+            request.send().await.wrong(&["type"]);
+        }
+        assert_eq!(ids(&ada, "?acknowledged=true").await, [0; 0]);
+
+        let seen = async |filters: Value| {
+            let answer = ada.send("POST", path, matching(filters)).await;
+            answer.ok()["result"].clone()
+        };
+        let mails = json!({ "task_type": "mail_fetch", "date_done_before": "2026-01-01T00:00:05Z" });
+        assert_eq!(seen(mails.clone()).await, 1);
+        assert_eq!(seen(mails).await, 0);
+        assert_eq!(ids(&ada, "?acknowledged=true").await, [4]);
+        let failures = json!({ "status": ["failure", "revoked"], "name": "größe" });
+        assert_eq!(seen(failures).await, 1);
+        assert_eq!(seen(json!({ "is_complete": true, "name": "größe" })).await, 1);
+        assert_eq!(ids(&ada, "?acknowledged=false").await, [5, 3]);
+        assert_eq!(ids(&bert, "?acknowledged=false").await, [5, 6, 3]);
+        assert_eq!(seen(json!({})).await, 2);
+        assert_eq!(ids(&bert, "?acknowledged=false").await, [6]);
     }
 
     async fn a_task_tells_nothing_about_a_hidden_document(database: TestDatabase) {
@@ -522,6 +599,17 @@ on_every_system! {
         assert_eq!(counts(&ada, "?task_type=train_classifier").await, [6, 2, 2, 2]);
         assert_eq!(counts(&ada, "?status=pending&is_complete=true").await, [9, 2, 2, 5]);
         ada.get("/api/tasks/status_counts/?task_type=x").await.wrong(&["task_type"]);
+        let choices = async |user: &User<'_>, query: &str| {
+            let path = format!("/api/tasks/status_counts/?with_choices=true{query}");
+            let answer = user.get(&path).await;
+            [answer.ok()["task_types"].clone(), answer.json["trigger_sources"].clone()]
+        };
+        let kinds = json!({ "consume_file": 2, "mail_fetch": 1, "train_classifier": 6 });
+        assert_eq!(choices(&ada, "").await, [kinds, json!({ "api_upload": 9 })]);
+        let kinds = json!({ "mail_fetch": 1 });
+        assert_eq!(choices(&bert, "").await, [kinds, json!({ "api_upload": 1 })]);
+        let kinds = json!({ "train_classifier": 6 });
+        assert_eq!(choices(&ada, "&name=classifier").await[0], kinds);
 
         let summary = async |user: &User<'_>, query: &str| {
             let answer = user.get(&format!("/api/tasks/summary/{query}")).await;
