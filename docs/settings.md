@@ -329,7 +329,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_TIKA_ENABLED` | `false` refuses [office files](imports.md#office-files). By default they are imported. |
 | `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | Which pages a [mail](imports.md#mails) gets, `1` by default. `1`: the header with the plain text, then the HTML. `2`: the HTML first. `3`: only the HTML. `4`: only the header with the plain text. Another value stops the start. |
 | `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
-| `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | How long the search for one [regular expression](matching.md#regular-expressions) in one document may take, 0.1 seconds by default. It counts the time of the processor, not the time on the clock. After it, the rule does not fit this document, and the log has a warning with the expression. |
+| `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | How long the search for one [regular expression](matching.md#regular-expressions) in one document may take, 0.1 seconds by default. It counts the time of the processor, not the time on the clock, and not the preparation of the expression. After it, the rule does not fit this document, and the log has a warning with the expression. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 

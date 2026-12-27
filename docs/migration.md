@@ -160,7 +160,7 @@ A takeover brings all rules along, and they find the same documents, with a few 
 
 - A term that begins or ends with a sign, such as `Inc.` or `C++`, fits before a space too. In v3.6.3 it needs a letter there. So a rule can find more documents than before.
 - A rule with only a space in quotes fits nothing. In v3.6.3 it fits each document.
-- A few rare parts of regular expressions are missing. The log names such a rule at each import, and the rule fits nothing until somebody changes it.
+- A few rare parts of regular expressions are missing. The log of the takeover names the labels with such a rule, and so does the log of each import. Such a rule fits nothing until somebody changes it.
 
 [matching.md](matching.md) explains the rules. "Automatic" does not work yet.
 

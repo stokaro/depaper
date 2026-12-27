@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 depaper-database = { path = "../database" }
+depaper-matching = { path = "../matching" }
 depaper-storage = { path = "../storage" }
 futures-util = { version = "0.3.34", default-features = false }
 rustix = { version = "1.1.6", features = ["fs", "process"] }

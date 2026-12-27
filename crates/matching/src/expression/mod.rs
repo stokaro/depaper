@@ -50,6 +50,10 @@ pub enum Mistake {
     WrongOrder { part: String },
     #[error("there is no group \"{name}\" before this place")]
     NoGroup { name: String },
+    #[error("the group \"{name}\" is still open at the place that refers to it")]
+    OpenGroup { name: String },
+    #[error("more than one group has the name \"{name}\"")]
+    SeveralGroups { name: String },
     #[error("the last character is a single \"\\\"")]
     EndsWithBackslash,
     #[error("the groups are too deep inside each other")]
@@ -118,15 +122,28 @@ pub fn check(pattern: &str) -> Result<(), Mistake> {
 const MOST_PLACES: usize = 200;
 
 impl Expression {
-    /// Whether it finds something. The error is the reason of an engine that has given up.
-    fn is_in(&self, text: &str) -> Result<bool, NoAnswer> {
+    /// Builds the engines for a search in this text.
+    fn ready(&self, text: &str) -> Result<Ready, NoAnswer> {
         let search = self.prepare().map_err(NoAnswer::Mistake)?;
         // The fast way of the engine knows the borders of words in ASCII.
         let needs_wide = self.engine == Engine::Steps || !text.is_ascii();
         // A wide expression can be too large where the exact one is not.
         let wide = self.wide.as_deref().filter(|_| needs_wide);
         let wide = wide.and_then(|wide| linear(wide).ok());
-        match (&search, wide) {
+        Ok(Ready { search, wide })
+    }
+}
+
+/// The engines of an expression.
+struct Ready {
+    search: Search,
+    wide: Option<meta::Regex>,
+}
+
+impl Ready {
+    /// Whether it finds something. The error is the reason of an engine that has given up.
+    fn is_in(&self, text: &str) -> Result<bool, NoAnswer> {
+        match (&self.search, &self.wide) {
             (_, Some(wide)) if !wide.is_match(text) => Ok(false),
             (Search::Linear(search), Some(wide)) => {
                 // Each place where the exact one finds something is one of the wide one.
@@ -177,7 +194,7 @@ mod tests {
         let expression = translate::translate(pattern, true, has_turkish(text)).ok()?;
         // A letter outside of ASCII takes the other way through the search.
         let [found, beside] = [text.to_owned(), format!("{text}\n\nя")].map(|text| {
-            let found = expression.is_in(&text).ok()?;
+            let found = expression.ready(&text).ok()?.is_in(&text).ok()?;
             let exact = match expression.prepare().ok()? {
                 Search::Linear(search) => search.is_match(&text),
                 Search::Steps(search) => search.is_match(&text).ok()?,
@@ -281,6 +298,9 @@ mod tests {
             (r"(?>a+)a", "aaa", false),
             (r"^(a)?(?(1)b|c)$", "ab", true),
             (r"^(a)?(?(1)b|c)$", "ac", false),
+            (r"(?:(a)|\1)*b", "aab", true),
+            (r"((a)\2)", "aa", true),
+            (r"(a)(?=\1)", "aa", true),
             (r"\p{L}+", "ü", true),
             (r"^\P{L}+$", "ü", false),
             (r"\p{IsGreek}", "σ", true),
@@ -391,6 +411,22 @@ mod tests {
             ("a{5000}", "at most 1000 repetitions are possible"),
             (r"(a)\2", "there is no group \"2\" before this place"),
             (r"(?P=n)", "there is no group \"n\" before this place"),
+            (
+                r"(((\2)|)\p{L}){2}",
+                "the group \"2\" is still open at the place that refers to it",
+            ),
+            (
+                r"(a(?(1)b|c))",
+                "the group \"1\" is still open at the place that refers to it",
+            ),
+            (
+                r"(?P<n>a(?P=n))",
+                "the group \"n\" is still open at the place that refers to it",
+            ),
+            (
+                r"(?:(?P<n>a)|(?P<n>b))(?P=n)",
+                "more than one group has the name \"n\"",
+            ),
             ("a\\", "the last character is a single \"\\\""),
             (r"\y", "\"\\y\" is not supported"),
             (r"\N{EURO SIGN}", "\"\\N\" is not supported"),

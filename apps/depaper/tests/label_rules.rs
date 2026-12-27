@@ -15,6 +15,7 @@ use depaper_core::{
     Actor, Correspondent, Document, DocumentType, FileNames, ImportTarget, ImportValues,
     LabelInput, MatchAlgorithm, Moves, SharingInput, StoragePath, StoragePathInput, Tag, TagInput,
 };
+use depaper_database::System;
 use importer::{Importer, Working};
 use log::Log;
 use tracing_subscriber::filter::LevelFilter;
@@ -191,15 +192,30 @@ on_every_system! {
         test.create::<Tag>(tag(rule("Old", MatchAlgorithm::RegularExpression, "x"))).await;
         // Nobody can save this today, but an old installation can have it.
         test.sql("UPDATE depaper_tags SET match_text = '(foo){e<=1}' WHERE name = 'Old'").await;
+        // It refers to a group that is still open, and that is a fault for the engine.
+        test.create::<Tag>(tag(rule("Open", MatchAlgorithm::RegularExpression, "x"))).await;
+        let open = r"UPDATE depaper_tags SET match_text = '(((\2)|)a){2}' WHERE name = 'Open'";
+        let open = match test.database.system() {
+            System::MariaDb => open.replace('\\', r"\\"),
+            _ => open.into(),
+        };
+        test.sql(&open).await;
+        for number in 1..=5 {
+            let good = rule(&format!("Good {number}"), MatchAlgorithm::RegularExpression, "a(?=!)");
+            test.create::<Tag>(tag(good)).await;
+        }
 
         let text = "a".repeat(60) + "!";
         let document = import(&importer, &working, &text, ImportValues::default()).await;
-        assert_eq!(tags(test, &document).await, ["Good"]);
+        let good = ["Good", "Good 1", "Good 2", "Good 3", "Good 4", "Good 5"];
+        assert_eq!(tags(test, &document).await, good);
         for (words, count) in [
             ("the tag \"Good\" fits: the expression \"a{60}!\" finds something", 1),
             ("the rule of the tag \"Slow\" finds nothing in this document", 1),
             ("the rule of the tag \"Old\" finds nothing, because its expression", 1),
             ("\"{e<=1}\" is not supported", 1),
+            ("the rule of the tag \"Open\" finds nothing, because its expression", 1),
+            ("the group \"2\" is still open", 1),
             ("not tried", 0),
         ] {
             assert_eq!(log.lines(words).len(), count, "{words}: {:?}", log.lines(""));

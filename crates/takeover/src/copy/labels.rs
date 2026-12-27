@@ -45,6 +45,9 @@ impl Copy<'_, '_> {
                         "tags that were above each other in a circle, which are top tags now",
                     );
                 }
+                let (algorithm, pattern) = (tag.matching_algorithm, &tag.matching);
+                self.known
+                    .look_at_rule("tag", &tag.name, algorithm, pattern);
                 let parent = tag.parent_id.filter(|_| !circle);
                 let parent = self.known.reference("tag", parent);
                 let owner = self.known.reference("user", tag.owner_id);
@@ -81,6 +84,12 @@ impl Copy<'_, '_> {
             .await?;
         self.each("ORDER BY id", |known, portion, old: Correspondent| {
             known.add("correspondent", old.id);
+            known.look_at_rule(
+                "correspondent",
+                &old.name,
+                old.matching_algorithm,
+                &old.matching,
+            );
             let owner = known.reference("user", old.owner_id);
             let name = names.give(known, old.id, [old.owner_id, owner], old.name);
             portion.add(
@@ -104,6 +113,12 @@ impl Copy<'_, '_> {
             .await?;
         self.each("ORDER BY id", |known, portion, old: DocumentType| {
             known.add("document_type", old.id);
+            known.look_at_rule(
+                "document type",
+                &old.name,
+                old.matching_algorithm,
+                &old.matching,
+            );
             let owner = known.reference("user", old.owner_id);
             let name = names.give(known, old.id, [old.owner_id, owner], old.name);
             portion.add(
@@ -127,6 +142,12 @@ impl Copy<'_, '_> {
             .await?;
         self.each("ORDER BY id", |known, portion, old: StoragePath| {
             known.add("storage_path", old.id);
+            known.look_at_rule(
+                "storage path",
+                &old.name,
+                old.matching_algorithm,
+                &old.matching,
+            );
             let owner = known.reference("user", old.owner_id);
             let name = names.give(known, old.id, [old.owner_id, owner], old.name);
             portion.add(

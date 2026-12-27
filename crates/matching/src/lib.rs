@@ -19,7 +19,7 @@ pub use expression::{Limit, Mistake, Runner, TASK, check, child_process};
 
 use expression::Finding;
 use letters::is_space;
-use similar::{Index, Similar};
+use similar::{Index, Patience, Similar};
 use words::{Form, Term, Terms, terms};
 
 /// How a rule looks at the text.
@@ -77,8 +77,8 @@ pub enum Answer {
     TooLong,
     /// The search for the expression needed too much of something else.
     Stopped(String),
-    /// The other expressions took too long, or somebody wants the work to end. So nobody has
-    /// searched for this one.
+    /// The rules took too long together, or somebody wants the work to end. So there is no
+    /// answer for this one.
     NotTried,
 }
 
@@ -174,6 +174,7 @@ impl Rules {
         let expressions = expressions.map(|(pattern, ignores)| (&**pattern, *ignores));
         let (findings, error) = runner.search(text, expressions);
         let mut indexes = [None, None];
+        let mut patience = Patience::new(runner.limit.for_similar, &runner.stop);
         let answers = self.rules.iter().map(|rule| {
             let reason = match rule {
                 Prepared::Empty => None,
@@ -189,13 +190,16 @@ impl Rules {
                     let is_there = present.has(*term);
                     is_there.then(|| Reason::ExactText(pattern.clone()))
                 }
-                Prepared::SimilarText(..) if runner.stop.is_stopped() => return Answer::NotTried,
                 Prepared::SimilarText(rule, pattern) => {
+                    if patience.is_over() {
+                        return Answer::NotTried;
+                    }
                     let index = &mut indexes[usize::from(rule.ignores_case)];
                     let index = index.get_or_insert_with(|| Index::new(text, rule.ignores_case));
-                    index
-                        .has(rule)
-                        .then(|| Reason::SimilarText(pattern.clone()))
+                    let Some(is_there) = index.has(rule, &mut patience) else {
+                        return Answer::NotTried;
+                    };
+                    is_there.then(|| Reason::SimilarText(pattern.clone()))
                 }
                 Prepared::Expression(place) => match &findings[*place] {
                     Finding::Is(false) => None,
