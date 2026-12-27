@@ -70,6 +70,18 @@ pub(super) fn require_json(headers: &HeaderMap, body: &Body) -> Result<(), Failu
     Err(Failure::Refused(StatusCode::UNSUPPORTED_MEDIA_TYPE, detail))
 }
 
+pub(super) fn is_form(headers: &HeaderMap) -> bool {
+    essence(content_type(headers)).eq_ignore_ascii_case(FORM)
+}
+
+/// One field of a form, and the content for whoever reads all of it.
+pub(super) async fn form_field(body: Body, name: &str) -> Result<(Option<String>, Body), Failure> {
+    let bytes = collect(body, LARGEST).await?;
+    let mut pairs = form_urlencoded::parse(&bytes);
+    let value = pairs.find_map(|(found, value)| (found == name).then(|| value.into_owned()));
+    Ok((value, bytes.into()))
+}
+
 /// The whole content, if it arrives in time.
 async fn collect(body: Body, largest: usize) -> Result<Bytes, Failure> {
     let start = Instant::now();

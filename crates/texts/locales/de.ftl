@@ -450,6 +450,12 @@ no-documents = Das muss eine Liste mit mindestens einem Dokument sein.
 too-many-for-mail = Eine E-Mail kann höchstens { $most } Dokumente haben.
 no-mail-addresses = „{ $address }“ ist keine E-Mail-Adresse.
 too-many-mail-addresses = Eine E-Mail kann an höchstens { $most } Adressen gehen.
+no-stored-file = Der Server hat keine der Dateien dieser Dokumente. Die Gründe stehen in seinem Protokoll.
+too-many-downloads = Sie laden schon { $most }-mal viele Dokumente herunter. Warten Sie, bis ein Download fertig ist.
+downloads-busy = Im Moment laufen zu viele Downloads mit vielen Dokumenten. Versuchen Sie es später erneut.
+download-failed = Der Server konnte die ZIP-Datei nicht erstellen. Der Grund steht in seinem Protokoll.
+missing-files = Der Server konnte diese Dateien nicht lesen, deshalb fehlen sie in dieser ZIP-Datei. Die Gründe stehen in seinem Protokoll.
+missing-file = Dokument { $document }: { $name }
 file-part-outside =
     { $bytes ->
         [one] Die Datei hat nur { $bytes } Byte.

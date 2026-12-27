@@ -140,7 +140,7 @@ test.describe('a period', () => {
     await menu(page, 'Dates').click();
     await choosePeriod(page, 'This year');
     await choosePeriod(page, 'Past 7 days', 'Added');
-    await expect(part(page, 'Added')).toContainText(/Since \W*\w+ \d+, \d+, \d+:\d+/);
+    await expect(part(page, 'Added')).toContainText(/Since \W*\w+ \d+, \d+(?:,| at) \d+:\d+/);
     expect(query(page)).toBe('query=created:"this year",added:[-1 week to now]');
     await field(page, 'From').fill('2/1/2026');
     await expect(page).toHaveURL(/created__date__gte=2026-02-01$/);
@@ -337,6 +337,21 @@ test.describe('the day of the server', () => {
     await expect(page.getByText(/The list still shows the documents of/)).toBeVisible();
     expect(await shownDocuments(page)).toEqual([102, 101]);
     await expect(documentCount(page)).toHaveText(/^\W*1\W* of \W*2\W* selected$/);
+  });
+
+  test('ends with the download dialog open for the whole list', async ({ page }) => {
+    const setDay = await openToday(page);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('a');
+    const changes = page.getByRole('region', { name: 'Change the selected documents' });
+    await changes.getByRole('button', { name: 'Actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Download …' }).click();
+    const dialog = page.getByRole('dialog', { name: /^Download/ });
+    const send = dialog.getByRole('button', { name: 'Download' });
+    await expect(send).toBeEnabled();
+    await passMidnight(page, () => setDay('2026-03-11'));
+    await expect(send).toBeDisabled();
+    await expect(dialog).toContainText('the whole list is another one now');
   });
 
   test('ends while single documents are selected: they can still be changed', async ({ page }) => {

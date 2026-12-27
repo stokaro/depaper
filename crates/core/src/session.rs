@@ -13,7 +13,7 @@ use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use ring::hmac;
 
-use crate::access::column;
+use crate::access::{column, not_allowed};
 use crate::object::repeated;
 use crate::random::{hexadecimal, random_text};
 use crate::{Actor, Archive, Error, PasswordOnly, now, second_factor};
@@ -46,6 +46,17 @@ pub enum CodeCheck {
 }
 
 impl Archive {
+    /// The same user with the permissions of this moment, for an answer that takes long.
+    /// It is `Forbidden` if the account is gone or inactive.
+    pub async fn renewed(&self, actor: &Actor) -> Result<Actor, Error> {
+        let Some(id) = actor.user_id() else {
+            return Ok(actor.clone());
+        };
+        let mut connection = self.database().connection().await?;
+        let now = Actor::of_user(&mut connection, id).await?;
+        Ok(now.ok_or_else(not_allowed)?.at(actor.address()))
+    }
+
     /// Starts a session and returns the value for the cookie. Nobody can read
     /// it from the database later. Call it after the sign-in is complete, with
     /// the code of the second factor.

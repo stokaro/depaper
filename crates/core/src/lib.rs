@@ -80,9 +80,10 @@ pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
     Barcode, BulkAction, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts,
-    DocumentDetails, DocumentInput, DocumentSelection, Duplicate, FieldQuery, FieldValue,
-    FileCheck, FileFacts, FileNames, Location, NotOpened, Note, NoteAuthor, NoteFormat, NoteInput,
-    OpenedFile, QueryProblem, Related, StoredVersion, Suggestions, Text, TimeOf, Version,
+    DocumentDetails, DocumentInput, DocumentSelection, DownloadVersion, Duplicate, FieldQuery,
+    FieldValue, FileCheck, FileFacts, FileNames, Location, NotOpened, Note, NoteAuthor, NoteFormat,
+    NoteInput, OpenedFile, QueryProblem, Related, StoredVersion, Suggestions, Text, TimeOf,
+    Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};

@@ -291,7 +291,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
 
   const [openMenu, setOpenMenu] = useState<BulkMenuName>();
   const canChange = may(myself, 'change_document');
-  const isBulk = canChange && (chosenCount > 0 || isHeld);
+  const isBulk = chosenCount > 0 || isHeld;
   // What had the focus above the list is not there any more, for example the filter before the key for "all".
   useLayoutEffect(() => {
     if (isBulk && document.activeElement?.closest('[inert]')) focusContent();
@@ -302,6 +302,8 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
     right: Right,
     name: string,
   ) =>
+    // Without the right to change documents, the bar for selected ones has no menus.
+    (canChange || !isBulk) &&
     may(myself, right) && {
       key,
       meaning: text(canChange ? 'key-list-menu' : 'filter-of', { name }),

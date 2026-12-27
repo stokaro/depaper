@@ -42,7 +42,7 @@ pub use note::{NoteFormat, NoteInput};
 pub use opening::{NotOpened, OpenedFile};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};
-pub use stored::{FileCheck, Location, StoredVersion};
+pub use stored::{DownloadVersion, FileCheck, Location, StoredVersion};
 pub use suggestions::Suggestions;
 
 use crate::object::FieldValues;

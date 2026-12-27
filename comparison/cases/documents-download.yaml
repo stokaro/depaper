@@ -1,0 +1,11 @@
+# Many documents as one ZIP file (#95): unusual requests. `bulk.yaml` has the others.
+
+- case: other requests
+  version: 10
+  each:
+    - {request: POST /api/documents/bulk_download/, json: {}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.manual}"], follow_formatting: maybe}}
+    - {request: POST /api/documents/bulk_download/, as: viewer, json: {documents: ["{document.manual}", "{document.payslip}"]}}
+    - {request: POST /api/documents/bulk_download/, as: nobody, json: {documents: ["{document.manual}"]}}
+    - {request: POST /api/documents/bulk_download/, form: {documents: "{document.manual}", content: originals}}
+    - GET /api/documents/bulk_download/

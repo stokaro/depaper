@@ -346,6 +346,14 @@ The settings for dates work as before. Depaper finds some [dates on the paper](i
 - `run_workflow` answers 400 because [manual runs](https://github.com/stokaro/depaper/issues/206) are still planned. Automatic workflows can run after a change.
 - The older operations of this path, for example `delete`, `rotate` or `merge`, are not there yet ([#189](https://github.com/stokaro/depaper/issues/189)). They answer 400.
 
+## The files of many documents
+
+Scripts can use `POST /api/documents/bulk_download/`. Allow enough space for the [finished ZIP file](documents.md#the-files-of-many-documents) in `PAPERLESS_SCRATCH_DIR`. Check these differences before migrating.
+
+- A file that is missing on the server does not end the download. `missing-files.txt` in the ZIP file names it. v3.6.3 answers 500 for the whole selection.
+- Two names that differ only in their case count as the same name, and the second one gets a number.
+- With `follow_formatting`, a character that Windows does not allow in a name becomes `-`.
+
 ## Changes of pages, and documents that become one
 
 `rotate/`, `edit_pdf/`, `remove_password/`, `merge/` and `merge_as_versions/` below `/api/documents/` work as before for scripts, with these differences:

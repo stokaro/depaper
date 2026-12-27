@@ -113,6 +113,21 @@ impl Caller for Call {
     }
 }
 
+/// Looks for the CSRF token in a form of a user who is signed in, if the request has
+/// none in a header.
+async fn token_of_form(request: &mut ApiRequest, content: Content) -> Result<Content, Failure> {
+    let parts = &mut request.parts;
+    if !values::is_form(&parts.headers) || !authentication::needs_field(&request.state, parts).await
+    {
+        return Ok(content);
+    }
+    let (token, content) = values::form_field(content, authentication::TOKEN_FIELD).await?;
+    if let Some(token) = token {
+        parts.extensions.insert(authentication::FormToken(token));
+    }
+    Ok(content)
+}
+
 fn action(method: &Method) -> Option<Action> {
     match *method {
         Method::GET | Method::HEAD | Method::OPTIONS => Some(Action::View),
@@ -489,6 +504,10 @@ impl<C: Caller> Endpoint<C> {
             request.version = version;
         }
         let refused = accepted.err();
+        let content = match token_of_form(&mut request, content).await {
+            Ok(content) => content,
+            Err(failure) => return self.with_methods(failure.into_response()),
+        };
         let caller = match (C::identify(request).await, refused) {
             (Ok(caller), None) => caller,
             (Ok(caller), Some(failure)) => {

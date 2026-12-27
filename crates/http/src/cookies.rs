@@ -150,6 +150,16 @@ impl Cookies {
         self.write(SESSION, "", Some(Duration::ZERO), false)
     }
 
+    /// An attachment has no load event in the page. A form can ask for a
+    /// receipt so the page knows when it can remove its hidden frame.
+    pub fn download_started(&self, id: &str) -> Option<HeaderValue> {
+        if id.len() != 32 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+        let name = format!("depaper_download_{id}");
+        Some(self.write(&name, "", Some(Duration::ZERO), false))
+    }
+
     /// Scripts of the interface read this one, so it is not `HttpOnly`.
     pub fn new_csrf_token(&self, token: &str) -> HeaderValue {
         self.write(CSRF, token, Some(LONG_AGE), false)

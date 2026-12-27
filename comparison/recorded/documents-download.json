@@ -1,0 +1,147 @@
+{
+  "documents-download/other requests: GET /api/documents/bulk_download/": {
+    "checksum": "d659d174fd478d1d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-download/other requests: POST /api/documents/bulk_download/ {\"content\":\"originals\",\"documents\":\"{document.manual}\"}": {
+    "checksum": "adfa8d491c08a573",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 415,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-download/other requests: POST /api/documents/bulk_download/ {\"documents\":[\"{document.manual}\",\"{document.payslip}\"]} as viewer": {
+    "checksum": "383b6e72ef56633f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "documents-download/other requests: POST /api/documents/bulk_download/ {\"documents\":[\"{document.manual}\"],\"follow_formatting\":\"maybe\"}": {
+    "checksum": "1814d34a67dc04ec",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "follow_formatting": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-download/other requests: POST /api/documents/bulk_download/ {\"documents\":[\"{document.manual}\"]} as nobody": {
+    "checksum": "11f13ad23fb48a6b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 401,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "www-authenticate": "Token"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-download/other requests: POST /api/documents/bulk_download/ {}": {
+    "checksum": "1866221f8e5fb79a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

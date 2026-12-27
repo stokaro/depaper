@@ -353,6 +353,12 @@ texts! {
     "too-long-for-all" => TooLongForAll { size: usize, most: usize },
     "stored-file-missing" => StoredFileMissing,
     "stored-file-unreadable" => StoredFileUnreadable,
+    "no-stored-file" => NoStoredFile,
+    "too-many-downloads" => TooManyDownloads { most: u64 },
+    "downloads-busy" => DownloadsBusy,
+    "download-failed" => DownloadFailed,
+    "missing-files" => MissingFiles,
+    "missing-file" => MissingFile { document: i64, name: String },
     "file-part-outside" => FilePartOutside { bytes: u64 },
 
     // Documents in a mail.

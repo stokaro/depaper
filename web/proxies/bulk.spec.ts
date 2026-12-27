@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { Archive, button, cards, count } from './archive.ts';
 import { headers as ofAdmin } from './users.ts';
@@ -262,4 +263,17 @@ test('a document that belongs to somebody else in the meantime stops the whole c
   await expect(access).toContainText(bert.user.username);
   expect((await archive.read(two)).permissions.view.users).toEqual([]);
   expect((await bert.read(one)).permissions.view.users).toEqual([archive.user.id]);
+});
+
+test('the files of many documents come as one ZIP file', async ({ page, request }) => {
+  const archive = await Archive.open(page, request, base);
+  const ids = await open(page, archive, 3, 'p');
+  await openMenu(page, 'Actions');
+  await page.getByRole('menuitem', { name: 'Download' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Download/ });
+  const saving = page.waitForEvent('download');
+  await button(dialog, 'Download').click();
+  const content = (await readFile(await (await saving).path())).toString('latin1');
+  for (const [index] of ids.entries()) expect(content).toContain(`Bill ${index} of `);
+  await expect(count(page)).toHaveText(/3.*selected$/);
 });

@@ -1633,6 +1633,9 @@ export const dialogs: Record<string, DialogView> = {
       await page.getByRole('button', { name: 'Apply' }).press('Enter');
     },
   },
+  'zip-question': fromActions(2, 'Download', (page) =>
+    expect(page.getByText('The files come as one ZIP file')).toBeVisible(),
+  ),
   'turn-question': fromActions(1, 'Turn', async (page) => {
     await page.getByRole('button', { name: 'Turn right' }).press('Enter');
     await expect(page.getByText('Turned right by 90 degrees')).toBeVisible();

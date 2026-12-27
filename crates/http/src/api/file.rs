@@ -149,7 +149,7 @@ impl StoredFile {
         let content = match *method == Method::HEAD {
             true => Body::empty(),
             false => match self.content {
-                Content::Open(file) => read(file, range),
+                Content::Open(file) => read_file(file, range, ()),
                 Content::Loaded(content) => part(&content, &range).into(),
             },
         };
@@ -169,9 +169,10 @@ fn part(content: &Bytes, range: &Range<u64>) -> Bytes {
 
 /// Reads the file while the client receives it. If the file gets shorter, the
 /// connection breaks, so the client knows that something is missing.
-fn read(file: File, range: Range<u64>) -> Body {
+/// The guard holds the download slot until the body ends or the client leaves.
+pub(crate) fn read_file(file: File, range: Range<u64>, guard: impl Send + 'static) -> Body {
     let file = Arc::new(file);
-    Body::from_stream(stream::try_unfold(range, move |range| {
+    Body::from_stream(stream::try_unfold((range, guard), move |(range, guard)| {
         let file = Arc::clone(&file);
         async move {
             if range.is_empty() {
@@ -186,7 +187,7 @@ fn read(file: File, range: Range<u64>) -> Body {
             let chunk = chunk.await.inspect_err(|error| {
                 tracing::warn!("cannot send a file to its end: {error}");
             })?;
-            Ok(Some((chunk, end..range.end)))
+            Ok(Some((chunk, (end..range.end, guard))))
         }
     }))
 }

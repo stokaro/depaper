@@ -132,7 +132,7 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
     });
     let name = match wants_path && !version.has_hidden_name() {
         true => opened.path,
-        false => name_of(&version, &opened),
+        false => version.name_of(folder),
     };
     let file = ToSend {
         media_type: match (usage, media_type) {
@@ -145,12 +145,6 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
         is_kept: usage == Use::Show,
     };
     Ok(file.send(&call, &version, Content::Open(opened.file), opened.metadata))
-}
-
-/// The name for a client, with the extension of the stored file.
-pub(crate) fn name_of(version: &StoredVersion, opened: &OpenedFile) -> String {
-    let extension = Path::new(&opened.path).extension().unwrap_or_default();
-    version.file_name(&extension.to_string_lossy())
 }
 
 /// The type for a file that a browser shall show. It would save a table.

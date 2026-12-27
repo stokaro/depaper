@@ -700,6 +700,242 @@
       }
     ]
   },
+  "bulk/download of files with the same name": {
+    "checksum": "feebc90f4cd674ce",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2020-02-03 Bulk.txt": "text 8 bytes, acaf9c28c05ca45b76eb3e27c2eb23108821a0f2f3df426f7e0183bfef53faa6, stored",
+                "2020-02-03 Bulk_01.txt": "text 8 bytes, 1ead72bfff202bfd3e0def48176072b1be478d17ae98c1782f4c362e9bd3162a, stored"
+              }
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2020-02-03 Bulk.txt": "text 8 bytes, acaf9c28c05ca45b76eb3e27c2eb23108821a0f2f3df426f7e0183bfef53faa6, stored",
+                "2020-02-03 Bulk_01.txt": "text 8 bytes, 1ead72bfff202bfd3e0def48176072b1be478d17ae98c1782f4c362e9bd3162a, stored"
+              }
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.one}",
+                "{document.two}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"compression\":\"bzip2\",\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
+    "checksum": "6a119e32f902f2f0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, compressed",
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"compression\":\"deflated\",\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
+    "checksum": "ce431848bee43982",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, compressed",
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"compression\":\"lzma\",\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
+    "checksum": "b2ebe24f5a4c8d09",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, compressed",
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"compression\":\"none\",\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
+    "checksum": "5ad4ba89371e5769",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, stored",
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, stored"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
   "bulk/download: POST /api/documents/bulk_download/ {\"compression\":\"rar\",\"documents\":[\"{document.contract}\"]}": {
     "checksum": "b4c898736681677a",
     "results": [
@@ -726,8 +962,174 @@
       }
     ]
   },
+  "bulk/download: POST /api/documents/bulk_download/ {\"content\":\"archive\",\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
+    "checksum": "129bb443705cd11b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, stored",
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, stored"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"content\":\"both\",\"documents\":[\"{document.contract}\",\"{document.manual}\"],\"follow_formatting\":true}": {
+    "checksum": "3e2c64436602c500",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "originals/archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, stored",
+                "originals/{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, stored"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"content\":\"both\",\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
+    "checksum": "6df957434136ae77",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "originals/2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, stored",
+                "originals/2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, stored"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"content\":\"everything\",\"documents\":[\"{document.contract}\"]}": {
+    "checksum": "6146a37a2bb81494",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "content": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "bulk/download: POST /api/documents/bulk_download/ {\"content\":\"originals\",\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
     "checksum": "878af8ed4277e6e2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, stored",
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, stored"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"documents\":[\"{document.contract}\",\"{document.manual}\"],\"follow_formatting\":true}": {
+    "checksum": "6da9fa8f4528bc72",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {
+                "archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, stored",
+                "{document.manual}.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, stored"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"documents\":[\"{document.contract}\",\"{document.manual}\"]}": {
+    "checksum": "08692248ef056ffd",
     "results": [
       {
         "for": [
@@ -796,6 +1198,31 @@
               "documents": [
                 "<text>"
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "bulk/download: POST /api/documents/bulk_download/ {\"documents\":[]}": {
+    "checksum": "64e42bc5c158e0f1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-disposition": "attachment; filename=\"documents.zip\"",
+              "content-type": "application/zip",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "file": {}
             }
           }
         ]

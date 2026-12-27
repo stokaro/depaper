@@ -74,7 +74,7 @@ async fn answer(state: &State, request: &Parts) -> Response {
     // somebody has changed the document.
     let file = StoredFile {
         media_type: media_type.to_owned(),
-        disposition: disposition(Use::Show, &files::name_of(&version, &opened)),
+        disposition: disposition(Use::Show, &version.name_of(opened.folder)),
         mark: None,
         validators: None,
         content: Content::Open(opened.file),

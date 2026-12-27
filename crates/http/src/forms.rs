@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::address::Visit;
 use crate::api::{Query, Values};
+use crate::authentication::TOKEN_FIELD;
 use crate::pages::{Field, FieldKind, Form, Page, server_problem};
 use crate::random::random_text;
 use crate::sign_in::{LARGEST_FORM, untrusted};
@@ -72,7 +73,7 @@ impl Visitor {
 
     /// Nothing may change before this check of a form.
     pub fn check_origin(&self, state: &State) -> Result<(), Mistake> {
-        let token = Some(self.field("csrfmiddlewaretoken"));
+        let token = Some(self.field(TOKEN_FIELD));
         let result = authentication::check_origin(state, self.headers(), &self.visit, token);
         result.map_err(|reason| Mistake::of_no_field(untrusted(reason)))
     }
