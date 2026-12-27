@@ -253,6 +253,8 @@ mod tests {
         assert!(from("sqlx::query", Level::WARN));
         assert!(!from("sqlx::query", Level::INFO));
         assert!(!from("depaperish", Level::INFO));
+        // The repository has a copy of this one. It writes the statements.
+        assert!(!from("sqlx_core::logger", Level::DEBUG));
         // A library can give a message any other name, but not another crate.
         assert!(!wanted(Some("other"), "depaper_core", Level::INFO));
         assert!(!wanted(None, "depaper_core", Level::INFO));

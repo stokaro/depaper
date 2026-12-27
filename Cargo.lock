@@ -2329,6 +2329,7 @@ dependencies = [
  "depaper-file-names",
  "depaper-http",
  "depaper-learning",
+ "depaper-log",
  "depaper-mail",
  "depaper-matching",
  "depaper-processing",
@@ -2521,6 +2522,7 @@ dependencies = [
  "depaper-config",
  "depaper-core",
  "depaper-database",
+ "depaper-log",
  "depaper-mail",
  "depaper-processing",
  "depaper-storage",
@@ -2568,6 +2570,16 @@ dependencies = [
  "depaper-test-documents",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "depaper-log"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

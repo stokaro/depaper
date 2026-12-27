@@ -104,7 +104,10 @@ fn the_log_files_have_a_place_and_limits() {
     };
     let expected = ("/usr/src/paperless/data/log".into(), 1_048_576, 20);
     assert_eq!(files(&[]), expected);
-    let data = [("PAPERLESS_DATA_DIR", "/of-data"), ("PAPERLESS_LOGGING_DIR", "")];
+    let data = [
+        ("PAPERLESS_DATA_DIR", "/of-data"),
+        ("PAPERLESS_LOGGING_DIR", ""),
+    ];
     assert_eq!(files(&data).0, "/of-data/log");
     let all = [
         ("PAPERLESS_LOGGING_DIR", "/of-log"),
@@ -112,7 +115,10 @@ fn the_log_files_have_a_place_and_limits() {
         ("PAPERLESS_LOGROTATE_MAX_BACKUPS", "0"),
     ];
     assert_eq!(files(&all), ("/of-log".into(), 3000, 0));
-    for name in ["PAPERLESS_LOGROTATE_MAX_SIZE", "PAPERLESS_LOGROTATE_MAX_BACKUPS"] {
+    for name in [
+        "PAPERLESS_LOGROTATE_MAX_SIZE",
+        "PAPERLESS_LOGROTATE_MAX_BACKUPS",
+    ] {
         for value in ["-1", "", "1 MB"] {
             let problem = problem(&[(name, value)]);
             assert!(problem.contains(name), "{problem}");
@@ -122,7 +128,9 @@ fn the_log_files_have_a_place_and_limits() {
     let folders = |variables: &[(&str, &str)]| {
         let folders = settings(variables).container_folders;
         let names = folders.iter().filter_map(|folder| folder.setting);
-        names.filter(|name| *name == "PAPERLESS_LOGGING_DIR").count()
+        names
+            .filter(|name| *name == "PAPERLESS_LOGGING_DIR")
+            .count()
     };
     assert_eq!((folders(&[]), folders(&all)), (0, 1));
 }

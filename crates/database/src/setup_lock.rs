@@ -76,7 +76,7 @@ impl SetupLock {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::SetupLockLost { source: None }),
             Err(source) => Err(Error::SetupLockLost {
-                source: Some(source),
+                source: Some(source.into()),
             }),
         }
     }

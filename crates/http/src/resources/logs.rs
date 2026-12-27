@@ -14,7 +14,7 @@ use schemars::SchemaGenerator;
 use serde_json::Value;
 
 use crate::api::{Answer, Call, Endpoint, Failure, Parameter, Permission, blocking};
-use crate::texts::Text;
+use crate::texts::{Text, Texts};
 
 const LIMIT: &str = "limit";
 
@@ -57,7 +57,10 @@ fn read_limit(text: &str) -> Result<u64, Failure> {
         Ok(_) => Text::NumberTooSmall { first: 1 },
         Err(_) => Text::NoWholeNumber,
     };
-    Err(Failure::invalid(LIMIT, problem))
+    // The reference has no list here.
+    Err(Failure::Invalid(
+        [(LIMIT.into(), Texts::One(problem))].into(),
+    ))
 }
 
 /// The server cannot open its own file, and the console has the reason.

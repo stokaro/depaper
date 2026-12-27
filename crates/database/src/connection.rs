@@ -965,8 +965,14 @@ pub(crate) fn connect_error(settings: &DatabaseSettings, source: sqlx::Error) ->
     // The class of the SQL standard for a refused sign-in.
     let refused = |code: &str| code.starts_with("28");
     match source.as_database_error().and_then(|error| error.code()) {
-        Some(code) if refused(&code) => Error::SignIn { target, source },
-        _ => Error::Connect { target, source },
+        Some(code) if refused(&code) => Error::SignIn {
+            target,
+            source: source.into(),
+        },
+        _ => Error::Connect {
+            target,
+            source: source.into(),
+        },
     }
 }
 

@@ -87,6 +87,7 @@ async fn a_wrong_number_or_name_is_refused() {
             .get(&format!("/api/logs/paperless/?limit={limit}"))
             .await;
         answer.wrong(&["limit"]);
+        assert!(answer.json["limit"].is_string(), "{}", answer.text);
     }
     for name in [
         "nosuch",

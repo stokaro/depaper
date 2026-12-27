@@ -1,6 +1,11 @@
 //! What the server writes into its log files, and what never gets there. The tests of
 //! `depaper-log` have the form of the files, and the ones of `depaper-http` the API.
 
+#![allow(
+    clippy::duplicate_mod,
+    reason = "both mail servers of the tests need the certificates"
+)]
+
 #[path = "../../../crates/mail/tests/common/certificates.rs"]
 mod certificates;
 #[allow(dead_code)]
@@ -287,7 +292,10 @@ async fn no_secret_and_no_text_of_a_document_is_in_the_files() {
     let right = random_password();
     let behavior = mailbox::Behavior::new(Security::Off, format!("ada {right}"));
     let mails = mailbox::Server::start(behavior).await;
-    let headers = [("Authorization", &*ada.token), ("Content-Type", "application/json")];
+    let headers = [
+        ("Authorization", &*ada.token),
+        ("Content-Type", "application/json"),
+    ];
     for (name, password) in [("Right", right), ("Wrong", random_password())] {
         let account = json!({
             "name": name,
@@ -313,6 +321,19 @@ async fn no_secret_and_no_text_of_a_document_is_in_the_files() {
     let content = format!("a pelican and {text}");
     let task = ada.upload("a.txt", content.as_bytes()).unwrap();
     assert_eq!(ada.end_of(&task, SOON)["status"], "SUCCESS");
+    // Whoever has the address of a public link can read the document.
+    let document = ada.json("/api/documents/", &[])["results"][0]["id"].clone();
+    ada.create("/api/share_links/", &json!({ "document": document }));
+    let link = ada.json("/api/share_links/", &[])["results"][0]["slug"].clone();
+    let link = link.as_str().unwrap();
+    for path in [format!("/share/{link}"), format!("/share/{link}x")] {
+        let answer = send(address, &format!("GET {path}"), "", "");
+        assert!(
+            answer.contains("pelican") || answer.contains("sharelink"),
+            "{answer}"
+        );
+    }
+    secrets.push(link.to_owned());
     let query: String = byte_serialize(text.as_bytes()).collect();
     ada.get(&format!("/api/documents/?query={query}"), &[]);
     secrets.push(text);
@@ -359,7 +380,10 @@ async fn a_text_that_the_database_refuses_is_not_in_the_files() {
     let line = lines.iter().find(|line| line.contains(what)).unwrap();
     let id = format!("[DEBUG] [paperless.consumer] [{}] ", &task[..8]);
     assert!(line.contains(&id), "{line}");
-    assert!(!reveals(&log, &text), "the text of the document is in the log");
+    assert!(
+        !reveals(&log, &text),
+        "the text of the document is in the log"
+    );
 }
 
 #[tokio::test]

@@ -533,6 +533,8 @@ async fn the_description_is_open_and_complete() {
             "/api/documents/{id}/versions/{version_id}/",
             "/api/groups/",
             "/api/groups/{id}/",
+            "/api/logs/",
+            "/api/logs/{id}/",
             "/api/mail_accounts/",
             "/api/mail_accounts/test/",
             "/api/mail_accounts/{id}/",
