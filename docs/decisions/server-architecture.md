@@ -78,7 +78,7 @@ A crate is added when it has content. The dependencies go one way: `depaper-http
 
 **Errors.** Libraries return typed errors (`thiserror`). The program adds context with `anyhow` and prints the chain of causes. An error that the user can correct has a type of its own and becomes an answer with a field and a message. Every other error becomes a general answer, and the reason is only in the log.
 
-**Logging.** `tracing`, to the standard error output. Fields carry IDs, never passwords, tokens or the text of documents. Passwords have a type that hides them in debug output. Log files are a part of #147.
+**Logging.** `tracing`, to the standard error output and to the [log files](../logs.md). Fields carry IDs, never passwords, tokens or the text of documents. Passwords have a type that hides them in debug output. A library writes only warnings and errors, because staff reads the files.
 
 **External programs.** One module starts all of them:
 

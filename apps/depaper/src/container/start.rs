@@ -67,6 +67,7 @@ impl Purpose {
 /// Runs the start. It comes back only if there is no server and no command.
 pub fn run(words: impl Iterator<Item = OsString>) -> ExitCode {
     log::start(false);
+    log::without_files();
     let mut words: Vec<_> = words.collect();
     if words.is_empty() {
         words = vec!["depaper".into(), "serve".into()];

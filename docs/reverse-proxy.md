@@ -64,7 +64,7 @@ Do not open the port of Depaper to visitors when a proxy stands in front of it.
 If the proxy is not in the list, Depaper sees only its address, and all users count as one:
 
 - Everybody together has 5 requests for a token in a minute. Somebody who sends wrong ones all the time takes them from the others.
-- A filter such as fail2ban blocks the proxy, and by that everybody.
+- A filter such as fail2ban, which reads the failed sign-ins in the [log files](logs.md), blocks the proxy, and by that everybody.
 - With many wrong passwords, a sign-in takes some seconds, because only the names of the accounts take turns. The queue has 64 places for each check that runs at the same time. A program that keeps more requests than that open can use them all, and then others get the answer 503. This stops everybody if each request has another name, and only one user if all requests have the name of this user.
 
 An API token that an app has already works in all these cases.

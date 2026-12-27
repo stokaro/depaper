@@ -15,7 +15,7 @@ use rustix::io::Errno;
 
 use crate::container::{self, Owner, Step};
 use crate::imports::{self, Engines};
-use crate::{consumption, own_folders, places, share, web_files};
+use crate::{consumption, log, own_folders, places, share, web_files};
 
 /// What the log says before the program goes on, or ends.
 #[derive(Default)]
@@ -205,6 +205,18 @@ pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Fin
              is back: {reason}",
             directories.consumption
         ));
+    }
+}
+
+/// Looks at the folder for the log files. The server starts without them too.
+pub fn log_folder(settings: &Settings, findings: &mut Findings) {
+    let folder = &settings.log_files.folder;
+    let result = match folder.exists() {
+        true => is_writable(folder),
+        false => can_be_created(folder),
+    };
+    if let Err(error) = result {
+        findings.warnings.push(log::no_files(folder, &error));
     }
 }
 

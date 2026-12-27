@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use depaper_config::{
     Accounts, ArchiveFileGeneration, Cleaning, ColorConversion, Confirmation, Environment,
-    Files as SettingsFiles, HttpsHeader, Language, Loaded, MailLayout, MailSettings, OcrMode,
-    OutputType, Password, Rate, Schedule, Settings, load,
+    Files as SettingsFiles, HttpsHeader, Language, Loaded, LogSettings, MailLayout, MailSettings,
+    OcrMode, OutputType, Password, Rate, Schedule, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
 use depaper_mail::Encryption;
@@ -90,6 +90,41 @@ fn defaults_are_the_ones_of_the_container() {
     assert_eq!(settings.ocr.colors, ColorConversion::Rgb);
     assert_eq!(settings.ocr.cleaning, Cleaning::Clean);
     assert!(settings.ocr.deskew && settings.ocr.rotate);
+}
+
+#[test]
+fn the_log_files_have_a_place_and_limits() {
+    let files = |variables: &[(&str, &str)]| {
+        let LogSettings {
+            folder,
+            size,
+            older_files,
+        } = settings(variables).log_files;
+        (folder.display().to_string(), size, older_files)
+    };
+    let expected = ("/usr/src/paperless/data/log".into(), 1_048_576, 20);
+    assert_eq!(files(&[]), expected);
+    let data = [("PAPERLESS_DATA_DIR", "/of-data"), ("PAPERLESS_LOGGING_DIR", "")];
+    assert_eq!(files(&data).0, "/of-data/log");
+    let all = [
+        ("PAPERLESS_LOGGING_DIR", "/of-log"),
+        ("PAPERLESS_LOGROTATE_MAX_SIZE", "3000"),
+        ("PAPERLESS_LOGROTATE_MAX_BACKUPS", "0"),
+    ];
+    assert_eq!(files(&all), ("/of-log".into(), 3000, 0));
+    for name in ["PAPERLESS_LOGROTATE_MAX_SIZE", "PAPERLESS_LOGROTATE_MAX_BACKUPS"] {
+        for value in ["-1", "", "1 MB"] {
+            let problem = problem(&[(name, value)]);
+            assert!(problem.contains(name), "{problem}");
+        }
+    }
+    // Root creates only a folder that a setting names.
+    let folders = |variables: &[(&str, &str)]| {
+        let folders = settings(variables).container_folders;
+        let names = folders.iter().filter_map(|folder| folder.setting);
+        names.filter(|name| *name == "PAPERLESS_LOGGING_DIR").count()
+    };
+    assert_eq!((folders(&[]), folders(&all)), (0, 1));
 }
 
 /// Outside of the container, an installation does not have all usual folders.

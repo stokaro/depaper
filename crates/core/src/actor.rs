@@ -175,6 +175,14 @@ impl Actor {
         }
     }
 
+    /// For what shows something about the objects of all users, such as the log.
+    pub fn require_staff(&self) -> Result<(), Error> {
+        match self.is_staff() {
+            true => Ok(()),
+            false => Err(Error::Forbidden(Text::StaffNeeded)),
+        }
+    }
+
     /// The user whose view of single objects has limits.
     pub(crate) fn limited_user(&self) -> Option<i64> {
         self.user_id().filter(|_| !self.is_superuser())

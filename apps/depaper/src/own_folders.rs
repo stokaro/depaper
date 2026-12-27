@@ -32,6 +32,7 @@ fn all(settings: &Settings) -> Vec<Own> {
         own(data, &folders.data, false),
         own(data, &folders.data.join(IMPORT_AREA), true),
         own("PAPERLESS_SCRATCH_DIR", &folders.scratch, false),
+        own("PAPERLESS_LOGGING_DIR", &settings.log_files.folder, true),
     ];
     all.extend(Folder::ALL.map(|one| own(media, &folders.media.join(one.path()), true)));
     if let Some(trash) = &folders.trash {
@@ -181,6 +182,7 @@ mod tests {
             ("data", "PAPERLESS_DATA_DIR"),
             ("data/depaper-imports", "PAPERLESS_DATA_DIR"),
             ("scratch", "PAPERLESS_SCRATCH_DIR"),
+            ("data/log", "PAPERLESS_LOGGING_DIR"),
             ("trash", "PAPERLESS_EMPTY_TRASH_DIR"),
             ("trash/2024", "PAPERLESS_EMPTY_TRASH_DIR"),
         ] {
@@ -213,6 +215,7 @@ mod tests {
         let folders = &mut place.settings.directories;
         (folders.media, folders.data) = (root.join("media"), root.join("data"));
         (folders.scratch, folders.trash) = (root.join("scratch"), None);
+        place.settings.log_files.folder = root.join("data/log");
         assert_eq!(place.check("", true), Ok(()));
         assert!(place.check("private", true).is_err());
     }
