@@ -172,7 +172,7 @@ A takeover brings all rules along, and they find the same documents, with a few 
 - A rule with only a space in quotes fits nothing. In v3.6.3 it fits each document.
 - A few rare parts of regular expressions are missing. The log of the takeover names the labels with such a rule, and so does the log of each import. Such a rule fits nothing until somebody changes it.
 
-[matching.md](matching.md) explains the rules. "Automatic" does not work yet.
+[matching.md](matching.md) explains the rules. For the rule "Automatic", Depaper cannot use what paperless-ngx has learned. It learns from your documents itself, soon after the first start, see [automatic-matching.md](automatic-matching.md).
 
 ## The history of documents
 

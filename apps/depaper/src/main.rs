@@ -11,6 +11,7 @@ mod history;
 mod imports;
 mod jobs;
 mod languages;
+mod learning;
 mod log;
 mod own_folders;
 mod processing;
@@ -38,6 +39,7 @@ use depaper_database::Ptah;
 use depaper_http::WebFiles;
 use depaper_processing::CHILD_PROCESS;
 use depaper_takeover::{Confirmed, Places, Prepared};
+use depaper_tasks::Schedule;
 use rustix::io::Errno;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
@@ -167,8 +169,8 @@ enum OldDatabase {
 
 fn main() -> ExitCode {
     // Depaper starts itself to process documents, to run the templates for file
-    // names, and to search for regular expressions. These processes have no
-    // settings, and nobody else needs the command.
+    // names, to search for regular expressions, and to learn from documents. These
+    // processes have no settings, and nobody else needs the command.
     let mut arguments = std::env::args_os().skip(1).peekable();
     if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
         let mut is_for = |name: &str| arguments.next_if(|task| task == name).is_some();
@@ -177,6 +179,9 @@ fn main() -> ExitCode {
         }
         if is_for(depaper_matching::TASK) {
             return depaper_matching::child_process(arguments);
+        }
+        if is_for(depaper_learning::TASK) {
+            return depaper_learning::child_process(arguments);
         }
         return depaper_processing::child_process(arguments);
     }
@@ -396,7 +401,8 @@ async fn run(
     };
     let archive = Archive::new(prepared.database)
         .with_history(settings.keeps_history)
-        .with_search(search::index(settings));
+        .with_search(search::index(settings))
+        .with_automatic(learning::matching(settings));
     // The server does not start without a key, and most commands need none.
     let archive = match settings.secret_key() {
         Ok(key) => archive.with_secret_key(key.expose()),
@@ -434,7 +440,14 @@ async fn run(
             // No regular job: each run of one writes to the disk, also when there is
             // nothing to forget.
             let forgetting = tokio::spawn(async move { live.forget_live_events().await });
+            let of_learning = archive.clone();
             let indexing = tokio::spawn(async move { archive.keep_search_index().await });
+            let is_learning = settings.automatic.schedule != Schedule::Disabled;
+            let learning = tokio::spawn(async move {
+                if is_learning {
+                    of_learning.learn_when_needed().await;
+                }
+            });
             let last_trash = trash.clone();
             let moves = Moves::new(imports.clone());
             let last_moves = moves.clone();
@@ -477,6 +490,7 @@ async fn run(
             forgetting.abort();
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
+            learning.abort();
             // Their notes stay, and the next start goes on.
             removing.abort();
             moving.abort();

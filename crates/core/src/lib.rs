@@ -10,6 +10,7 @@ mod account;
 mod actor;
 mod administrator;
 mod archive;
+mod automatic;
 mod configuration;
 mod correspondent;
 mod custom_field;
@@ -62,6 +63,7 @@ pub use account::{
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
+pub use automatic::{AutomaticMatching, Trained, Training};
 pub use configuration::{CONFIGURATION, ConfigurationInput, Form, NewLogo};
 pub use correspondent::Correspondent;
 pub use custom_field::{CustomField, CustomFieldInput, DataType};

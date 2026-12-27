@@ -16,6 +16,7 @@
 mod error;
 mod gate;
 mod limited;
+mod memory;
 mod rights;
 mod run;
 mod start;
@@ -25,6 +26,7 @@ mod worker;
 pub use error::{Error, Result};
 pub use gate::{Canceled, Gate, Places};
 pub use limited::become_program;
+pub use memory::memory;
 pub use rights::{Rights, rights_left, try_rights};
 pub use run::{Bounds, Call, Ended, plain, run};
 pub use stop::Stop;

@@ -1415,7 +1415,6 @@ matching-none = None
 matching-none-help = Only people assign it.
 matching-pattern = Pattern
 matching-ignore-case = Ignore upper and lower case
-matching-planned = Depaper stores this rule, but cannot use it yet. Until then, assign it by hand.
 
 ## The page of the background tasks
 

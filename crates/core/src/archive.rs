@@ -8,12 +8,13 @@ use ring::hmac;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::time::timeout;
 
+use crate::automatic::AutomaticMatching;
 use crate::live::Live;
 use crate::moves::Signal;
 use crate::object::Change;
 use crate::password::Passwords;
 use crate::search::SearchIndex;
-use crate::secret::Seal;
+use crate::secret::{Seal, key_of_model};
 use crate::templates::Templates;
 use crate::{Actor, Error};
 
@@ -33,9 +34,11 @@ pub struct Archive {
     renewals: Arc<Mutex<()>>,
     secret_key: hmac::Key,
     seal: Option<Seal>,
+    key_of_model: Option<hmac::Key>,
     keeps_history: bool,
     needs_confirmation: bool,
     search: Option<SearchIndex>,
+    automatic: Option<AutomaticMatching>,
     live: Live,
     tasks: Bell,
     moves: Signal,
@@ -53,9 +56,11 @@ impl Archive {
             renewals: Arc::default(),
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
             seal: None,
+            key_of_model: None,
             keeps_history: true,
             needs_confirmation: false,
             search: None,
+            automatic: None,
             live: Live::default(),
             tasks: Bell::default(),
             moves: Signal::default(),
@@ -83,6 +88,7 @@ impl Archive {
     pub fn with_secret_key(mut self, key: &str) -> Self {
         self.secret_key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
         self.seal = Some(Seal::new(key));
+        self.key_of_model = Some(key_of_model(key));
         self
     }
 
@@ -111,6 +117,20 @@ impl Archive {
 
     pub fn search_index(&self) -> Option<&SearchIndex> {
         self.search.as_ref()
+    }
+
+    /// Without this, no document gets labels by the automatic matching.
+    #[must_use]
+    pub fn with_automatic(self, automatic: AutomaticMatching) -> Self {
+        Self {
+            automatic: Some(automatic),
+            ..self
+        }
+    }
+
+    /// The automatic matching, with the key for its file. There is none without a secret key.
+    pub(crate) fn automatic(&self) -> Option<(&AutomaticMatching, &hmac::Key)> {
+        self.automatic.as_ref().zip(self.key_of_model.as_ref())
     }
 
     /// Asks the database whether it answers.

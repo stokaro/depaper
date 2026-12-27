@@ -644,13 +644,12 @@ test.describe('when something goes wrong', () => {
     await button(page, 'New correspondent').click();
     const dialog = page.getByRole('dialog', { name: 'New correspondent' });
     await dialog.getByRole('textbox', { name: 'Name' }).fill('Office');
-    // Only the first rule of the list has no effect yet.
-    const planned = dialog.getByText(/cannot use it yet/);
-    await expect(planned).toBeVisible();
+    // The first rule of the list learns by itself and has no pattern.
+    const pattern = dialog.getByRole('textbox', { name: 'Pattern' });
+    await expect(dialog.getByText('Learns from the documents that have it already.')).toBeVisible();
+    await expect(pattern).toHaveCount(0);
     await dialog.getByRole('button', { name: /Automatic assignment/ }).click();
     await page.getByRole('option', { name: 'Regular expression' }).click();
-    await expect(planned).toHaveCount(0);
-    const pattern = dialog.getByRole('textbox', { name: 'Pattern' });
     await pattern.fill('(');
     await expect(dialog.getByRole('checkbox', { name: 'Ignore upper and lower case' })).toBeChecked();
     await dialog.getByRole('button', { name: 'Create' }).click();

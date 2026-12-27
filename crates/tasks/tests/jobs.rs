@@ -112,15 +112,20 @@ impl Test {
 
     /// With a job that learns and has a record.
     fn learning(&self, jobs: Jobs, schedule: &str) -> Jobs {
-        let note = self.note("learn");
-        jobs.with(
-            Kind::TrainClassifier,
-            schedule.parse().unwrap(),
-            move |_| {
-                note();
-                async { Ok(Outcome::default()) }
-            },
-        )
+        self.recorded(jobs, Kind::TrainClassifier, "learn", schedule)
+    }
+
+    /// With a job that has a record, and that shares the places with the imports.
+    fn emptying(&self, jobs: Jobs, schedule: &str) -> Jobs {
+        self.recorded(jobs, Kind::EmptyTrash, "empty", schedule)
+    }
+
+    fn recorded(&self, jobs: Jobs, kind: Kind, name: &'static str, schedule: &str) -> Jobs {
+        let note = self.note(name);
+        jobs.with(kind, schedule.parse().unwrap(), move |_| {
+            note();
+            async { Ok(Outcome::default()) }
+        })
     }
 
     /// With a job that has no record.
@@ -295,11 +300,11 @@ on_every_system! {
 
     async fn a_run_that_still_waits_is_dropped_when_the_next_one_is_due(raw: TestDatabase) {
         let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
-        let server = test.serve(test.learning(Jobs::default(), "*/10 * * * *")).await;
+        let server = test.serve(test.emptying(Jobs::default(), "*/10 * * * *")).await;
         test.look(&server).await;
         test.imports.send_replace(false);
         test.add(Kind::ConsumeFile, Trigger::ApiUpload).await;
-        test.add(Kind::TrainClassifier, Trigger::Manual).await;
+        test.add(Kind::EmptyTrash, Trigger::Manual).await;
         for dropped in 0..3 {
             *test.clock.lock().unwrap() += SignedDuration::from_mins(10);
             server.bell.ring();
@@ -308,17 +313,45 @@ on_every_system! {
             expected.resize(1 + dropped, "revoked");
             expected.push("pending");
             test.wait_for(|records| {
-                let jobs = records.iter().filter(|record| record.kind == "train_classifier");
+                let jobs = records.iter().filter(|record| record.kind == "empty_trash");
                 jobs.map(|record| record.status.as_str()).eq(expected.iter().copied())
             }).await;
         }
         test.imports.send_replace(true);
         test.look(&server).await;
-        assert_eq!(test.journal(), ["learn 2026-12-24T10:30:30Z"; 2]);
-        let records = test.records(Some(Kind::TrainClassifier)).await;
+        assert_eq!(test.journal(), ["empty 2026-12-24T10:30:30Z"; 2]);
+        let records = test.records(Some(Kind::EmptyTrash)).await;
         assert!(records[1].finished_at.is_some());
         let result: Value = serde_json::from_str(records[1].result.as_deref().unwrap()).unwrap();
         assert_eq!(result, json!({"reason": "This run did not start before the next one was due."}));
+        server.stop().await;
+    }
+
+    async fn the_training_waits_for_no_import_and_no_import_for_it(raw: TestDatabase) {
+        let test = Test::new(raw, "2026-12-24T10:00:30Z").await;
+        let (may_end, ends) = watch::channel(false);
+        let jobs = Jobs::default().with(Kind::TrainClassifier, Schedule::Disabled, move |_| {
+            let mut ends = ends.clone();
+            async move {
+                ends.wait_for(|may_end| *may_end).await.unwrap();
+                Ok(Outcome::default())
+            }
+        });
+        // There is one place for all other work, and an import has it.
+        let server = test.serve(jobs).await;
+        test.imports.send_replace(false);
+        for kind in [Kind::ConsumeFile, Kind::ConsumeFile, Kind::TrainClassifier, Kind::TrainClassifier] {
+            test.add(kind, Trigger::Manual).await;
+        }
+        let is = async |expected: [&str; 4]| {
+            server.bell.ring();
+            test.wait_for(|records| records.iter().map(|record| record.status.as_str()).eq(expected)).await;
+        };
+        is(["started", "pending", "started", "pending"]).await;
+        test.imports.send_replace(true);
+        is(["success", "success", "started", "pending"]).await;
+        may_end.send_replace(true);
+        is(["success"; 4]).await;
         server.stop().await;
     }
 

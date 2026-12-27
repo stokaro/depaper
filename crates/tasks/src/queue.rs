@@ -159,7 +159,8 @@ impl Bell {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// How many tasks this process runs at the same time.
+    /// How many tasks this process runs at the same time, without those that run
+    /// [aside](Kind::runs_aside).
     pub at_once: usize,
     /// How long one task may run.
     pub time: Duration,
@@ -284,8 +285,8 @@ pub struct Queue<W> {
     limits: Limits,
     bell: Bell,
     running: JoinSet<Ended>,
-    /// The numbers of the tasks in `running`.
-    ids: HashSet<i64>,
+    /// The tasks in `running`, by their numbers.
+    kinds: HashMap<i64, Kind>,
     /// Tasks that this process stopped, and whose record is still open.
     open: HashMap<i64, Open>,
     /// Processes without a lock, and since when.
@@ -329,7 +330,7 @@ impl<W: Work> Queue<W> {
             limits,
             bell,
             running: JoinSet::new(),
-            ids: HashSet::new(),
+            kinds: HashMap::new(),
             open: HashMap::new(),
             gone: HashMap::new(),
             next_care: Instant::now(),
@@ -402,7 +403,7 @@ impl<W: Work> Queue<W> {
     fn forget(&mut self, ended: Result<Ended, JoinError>) {
         match ended {
             Ok(Ended { id, open }) => {
-                self.ids.remove(&id);
+                self.kinds.remove(&id);
                 self.open.extend(open.map(|open| (id, open)));
             }
             Err(error) => tracing::error!("a task ended without a word: {error}"),
@@ -415,14 +416,31 @@ impl<W: Work> Queue<W> {
             self.next_care = Instant::now() + CARE;
         }
         self.timetable.look(&self.database).await?;
-        while self.running.len() < self.limits.at_once && !self.is_lock_lost() {
-            let kinds = self.work.kinds();
+        while !self.is_lock_lost() {
+            let kinds = self.kinds_with_place();
+            if kinds.is_empty() {
+                break;
+            }
             let waiting = self.work.waiting();
-            let next = claim::next(&self.database, self.keeper.process, kinds, &waiting).await?;
+            let next = claim::next(&self.database, self.keeper.process, &kinds, &waiting).await?;
             let Some(task) = next else { break };
             self.start(task);
         }
         Ok(())
+    }
+
+    /// The kinds of tasks for which this process has a free place. There is one more place
+    /// for the kinds that run [aside](Kind::runs_aside).
+    fn kinds_with_place(&self) -> Vec<Kind> {
+        let running = self.kinds.values();
+        let aside = running.filter(|kind| kind.runs_aside()).count();
+        let usual = self.kinds.len() - aside;
+        let has_place = |kind: &Kind| match kind.runs_aside() {
+            true => aside == 0,
+            false => usual < self.limits.at_once,
+        };
+        let kinds = self.work.kinds().iter().copied();
+        kinds.filter(has_place).collect()
     }
 
     /// Another process could close a new task at once.
@@ -468,7 +486,7 @@ impl<W: Work> Queue<W> {
     }
 
     async fn care_for_own(&mut self, started: &Started) -> Result<(), depaper_database::Error> {
-        if self.ids.contains(&started.id) {
+        if self.kinds.contains_key(&started.id) {
             return Ok(());
         }
         match self.open.get(&started.id) {
@@ -509,7 +527,7 @@ impl<W: Work> Queue<W> {
     }
 
     fn start(&mut self, task: Task) {
-        self.ids.insert(task.id);
+        self.kinds.insert(task.id, task.kind);
         let (stop, stopped) = watch::channel(false);
         let running = Running {
             task,

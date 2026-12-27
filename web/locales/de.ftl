@@ -1218,7 +1218,6 @@ matching-none = Keine
 matching-none-help = Nur Menschen ordnen es zu.
 matching-pattern = Muster
 matching-ignore-case = Groß- und Kleinschreibung ignorieren
-matching-planned = Depaper speichert diese Regel, kann sie aber noch nicht anwenden. Bis dahin ordnen Sie von Hand zu.
 
 ## The page of the background tasks
 

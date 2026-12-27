@@ -83,6 +83,12 @@ impl Kind {
         matches!(self, Self::ConsumeFile | Self::ReprocessDocument)
     }
 
+    /// Whether the work has a place of its own beside the usual ones. It can take many
+    /// minutes and has a low priority, so no upload waits for it, and it waits for none.
+    pub fn runs_aside(self) -> bool {
+        self == Self::TrainClassifier
+    }
+
     /// Whether everything else goes first. The document is there already, and there
     /// can be thousands of these tasks. An upload must not wait for them.
     pub fn comes_last(self) -> bool {

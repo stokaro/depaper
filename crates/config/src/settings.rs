@@ -54,6 +54,7 @@ pub struct Settings {
     pub trash_delay: i64,
     /// When the server looks for documents that have been there for so long.
     pub trash_schedule: Schedule,
+    pub automatic: Automatic,
     pub ocr: Ocr,
     pub import: Import,
     pub dates: Dates,
@@ -251,6 +252,19 @@ pub struct Dates {
     pub ignored: BTreeSet<Date>,
 }
 
+/// How the server learns which labels new documents need.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Automatic {
+    /// When it learns.
+    pub schedule: Schedule,
+    /// The folder for what it has learned. The file of an old installation has another
+    /// ending, so that nobody reads or replaces it.
+    pub folder: PathBuf,
+    /// How certain it must be of a correspondent, a type or a storage path. 0 accepts all
+    /// that are more probable than none.
+    pub limit: f32,
+}
+
 /// Which files of the consumption folder become documents, and when.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Consumption {
@@ -320,6 +334,7 @@ impl Settings {
             listen: Listen::read(values),
             container_folders: ContainerFolder::read_all(values),
             database: database::read(values, &directories.data),
+            automatic: Automatic::read(values, &directories.data),
             directories,
             proxy: Proxy::read(values),
             sign_in: SignIn::read(values),
@@ -703,6 +718,30 @@ impl Dates {
             order_in_file_names: date_order(values, "PAPERLESS_FILENAME_DATE_ORDER", without),
             ignored: ignored_dates(values, order, &languages),
             languages,
+        }
+    }
+}
+
+impl Automatic {
+    fn read(values: &mut Values, data: &Path) -> Self {
+        const LIMIT: &str = "PAPERLESS_CLASSIFIER_MATCH_THRESHOLD";
+        let old = values.get_filled("PAPERLESS_MODEL_FILE");
+        let old = old.unwrap_or_else(|| data.join("classification_model.pickle"));
+        let limit = values.get::<f64>(LIMIT).unwrap_or(0.3);
+        if limit > 1.0 {
+            values.warnings.push(format!(
+                "{LIMIT}={limit} is more than 1, so no correspondent, document type or storage \
+                 path is ever certain enough for an automatic assignment"
+            ));
+        }
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "nobody sees the difference"
+        )]
+        Self {
+            schedule: values.get_or("PAPERLESS_TRAIN_TASK_CRON", "5 */1 * * *"),
+            folder: old.with_extension("depaper"),
+            limit: limit.max(0.0) as f32,
         }
     }
 }

@@ -9,7 +9,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 3. The import calculates the checksum of the file, and looks for documents with the same one.
 4. It finds the type from the content. The name of the file matters only for a PDF whose first bytes are damaged, and for a [text that looks like something else](#texts).
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
-6. The [rules](matching.md) of tags, correspondents, types and paths look at the text, and the document gets those that fit.
+6. The [rules](matching.md) of tags, correspondents, types and paths look at the text, and the document gets those that fit. Then it gets the labels that [similar documents](automatic-matching.md) have.
 7. It stores the files in the media folder, under the name that a [template](file-names.md) gives, or under the number of the new document.
 8. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
 9. The import deletes the file at the source: the copy of an upload, or the file in the consumption folder.

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
-use ring::hkdf;
+use ring::{hkdf, hmac};
 use serde_json::{Value, json};
 
 use crate::Error;
@@ -116,6 +116,17 @@ impl Seal {
         let text = String::from_utf8(opened.map_err(|_| Unreadable)?.to_vec());
         Ok(Secret(text.map_err(|_| Unreadable)?))
     }
+}
+
+/// The key for the signature of the file with the model of the automatic matching. It is
+/// derived for this use only, like the one for stored secrets.
+pub(crate) fn key_of_model(key: &str) -> hmac::Key {
+    let salt = hkdf::Salt::new(hkdf::HKDF_SHA256, b"Depaper");
+    let key = salt.extract(key.as_bytes());
+    let key = key
+        .expand(&[b"model of the automatic matching"], hmac::HMAC_SHA256)
+        .expect("the key has less than 8160 bytes");
+    hmac::Key::from(key)
 }
 
 pub(crate) fn is_sealed(stored: &str) -> bool {
