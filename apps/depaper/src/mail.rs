@@ -47,7 +47,7 @@ pub async fn follow_up(
 }
 
 /// Says how many mailboxes the schedule reads. An installation that is only a copy, for
-/// a trial, would take the mails away from the real one. Before the first run it is a
+/// a trial, would take the mails away from the real one. At the first start it is a
 /// warning, because nobody can take the first mails back.
 pub async fn announce(settings: &Settings, archive: &Archive) -> anyhow::Result<()> {
     let Schedule::At(cron) = schedule(settings, archive).await? else {
@@ -74,16 +74,17 @@ pub async fn announce(settings: &Settings, archive: &Archive) -> anyhow::Result<
 }
 
 pub fn with_fetches(jobs: Jobs, schedule: Schedule, room: Mailroom) -> Jobs {
-    let run = move |task| fetch(room.clone(), task);
+    let has_schedule = schedule != Schedule::Disabled;
+    let run = move |task| fetch(room.clone(), task, has_schedule);
     jobs.with(TaskKind::MailFetch, schedule, run)
 }
 
 /// Fetches the mails for a task. Without a list of accounts, it takes all.
-async fn fetch(room: Mailroom, task: Running) -> Result<Outcome, Failure> {
+async fn fetch(room: Mailroom, task: Running, has_schedule: bool) -> Result<Outcome, Failure> {
     let accounts = task.input_value("account_ids");
     let accounts: Option<Vec<i64>> = accounts.and_then(|ids| serde_json::from_value(ids).ok());
     let fetched = tokio::select! {
-        fetched = room.fetch_accounts(accounts.as_deref()) => fetched,
+        fetched = room.fetch_accounts(accounts.as_deref(), has_schedule) => fetched,
         // Every mail is either in the archive completely or not at all.
         () = task.stopped() => return Err(Failure::new("ServerEnded", "The server ended.")),
     };
@@ -104,13 +105,16 @@ fn outcome(round: Round) -> Outcome {
     let mut outcome = Outcome::default()
         .with("mail_count", round.mails)
         .with("file_count", round.files);
+    // Everybody can see the tasks of the schedule. The names are only in the log.
     for (name, accounts) in [
-        ("failed_accounts", round.failed),
-        ("accounts_with_more_mails", round.open),
+        ("failed_accounts", round.failed.len()),
+        (
+            "accounts_with_more_mails",
+            round.open.len() + round.next.len(),
+        ),
     ] {
-        // Everybody can see the tasks of the schedule. The names are only in the log.
-        if !accounts.is_empty() {
-            outcome = outcome.with(name, accounts.len());
+        if accounts > 0 {
+            outcome = outcome.with(name, accounts);
         }
     }
     outcome
@@ -129,7 +133,8 @@ impl Maintenance for MailFetcher {
         let (archive, settings) = (work.archive.clone(), work.settings);
         let imports = engines.open(archive, settings, old_files(settings)).await?;
         let room = room(settings, &imports);
-        let fetch = async { Ok::<_, anyhow::Error>(room.fetch_accounts(None).await?) };
+        let has_schedule = schedule(settings, imports.archive()).await? != Schedule::Disabled;
+        let fetch = async { Ok::<_, anyhow::Error>(room.fetch_all(has_schedule).await?) };
         let left = "the next fetch takes the other mails";
         match work.unless_stopped(fetch, left).await? {
             Some(round) => tracing::info!("{}", summary(&round)),
@@ -140,6 +145,8 @@ impl Maintenance for MailFetcher {
 }
 
 fn summary(round: &Round) -> String {
+    let next = round.next.iter().map(|(_, name)| name);
+    let open: Vec<_> = round.open.iter().chain(next).collect();
     let mut text = format!(
         "{} of {} wait for the import by the server",
         counted(round.files, "file"),
@@ -148,11 +155,11 @@ fn summary(round: &Round) -> String {
     for (words, accounts) in [
         (
             "these accounts have more mails, which the next fetch takes",
-            &round.open,
+            open,
         ),
         (
             "these accounts had a problem, and the lines above have the reasons",
-            &round.failed,
+            round.failed.iter().collect(),
         ),
     ] {
         if !accounts.is_empty() {

@@ -41,31 +41,67 @@ pub struct Round {
     pub files: u64,
     /// The names of the accounts that had a problem. The log has the reasons.
     pub failed: Vec<String>,
-    /// The names of the accounts with more mails. They come when the first ones are
+    /// The names of the accounts with more mails, which come when the first ones are
     /// imported.
     pub open: Vec<String>,
+    /// The accounts with more mails whose turn is over. They can go on at once.
+    pub next: Vec<(i64, String)>,
 }
 
 impl Mailroom {
-    /// Takes the new mails of these accounts, or of all, one after the other. Before it,
-    /// each account gets the actions that wait since earlier. A problem with one account
-    /// does not stop the others. The result is nothing if another run works at this
-    /// moment. Then this one does nothing.
+    /// Takes the new mails of these accounts, or of all, one after the other. A problem
+    /// with one account does not stop the others. The result is nothing if another run
+    /// works at this moment. Then this one does nothing.
+    ///
+    /// Without a schedule, the server does no action by itself for a mail from before its
+    /// start. So this does the open ones first.
     ///
     /// # Errors
     ///
     /// The database does not answer.
-    pub async fn fetch_accounts(&self, accounts: Option<&[i64]>) -> Result<Option<Round>, Error> {
+    pub async fn fetch_accounts(
+        &self,
+        accounts: Option<&[i64]>,
+        has_schedule: bool,
+    ) -> Result<Option<Round>, Error> {
         let database = self.archive().database();
-        let round = Presence::alone(database, RUN, self.round(accounts));
-        round.await?.transpose()
+        let work = async {
+            if !has_schedule {
+                let mut due = self.accounts_with_actions(0).await?;
+                due.retain(|(account, _)| accounts.is_none_or(|only| only.contains(account)));
+                self.act_for(due, &mut HashMap::new()).await?;
+            }
+            self.round(accounts).await
+        };
+        Presence::alone(database, RUN, work).await?.transpose()
+    }
+
+    /// The same for all accounts, and goes on with the large ones as long as they have
+    /// room. A command needs this, because no server knows that they have more mails.
+    pub async fn fetch_all(&self, has_schedule: bool) -> Result<Option<Round>, Error> {
+        let Some(mut all) = self.fetch_accounts(None, has_schedule).await? else {
+            return Ok(None);
+        };
+        while !all.next.is_empty() {
+            let next: Vec<_> = all.next.iter().map(|(account, _)| *account).collect();
+            let Some(more) = self.fetch_accounts(Some(&next), has_schedule).await? else {
+                // The other run takes these mails.
+                break;
+            };
+            all.mails += more.mails;
+            all.files += more.files;
+            all.open.extend(more.open);
+            all.next = more.next;
+            for name in more.failed {
+                if !all.failed.contains(&name) {
+                    all.failed.push(name);
+                }
+            }
+        }
+        Ok(Some(all))
     }
 
     async fn round(&self, only: Option<&[i64]>) -> Result<Round, Error> {
-        let mut due = self.accounts_with_actions(0).await?;
-        due.retain(|(account, _)| only.is_none_or(|only| only.contains(account)));
-        self.act_for(due, &mut HashMap::new()).await?;
-
         let mut round = Round::default();
         for (account, name) in self.accounts(only).await? {
             let step = step_of(account);
@@ -84,15 +120,18 @@ impl Mailroom {
             if !fetch.problems.is_empty() {
                 round.failed.push(name.clone());
             }
-            if fetch.is_open {
-                round.open.push(name);
+            match (fetch.is_open, fetch.has_room) {
+                (true, true) => round.next.push((account, name)),
+                (true, false) => round.open.push(name),
+                (false, _) => {}
             }
         }
         Ok(round)
     }
 
     async fn fetch_and_say(&self, account: i64, name: &str) -> Result<Fetch, Error> {
-        let fetch = self.fetch(account).await?;
+        // On the stack of a thread, it would need a large part of the space.
+        let fetch = Box::pin(self.fetch(account)).await?;
         say(name, &fetch);
         Ok(fetch)
     }
@@ -199,7 +238,7 @@ impl Mailroom {
         }
         let work = async {
             for (account, name) in accounts {
-                let actions = self.act(account).await?;
+                let actions = Box::pin(self.act(account)).await?;
                 for problem in &actions.problems {
                     let name = escaped(&name);
                     tracing::warn!("mail account {name}, after the import: {problem}");
@@ -272,7 +311,7 @@ fn say(account: &str, fetch: &Fetch) {
         ..
     } = fetch;
     let more = match is_open {
-        true => "; more mails follow when these are imported",
+        true => "; the other mails of this account follow",
         false => "",
     };
     if mails + others > 0 {
@@ -291,7 +330,7 @@ impl Archive {
         Ok(Schedule::every_ten_minutes(id.unwrap_or_default()))
     }
 
-    /// Whether the schedule has never fetched mails here.
+    /// Whether no server has started with the schedule for mails yet.
     pub async fn has_no_mail_run(&self) -> Result<bool, Error> {
         Ok(is_new_job(self.database(), TaskKind::MailFetch).await?)
     }

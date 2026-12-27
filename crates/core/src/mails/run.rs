@@ -1,6 +1,7 @@
 //! The work with one account: the folders, the searches and the mails.
 
 use std::collections::HashSet;
+use std::time::Instant;
 
 use depaper_database::escaped;
 use depaper_mail::{Mailbox, PIECE, Search};
@@ -44,6 +45,9 @@ pub(super) struct Run<'a> {
     pub mailbox: Option<Mailbox>,
     pub open: Open,
     pub fetch: Fetch,
+    pub start: Instant,
+    /// Whether this fetch has worked with a mail.
+    pub has_begun: bool,
     /// The mails with fewer bytes than the server has said.
     pub shorter: u64,
 }
@@ -108,8 +112,15 @@ impl Run<'_> {
         let mut skipped = 0;
         let mut rest = new.into_iter().peekable();
         while let Some(uid) = rest.peek().copied() {
-            if !self.room.has_room(self.origin.account, 1).await? {
+            if self.open.failed.contains(&(rule.id, uid)) {
+                rest.next();
+                continue;
+            }
+            let has_room = self.room.has_room(self.origin.account, 1).await?;
+            let is_over = self.has_begun && self.start.elapsed() >= self.room.turn;
+            if is_over || !has_room {
                 self.fetch.is_open = true;
+                self.fetch.has_room = has_room;
                 return Ok(());
             }
             let place = Place {
@@ -146,12 +157,14 @@ impl Run<'_> {
                 // it again.
                 Err(trouble) => {
                     skipped += 1;
+                    self.open.failed.insert((rule.id, uid));
                     let (rule, folder) = (escaped(&rule.name), escaped(&rule.folder));
                     let words = format!("rule {rule}: the mail {uid} in {folder}: {trouble}");
                     self.fetch.problems.push(words);
                 }
             }
             broken = 0;
+            self.has_begun = true;
             rest.next();
         }
         Ok(())

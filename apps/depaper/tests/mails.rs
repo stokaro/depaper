@@ -25,6 +25,7 @@ const NOTHING: Fetch = Fetch {
     recognized: 0,
     problems: Vec::new(),
     is_open: false,
+    has_room: false,
 };
 
 on_every_system! {
@@ -787,7 +788,7 @@ async fn a_large_mailbox_comes_in_steps() {
     world.server.put("Other", &letter("Other"));
 
     let room = world.room();
-    let round = room.fetch_accounts(None).await.unwrap().unwrap();
+    let round = room.fetch_accounts(None, true).await.unwrap().unwrap();
     assert_eq!((round.mails, round.files), (101, 101));
     assert_eq!((round.open, round.failed), (vec!["Box".into()], vec![]));
     let working = world.importer.start().await;
@@ -833,7 +834,7 @@ async fn a_slow_mailbox_does_not_shut_the_others_out() {
     };
     create::<MailRule>(world.test(), input, None).await;
     let room = world.room();
-    let round = room.fetch_accounts(None).await.unwrap().unwrap();
+    let round = room.fetch_accounts(None, true).await.unwrap().unwrap();
     assert_eq!((round.mails, round.open), (100, vec!["Box".into()]));
 
     world.import().await;
@@ -855,9 +856,53 @@ async fn a_slow_mailbox_does_not_shut_the_others_out() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     world.server.put("Other", &letter("Other"));
-    let round = room.fetch_accounts(None).await.unwrap().unwrap();
+    let round = room.fetch_accounts(None, true).await.unwrap().unwrap();
     server.abort();
     assert_eq!((round.mails, round.open), (1, vec!["Box".into()]));
+}
+
+/// The imports can be as fast as the mail server, so the number of waiting mails never
+/// ends a step. Then the time does. A mail with a problem gets only one try in a run.
+#[tokio::test]
+async fn each_account_has_a_turn() {
+    let world = world().await;
+    world.rule("All", MailRuleInput::default()).await;
+    for subject in ["One", "Two", "Three"] {
+        world.server.put("INBOX", &letter(subject));
+    }
+    let second = MailAccountInput {
+        name: Some("Second".into()),
+        ..world.input()
+    };
+    let second = create::<MailAccount>(world.test(), second, None).await;
+    world.server.create("Other", 1);
+    let input = MailRuleInput {
+        name: Some("Other folder".into()),
+        account_id: Some(second),
+        folder: Some("Other".into()),
+        ..Default::default()
+    };
+    create::<MailRule>(world.test(), input, None).await;
+    world.server.put("Other", &letter("Other"));
+    world
+        .server
+        .play(|line| line.starts_with("UID FETCH 1 ").then_some(Fault::Refusal));
+
+    let room = world.room().with_turn(Duration::ZERO);
+    let first = room.fetch_accounts(None, true).await.unwrap().unwrap();
+    // The first mail of each of them has a problem.
+    let names = ["Box".to_owned(), "Second".to_owned()];
+    assert_eq!((first.mails, &first.failed[..]), (0, &names[..]));
+    assert_eq!(first.next, [(world.account, names[0].clone())]);
+    let next = room.fetch_accounts(Some(&[world.account]), true).await;
+    let next = next.unwrap().unwrap();
+    assert_eq!((next.mails, next.failed.len(), next.next.len()), (1, 0, 1));
+
+    // The command has its own memory of the run, and goes on to the end.
+    let command = world.room().with_turn(Duration::ZERO);
+    let all = command.fetch_all(true).await.unwrap().unwrap();
+    assert_eq!((all.mails, &all.failed[..]), (1, &names[..]));
+    assert_eq!((all.open.len(), all.next.len()), (0, 0));
 }
 
 /// Without a schedule, the server opens no mailbox by itself, because its database can be
@@ -880,7 +925,7 @@ async fn without_a_schedule_a_copy_leaves_the_mailbox_alone() {
     assert_eq!(world.server.office().connections, 0);
 
     world.server.put("INBOX", &letter("Two"));
-    let round = room.fetch_accounts(None).await.unwrap().unwrap();
+    let round = room.fetch_accounts(None, false).await.unwrap().unwrap();
     assert_eq!((round.mails, world.server.letters("INBOX").len()), (1, 1));
     world.import().await;
     let start = std::time::Instant::now();

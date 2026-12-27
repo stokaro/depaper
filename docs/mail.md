@@ -64,7 +64,7 @@ Both follow the [common rules](api-resources.md) for lists, owners, access and v
 - [`mail_fetcher`](commands.md) does it for all accounts.
 - Only one fetch runs at a time. A second one ends at once and says so. It is no error. If the server ends in the middle, the next fetch goes on, and nobody has to clean up.
 - The accounts come one after the other. If one has a problem, the log names it with the reason, and the next one follows. The task has only the number of these accounts in `failed_accounts`, because everybody can see the tasks of the schedule. An account without an enabled rule needs no connection.
-- **A mailbox with many mails comes in steps.** A fetch takes mails until 100 of the account, or 1 GiB, wait for their import. Then the next account has its turn, and the task counts this one in `accounts_with_more_mails`. The server goes on by itself when half of them are imported, and the other accounts keep their turns meanwhile. All steps count as one run, also after a start by hand. `mail_fetcher` ends after the first step.
+- **A mailbox with many mails comes in steps.** A fetch works for one minute with an account, or until 100 of its mails, or 1 GiB, wait for their import. Then the next account has its turn, and the task counts this one in `accounts_with_more_mails`. The server goes on by itself when half of them are imported, and the other accounts keep their turns meanwhile. All steps count as one run, also after a start by hand. `mail_fetcher` goes on until each account is at its end, or has 100 mails that wait.
 - A fetch runs beside the other tasks, so a long import does not stop the mail.
 
 ### Which mails

@@ -17,7 +17,7 @@ mod rounds;
 mod row;
 mod run;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -45,6 +45,10 @@ use crate::{
 const MOST_WAITING: u64 = 100;
 const MOST_BYTES: u64 = 1 << 30;
 
+/// After this time, the next account has its turn. The imports can be as fast as the mail
+/// server, and then the other limits never come.
+const TURN: Duration = Duration::from_mins(1);
+
 const NO_LOGIN: &str = "the account has no password that Depaper can read, or no port that a server \
                         can have; enter them again";
 
@@ -55,6 +59,7 @@ pub struct Mailroom {
     mailboxes: Mailboxes,
     attempts: Attempts,
     pauses: &'static [Duration],
+    turn: Duration,
     /// The accounts whose run is not at its end.
     open: Arc<Mutex<HashMap<i64, Open>>>,
 }
@@ -66,6 +71,9 @@ struct Open {
     taken: Taken,
     /// Whether the run has found a file for the archive.
     has_files: bool,
+    /// The rules and the numbers of the mails that had a problem. The next run tries them
+    /// again, and not each step of this one.
+    failed: HashSet<(i64, u32)>,
 }
 
 /// The mails of a rule for which the child process has ended without an answer, with the
@@ -94,9 +102,11 @@ pub struct Fetch {
     pub recognized: u64,
     /// Which rules had a problem, or the account. The text is for the log.
     pub problems: Vec<String>,
-    /// The account has more mails, and too many wait for their import now. The next
-    /// fetch goes on.
+    /// The account has more mails, and the next fetch goes on: the turn of the account is
+    /// over, or too many mails wait for their import now.
     pub is_open: bool,
+    /// Only its turn is over, so the next fetch can go on at once.
+    pub has_room: bool,
 }
 
 /// A problem that ends the work with a rule or with a mail.
@@ -140,6 +150,7 @@ impl Mailroom {
             mailboxes,
             attempts: Attempts::default(),
             pauses: PAUSES,
+            turn: TURN,
             open: Arc::default(),
         }
     }
@@ -148,6 +159,12 @@ impl Mailroom {
     #[must_use]
     pub fn with_pauses(self, pauses: &'static [Duration]) -> Self {
         Self { pauses, ..self }
+    }
+
+    /// Another time for the turn of an account, for tests. At least one mail gets in.
+    #[must_use]
+    pub fn with_turn(self, turn: Duration) -> Self {
+        Self { turn, ..self }
     }
 
     fn archive(&self) -> &Archive {
@@ -195,6 +212,8 @@ impl Mailroom {
             mailbox: None,
             open,
             fetch,
+            start: Instant::now(),
+            has_begun: false,
             shorter: 0,
         };
         for rule in &rules {
