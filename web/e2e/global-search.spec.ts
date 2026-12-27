@@ -66,3 +66,21 @@ test('picking a suggested word leaves the document list alone until Enter', asyn
   await field.press('Enter');
   await expect(page).toHaveURL(/\?query=piano[+%20]+tuning$/);
 });
+
+test('at phone width, scrolling the list hides and reveals the search row', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('documents');
+  const field = page.getByRole('searchbox', { name: 'Search the archive' });
+  await expect(field).toBeVisible();
+  await expect(page.locator('[data-document]').first()).toBeVisible();
+  await page.mouse.move(160, 400);
+  await page.mouse.wheel(0, 400);
+  await expect(field).toBeHidden();
+  await page.mouse.wheel(0, -180);
+  await expect(field).toBeVisible();
+  await page.mouse.wheel(0, 240);
+  await expect(field).toBeHidden();
+  await page.locator('main').focus();
+  await page.keyboard.press('/');
+  await expect(field).toBeFocused();
+});

@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useHref, useLocation, useNavigate } from 'react-router';
 import { api, body } from '../api/client.ts';
 import { answerLimit } from '../api/server-state.ts';
@@ -90,19 +91,39 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
     const main = document.getElementById('content');
     if (!main) return;
     let last = main.scrollTop;
+    let lastGesture = -Infinity;
+    const gesture = () => {
+      lastGesture = performance.now();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (
+        event.target === main &&
+        ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)
+      ) {
+        gesture();
+      }
+    };
     const check = () => {
       const now = main.scrollTop;
-      if (now !== last) setScrollingDown(now > 0 && now > last);
+      // A field or popover can scroll itself into view. Keep the header stable
+      // while the browser is finding the position of that control.
+      if (now === 0) setScrollingDown(false);
+      else if (now !== last && performance.now() - lastGesture < 500) setScrollingDown(now > last);
       last = now;
     };
-    main.addEventListener('scroll', check, { passive: true });
-    return () => main.removeEventListener('scroll', check);
+    const connection = new AbortController();
+    const options = { passive: true, signal: connection.signal };
+    main.addEventListener('wheel', gesture, options);
+    main.addEventListener('touchmove', gesture, options);
+    main.addEventListener('keydown', key, options);
+    main.addEventListener('scroll', check, options);
+    return () => connection.abort();
   }, [phone]);
   useImperativeHandle(
     focusSearch,
     () => () => {
-      setScrollingDown(false);
-      requestAnimationFrame(() => input.current?.focus());
+      flushSync(() => setScrollingDown(false));
+      input.current?.focus({ preventScroll: true });
     },
     [],
   );
