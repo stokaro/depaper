@@ -6,6 +6,8 @@
 
 ## Before you begin
 
+**Do your workflows set the owner or the rights of documents?** Then wait: [Depaper does not run workflows yet](#workflows), and new documents would be visible to more people than now.
+
 1. Wait until paperless-ngx has no running and no waiting task. The history of tasks and waiting uploads are not taken over.
 2. Stop its containers.
 3. Copy the volumes with the data folder, the media folder and the database. This is the way back to exactly this moment.
@@ -43,7 +45,9 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 ## Workflows
 
-**Your workflows come along, and Depaper does not run them yet** ([#128](https://github.com/stokaro/depaper/issues/128)). They stay turned on, and new documents get no tags, no owner and no rights from them. If a workflow decides who may see a document, do not use Depaper with real documents until it runs workflows. The log says how many of them wait. [workflows.md](workflows.md) has what works.
+**Your workflows come along, and Depaper does not run them yet** ([#128](https://github.com/stokaro/depaper/issues/128)). They stay turned on, and new documents get no tags, no owner and no rights from them. No workflow sends a mail or a webhook either. The log says how many of them wait. [workflows.md](workflows.md) has what works.
+
+**If your workflows set the owner or the rights of documents, wait with the change to Depaper until it runs them.** A file from the consumption folder has no owner, and then everybody with the right to view documents sees it. An upload belongs to the user who sent it, and nobody else gets a right for it. In paperless-ngx, your workflows change that for each new document, and in Depaper nothing does it yet.
 
 ## Passwords of mail accounts and workflows
 

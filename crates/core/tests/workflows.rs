@@ -230,6 +230,44 @@ on_every_system! {
         assert_eq!(shown(&archive, &test.system, 1).await, hidden);
     }
 
+    /// An earlier version of the takeover did not write the marks.
+    async fn values_without_a_mark_are_sealed_too(database: TestDatabase) {
+        let test = with_key(database).await;
+        workflow(&test, 1, "Open", 0, true).await;
+        action(&test, 1, "1", 0).await;
+        let passwords = json!(["first", "second"]);
+        set(&test, ACTIONS, "passwords", &passwords.to_string(), 1).await;
+        let headers = json!({ "X-Key": "key", "X-Number": 5 });
+        webhook(&test, 1, 1, &headers).await;
+        let expected = (passwords, headers);
+        assert_eq!(shown(&test.archive, &test.system, 1).await, expected);
+        test.archive.seal_workflows().await;
+        assert_eq!(shown(&test.archive, &test.system, 1).await, expected);
+        let passwords = stored(&test, ACTIONS, "passwords").await.remove(0);
+        let headers = stored(&test, WEBHOOKS, "headers").await.remove(0);
+        for value in [&passwords[0], &passwords[1], &headers["X-Key"], &headers["X-Number"]] {
+            assert!(value.as_str().unwrap().starts_with("sealed:1:"), "{value}");
+        }
+    }
+
+    async fn the_log_names_each_unreadable_workflow_once(database: TestDatabase) {
+        let test = with_key(database).await;
+        workflow(&test, 1, "One", 0, true).await;
+        workflow(&test, 2, "Two", 0, true).await;
+        // Somebody has added actions later.
+        for (id, workflow) in [(1, "2"), (2, "1"), (3, "2"), (4, "1")] {
+            action(&test, id, workflow, 0).await;
+            set(&test, ACTIONS, "passwords", r#"["x"]"#, id).await;
+        }
+        test.archive.seal_workflows().await;
+        let archive = test.archive.clone().with_secret_key(&random_password());
+        let log = Log::start();
+        archive.seal_workflows().await;
+        let lines = log.lines("nobody can read the stored passwords or headers of 2 workflows");
+        assert_eq!(lines.len(), 1, "{:?}", log.lines(""));
+        assert!(lines[0].ends_with("\"One\" (1), \"Two\" (2)"), "{lines:?}");
+    }
+
     async fn only_who_may_change_workflows_reads_the_secrets(database: TestDatabase) {
         let test = with_key(database).await;
         workflow(&test, 1, "Open", 0, true).await;

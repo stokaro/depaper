@@ -2,6 +2,7 @@
 //! value encrypted alone, so their number and the names of the headers are readable
 //! without the key. `docs/decisions/stored-secrets.md` has the reasons.
 
+use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::fmt;
 
@@ -289,8 +290,10 @@ impl Archive {
             columns.all(|(column, stored)| stored.is_readable(seal, column))
         };
         let unreadable = actions.iter().filter(|action| !is_readable(action));
-        let mut unreadable: Vec<_> = unreadable.map(Secrets::place).collect();
-        unreadable.dedup();
+        // The rows follow the actions, and those of two workflows can alternate.
+        let unreadable = unreadable.map(|action| (action.workflow_id, action.place()));
+        let unreadable = BTreeSet::from_iter(unreadable).into_iter();
+        let unreadable: Vec<_> = unreadable.map(|(_, place)| place).collect();
         if !unreadable.is_empty() {
             tracing::warn!(
                 "nobody can read the stored passwords or headers of {}, most likely because \

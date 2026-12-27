@@ -556,6 +556,12 @@ async fn the_description_is_open_and_complete() {
             "/api/users/",
             "/api/users/{id}/",
             "/api/users/{id}/deactivate_totp/",
+            "/api/workflow_actions/",
+            "/api/workflow_actions/{id}/",
+            "/api/workflow_triggers/",
+            "/api/workflow_triggers/{id}/",
+            "/api/workflows/",
+            "/api/workflows/{id}/",
         ]
     );
     let request = &from_yaml["components"]["schemas"]["DocumentTypeRequest"];

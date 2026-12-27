@@ -388,7 +388,6 @@ const ARCHIVE_FILES: [(u8, &str, &[u8]); 2] = [
     ),
 ];
 
-/// Random letters and digits that need no quoting.
 /// The IDs in a field with several ones have no order.
 fn in_order(mut answer: Value) -> Value {
     match &mut answer {
@@ -408,6 +407,7 @@ fn in_order(mut answer: Value) -> Value {
     answer
 }
 
+/// Random letters and digits that need no quoting.
 fn random_name() -> String {
     random_password()[..32].to_owned()
 }
