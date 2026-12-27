@@ -272,3 +272,28 @@ None of these searches needed more than 200 MB of memory.
 A new name of a tag needs no new entries. If somebody deletes a tag that 100,000 documents have, all of them get new entries. This takes about a minute, and searches have a warning meanwhile.
 
 The program needs up to 1.23 GB of memory while it builds the index of this archive. This number includes files of the index that the operating system can take out of the memory at any time. After the build, 0.55 GB stays until the next start, because the C library does not give back all unused memory. After several complete rounds in one process, 1 GB stayed, and it did not grow further. With `MALLOC_ARENA_MAX=2`, less than 0.4 GB stayed. After a start with a complete index, the server needs 12 MB.
+
+## Search from any page
+
+Press `/` to focus the search at the top of the interface. Type at least three
+characters to find documents and other archive objects. Arrow Up and Arrow
+Down move between results. Arrow Left and Arrow Right move between actions on
+one result. Enter opens a single match or opens the document list. Ctrl or Cmd
+opens a result in another tab. Press Escape to clear the search and again to
+return to the page.
+
+Each group shows up to three matches that the signed-in user can see. The
+search settings can limit document matches to titles and can choose the type
+of search used by the document list. A result can only be edited by a user
+with the right to make that change.
+
+In the document list, choose **Full text** and type the start of a word.
+Arrow Down and Enter pick a suggestion. The next Enter runs the updated
+query. Suggestions are ordered by the number of visible documents that
+contain the word. The title, content and visible tags, correspondents and
+document types can contribute a word.
+
+Clients can call `GET /api/search/?query=...` and add `db_only=true` to search
+only titles for document results. `GET /api/search/autocomplete/?term=...`
+requires permission to view documents. Its optional `limit` defaults to 10
+and is capped at 1,000.

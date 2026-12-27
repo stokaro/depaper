@@ -208,6 +208,10 @@ function createOne(archive: Archive): Api {
       const documents = archive.documents.filter((one) => accessOf(one, reader, rights).view);
       return json(statisticsOf({ ...archive, documents }));
     }
+    if (resource === 'search' && id === 'autocomplete') {
+      const { rights } = rightsOf(request);
+      return rights?.includes('view_document') === false ? forbidden() : json([]);
+    }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {
       const key = request.headers.get('Idempotency-Key');

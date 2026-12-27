@@ -1265,7 +1265,49 @@ const savedViews: View[] = [
 ];
 
 /** States of the pages that need more than an address. */
-export const views: View[] = [...documentViews, ...bulkViews, ...savedViews, ...settingsViews, ...parts];
+async function openWorkflowSearch(page: Page) {
+  const workflow = { id: 1, name: 'Assign the filing team' };
+  await page.route(/\/api\/search\/\?/, (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        documents: [],
+        saved_views: [],
+        tags: [],
+        correspondents: [],
+        document_types: [],
+        storage_paths: [],
+        users: [],
+        groups: [],
+        custom_fields: [],
+        mail_accounts: [],
+        mail_rules: [],
+        workflows: [workflow],
+      },
+    }),
+  );
+  await page.route('**/api/workflows/1/', (route) => route.fulfill({ json: workflow }));
+  await openPage(page, 'dashboard');
+  const field = page.getByRole('searchbox', { name: 'Search the archive' });
+  await field.fill('Filing');
+  const result = page.getByRole('link', { name: /Edit.*Assign the filing team/ });
+  await expect(result).toBeVisible();
+  return result;
+}
+
+export const views: View[] = [
+  ...documentViews,
+  ...bulkViews,
+  ...savedViews,
+  ...settingsViews,
+  ...parts,
+  {
+    name: 'the results of the archive search',
+    prepare: async (page) => {
+      await openWorkflowSearch(page);
+    },
+  },
+];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
@@ -1349,6 +1391,15 @@ export const dialogs: Record<string, DialogView> = {
   account: { opener: userMenu, open: fromMenu('Your account') },
   'language-and-dates': { opener: userMenu, open: fromMenu('Language and dates') },
   keyboard: { opener: userMenu, open: fromMenu('Keyboard') },
+  'global-search-rename': {
+    opener: openWorkflowSearch,
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue(
+        'Assign the filing team',
+      );
+    },
+  },
   arrange: {
     opener: async (page) => {
       await ownArchive(page);

@@ -1368,4 +1368,17 @@ export interface Messages {
   'right-tasks-note': undefined;
   'right-configuration-warning': undefined;
   'right-workflows-warning': undefined;
+  'global-search': undefined;
+  'global-search-list': undefined;
+  'global-search-mail-accounts': undefined;
+  'global-search-mail-rules': undefined;
+  'global-search-wait': undefined;
+  'global-search-empty': undefined;
+  'global-search-failed': undefined;
+  'global-search-count': { count: number };
+  'global-search-edit': { name: string | number };
+  'global-search-download': { name: string | number };
+  'global-search-rename': { group: string | number };
+  'search-completions': undefined;
+  'search-completion-count': { count: number };
 }

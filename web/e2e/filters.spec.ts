@@ -86,7 +86,7 @@ test.describe('the filter by text', () => {
     await page.goto('documents?text=piano');
     await page.getByRole('button', { name: /^Search in:/ }).click();
     await page.getByRole('menuitemradio', { name: 'Full text' }).click();
-    const field = page.getByRole('searchbox', { name: 'Full text' });
+    const field = page.getByRole('combobox', { name: 'Full text' });
     await expect(field).toHaveValue('piano');
     // Until then, no filter is there, and nothing says that there is one.
     await expect(page).toHaveURL(/\/documents$/);
@@ -325,7 +325,7 @@ test.describe('a filter that the server refuses', () => {
     );
     await page.goto('documents?query=invoice%20created:%5B');
     await expect(page.getByRole('alert')).toContainText('The query ends too early.');
-    await expect(page.getByRole('searchbox', { name: 'Full text' })).toHaveValue('invoice created:[');
+    await expect(page.getByRole('combobox', { name: 'Full text' })).toHaveValue('invoice created:[');
     await expect(documentCount(page)).toHaveText('');
   });
 });

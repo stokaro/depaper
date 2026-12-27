@@ -152,7 +152,7 @@ test.describe('the pages of a PDF', () => {
     await page.getByRole('button', { name: 'Zoom in' }).focus();
     await page.keyboard.press('Enter');
     await expect.poll(width).toBeGreaterThan(before);
-    await page.getByRole('searchbox').focus();
+    await page.getByRole('main').getByRole('searchbox').focus();
     await page.keyboard.press(tab);
     await expect(pages).toBeFocused();
     await page.keyboard.press('End');

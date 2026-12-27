@@ -20,9 +20,12 @@ impl Names {
         self.0.entry(named).or_default().extend(names);
     }
 
+    pub(crate) fn raw(&self, named: Named) -> impl Iterator<Item = &(i64, String)> {
+        self.0.get(&named).into_iter().flatten()
+    }
+
     pub(crate) fn read(&self, named: Named, language: Option<Language>) -> HashMap<i64, Name> {
-        let names = self.0.get(&named).into_iter().flatten();
-        names
+        self.raw(named)
             .map(|(id, name)| (*id, Name::read(name, language)))
             .collect()
     }

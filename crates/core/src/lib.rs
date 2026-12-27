@@ -110,7 +110,7 @@ pub use right::{Action, Kind, Right};
 pub use saved_view::{FilterRule, SavedView, SavedViewInput};
 pub use search::{
     Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,
-    SearchText,
+    SearchText, name_for_search,
 };
 pub use secret::Secret;
 pub use session::{CodeCheck, SECOND_STEP};

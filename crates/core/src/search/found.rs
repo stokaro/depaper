@@ -4,16 +4,18 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use depaper_database::Connection;
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
+use depaper_database::{Connection, folded};
 use depaper_search::{Context, Hit, LONGEST, Named, Names, Passages, Search, Within};
 use depaper_texts::Text as Message;
 use jiff::Timestamp;
 use tokio::time::timeout_at;
 
-use super::{SearchIndex, blocking};
+use super::{SearchIndex, blocking, entries};
 use crate::document::{Document, Text, parts};
-use crate::object::{Filter, List, Reading, Selection, filtered, ids, read, sort, visible};
+use crate::object::{
+    Filter, List, Object, Reading, Selection, TextMatch, filtered, ids, read, sort, visible,
+};
 use crate::{Action, Actor, Archive, Error, Found, Kind, Problems, Right};
 
 /// After this time, a search ends with an error, and the documents that have no
@@ -120,7 +122,7 @@ impl Archive {
         let (reader, asked) = (actor.clone(), Arc::clone(&search));
         let work = |mut connection| async move {
             let among = ids::<Document>(&mut connection, visible::<Document>(&reader)).await?;
-            Ok((among, names(&mut connection, &reader, &asked).await?))
+            Ok((among, names(&mut connection, &reader, asked.names()).await?))
         };
         let (mut among, names) = self.read(false, work).await?;
         among.sort_unstable();
@@ -145,6 +147,73 @@ impl Archive {
             until,
             warning,
         })
+    }
+
+    /// The best title and content matches for a short result list. There are no passages.
+    pub async fn quick_documents(
+        &self,
+        actor: &Actor,
+        text: &str,
+        mut selection: Selection<Document>,
+    ) -> Result<Vec<Found<Document>>, Error> {
+        let text = SearchText {
+            words: Some((text.into(), Within::TitleAndContent)),
+            query: None,
+        };
+        let found = self.search(actor, &text).await?;
+        selection.filters.push(found.filter(SearchOrder::BestFirst));
+        let scores = found.scores();
+        let actor = actor.clone();
+        self.read(false, move |mut connection| async move {
+            let list = by_score(&mut connection, &actor, &scores, false, selection).await?;
+            Ok(list.objects)
+        })
+        .await
+    }
+
+    /// Completes a word in the current documents and the names of their visible labels.
+    pub async fn complete_words(
+        &self,
+        actor: &Actor,
+        term: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        if term.is_empty() || term.chars().count() > LONGEST || term.contains([' ', '-']) {
+            return Ok(Vec::new());
+        }
+        let search = self.search_index().ok_or(Error::NoSearch)?;
+        let (index, _) = search.settle(self).await?;
+        let Some(index) = index else {
+            return Ok(Vec::new());
+        };
+        let turn = search.0.turns.take(actor.user_id()).await?;
+        let reader = actor.clone();
+        let (states, names) = self
+            .read(false, |mut connection| async move {
+                let states = entries::visible_states(&mut connection, &reader).await?;
+                let kinds = [Named::Correspondent, Named::DocumentType, Named::Tag];
+                let names = names(&mut connection, &reader, kinds).await?;
+                Ok((states, names))
+            })
+            .await?;
+        let term = term.to_owned();
+        let completed = blocking(move || {
+            let _turn = turn;
+            let among = states
+                .into_iter()
+                .filter_map(|(id, stamp)| stamp.map(|stamp| (id, stamp)))
+                .collect();
+            index.complete(&term, &among, &names, limit, Instant::now() + LONGEST_WORK)
+        })
+        .await;
+        match completed {
+            Ok(words) => Ok(words),
+            Err(Error::SearchIndex(depaper_search::Error::TooExpensive)) => {
+                Err(Problems::one("term", Message::SearchTooSlow).into())
+            }
+            Err(error) => search.suspect(error).map(|_| Vec::new()),
+        }
     }
 
     /// Lists found documents, each one with its hit. The filters of the selection
@@ -357,10 +426,10 @@ async fn by_score(
 async fn names(
     connection: &mut Connection,
     reader: &Actor,
-    search: &Search,
+    kinds: impl IntoIterator<Item = Named>,
 ) -> Result<Names, Error> {
     let mut names = Names::default();
-    for named in search.names() {
+    for named in kinds {
         let labels = |kind: Kind| {
             let names = [kind.column("id"), kind.column("name")];
             reader.visible(kind).exprs(names).take()
@@ -398,4 +467,33 @@ async fn names(
         );
     }
     Ok(names)
+}
+
+/// Matches the public name of an object that can appear in the global search.
+pub fn name_for_search<T: Object>(text: &str) -> Filter<T> {
+    match T::KIND {
+        Kind::User => Filter::text("username_fold", TextMatch::Contains(text.into())),
+        Kind::MailAccount | Kind::MailRule | Kind::Workflow => {
+            // These resources do not store a folded name. Fold the visible names here
+            // so that search follows the same Unicode rules on every database.
+            let text = Arc::<str>::from(folded(text));
+            Filter::reading(move |actor, connection| {
+                let text = Arc::clone(&text);
+                Box::pin(async move {
+                    let kind = T::KIND;
+                    let rows = visible::<T>(actor)
+                        .exprs([kind.column("id"), kind.column("name")])
+                        .take();
+                    let names: Vec<(i64, String)> = connection.fetch_all(&rows).await?;
+                    let matches: Vec<_> = names
+                        .into_iter()
+                        .filter_map(|(id, name)| folded(&name).contains(&*text).then_some(id))
+                        .collect();
+                    Ok(Condition::all()
+                        .add(connection.system().id_in_set(kind.column("id"), &matches)))
+                })
+            })
+        }
+        _ => Filter::text("name_fold", TextMatch::Contains(text.into())),
+    }
 }

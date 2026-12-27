@@ -801,6 +801,38 @@ export interface paths {
         patch: operations["saved_views_partial_update"];
         trace?: never;
     };
+    "/api/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/autocomplete/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search_autocomplete_autocomplete"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/share_links/": {
         parameters: {
             query?: never;
@@ -2029,6 +2061,22 @@ export interface components {
             mime_type: string;
             /** Format: uint64 */
             mime_type_count: number;
+        };
+        GlobalSearch: {
+            correspondents: components["schemas"]["Correspondent"][];
+            custom_fields: components["schemas"]["CustomField"][];
+            document_types: components["schemas"]["DocumentType"][];
+            documents: components["schemas"]["SearchDocument"][];
+            groups: components["schemas"]["Group"][];
+            mail_accounts: components["schemas"]["MailAccount"][];
+            mail_rules: components["schemas"]["MailRule"][];
+            saved_views: components["schemas"]["SavedView"][];
+            storage_paths: components["schemas"]["StoragePath"][];
+            tags: components["schemas"]["Tag"][];
+            /** Format: uint */
+            total: number;
+            users: components["schemas"]["User"][];
+            workflows: components["schemas"]["Workflow"][];
         };
         Group: {
             /** Format: int64 */
@@ -3571,6 +3619,12 @@ export interface components {
             /** @description A value of `ordering` in the document list, without a minus */
             sort_field?: string | null;
             sort_reverse?: boolean;
+        };
+        SearchDocument: {
+            created: string;
+            /** Format: int64 */
+            id: number;
+            title: string;
         };
         /** @description Why a document is in the result of a search */
         SearchHit: {
@@ -8835,6 +8889,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_search: {
+        parameters: {
+            query?: {
+                /** @description Three to 4,096 characters to find */
+                query?: string;
+                /** @description Search only document titles and object names */
+                db_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalSearch"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_autocomplete_autocomplete: {
+        parameters: {
+            query?: {
+                /** @description The start of a word */
+                term?: string;
+                /** @description How many words, 10 by default and at most 1,000 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
                 };
             };
             /** @description The request has no success */

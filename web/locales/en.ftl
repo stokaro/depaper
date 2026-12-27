@@ -2452,3 +2452,23 @@ right-monitoring-note = Also with numbers about the tasks of all users.
 right-tasks-note = Imports and other work in the background.
 right-configuration-warning = These settings count for the whole server.
 right-workflows-warning = A workflow also changes documents of other users, and can send them away.
+
+global-search = Search the archive
+global-search-list = Show all matching documents
+global-search-mail-accounts = Mail accounts
+global-search-mail-rules = Mail rules
+global-search-wait = Searching…
+global-search-empty = No matches.
+global-search-failed = Search could not finish.
+global-search-count = { $count ->
+    [one] One match.
+   *[other] { $count } matches.
+  }
+global-search-edit = Edit { $name }
+global-search-download = Download { $name }
+global-search-rename = Change name in { $group }
+search-completions = Word suggestions
+search-completion-count = { $count ->
+    [one] One word suggestion.
+   *[other] { $count } word suggestions.
+  }

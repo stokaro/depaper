@@ -548,6 +548,8 @@ async fn the_description_is_open_and_complete() {
             "/api/profile/totp/",
             "/api/saved_views/",
             "/api/saved_views/{id}/",
+            "/api/search/",
+            "/api/search/autocomplete/",
             "/api/share_links/",
             "/api/share_links/{id}/",
             "/api/statistics/",

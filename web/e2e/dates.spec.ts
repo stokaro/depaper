@@ -155,7 +155,7 @@ test.describe('a period', () => {
 
   test('stands beside a search, and the text field has only the words', async ({ page }) => {
     await page.goto(`documents?query=${encodeURIComponent('created:"this year",note')}`);
-    const search = page.getByRole('searchbox', { name: 'Full text' });
+    const search = page.getByRole('combobox', { name: 'Full text' });
     await expect(search).toHaveValue('note');
     await search.fill('');
     await expect(page).toHaveURL(/\?query=created/);
