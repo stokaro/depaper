@@ -398,7 +398,9 @@ const documentViews: View[] = [
     prepare: async (page) => {
       await openList(page);
       const tags = page.getByRole('button', { name: /^Tags/ });
-      const more = page.getByRole('button', { name: 'More filters' });
+      const more = page
+        .getByRole('region', { name: 'Filters' })
+        .getByRole('button', { name: /^(More filters|Filters)/ });
       await expect(tags.or(more)).toBeVisible();
       // A phone shows the menu only on request.
       if (await more.isVisible()) await more.click();

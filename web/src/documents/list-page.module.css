@@ -51,7 +51,21 @@
  * The number of documents changes its width. Next to it, the controls would jump
  * to another line under the pointer. So they share a line only where both always fit.
  */
-@container (width < 68rem) {
+@container (46rem <= width < 68rem) {
+  .heading {
+    column-gap: var(--space-2);
+  }
+
+  .tools {
+    gap: var(--space-1);
+  }
+
+  .tools > button {
+    padding-inline: var(--space-2);
+  }
+}
+
+@container (width < 46rem) {
   .tools {
     flex: 1 0 100%;
     justify-content: end;
@@ -59,7 +73,7 @@
 }
 
 /* Next to the heading, a long text would need two lines, and a short one after the first click only one. */
-@container (width < 24rem) {
+@container (width < 19rem) {
   .heading > p {
     flex: 1 0 100%;
   }
@@ -123,5 +137,89 @@
 
   .tools > [role="group"]:first-child {
     order: 1;
+  }
+}
+
+@media (width < 48rem) {
+  /* Let the action row stick until the end of the list, past the end of the header. */
+  .top {
+    display: contents;
+  }
+
+  .heading {
+    gap: var(--space-1) var(--space-2);
+    padding-inline: var(--space-2);
+    font-size: var(--text-small);
+  }
+
+  .heading h1 {
+    font-size: 1.0625rem;
+    line-height: 1.5rem;
+  }
+
+  .heading > [role="group"] {
+    --control: max(24px, 1.5rem);
+    margin-inline-start: auto;
+  }
+
+  .tools {
+    --control: max(36px, 2rem);
+    flex: 1 0 100%;
+    gap: var(--space-1);
+    justify-content: space-between;
+  }
+
+  .tools > button {
+    min-width: var(--control);
+    padding-inline: var(--space-1);
+  }
+
+  .actions {
+    position: sticky;
+    z-index: 1;
+    inset-block-start: 0;
+    align-items: center;
+    padding: var(--space-1) var(--space-2) 0;
+    background: var(--sheet);
+  }
+
+  .actions[data-away]:not([data-selected], :focus-within, :has([aria-expanded="true"])) {
+    transform: translateY(-100%);
+  }
+
+  .actions[data-selected] {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .actions[data-selected] > section {
+    grid-column: 2;
+  }
+
+  .actions[data-selected] .filters {
+    display: none;
+  }
+
+  .number {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .area :focus {
+    scroll-margin-block-start: calc(var(--control) + var(--space-3));
+  }
+
+  .top > :not(.heading, .actions) {
+    margin: var(--space-2);
+  }
+}
+
+@container (width < 17rem) {
+  .actions[data-selected] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions[data-selected] > section {
+    grid-area: 2 / 1;
   }
 }

@@ -29,6 +29,7 @@
   .tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
+    padding-block-start: 0;
     outline: none;
     overscroll-behavior-inline: contain;
     scrollbar-width: none;

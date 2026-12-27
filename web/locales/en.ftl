@@ -382,6 +382,8 @@ document-count-filtered =
     }
 # In place of the number of documents, as soon as the user has selected one.
 documents-selected = { $selected } of { $count } selected
+# Short form beside the actions on a phone.
+selection-count = { $count } selected
 # A button with a menu. The user selects documents with it.
 select = Select
 # The box at the top of the table, and a key.

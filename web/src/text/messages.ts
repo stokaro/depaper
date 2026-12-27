@@ -242,6 +242,7 @@ export interface Messages {
   'document-count': { count: number };
   'document-count-filtered': { count: number };
   'documents-selected': { selected: string | number; count: string | number };
+  'selection-count': { count: string | number };
   'select': undefined;
   'select-page': undefined;
   'select-page-of': { count: number };

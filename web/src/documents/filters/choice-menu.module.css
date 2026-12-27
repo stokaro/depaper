@@ -93,3 +93,9 @@
   padding: var(--space-4);
   outline: none;
 }
+
+@container (48rem <= width < 68rem) {
+  .says {
+    max-width: 6rem;
+  }
+}

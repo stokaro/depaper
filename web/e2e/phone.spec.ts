@@ -53,7 +53,7 @@ test('filter buttons stay under the finger when the pager arrives', async ({ pag
   const filters = page.getByRole('region', { name: 'Filters' });
   const tags = filters.getByRole('button', { name: /^Tags/ });
   const before = async () => {
-    await filters.getByRole('button', { name: 'More filters' }).tap();
+    await filters.getByRole('button', { name: /^Filters/ }).tap();
     await expect(tags).toBeVisible();
     return tags.boundingBox();
   };
@@ -69,7 +69,7 @@ test('filter buttons stay under the finger when the pager arrives', async ({ pag
 test('a filter is chosen with a tap', async ({ page }) => {
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });
-  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Filters/ }).tap();
   await filters.getByRole('button', { name: /^Tags/ }).tap();
   const menu = page.getByRole('dialog', { name: /Tags/ });
   await expect(menu).toBeInViewport({ ratio: 1 });
@@ -84,7 +84,7 @@ test('a filter is chosen with a tap', async ({ page }) => {
 test('a period and an owner are chosen with taps', async ({ page }) => {
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });
-  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Filters/ }).tap();
   await filters.getByRole('button', { name: /^Dates/ }).tap();
   const dates = page.getByRole('dialog', { name: /Dates/ });
   await expect(dates.getByRole('group', { name: 'Added' })).toBeVisible();
@@ -452,6 +452,7 @@ test('a tap at the edge of a choice begins to type, although buttons are close t
 
 test('a task opens with a tap, and has the time and the reason only then', async ({ page }) => {
   await ownArchive(page);
+  await page.clock.install();
   await page.goto('tasks');
   const entry = page.locator('[data-task]').filter({ hasText: 'Bill of the garage.pdf' });
   await expect(entry).toContainText('Failed');
@@ -461,6 +462,8 @@ test('a task opens with a tap, and has the time and the reason only then', async
   await expect(entry).toContainText('The file is damaged');
   await expect(entry).toContainText('Added');
   await staysInWidth(page);
+  // A tap just as the other groups arrive is ignored to protect the entry that has moved.
+  await page.clock.runFor(500);
   await entry.getByRole('button', { name: /^Dismiss/ }).tap();
   await expect(entry).toHaveCount(0);
 });
@@ -793,11 +796,11 @@ test.describe('the content begins high', () => {
     const filters = page.getByRole('button', { name: /^Filters/ });
     await expect(filters).toHaveAttribute('aria-expanded', 'false');
     await filters.tap();
-    await page.getByRole('searchbox', { name: 'Search' }).fill('Rent');
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Rent');
     await expect(page).toHaveURL(/text=Rent/);
     await filters.tap();
     await expect(filters).toHaveText(/Filters \(\W?1\W?\)/);
-    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await expect(page.getByRole('searchbox', { name: 'Search', exact: true })).toHaveCount(0);
     await expect(page.locator('[data-task]')).toHaveCount(1);
     await page.getByRole('button', { name: 'Actions' }).tap();
     await page.getByRole('menuitem', { name: /^Select the shown ones/ }).tap();
@@ -895,6 +898,12 @@ test.describe('the content begins high', () => {
       await expect(line.getByRole('link').first()).toBeAttached();
       expect((await line.boundingBox())?.height, address).toBeLessThan(70);
       expect(await isInSight(line.locator('[aria-current=page]')), address).toBe(true);
+      // After a turn of the phone, even the last section must still be in sight.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(line.getByRole('link').first()).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 780 });
+      await expect.poll(() => isInSight(line.locator('[aria-current=page]')), address).toBe(true);
+      await page.setViewportSize({ width: 390, height: 780 });
       // The keyboard brings each one into sight.
       for (const link of await line.getByRole('link').all()) {
         await link.focus();
@@ -903,4 +912,62 @@ test.describe('the content begins high', () => {
       await staysInWidth(page);
     }
   });
+});
+
+test('the list starts near its controls, even with three filters', async ({ page }) => {
+  for (const search of ['', '?tags__id__all=8&correspondent__id__in=1&document_type__id__in=2']) {
+    await page.goto(`documents${search}`);
+    const first = page.locator('[data-document]').first();
+    await expect(first).toBeVisible();
+    expect((await first.boundingBox())?.y, search).toBeLessThanOrEqual(220);
+    await expect(
+      page.getByRole('button', { name: search ? /^Filters \(\W?3\W?\)/ : /^Filters$/ }),
+    ).toBeVisible();
+    await staysInWidth(page);
+  }
+});
+
+test('the search comes back with a movement up and stays for the keyboard', async ({ page }) => {
+  await page.goto('documents');
+  await expect(page.locator('[data-document]').first()).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Title and content' });
+  const main = page.getByRole('main');
+  const move = (distance: number) => main.evaluate((element, by) => element.scrollBy(0, by), distance);
+  await move(700);
+  await expect(search).not.toBeInViewport();
+  await move(-8);
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await search.focus();
+  await move(200);
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: /^Filters$/ }).tap();
+  await move(150);
+  await expect(page.getByRole('button', { name: /^Tags/ })).toBeInViewport({ ratio: 1 });
+});
+
+test('the number and the buttons stay in reach far down a German list', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 780 },
+    locale: 'de-DE',
+    hasTouch: true,
+  });
+  try {
+    await page.goto('documents');
+    const card = page.locator('[data-document]').nth(15);
+    await card.tap({ position: { x: 40, y: 60 } });
+    const clear = page.getByRole('button', { name: 'Auswahl aufheben', exact: true });
+    const amount = page.getByText(/^(\W*)1\W* ausgewählt$/);
+    for (const distance of [0, 340, -80]) {
+      await page.getByRole('main').evaluate((element, by) => element.scrollBy(0, by), distance);
+      await expect(amount).toBeInViewport({ ratio: 1 });
+      await expect(clear).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: 'Ändern', exact: true })).toBeInViewport({ ratio: 1 });
+      await staysInWidth(page);
+    }
+    await clear.tap();
+    await expect(amount).toHaveCount(0);
+  } finally {
+    await page.close();
+  }
 });

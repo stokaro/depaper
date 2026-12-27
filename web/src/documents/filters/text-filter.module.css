@@ -80,14 +80,20 @@
   overflow: hidden;
 }
 
-@media (width < 48rem) {
+@container (width < 68rem) {
   .search {
-    flex-basis: 100%;
+    flex-basis: 14rem;
     max-width: none;
   }
 
   .mode {
     display: none;
+  }
+}
+
+@media (width < 48rem) {
+  .search {
+    flex-basis: 8rem;
   }
 }
 
