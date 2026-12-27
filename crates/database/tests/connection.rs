@@ -4,7 +4,7 @@ mod common;
 
 use std::future::poll_fn;
 use std::pin::pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::{Duration, Instant};
@@ -15,10 +15,12 @@ use depaper_database::sea_query::{
     SelectStatement,
 };
 use depaper_database::{
-    Changes, Connections, Database, DatabaseSettings, Error, FromRow, System, Trouble, go_first,
+    Changes, Connections, Database, DatabaseSettings, Encryption, Error, FromRow, System, Trouble,
+    go_first,
 };
 use time::{Date, Month};
-use tokio::io::copy_bidirectional;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 #[derive(Clone, Copy, Iden)]
 enum ModelDocuments {
@@ -882,42 +884,99 @@ async fn a_transaction_on_postgres_that_fills_a_table_keeps_no_plan() {
     }
 }
 
-/// The sign-in at the server can take longer than a request may wait. This relay lets no new
-/// connection through after the first ones.
+/// Nearly all work of the server has this future inside of its own ones. If it is large, the
+/// stack of a thread with several works overflows, and the server is gone.
+#[tokio::test]
+async fn the_wait_for_a_connection_needs_little_of_the_stack() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let database = Database::connect(&test.settings).await.unwrap();
+    let reader = database.reader(Duration::from_secs(1));
+    let sizes = [
+        size_of_val(&database.connection()),
+        size_of_val(&database.begin()),
+        size_of_val(&reader),
+    ];
+    assert!(sizes.iter().all(|size| *size < 6 * 1024), "{sizes:?}");
+}
+
+/// Stands between Depaper and the server, and can lose what Depaper says. The connection
+/// stays open then, and nobody gets an answer.
+#[derive(Clone, Default)]
+struct Relay {
+    opened: Arc<AtomicUsize>,
+    /// So many of the connections are lost, beginning with the first one.
+    lost: Arc<AtomicUsize>,
+    /// Whether every new connection is lost.
+    loses_new: Arc<AtomicBool>,
+    /// Whether each `BEGIN` is lost, and its connection with it.
+    loses_begin: Arc<AtomicBool>,
+}
+
+impl Relay {
+    async fn before(test: &TestDatabase) -> (Self, Database) {
+        let relay = Self::default();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = test.server();
+        let server = format!("{}:{}", server.host, server.port);
+        let own = relay.clone();
+        tokio::spawn(async move {
+            loop {
+                let (client, _) = listener.accept().await.unwrap();
+                tokio::spawn(own.clone().carry(client, server.clone()));
+            }
+        });
+        let settings = test.with_server(|server| {
+            server.host = "127.0.0.1".into();
+            server.port = port;
+            // Otherwise the relay does not see a `BEGIN`.
+            server.encryption = Encryption::Off;
+            // One of them is for the presence.
+            server.connections.max = 4;
+        });
+        (relay, Database::connect(&settings).await.unwrap())
+    }
+
+    async fn carry(self, client: TcpStream, server: String) {
+        let number = self.opened.fetch_add(1, Ordering::Relaxed);
+        if self.loses_new.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
+        }
+        let server = TcpStream::connect(server).await.unwrap();
+        let (mut from_client, mut to_client) = client.into_split();
+        let (mut from_server, mut to_server) = server.into_split();
+        let questions = async {
+            let mut part = vec![0; 1 << 16];
+            loop {
+                let count = from_client.read(&mut part).await.unwrap_or(0);
+                let mut words = part[..count].windows(5);
+                let is_lost = number < self.lost.load(Ordering::Relaxed)
+                    || self.loses_begin.load(Ordering::Relaxed)
+                        && words.any(|word| word == b"BEGIN");
+                if is_lost && count > 0 {
+                    std::future::pending::<()>().await;
+                }
+                if count == 0 || to_server.write_all(&part[..count]).await.is_err() {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            () = questions => {}
+            _ = tokio::io::copy(&mut from_server, &mut to_client) => {}
+        }
+    }
+}
+
+/// The sign-in at the server can take longer than a request may wait.
 async fn a_connection_that_comes_back_is_taken(system: System) {
     let test = TestDatabase::create(system).await;
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-        .await
-        .unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let server = test.server();
-    let target = format!("{}:{}", server.host, server.port);
-    let is_open = Arc::new(AtomicBool::new(true));
-    let lets_in = Arc::clone(&is_open);
-    let relay = tokio::spawn(async move {
-        let mut silent = Vec::new();
-        loop {
-            let (mut client, _) = listener.accept().await.unwrap();
-            if !lets_in.load(Ordering::Relaxed) {
-                silent.push(client);
-                continue;
-            }
-            let mut server = tokio::net::TcpStream::connect(&target).await.unwrap();
-            tokio::spawn(async move { copy_bidirectional(&mut client, &mut server).await });
-        }
-    });
-    let settings = test.with_server(|server| {
-        server.host = "127.0.0.1".into();
-        server.port = port;
-        server.connections.max = 4;
-    });
-    let database = Database::connect(&settings).await.unwrap();
+    let (relay, database) = Relay::before(&test).await;
     let mut used = vec![database.connection().await.unwrap()];
-    is_open.store(false, Ordering::Relaxed);
+    relay.loses_new.store(true, Ordering::Relaxed);
 
-    while let Ok(connection) =
-        tokio::time::timeout(Duration::from_secs(1), database.connection()).await
-    {
+    let second = Duration::from_secs(1);
+    while let Ok(connection) = tokio::time::timeout(second, database.connection()).await {
         used.push(connection.unwrap());
     }
     // More of them than the pool has places, and without a pause, as from a web page that
@@ -940,32 +999,84 @@ async fn a_connection_that_comes_back_is_taken(system: System) {
             longest
         });
     }
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    tokio::time::sleep(second).await;
     used.pop().unwrap();
     let longest = visitors.join_all().await.into_iter().max().unwrap();
     assert!(longest < Duration::from_secs(4), "{longest:?}");
 
     // Nobody has one now, and nobody gives one back.
-    while let Ok(connection) =
-        tokio::time::timeout(Duration::from_secs(1), database.connection()).await
-    {
+    while let Ok(connection) = tokio::time::timeout(second, database.connection()).await {
         used.push(connection.unwrap());
     }
     let error = database.connection().await.map(drop).unwrap_err();
     assert!(matches!(error, Error::NoConnection { .. }), "{error}");
-    relay.abort();
 }
 
-#[tokio::test]
-#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn a_connection_that_comes_back_is_taken_on_postgres() {
-    a_connection_that_comes_back_is_taken(System::Postgres).await;
+/// A firewall can forget a connection that says nothing for long.
+async fn a_forgotten_connection_keeps_no_place(system: System) {
+    let test = TestDatabase::create(system).await;
+    let (relay, database) = Relay::before(&test).await;
+    let three = async || {
+        let mut used = Vec::new();
+        for _ in 0..3 {
+            used.push(database.connection().await.unwrap());
+        }
+        used
+    };
+    drop(three().await);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let opened = relay.opened.load(Ordering::Relaxed);
+    relay.lost.store(opened, Ordering::Relaxed);
+    // Nobody can see that they are lost, so the first ones wait for nothing.
+    let connections = [(); 3].map(|()| database.connection());
+    let [one, two, last] = connections;
+    let (one, two, last) = tokio::join!(one, two, last);
+    for connection in [one, two, last] {
+        let error = connection.map(drop).unwrap_err();
+        assert!(matches!(error, Error::NoConnection { .. }), "{error}");
+    }
+    let used = tokio::time::timeout(Duration::from_secs(8), three()).await;
+    assert_eq!(used.unwrap().len(), 3);
 }
 
-#[tokio::test]
-#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
-async fn a_connection_that_comes_back_is_taken_on_mariadb() {
-    a_connection_that_comes_back_is_taken(System::MariaDb).await;
+async fn a_begin_without_an_answer_holds_nobody_up(system: System) {
+    let test = TestDatabase::create(system).await;
+    let (relay, database) = Relay::before(&test).await;
+    let _used = database.connection().await.unwrap();
+    relay.loses_begin.store(true, Ordering::Relaxed);
+    let begin = tokio::time::timeout(Duration::from_secs(1), database.begin());
+    assert!(begin.await.is_err());
+    relay.loses_begin.store(false, Ordering::Relaxed);
+    let next = tokio::time::timeout(Duration::from_secs(5), database.begin());
+    next.await.unwrap().unwrap();
+}
+
+macro_rules! with_a_server {
+    ($($name:ident: $postgres:ident, $mariadb:ident;)*) => {$(
+        #[tokio::test]
+        #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+        async fn $postgres() {
+            $name(System::Postgres).await;
+        }
+
+        #[tokio::test]
+        #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+        async fn $mariadb() {
+            $name(System::MariaDb).await;
+        }
+    )*};
+}
+
+with_a_server! {
+    a_connection_that_comes_back_is_taken:
+        a_connection_that_comes_back_is_taken_on_postgres,
+        a_connection_that_comes_back_is_taken_on_mariadb;
+    a_forgotten_connection_keeps_no_place:
+        a_forgotten_connection_keeps_no_place_on_postgres,
+        a_forgotten_connection_keeps_no_place_on_mariadb;
+    a_begin_without_an_answer_holds_nobody_up:
+        a_begin_without_an_answer_holds_nobody_up_on_postgres,
+        a_begin_without_an_answer_holds_nobody_up_on_mariadb;
 }
 
 /// A computer without power does not close its connection.

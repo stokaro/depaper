@@ -37,7 +37,8 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often somebody who waits for a new connection looks for one that is free again.
 const LOOK_FOR_FREE: Duration = Duration::from_millis(100);
 
-/// How long MariaDB may take for the check of a connection that comes back.
+/// How long a server may take for the check of a connection that comes back. PostgreSQL has
+/// this limit only for a connection that somebody has asked without an answer.
 const RETURN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long a server has for its answer when the pool got no connection.
@@ -140,6 +141,12 @@ impl Lines {
         let target = Arc::clone(&self.target);
         Error::NoConnection { target, reason }
     }
+
+    fn went_away(&self, error: &sqlx::Error) -> Error {
+        let reason = error.to_string();
+        *self.away() = Some(reason.clone());
+        self.no_connection(reason)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -150,15 +157,6 @@ pub(crate) enum Pool {
 }
 
 impl Pool {
-    /// How long somebody waits for a connection.
-    fn longest_wait(&self) -> Duration {
-        match self {
-            Self::Sqlite(pool, _) => pool.options().get_acquire_timeout(),
-            Self::Postgres(pool) => pool.options().get_acquire_timeout(),
-            Self::MariaDb(pool) => pool.options().get_acquire_timeout(),
-        }
-    }
-
     fn most_connections(&self) -> u32 {
         match self {
             Self::Sqlite(pool, _) => pool.options().get_max_connections(),
@@ -458,16 +456,31 @@ impl Database {
         Ok(Connection(link, turn))
     }
 
+    /// What the pool of a database server gives, a new connection or one that is free
+    /// again. A pool that gets no connection only says that its time is over, so this asks
+    /// the server for the reason.
     async fn acquired<DB: sqlx::Database>(
         &self,
         pool: &sqlx::Pool<DB>,
     ) -> Result<PoolConnection<DB>, Error> {
-        let free = || async {
-            let mut connection = pool.try_acquire()?;
-            connection.ping().await.ok()?;
-            Some(connection)
+        // Nearly all work of the server waits here at some point. Without the box, the stack
+        // of a test with several works in one thread is too small for all these futures.
+        let first = Box::pin(free_or_new(pool, &self.1.opening));
+        let given = match timeout(pool.options().get_acquire_timeout(), first).await {
+            Ok(given) => given,
+            Err(_) => Err(sqlx::Error::PoolTimedOut),
         };
-        self.given(pool.acquire(), free).await
+        let error = match given {
+            Ok(connection) => {
+                *self.1.away() = None;
+                return Ok(connection);
+            }
+            Err(sqlx::Error::PoolTimedOut) => refusal::<DB>(&pool.connect_options())
+                .await
+                .unwrap_or(sqlx::Error::PoolTimedOut),
+            Err(error) => error,
+        };
+        Err(self.1.went_away(&error))
     }
 
     /// `begin` is for a transaction with its own limits.
@@ -476,57 +489,11 @@ impl Database {
         pool: &sqlx::Pool<DB>,
         begin: Option<String>,
     ) -> Result<sqlx::Transaction<'static, DB>, Error> {
+        let connection = self.acquired(pool).await?;
         let begin = begin.map(|begin| AssertSqlSafe(begin).into_sql_str());
-        let new = {
-            let (pool, begin) = (pool.clone(), begin.clone());
-            async move {
-                match begin {
-                    Some(begin) => pool.begin_with(begin).await,
-                    None => pool.begin().await,
-                }
-            }
-        };
-        let free = || async {
-            let transaction = match &begin {
-                Some(begin) => pool.try_begin_with(begin.clone()).await,
-                None => pool.try_begin().await,
-            };
-            transaction.ok().flatten()
-        };
-        self.given(new, free).await
-    }
-
-    /// What the pool of a database server gives, a new connection or one that is free
-    /// again. A pool that gets no connection only says that its time is over, so this asks
-    /// the server for the reason.
-    async fn given<T: Send + 'static, Free: Future<Output = Option<T>>>(
-        &self,
-        new: impl Future<Output = Result<T, sqlx::Error>> + Send + 'static,
-        free: impl Fn() -> Free,
-    ) -> Result<T, Error> {
-        let first = first_of(&self.1.opening, new, free);
-        let given = match timeout(self.0.longest_wait(), first).await {
-            Ok(given) => given,
-            Err(_) => Err(sqlx::Error::PoolTimedOut),
-        };
-        let error = match given {
-            Ok(given) => {
-                *self.1.away() = None;
-                return Ok(given);
-            }
-            Err(sqlx::Error::PoolTimedOut) => {
-                let refusal = match &self.0 {
-                    Pool::Sqlite(..) => None,
-                    Pool::Postgres(pool) => refusal::<Postgres>(&pool.connect_options()).await,
-                    Pool::MariaDb(pool) => refusal::<MySql>(&pool.connect_options()).await,
-                };
-                refusal.unwrap_or(sqlx::Error::PoolTimedOut)
-            }
-            Err(error) => error,
-        };
-        let reason = error.to_string();
-        *self.1.away() = Some(reason.clone());
-        Err(self.1.no_connection(reason))
+        // The pool begins its transactions with the same function.
+        let transaction = sqlx::Transaction::begin(connection, begin).await;
+        transaction.map_err(|error| self.1.went_away(&error))
     }
 
     /// Waits until the current work may take a connection from the pool.
@@ -888,25 +855,25 @@ pub async fn is_starting(settings: &DatabaseSettings) -> Option<String> {
 /// A pool that has begun to open a connection does not look at the others any more. On a
 /// busy computer the sign-in can take many seconds, so this takes one that is free again.
 ///
-/// Each opening keeps a place of the pool, and `free` finds nothing while all places are
-/// taken. So there is one `opening` at a time.
-async fn first_of<T: Send + 'static, Free: Future<Output = Option<T>>>(
+/// Each new connection keeps a place of the pool while it opens, and nobody gets a free one
+/// while all places are taken. So there is one `opening` at a time.
+async fn free_or_new<DB: sqlx::Database>(
+    pool: &sqlx::Pool<DB>,
     opening: &Arc<Semaphore>,
-    new: impl Future<Output = Result<T, sqlx::Error>> + Send + 'static,
-    free: impl Fn() -> Free,
-) -> Result<T, sqlx::Error> {
-    if let Some(connection) = free().await {
+) -> Result<PoolConnection<DB>, sqlx::Error> {
+    if let Some(connection) = free_connection(pool).await {
         return Ok(connection);
     }
     let opened = async {
         let place = Arc::clone(opening).acquire_owned().await;
         // The one before has perhaps no use for its connection any more.
-        if let Some(connection) = free().await {
+        if let Some(connection) = free_connection(pool).await {
             return Ok(connection);
         }
         // It goes on when nobody waits for it any more, and then the pool gets the
         // connection. Otherwise the work for each sign-in would be lost, and the pool
-        // would never grow.
+        // would never grow. Only the pool limits this work, so nothing else belongs here.
+        let new = pool.acquire();
         let new = tokio::spawn(async move {
             let _place = place;
             new.await
@@ -921,7 +888,7 @@ async fn first_of<T: Send + 'static, Free: Future<Output = Option<T>>>(
     let free_again = async {
         loop {
             sleep(LOOK_FOR_FREE).await;
-            if let Some(connection) = free().await {
+            if let Some(connection) = free_connection(pool).await {
                 return connection;
             }
         }
@@ -929,6 +896,26 @@ async fn first_of<T: Send + 'static, Free: Future<Output = Option<T>>>(
     tokio::select! {
         opened = opened => opened,
         connection = free_again => Ok(connection),
+    }
+}
+
+async fn free_connection<DB: sqlx::Database>(pool: &sqlx::Pool<DB>) -> Option<PoolConnection<DB>> {
+    let mut asked = Asked(Some(pool.try_acquire()?));
+    asked.0.as_mut()?.ping().await.ok()?;
+    asked.0.take()
+}
+
+/// A connection that was free, and whose server has not answered yet. A firewall can have
+/// forgotten it, and then there will never be an answer.
+struct Asked<DB: sqlx::Database>(Option<PoolConnection<DB>>);
+
+impl<DB: sqlx::Database> Drop for Asked<DB> {
+    /// A usual connection asks the server once more when it goes back to the pool, and waits
+    /// for the answer without a limit. Its place would be lost.
+    fn drop(&mut self) {
+        if let Some(mut connection) = self.0.take() {
+            tokio::spawn(timeout(RETURN_TIMEOUT, connection.return_to_pool()));
+        }
     }
 }
 
