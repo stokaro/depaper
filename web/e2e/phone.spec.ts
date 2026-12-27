@@ -372,6 +372,24 @@ test('the navigation can be arranged from the menu', async ({ page }) => {
   await expect(page.locator('[data-document]').first()).toBeInViewport();
 });
 
+test('the focus comes back to the button of the menu on a slow phone too', async ({ page }) => {
+  await page.goto('dashboard');
+  const menu = page.getByRole('button', { name: 'Open the navigation' });
+  await menu.tap();
+  // The menu gives the focus back in the next frame. The dialog is loaded and there before that.
+  await page.evaluate(() => {
+    window.requestAnimationFrame = (run) => window.setTimeout(run, 200, performance.now());
+    window.cancelAnimationFrame = (frame) => window.clearTimeout(frame);
+  });
+  await page.getByRole('button', { name: 'Arrange the navigation' }).tap();
+  await page
+    .getByRole('dialog', { name: 'Arrange the navigation' })
+    .getByRole('button', { name: 'Close' })
+    .tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
+
 test('a tap at the edge of a choice begins to type, although buttons are close to it', async ({ page }) => {
   await page.goto('attributes/customfields');
   await page.getByRole('button', { name: 'Payment', exact: true }).tap();
