@@ -121,6 +121,33 @@ async fn numbers_that_do_not_fit_become_the_nearest_ones() {
     }
 }
 
+/// The rules stay as they are. Somebody has to know which ones find nothing now.
+#[tokio::test]
+async fn labels_whose_expression_cannot_be_used_are_named() {
+    let old = Installation::old(System::Sqlite).await;
+    old.run_old(
+        r"UPDATE documents_correspondent SET matching_algorithm = 4, match = 'INV-\d+' WHERE id = 1;
+          UPDATE documents_correspondent SET matching_algorithm = 4, match = '(rent){e<=1}' WHERE id = 2;
+          UPDATE documents_tag SET matching_algorithm = 4, match = '(a\1)' WHERE id = 1",
+    )
+    .await;
+    let log = Log::start();
+    old.start().await.unwrap();
+    let rules = old.rows(
+        "match_algorithm, match_text",
+        "depaper_correspondents ORDER BY id",
+    );
+    assert_eq!(rules.await[..2], [r"4|INV-\d+", "4|(rent){e<=1}"]);
+    let lines = log.lines("rules that find nothing now").join("\n");
+    for what in [
+        "(2): ",
+        "the tag \"Inbox\" (the group \"1\" is still open",
+        "the correspondent \"City Hall\" (\"{e<=1}\" is not supported)",
+    ] {
+        assert!(lines.contains(what), "\"{what}\" is not in: {lines}");
+    }
+}
+
 #[tokio::test]
 async fn a_page_size_that_is_too_large_becomes_the_largest_one() {
     let old = Installation::old(System::Sqlite).await;

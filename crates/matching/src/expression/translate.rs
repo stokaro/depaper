@@ -48,14 +48,22 @@ enum Piece {
     EndOfAround,
 }
 
+/// A group whose end is still to come.
+struct Open {
+    /// The mode around it.
+    mode: Mode,
+    /// It is a condition around its place.
+    is_around: bool,
+    number: Option<u32>,
+}
+
 struct Translation<'a> {
     rest: Peekable<Chars<'a>>,
     pieces: Vec<Piece>,
-    /// The groups that are open, each with the mode around it, and whether it is a condition
-    /// around its place.
-    open: Vec<(Mode, bool)>,
+    open: Vec<Open>,
     mode: Mode,
-    names: HashMap<String, u32>,
+    /// Several groups can have one name.
+    names: HashMap<String, Vec<u32>>,
     groups: u32,
     /// Something needs the engine that tries one way after the other.
     needs_steps: bool,
@@ -202,7 +210,10 @@ impl Translation<'_> {
                 }
                 '(' => self.group()?,
                 ')' => {
-                    let (mode, is_around) = self.open.pop().ok_or(Mistake::ClosedTooOften)?;
+                    let open = self.open.pop().ok_or(Mistake::ClosedTooOften)?;
+                    let Open {
+                        mode, is_around, ..
+                    } = open;
                     self.mode = mode;
                     match is_around {
                         true => self.pieces.push(Piece::EndOfAround),
@@ -322,7 +333,11 @@ impl Translation<'_> {
         if self.open.len() >= DEEPEST {
             return Err(Mistake::TooDeep);
         }
-        self.open.push((self.mode, false));
+        self.open.push(Open {
+            mode: self.mode,
+            is_around: false,
+            number: None,
+        });
         self.can_repeat = false;
         if !opening.is_empty() {
             self.text(opening);
@@ -333,8 +348,11 @@ impl Translation<'_> {
     fn numbered(&mut self, name: Option<String>) -> Result<(), Mistake> {
         self.open("")?;
         self.groups += 1;
+        if let Some(open) = self.open.last_mut() {
+            open.number = Some(self.groups);
+        }
         if let Some(name) = name {
-            self.names.entry(name).or_insert(self.groups);
+            self.names.entry(name).or_default().push(self.groups);
         }
         self.pieces.push(Piece::Group);
         Ok(())
@@ -344,8 +362,8 @@ impl Translation<'_> {
         self.needs_steps = true;
         self.open("")?;
         self.pieces.push(Piece::Around(opening));
-        if let Some((_, is_around)) = self.open.last_mut() {
-            *is_around = true;
+        if let Some(open) = self.open.last_mut() {
+            open.is_around = true;
         }
         Ok(())
     }
@@ -449,9 +467,21 @@ impl Translation<'_> {
     fn number_of(&self, name: &str) -> Result<u32, Mistake> {
         let number = match name.parse() {
             Ok(number) => Some(number).filter(|number| (1..=self.groups).contains(number)),
-            Err(_) => self.names.get(name).copied(),
+            // The engine knows only numbers, and one of them would not be enough.
+            Err(_) => match self.names.get(name).map(Vec::as_slice) {
+                Some([number]) => Some(*number),
+                Some(_) => {
+                    return Err(Mistake::SeveralGroups { name: name.into() });
+                }
+                None => None,
+            },
         };
-        number.ok_or_else(|| Mistake::NoGroup { name: name.into() })
+        let number = number.ok_or_else(|| Mistake::NoGroup { name: name.into() })?;
+        // The engine gives wrong answers there, or ends with a fault.
+        if self.open.iter().any(|open| open.number == Some(number)) {
+            return Err(Mistake::OpenGroup { name: name.into() });
+        }
+        Ok(number)
     }
 
     /// The text that a group has found before.

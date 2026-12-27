@@ -77,10 +77,12 @@ async fn a_correspondent_has_the_fields_of_the_contract() {
         .wrong(&["error"]);
     let nobody = json!({ "name": "Ünï & Söhne/GmbH", "owner": null });
     anna.create(CORRESPONDENTS, nobody).await;
-    let expression = json!({ "name": "x", "match": "[", "matching_algorithm": 4 });
-    anna.send("POST", CORRESPONDENTS, expression)
-        .await
-        .wrong(&["match"]);
+    // The second one refers to a group that is still open.
+    for pattern in ["[", r"(((\2)|)\p{L}){2}"] {
+        let expression = json!({ "name": "x", "match": pattern, "matching_algorithm": 4 });
+        let refused = anna.send("POST", CORRESPONDENTS, expression).await;
+        refused.wrong(&["match"]);
+    }
     assert_eq!(
         anna.send("PUT", &one, json!({ "name": "y" })).await.ok()["owner"],
         Value::Null

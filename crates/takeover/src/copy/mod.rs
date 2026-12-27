@@ -12,7 +12,7 @@ mod workflows;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use depaper_database::{Snapshot, System};
+use depaper_database::{Snapshot, System, escaped};
 use futures_util::TryStreamExt;
 
 use crate::Error;
@@ -118,6 +118,15 @@ impl Copy<'_, '_> {
         for (what, count) in &self.known.changed {
             tracing::warn!("changed by the takeover ({count}): {what}");
         }
+        let rules = &self.known.useless_rules;
+        if !rules.is_empty() {
+            tracing::warn!(
+                "rules that find nothing now, because Depaper cannot use their regular expression \
+                 ({}): {}. Somebody has to change them",
+                rules.len(),
+                first(rules)
+            );
+        }
         let rights = &self.known.rights_to_delete;
         if !rights.is_empty() {
             tracing::warn!(
@@ -220,6 +229,8 @@ struct Known {
     /// Who may delete which object, for example "user 3 for tag 5". Only the
     /// administration page of paperless-ngx could give such a right.
     rights_to_delete: Vec<String>,
+    /// The labels whose expression cannot be used, each with the reason.
+    useless_rules: Vec<String>,
     /// The objects that got another name, each with both names.
     renamed: Vec<String>,
 }
@@ -285,6 +296,19 @@ impl Known {
     /// data.
     fn change(&mut self, what: &'static str) {
         *self.changed.entry(what).or_default() += 1;
+    }
+
+    /// Looks at the rule of a label. It stays as it is, and somebody has to change it if
+    /// Depaper cannot use its expression.
+    fn look_at_rule(&mut self, kind: &str, name: &str, algorithm: i64, pattern: &str) {
+        const EXPRESSION: i64 = 4;
+        if algorithm != EXPRESSION {
+            return;
+        }
+        if let Err(mistake) = depaper_matching::check(pattern) {
+            let label = format!("the {kind} {} ({mistake})", escaped(name));
+            self.useless_rules.push(label);
+        }
     }
 
     /// The nearest number that the new column can have. SQLite stores larger ones

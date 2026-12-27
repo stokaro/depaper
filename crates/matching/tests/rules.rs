@@ -1,5 +1,9 @@
 //! The rules as a whole, with the process for expressions.
 
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use depaper_matching::{Algorithm, Answer, Limit, Mistake, Reason, Rule, Rules, Runner, Stop};
@@ -137,6 +141,7 @@ fn all_expressions_together_have_a_limit() {
     let limit = Limit {
         for_each: Duration::from_millis(500),
         for_all: Duration::from_millis(2750),
+        ..Limit::new(Duration::ZERO)
     };
     let answers = expressions(&text, &patterns, limit);
     let count = |wanted: Answer| answers.iter().filter(|answer| **answer == wanted).count();
@@ -146,6 +151,40 @@ fn all_expressions_together_have_a_limit() {
     let too_long = count(Answer::TooLong);
     assert!((4..=6).contains(&too_long), "{answers:?}");
     assert_eq!(count(Answer::NotTried), 21 - too_long);
+}
+
+/// The preparation depends on the computer and not on the text.
+#[test]
+fn the_preparation_of_an_expression_is_no_part_of_its_time() {
+    let limit = Limit {
+        for_each: Duration::from_millis(100),
+        for_all: Duration::from_secs(30),
+        ..Limit::new(Duration::ZERO)
+    };
+    let begin = Instant::now();
+    let answers = expressions(&"x".repeat(201), &[r"\w{200}(?!\w)"], limit);
+    assert!(
+        is_yes(&answers[0]),
+        "{answers:?} after {:?}",
+        begin.elapsed()
+    );
+}
+
+#[test]
+fn all_similar_texts_together_have_a_limit() {
+    let text = "abcabacbcacb".repeat(20_000);
+    let slow = "abccbabacabbcacbab".repeat(10);
+    let mut rules = vec![rule(5, &slow, true); 20];
+    rules.push(rule(1, "abcabacbcacb", true));
+    let limit = Limit {
+        for_similar: Duration::from_millis(500),
+        ..Limit::new(Duration::from_secs(1))
+    };
+    let (answers, error) = Rules::new(rules).search(&text, &runner(limit));
+    assert!(error.is_none());
+    assert_eq!(answers[19], Answer::NotTried);
+    // Rules with words need no time, and always have their answer.
+    assert_eq!(answers[20], Answer::No);
 }
 
 /// Each open way needs memory, and the process has little of it.
@@ -160,6 +199,80 @@ fn an_expression_with_much_memory_ends_alone() {
     );
     assert!(!is_yes(&answers[0]), "{:?}", answers[0]);
     assert!(is_yes(&answers[1]) && is_yes(&answers[2]), "{answers:?}");
+}
+
+/// A folder with a program that writes down its processes, and ends the next ones at once if
+/// a file says so. The links need no new program, which could still be open for writing.
+fn mortal_program() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mortal.sh");
+    symlink(script, folder.path().join("mortal")).unwrap();
+    let program = env!("CARGO_BIN_EXE_depaper-matching");
+    symlink(program, folder.path().join("program")).unwrap();
+    folder
+}
+
+fn processes(folder: &Path) -> Vec<String> {
+    let list = fs::read_to_string(folder.join("processes")).unwrap_or_default();
+    list.lines().map(str::to_owned).collect()
+}
+
+/// Five rules that need the same process, with a slow one before them.
+fn with_five_good_ones() -> Rules {
+    let good = [
+        "(?=INV)",
+        "(?<=INV-)",
+        "(?=omega)",
+        "(?!x)gamma",
+        "(?=begins)",
+    ];
+    let patterns = [r"((a+)+)\2$"].into_iter().chain(good);
+    Rules::new(patterns.map(|pattern| rule(4, pattern, true)))
+}
+
+#[test]
+fn a_process_that_dies_takes_only_its_expression_with_it() {
+    let folder = mortal_program();
+    let limit = Limit::new(Duration::from_mins(1));
+    let runner = Runner::new(folder.path().join("mortal"), limit, Stop::new());
+    let text = "a".repeat(60) + "!\n" + LETTER;
+    let search = std::thread::spawn(move || with_five_good_ones().search(&text, &runner));
+    while processes(folder.path()).is_empty() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // It has the text by now, and searches.
+    std::thread::sleep(Duration::from_secs(3));
+    let process = &processes(folder.path())[0];
+    let killed = Command::new("kill").args(["-9", process]).status().unwrap();
+    assert!(killed.success());
+    let (answers, error) = search.join().unwrap();
+    assert!(error.is_none(), "{error:?}");
+    assert!(matches!(&answers[0], Answer::Stopped(_)), "{answers:?}");
+    assert!(answers[1..].iter().all(is_yes), "{answers:?}");
+    assert_eq!(processes(folder.path()).len(), 2);
+}
+
+#[test]
+fn a_process_that_dies_before_it_has_the_text_is_replaced() {
+    let folder = mortal_program();
+    let limit = Limit::new(Duration::from_mins(1));
+    let runner = Runner::new(folder.path().join("mortal"), limit, Stop::new());
+    let rules = Rules::new([rule(4, "(?=INV)", true), rule(4, "(?!x)gamma", true)]);
+    // The text does not fit into a pipe, so the process dies while it gets it.
+    let text = "x ".repeat(1_000_000) + LETTER;
+    for (deaths, has_answers) in [(1, true), (2, true), (3, false)] {
+        fs::write(folder.path().join("deaths"), "x\n".repeat(deaths)).unwrap();
+        let before = processes(folder.path()).len();
+        let (answers, error) = rules.search(&text, &runner);
+        assert_eq!(error.is_none(), has_answers, "{error:?}");
+        let expected = |answer| match has_answers {
+            true => is_yes(answer),
+            false => *answer == Answer::NotTried,
+        };
+        assert!(answers.iter().all(expected), "{answers:?}");
+        let started = processes(folder.path()).len() - before;
+        assert_eq!(started, deaths + usize::from(has_answers));
+    }
 }
 
 #[test]

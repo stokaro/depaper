@@ -206,11 +206,20 @@ impl Worker {
             .read_to_end(&mut messages);
         let messages = String::from_utf8_lossy(&messages);
         Ok(match status.code() {
-            Some(_) => self.unreadable(plain(
-                messages.lines().next().unwrap_or("it gave no answer"),
-            )),
+            Some(_) => self.unreadable(plain(&last_words(&messages))),
             None => ended_by_system(status, self.name, self.limits.bounds(), &messages, start),
         })
+    }
+}
+
+/// The first line of the messages. After a fault in the program, the standard library writes
+/// an empty line, the place, and then what happened.
+fn last_words(messages: &str) -> String {
+    let mut lines = messages.lines().filter(|line| !line.trim().is_empty());
+    match (lines.next(), lines.next()) {
+        (Some(place), Some(what)) if place.ends_with(':') => format!("{place} {what}"),
+        (Some(line), _) => line.into(),
+        (None, _) => "it gave no answer".into(),
     }
 }
 

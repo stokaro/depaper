@@ -11,6 +11,10 @@
 //! nearly at the same distance.
 
 use std::collections::HashMap;
+use std::time::Duration;
+
+use depaper_child::Stop;
+use rustix::time::{ClockId, clock_gettime};
 
 use crate::letters::{is_space, is_word};
 
@@ -27,6 +31,43 @@ fn clean(text: &str, ignores_case: bool) -> String {
 /// Whether so many common characters are enough for these two lengths together.
 fn is_enough(common: usize, lengths: usize) -> bool {
     20 * common >= 9 * lengths
+}
+
+/// How long the rules for similar texts may take together, in time of the processor. Letters
+/// that come again and again in the rules and in a long text need much of it.
+pub(crate) struct Patience<'a> {
+    stop: &'a Stop,
+    end: Duration,
+    /// How often nobody has looked at the clock.
+    passed: u32,
+}
+
+impl<'a> Patience<'a> {
+    /// The time counts from now, and only for this thread.
+    pub fn new(time: Duration, stop: &'a Stop) -> Self {
+        let end = Self::used().saturating_add(time);
+        Self {
+            stop,
+            end,
+            passed: 0,
+        }
+    }
+
+    fn used() -> Duration {
+        let time = clock_gettime(ClockId::ThreadCPUTime);
+        Duration::try_from(time).unwrap_or_default()
+    }
+
+    /// It never becomes false again.
+    pub fn is_over(&self) -> bool {
+        self.stop.is_stopped() || Self::used() >= self.end
+    }
+
+    /// The same for a step that needs less time than a look at the clock.
+    fn ends_soon(&mut self) -> bool {
+        self.passed = (self.passed + 1) % 4096;
+        self.passed == 0 && self.is_over()
+    }
 }
 
 #[derive(Debug)]
@@ -154,50 +195,66 @@ impl Index {
         }
     }
 
-    pub fn has(&mut self, rule: &Similar) -> bool {
+    /// Without an answer, the time was over before.
+    pub fn has(&mut self, rule: &Similar, patience: &mut Patience) -> Option<bool> {
         // All characters that the text does not have are the same one.
         let unknown = u32::try_from(self.kinds.len()).unwrap_or(u32::MAX);
         let kind = |character| self.kinds.get(&character).copied().unwrap_or(unknown);
         let rule: Vec<_> = rule.pattern.chars().map(kind).collect();
         if rule.is_empty() || self.text.is_empty() {
-            return false;
+            return Some(false);
         }
         let kinds = self.kinds.len() + 1;
         // The shorter one of the two is compared with the sections of the longer one.
         if rule.len() > self.text.len() {
             let mut short = Comparison::new(&self.text, kinds);
-            return has_at_ends(&rule, &self.text, kinds)
+            let is_similar = has_at_ends(&rule, &self.text, kinds)
                 || rule
                     .windows(self.text.len())
                     .any(|section| is_enough(short.with(section), 2 * section.len()));
+            return Some(is_similar);
         }
-        has_at_ends(&self.text, &rule, kinds) || self.has_inside(&rule, kinds)
+        match has_at_ends(&self.text, &rule, kinds) {
+            true => Some(true),
+            false => self.has_inside(&rule, kinds, patience),
+        }
     }
 
-    fn has_inside(&mut self, rule: &[u32], kinds: usize) -> bool {
+    fn has_inside(&mut self, rule: &[u32], kinds: usize, patience: &mut Patience) -> Option<bool> {
         let length = rule.len();
         // So many characters of the rule can be missing in the section, and as many others
         // can be there.
         let mistakes = length - (9 * length).div_ceil(10);
         if mistakes == 0 && length < 3 {
-            return self.text.windows(length).any(|section| section == rule);
+            let is_there = self.text.windows(length).any(|section| section == rule);
+            return Some(is_there);
         }
         let mut comparison = Comparison::new(rule, kinds);
         let last = self.text.len() - length;
-        for (from, to) in self.candidates(rule, mistakes) {
+        for (from, to) in self.candidates(rule, mistakes, patience)? {
             for start in from..=to.min(last) {
+                if patience.ends_soon() {
+                    return None;
+                }
                 let common = comparison.with(&self.text[start..start + length]);
                 if is_enough(common, 2 * length) {
-                    return true;
+                    return Some(true);
                 }
             }
         }
-        false
+        Some(false)
     }
 
     /// The first characters of all sections that can be similar enough, from one place to
     /// another. They follow each other and do not overlap.
-    fn candidates(&mut self, rule: &[u32], mistakes: usize) -> Vec<(usize, usize)> {
+    ///
+    /// Without an answer, the index is of no use for another rule.
+    fn candidates(
+        &mut self,
+        rule: &[u32],
+        mistakes: usize,
+        patience: &mut Patience,
+    ) -> Option<Vec<(usize, usize)>> {
         let places_of = |triple: &[u32; 3]| match self.triples.get(triple) {
             Some(number) => {
                 let number = *number as usize;
@@ -221,6 +278,9 @@ impl Index {
             .resize((self.text.len() + rule.len()) / size + 2, 0);
         let mut found = Vec::new();
         for (offset, places) in &triples {
+            if patience.is_over() {
+                return None;
+            }
             for place in &self.places[places.clone()] {
                 let part = first_part(*offset, *place);
                 for part in [part, part + 1] {
@@ -251,7 +311,7 @@ impl Index {
                 candidates.push((from, to));
             }
         }
-        candidates
+        Some(candidates)
     }
 }
 
@@ -273,8 +333,15 @@ fn has_at_ends(long: &[u32], short: &[u32], kinds: usize) -> bool {
 mod tests {
     use super::*;
 
+    fn has(text: &str, rule: &Similar) -> bool {
+        let stop = Stop::new();
+        let mut patience = Patience::new(Duration::from_hours(1), &stop);
+        let found = Index::new(text, rule.ignores_case).has(rule, &mut patience);
+        found.unwrap()
+    }
+
     fn is_similar(text: &str, pattern: &str) -> bool {
-        Index::new(text, true).has(&Similar::new(pattern, true))
+        has(text, &Similar::new(pattern, true))
     }
 
     /// Without the index, and with the simple way to count.
@@ -339,8 +406,25 @@ mod tests {
         assert!(!is_similar("Thank you for that payments", long));
         assert!(!is_similar("", "text"));
         let exact = Similar::new("Monday", false);
-        assert!(Index::new(text, false).has(&exact));
-        assert!(!Index::new(text, false).has(&Similar::new("monday", false)));
+        assert!(has(text, &exact));
+        assert!(!has(text, &Similar::new("monday", false)));
+    }
+
+    #[test]
+    fn a_search_ends_when_its_time_is_over() {
+        let text = "abcabacbcacb".repeat(20_000);
+        let rule = Similar::new(&"abccbabacabbcacbab".repeat(10), true);
+        let mut index = Index::new(&text, true);
+        let stop = Stop::new();
+        let start = std::time::Instant::now();
+        let mut patience = Patience::new(Duration::from_millis(50), &stop);
+        assert_eq!(index.has(&rule, &mut patience), None);
+        assert!(patience.is_over());
+        // The computer can be busy, and only the time of the processor counts.
+        assert!(start.elapsed() < Duration::from_secs(20));
+        stop.stop();
+        let mut patience = Patience::new(Duration::from_hours(1), &stop);
+        assert_eq!(Index::new(&text, true).has(&rule, &mut patience), None);
     }
 
     #[test]

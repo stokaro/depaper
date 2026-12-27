@@ -2568,6 +2568,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "unicode-properties",
 ]
@@ -2753,6 +2754,7 @@ name = "depaper-takeover"
 version = "0.0.0"
 dependencies = [
  "depaper-database",
+ "depaper-matching",
  "depaper-storage",
  "futures-util",
  "rustix",

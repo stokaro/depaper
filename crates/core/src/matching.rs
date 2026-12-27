@@ -122,13 +122,6 @@ impl LabelRules {
             error,
             time,
         } = found;
-        if let Some(error) = error {
-            tracing::error!(
-                "the rules with a regular expression are left out, because their process does not \
-                 work: {}",
-                reasons(&error)
-            );
-        }
         let mut fitting = Fitting::default();
         let mut not_tried = Vec::new();
         for ((kind, label), answer) in self.labels.iter().zip(answers) {
@@ -164,12 +157,18 @@ impl LabelRules {
                 Answer::NotTried => not_tried.push(what()),
             }
         }
-        if !not_tried.is_empty() {
-            tracing::warn!(
-                "the expressions of this document took too long together, so these rules were not \
-                 tried: {}",
-                not_tried.join(", ")
-            );
+        let not_tried = not_tried.join(", ");
+        match error {
+            Some(error) => tracing::error!(
+                "the process for regular expressions does not work: {}; these rules were not \
+                 tried: {not_tried}",
+                reasons(&error)
+            ),
+            None if !not_tried.is_empty() => tracing::warn!(
+                "the rules of this document took too long together, so these have no answer: \
+                 {not_tried}"
+            ),
+            None => {}
         }
         fitting
     }

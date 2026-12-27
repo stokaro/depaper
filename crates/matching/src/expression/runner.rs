@@ -30,16 +30,27 @@ const COPIES: u64 = 3;
 /// The first byte of a question says what it is.
 const TEXT: u8 = b't';
 const EXPRESSION: u8 = b'e';
-/// The last words of a process whose time is over.
-const TOO_LONG: &str = "the search took too long";
+/// The last words of a process whose time is over. The time of the processor follows, in
+/// microseconds.
+const TOO_LONG: &str = "the search took too long: ";
+/// How much processor time the preparation of an expression may take. That depends on the
+/// computer and not on the text, so it does not count as a part of the search.
+const PREPARATION: Duration = Duration::from_secs(5);
+/// How often a process may end before it has the text. Then no expression is the reason, and
+/// the next one can live.
+const STARTS: usize = 3;
 /// How often the process looks at its time.
 const LOOK: Duration = Duration::from_millis(5);
 
 /// How much processor time the searches in one text may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
+    /// For one expression, without its preparation.
     pub for_each: Duration,
+    /// For all expressions.
     pub for_all: Duration,
+    /// For all similar texts.
+    pub for_similar: Duration,
 }
 
 impl Limit {
@@ -51,6 +62,7 @@ impl Limit {
         Self {
             for_each,
             for_all: for_each.saturating_mul(Self::SLOW_ONES),
+            for_similar: Duration::from_mins(1),
         }
     }
 }
@@ -61,7 +73,8 @@ pub(crate) enum Finding {
     Is(bool),
     Mistake(Mistake),
     TooLong,
-    /// The process needed too much of something else, for example memory.
+    /// The process has ended for another reason, for example because it needed too much
+    /// memory or met a fault in a library.
     Stopped(String),
     /// The other expressions of this text have used up the time.
     NotTried,
@@ -78,7 +91,7 @@ struct Answer {
 #[derive(Debug)]
 pub struct Runner {
     own: PathBuf,
-    limit: Limit,
+    pub(crate) limit: Limit,
     pub(crate) stop: Stop,
 }
 
@@ -91,11 +104,22 @@ impl Runner {
     }
 
     fn start(&self, text: &str) -> Result<Worker, ProcessError> {
+        let mut process = self.try_to_start(text);
+        for _ in 1..STARTS {
+            if process.is_ok() || self.stop.is_stopped() {
+                break;
+            }
+            process = self.try_to_start(text);
+        }
+        process
+    }
+
+    fn try_to_start(&self, text: &str) -> Result<Worker, ProcessError> {
         let limits = Limits {
             memory: MEMORY + COPIES * text.len() as u64,
             // The process looks at its time itself. These two are for the case that it does
             // not come to that.
-            seconds: self.limit.for_each.as_secs() + 5,
+            seconds: (self.limit.for_each + PREPARATION).as_secs() + 5,
             wait: self.limit.for_each.saturating_mul(20) + Duration::from_secs(60),
         };
         let mut process = Worker::start(&self.own, TASK, PROGRAM, limits)?;
@@ -159,17 +183,19 @@ impl Runner {
                     };
                     (finding, Duration::from_micros(answer.used))
                 }
-                Err(ProcessError::Answer { reason, .. }) if reason == TOO_LONG => {
-                    (Finding::TooLong, time)
-                }
-                // The system has ended it, and the reason is this expression.
-                Err(
-                    error @ (ProcessError::TookTooLong { .. }
-                    | ProcessError::OutOfMemory { .. }
-                    | ProcessError::Stopped { .. }
-                    | ProcessError::Killed { .. }),
-                ) => (Finding::Stopped(error.to_string()), time),
-                Err(error) => return Err(error),
+                // Whatever has ended it, the others must not lose their turn. It counts as the
+                // whole time, so an expression cannot start processes without an end.
+                Err(ProcessError::Answer { reason, .. }) => match reason.strip_prefix(TOO_LONG) {
+                    Some(used) => {
+                        let used = used.parse().map_or(time, Duration::from_micros);
+                        (Finding::TooLong, used)
+                    }
+                    None => {
+                        let reason = format!("{PROGRAM} ended with an error: {reason}");
+                        (Finding::Stopped(reason), time)
+                    }
+                },
+                Err(error) => (Finding::Stopped(error.to_string()), time),
             };
             findings[number] = finding;
             left = left.saturating_sub(used);
@@ -180,8 +206,7 @@ impl Runner {
 
 fn question(expression: &Expression, time: Duration) -> Result<Vec<u8>, ProcessError> {
     let mut question = vec![EXPRESSION];
-    let time = u64::try_from(time.as_micros()).unwrap_or(u64::MAX);
-    serde_json::to_writer(&mut question, &(expression, time)).map_err(unreadable)?;
+    serde_json::to_writer(&mut question, &(expression, micros(time))).map_err(unreadable)?;
     Ok(question)
 }
 
@@ -201,6 +226,22 @@ fn used() -> u64 {
 
 /// The processor time at which the search has to be over. There is none for 0.
 static END: AtomicU64 = AtomicU64::new(0);
+/// The processor time at which the work on the expression began.
+static BEGIN: AtomicU64 = AtomicU64::new(0);
+
+/// Another end, unless the time is over already. Then the watcher ends the process, and
+/// nobody may give an answer any more.
+fn set_end(end: u64) {
+    if END.swap(end, Ordering::AcqRel) == 0 {
+        loop {
+            std::thread::park();
+        }
+    }
+}
+
+fn micros(time: Duration) -> u64 {
+    u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
+}
 
 /// Ends the process when the time of a search is over.
 fn watch() {
@@ -217,7 +258,8 @@ fn watch() {
                 .compare_exchange(end, 0, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
-                eprintln!("{TOO_LONG}");
+                let used = used().saturating_sub(BEGIN.load(Ordering::Acquire));
+                eprintln!("{TOO_LONG}{used}");
                 std::process::exit(1);
             }
             continue;
@@ -240,19 +282,18 @@ pub fn child_process(arguments: impl IntoIterator<Item = OsString>) -> ExitCode 
             // The process has given up its rights now, and this thread gets none.
             let watcher = watcher.get_or_insert_with(|| std::thread::spawn(watch));
             let begin = used();
+            BEGIN.store(begin, Ordering::Release);
             let result = serde_json::from_slice::<(Expression, u64)>(question)
                 .map_err(|error| NoAnswer::Stopped(error.to_string()))
                 .and_then(|(expression, time)| {
-                    END.store(begin.saturating_add(time).max(1), Ordering::Release);
+                    END.store(begin + micros(PREPARATION), Ordering::Release);
                     watcher.thread().unpark();
-                    expression.is_in(&text)
+                    let ready = expression.ready(&text);
+                    set_end(used().saturating_add(time).max(1));
+                    let found = ready.and_then(|ready| ready.is_in(&text));
+                    set_end(0);
+                    found
                 });
-            if END.swap(0, Ordering::AcqRel) == 0 && result.is_ok() {
-                // The watcher was faster, and ends the process.
-                loop {
-                    std::thread::park();
-                }
-            }
             let used = used().saturating_sub(begin);
             serde_json::to_vec(&Answer { result, used }).unwrap_or_default()
         }

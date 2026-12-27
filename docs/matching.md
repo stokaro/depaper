@@ -39,16 +39,26 @@ A rule without a text fits nothing. Large and small letters are the same, unless
 
 This rule helps with mistakes of the text recognition. Depaper leaves out all signs that are no letter, digit or `_`. Then it compares the rule with each section of the document that has the same length. Nine of ten characters must be there in the same order. A rule with fewer than ten characters has no room for a mistake.
 
+All rules of this kind together may use the processor for one minute for each document. Usual rules need a small part of a second, also with thousands of them. Only long rules with few different letters come near to it, in a text of many megabytes with the same letters. After that minute, the log names the rules that have no answer.
+
 ### Regular expressions
 
 The syntax is the one of Python, with its common extensions: lookahead, lookbehind, references, `\p{L}` and possessive repetitions. The expression can fit anywhere. `^` and `$` are the beginning and the end of the whole text, and a point is every character but a line break. `(?m)` and `(?s)` change that.
 
-Depaper does not know a few rare parts: a number of mistakes such as `(rent){e<=1}`, characters by their names (`\N{EURO SIGN}`), `(?a)`, recursion, and sets with `--` or `&&`. The interface and the API refuse such an expression when somebody saves it, and name the part. An expression from an old installation can still have one. It stays, and its rule fits nothing. The log has an error with its name for each new document.
+Depaper does not know a few rare parts:
+
+- a number of mistakes such as `(rent){e<=1}`, more than 1,000 repetitions, and a repetition behind something without a length, for example `\b?`, `$?` or `(?=a)?`
+- characters by their names (`\N{EURO SIGN}`), whole characters (`\X`), `(?a)`, and sets with `--` or `&&`
+- recursion, a condition about a group that is still open, and a reference to a name that two groups have
+- a lookbehind of variable length that has a possessive repetition in it.
+
+The interface and the API refuse such an expression when somebody saves it, and name the part. An expression from an old installation can still have one. The log of the takeover names the labels. It stays, and its rule fits nothing. The log has an error with its name for each new document.
 
 **An expression can take too long.** Some expressions need more time than anybody has, and it depends on the text whether that happens. So the search for one expression in one document ends after a time, and the rule does not fit then. The log has a warning with the expression.
 
-- `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` is this time, 0.1 seconds by default. It is the time of the processor. A busy server searches longer on the clock, and finds the same.
+- `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` is this time, 0.1 seconds by default. It is the time of the processor. A busy server searches longer on the clock, and finds the same. The preparation of the expression does not count.
 - All expressions of one document together have a hundred times as much. Depaper tries those first that cannot take long. If the time is over, the others are not tried, and the log names their rules.
+- If the search ends for another reason, for example with a fault in a library, only this rule does not fit, and the log names it.
 
 ## Differences from paperless-ngx
 
