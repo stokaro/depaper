@@ -189,6 +189,20 @@ pub(super) async fn check(
     }
 }
 
+/// The requested entries that are still present. A missing entry is allowed;
+/// an entry that belongs to somebody else still refuses the operation.
+pub(super) async fn restorable(
+    connection: &mut Connection,
+    actor: &Actor,
+    ids: &[i64],
+) -> Result<Vec<Entry>, Error> {
+    let entries = find(connection, actor, Wanted::Ids(ids)).await?;
+    if entries.iter().any(|entry| !entry.is_allowed) {
+        return Err(not_allowed());
+    }
+    Ok(entries)
+}
+
 /// Like [`check`]. Nobody else can change these documents until the end of the
 /// transaction.
 pub(super) async fn hold(

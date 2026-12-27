@@ -698,12 +698,9 @@ export interface Messages {
   'delete-done-one': { title: string | number };
   'undo': undefined;
   'undo-waiting': { count: number };
-  'undo-progress': { count: number; done: string | number };
+  'undo-progress': { count: number };
   'undo-some': { count: number; gone: string | number };
   'undo-none': undefined;
-  'undo-partly': { done: string | number; total: string | number };
-  'undo-failed': undefined;
-  'undo-unanswered': { done: string | number; total: string | number };
   'delete-failed': { count: number };
   'delete-unanswered': undefined;
   'delete-unknown': undefined;
@@ -716,6 +713,7 @@ export interface Messages {
   'read-waiting': undefined;
   'read-progress': { count: number; done: string | number };
   'read-done': { count: number };
+  'read-cancelled': { count: number };
   'read-partly': { count: number; all: string | number };
   'read-more-failed': { count: number };
   'read-failed': { count: number };
@@ -841,7 +839,7 @@ export interface Messages {
   'tasks-dismiss-failed': undefined;
   'tasks-dismiss-open': undefined;
   'task-entry': { name: string | number; time: string | number };
-  'task-type': { type: 'consume_file' | 'mail_fetch' | 'bulk_update' | 'bulk_delete' | 'reprocess_document' | 'apply_ai_suggestions' | 'build_share_link' | 'check_workflows' | 'empty_trash' | 'sanity_check' | 'train_classifier' | 'llm_index' | 'other'; name: string | number };
+  'task-type': { type: 'consume_file' | 'mail_fetch' | 'bulk_update' | 'bulk_delete' | 'bulk_restore' | 'reprocess_document' | 'apply_ai_suggestions' | 'build_share_link' | 'check_workflows' | 'empty_trash' | 'sanity_check' | 'train_classifier' | 'llm_index' | 'other'; name: string | number };
   'task-source': { source: 'web_ui' | 'api_upload' | 'folder_consume' | 'email_consume' | 'scheduled' | 'manual' | 'system' | 'other'; name: string | number };
   'task-operation': { operation: 'set_correspondent' | 'set_document_type' | 'set_storage_path' | 'add_tag' | 'remove_tag' | 'modify_tags' | 'modify_custom_fields' | 'set_permissions' | 'run_workflow' | 'delete' | 'reprocess' | 'rotate' | 'merge' | 'edit_pdf' | 'remove_password' | 'other'; name: string | number };
   'task-status': { status: 'pending' | 'started' | 'success' | 'failure' | 'revoked' | 'other'; name: string | number };
@@ -904,7 +902,6 @@ export interface Messages {
   'trash-deleted-many': { count: number };
   'trash-deleted-versions': { count: number };
   'trash-less-deleted': { done: string | number; total: string | number };
-  'trash-restore-changed': undefined;
   'trash-delete-changed': { done: number; total: string | number };
   'trash-restore-failed': undefined;
   'trash-delete-failed': { done: number; total: string | number };

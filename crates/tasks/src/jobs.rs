@@ -3,7 +3,7 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Condition, ExprTrait, Query};
 use depaper_database::{Connection, Database, Error};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -12,7 +12,7 @@ use tokio::task::{AbortHandle, JoinSet};
 
 use crate::claim::{column, line_up};
 use crate::task::{self, NewTask};
-use crate::{Cron, Failure, Kind, Outcome, Running, Schedule, Status, Trigger, now};
+use crate::{Cron, Failure, Kind, Outcome, Running, Schedule, Trigger};
 
 const TABLE: &str = "depaper_job_runs";
 
@@ -287,20 +287,14 @@ async fn give_out(
 
 /// Drops the run of the schedule that still waits. The next one does its work.
 async fn revoke(connection: &mut Connection, kind: Kind) -> Result<(), Error> {
-    let reason = "This run did not start before the next one was due.";
-    let outcome = Outcome::default().with("reason", reason);
-    let values: [(Alias, Expr); 2] = [
-        (Alias::new("status"), Status::Revoked.name().into()),
-        (Alias::new("finished_at"), now().into()),
-    ];
-    let waiting = Query::update()
-        .table(Alias::new(task::TABLE))
-        .values(values)
-        .values(outcome.columns())
-        .and_where(column("status").eq(Status::Pending.name()))
-        .and_where(column("kind").eq(kind.name()))
-        .and_where(column("trigger_source").eq(Trigger::Scheduled.name()))
-        .take();
-    connection.execute(&waiting).await?;
+    let tasks = Condition::all()
+        .add(column("kind").eq(kind.name()))
+        .add(column("trigger_source").eq(Trigger::Scheduled.name()));
+    task::revoke_pending(
+        connection,
+        tasks,
+        "This run did not start before the next one was due.",
+    )
+    .await?;
     Ok(())
 }

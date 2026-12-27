@@ -236,9 +236,13 @@ async fn check_worlds(accounts: &Accounts<'_>, list: &str) {
 /// The paths of the lists that also have a path for one object.
 fn lists(schema: &Value) -> Vec<String> {
     let paths = schema["paths"].as_object().unwrap();
-    let lists = paths.keys();
-    let lists = lists.filter(|path| paths.contains_key(&format!("{path}{{id}}/")));
-    lists.cloned().collect()
+    paths
+        .iter()
+        .filter(|(path, operations)| {
+            operations["get"].is_object() && paths.contains_key(&format!("{path}{{id}}/"))
+        })
+        .map(|(path, _)| path.clone())
+        .collect()
 }
 
 /// What must be the same. The time of a new object is not, and neither is the

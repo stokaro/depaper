@@ -178,6 +178,34 @@ impl Pause {
 }
 
 on_every_system! {
+    async fn revoked_readings_stay_out_of_the_queue_after_a_restart(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let (user, _) = test.user("reader", &["view_paperlesstask", "change_paperlesstask"]).await;
+        let archive = &test.archive;
+        let mut connection = test.database.connection().await.unwrap();
+        let readings = vec![NewTask {
+            kind: TaskKind::ReprocessDocument,
+            trigger: Trigger::Manual,
+            owner: Some(user),
+            input: Map::new(),
+            private_input: Some(json!({"document": 1}).to_string()),
+        }; 1000];
+        depaper_tasks::add_all(&mut connection, &readings).await.unwrap();
+        drop(connection);
+        let actor = test.actor(user).await;
+        assert_eq!(archive.cancel_tasks(&actor, None, false).await.unwrap(), 1000);
+        let working = importer.start().await;
+        let document = add(&importer, &working, "A new file", ImportValues::default()).await;
+        assert_eq!(text(&importer, document).await, "A new file");
+        working.stop().await;
+        let working = importer.start().await;
+        let records = importer.records().await;
+        assert_eq!(records.iter().filter(|(_, row)| row.status == "revoked").count(), 1000);
+        assert_eq!(records.len(), 1001);
+        working.stop().await;
+    }
+
     async fn a_document_gets_the_text_of_its_file_again(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;
@@ -202,7 +230,7 @@ on_every_system! {
         assert_eq!(record.result, json!({ "document_count": 2, "operation": "reprocess" }));
         for (record, id) in ends(&importer, &tasks).await.into_iter().zip([first, second]) {
             assert_eq!((record.status.as_str(), record.trigger.as_str()), ("success", "manual"));
-            assert_eq!((record.owner, record.private_input), (None, None));
+            assert_eq!((record.owner, record.private_input), (Some(anna.user), None));
             assert_eq!(record.result, json!({ "document_id": id }));
         }
 

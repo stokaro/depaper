@@ -188,9 +188,15 @@ function createOne(archive: Archive): Api {
       return listAnswer(tasks.find(query, started), url);
     }
     if (resource === 'trash') {
-      const { id, rights } = rightsOf(request);
-      if (request.method !== 'POST') return listAnswer(trash.list(id, rights, url.searchParams), url);
-      return trash.change(id, rights, (await request.json()) as object);
+      const reader = rightsOf(request);
+      if (id === 'restore') {
+        if (request.method === 'POST')
+          return trash.startRestore(reader.id, reader.rights, (await request.json()) as object);
+        return trash.restoreStatus(reader.id, Number(action));
+      }
+      if (request.method !== 'POST')
+        return listAnswer(trash.list(reader.id, reader.rights, url.searchParams), url);
+      return trash.change(reader.id, reader.rights, (await request.json()) as object);
     }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {
@@ -217,7 +223,16 @@ function createOne(archive: Archive): Api {
     }
     if (!id) {
       const { searchParams: query } = url;
-      const found = sorted(archive, filtered(visible(), query), query.get('ordering') || '-created');
+      const seen = visible();
+      // Explicit lookups find the imported documents too. Ordinary lists use a fixed fixture.
+      const ids = new Set((query.get('id__in')?.split(',') ?? []).map(Number));
+      const imported = [...ids].flatMap((id) => {
+        if (archive.documents.some((document) => document.id === id)) return [];
+        const document = imports.document(id);
+        return document && accessOf(document, reader, rights).view ? [document] : [];
+      });
+      const source = imported.length ? { ...seen, documents: [...seen.documents, ...imported] } : seen;
+      const found = sorted(archive, filtered(source, query), query.get('ordering') || '-created');
       // The start of the text is enough for a card.
       const cut = found.map((document) =>
         withHit(

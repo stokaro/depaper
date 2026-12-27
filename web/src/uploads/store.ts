@@ -1,5 +1,6 @@
 import type { Document } from '../api/client.ts';
 import { RequestError } from '../api/failure.ts';
+import { mostNamed } from './exceptions.ts';
 import { isIncomplete, type Outcome, outcomeOf, refusalOf } from './outcome.ts';
 import { type Progress, reasonOf } from './progress.ts';
 import type { Task } from './task.ts';
@@ -45,8 +46,8 @@ export interface UploadServer {
   /** The newest imports of this user, the newest first. */
   readTasks: (count: number) => Promise<Task[]>;
   readTask: (taskId: string) => Promise<Task | undefined>;
-  /** Undefined if the user may not see the document. */
-  readDocument: (id: number) => Promise<Document | undefined>;
+  /** Includes only documents the user may see. */
+  readDocuments: (ids: readonly number[]) => Promise<ReadonlyMap<number, Document>>;
 }
 
 interface Entry {
@@ -211,16 +212,26 @@ export class UploadStore {
       known.set(entry.taskId ?? task.task_id, entry);
     }
     if (isClear) this.newestTask = Math.max(before ?? 0, ...tasks.map(({ id }) => id));
-    for (const task of tasks.toReversed()) {
+    const updates = tasks.toReversed().flatMap((task) => {
       const entry = known.get(task.task_id);
-      if (entry) await this.follow(entry, task);
-    }
+      return entry ? [{ entry, task }] : [];
+    });
     const listed = new Set(tasks.map(({ task_id }) => task_id));
     for (const entry of open) {
       if (!entry.taskId || listed.has(entry.taskId)) continue;
       const task = await this.server.readTask(entry.taskId);
-      if (task) await this.follow(entry, task);
+      if (task) updates.push({ entry, task });
     }
+    const ids = new Set<number>();
+    for (const { entry, task } of updates) {
+      if (entry.taskId !== task.task_id || isFinished(entry.upload) || isUnfinishedTask(task)) continue;
+      const { document_id, duplicate_of, duplicate_in_trash, originals_kept } = task.result_data;
+      if (document_id) ids.add(document_id);
+      if (duplicate_of && !duplicate_in_trash) ids.add(duplicate_of);
+      for (const { id } of originals_kept?.slice(0, mostNamed) ?? []) ids.add(id);
+    }
+    const documents = ids.size ? await this.server.readDocuments([...ids]) : new Map<number, Document>();
+    for (const { entry, task } of updates) await this.follow(entry, task, documents);
     // A message about a file that has no answer yet waits for the answer.
     for (const [taskId, progress] of heard) {
       const isKnown = isClear || this.seen.has(taskId);
@@ -250,7 +261,7 @@ export class UploadStore {
     this.change(entry, { step: 'waiting', progress: this.heard.get(next_task_id) });
   }
 
-  private async follow(entry: Entry, task: Task): Promise<void> {
+  private async follow(entry: Entry, task: Task, documents: ReadonlyMap<number, Document>): Promise<void> {
     this.moveOn(entry, task);
     if (entry.taskId !== task.task_id || isFinished(entry.upload)) return;
     if (isUnfinishedTask(task)) {
@@ -260,7 +271,7 @@ export class UploadStore {
       return;
     }
     const code = (this.heard.get(task.task_id) ?? entry.upload.progress)?.code ?? '';
-    const outcome = await outcomeOf(task, this.server.readDocument, reasonOf(code));
+    const outcome = await outcomeOf(task, async (id) => documents.get(id), reasonOf(code));
     this.finish(entry, outcome.kind === 'refused' ? 'failed' : 'done', outcome);
   }
 

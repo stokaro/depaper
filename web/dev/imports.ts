@@ -33,8 +33,8 @@ const titleOf = (name: string) => name.replace(/\.[^.]*$/, '');
 export type Imports = ReturnType<typeof createImports>;
 
 /**
- * Takes files and works on them like the server. The new documents have an
- * address but are not in the list, because its tests count the documents.
+ * Takes files and works on them like the server. The new documents are available
+ * by ID and ordinary lists retain the counts expected by their fixtures.
  */
 export function createImports() {
   const tasks: {

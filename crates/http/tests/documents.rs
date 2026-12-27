@@ -128,6 +128,15 @@ async fn a_document_has_the_fields_of_the_contract() {
     assert_eq!(duplicates[0]["title"], "Copy");
     let deleted_at = duplicates[0]["deleted_at"].as_str().unwrap();
     assert!(deleted_at.ends_with('Z'), "{deleted_at}");
+    let list = admin
+        .get(&format!(
+            "/api/documents/?id__in={id}&fields=id,title,duplicate_documents"
+        ))
+        .await;
+    assert_eq!(
+        list.results(),
+        &[json!({"id": id, "title": "Kontoauszug: März", "duplicate_documents": duplicates})]
+    );
     let user = json!({ "id": anna.id, "username": "anna", "first_name": "", "last_name": "" });
     let expected = json!({
         "id": id,

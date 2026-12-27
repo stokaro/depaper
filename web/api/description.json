@@ -936,6 +936,40 @@
         ],
         "type": "object"
       },
+      "CancelTasksRequest": {
+        "properties": {
+          "all": {
+            "description": "Cancel all pending readings",
+            "type": "boolean"
+          },
+          "everyone": {
+            "description": "Superusers can include tasks owned by other users",
+            "type": "boolean"
+          },
+          "tasks": {
+            "description": "IDs of pending readings or page operations",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CancelledTasks": {
+        "properties": {
+          "cancelled": {
+            "description": "The number that were still waiting and are now revoked.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cancelled"
+        ],
+        "type": "object"
+      },
       "Correspondent": {
         "properties": {
           "document_count": {
@@ -6389,6 +6423,36 @@
         },
         "type": "object"
       },
+      "RestoreFromTrashRequest": {
+        "properties": {
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "type": "object"
+      },
+      "RestoreStatus": {
+        "properties": {
+          "result": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "result"
+        ],
+        "type": "object"
+      },
       "RootDocument": {
         "properties": {
           "root_id": {
@@ -7079,6 +7143,22 @@
         },
         "required": [
           "task_type"
+        ],
+        "type": "object"
+      },
+      "StartedRestore": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id"
         ],
         "type": "object"
       },
@@ -19065,6 +19145,7 @@
                   "apply_ai_suggestions",
                   "build_share_link",
                   "bulk_delete",
+                  "bulk_restore",
                   "bulk_update",
                   "check_workflows",
                   "consume_file",
@@ -19412,6 +19493,77 @@
         ]
       }
     },
+    "/api/tasks/cancel/": {
+      "post": {
+        "operationId": "tasks_cancel_cancel",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelTasksRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelTasksRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelTasksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelledTasks"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/api/tasks/run/": {
       "post": {
         "operationId": "tasks_run_run",
@@ -19505,6 +19657,7 @@
                   "apply_ai_suggestions",
                   "build_share_link",
                   "bulk_delete",
+                  "bulk_restore",
                   "bulk_update",
                   "check_workflows",
                   "consume_file",
@@ -20010,6 +20163,138 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TrashResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/trash/restore/": {
+      "post": {
+        "operationId": "trash_restore_start_restore",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreFromTrashRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreFromTrashRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreFromTrashRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedRestore"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/trash/restore/{id}/": {
+      "get": {
+        "operationId": "trash_restore_restore_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
                 }
               }
             },

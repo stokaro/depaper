@@ -2674,6 +2674,7 @@ dependencies = [
  "mail-parser",
  "quick-xml 0.42.0",
  "serde",
+ "tempfile",
  "thiserror 2.0.21",
  "wordcraft-doc",
  "wordcraft-docbin",

@@ -6,7 +6,7 @@ use depaper_tasks::{Cause, Failure, Kind, Outcome, Running, Task, Unfinished, Wa
 
 use crate::document::bulk_task;
 use crate::pages::{self, Assignment};
-use crate::{Imports, Renewals, renewal};
+use crate::{Imports, Renewals, renewal, trash};
 
 /// The work of the queue, without the regular jobs.
 pub struct Works {
@@ -18,7 +18,12 @@ pub struct Works {
 impl Works {
     pub(crate) fn new(imports: Imports) -> Self {
         let kinds = imports.kinds().iter().copied();
-        let others = [Kind::BulkUpdate, Kind::BulkDelete, Kind::ReprocessDocument];
+        let others = [
+            Kind::BulkUpdate,
+            Kind::BulkDelete,
+            Kind::BulkRestore,
+            Kind::ReprocessDocument,
+        ];
         let kinds = kinds.chain(others).collect();
         let renewals = Renewals::new(imports.clone());
         Self {
@@ -41,6 +46,7 @@ impl Work for Works {
                 None => Ok(bulk_task::run(self.imports.archive(), &task).await?),
             },
             Kind::BulkDelete => Ok(bulk_task::run(self.imports.archive(), &task).await?),
+            Kind::BulkRestore => Ok(trash::task::run(self.imports.archive(), &task).await?),
             Kind::ReprocessDocument => renewal::run(&self.renewals, task).await,
             _ => self.imports.run(task).await,
         }
@@ -57,6 +63,7 @@ impl Work for Works {
                 None => bulk_task::explain(task, cause),
             },
             Kind::BulkDelete => bulk_task::explain(task, cause),
+            Kind::BulkRestore => trash::task::explain(task, cause),
             Kind::ReprocessDocument => renewal::explain(task, cause),
             _ => self.imports.explain(task, cause),
         }
@@ -76,7 +83,7 @@ impl Work for Works {
             },
             Kind::BulkDelete => bulk_task::failed(connection, task, words).await,
             // Nobody waits for the end of a single reading.
-            Kind::ReprocessDocument => Ok(()),
+            Kind::BulkRestore | Kind::ReprocessDocument => Ok(()),
             _ => {
                 let imports = &self.imports;
                 imports
@@ -92,7 +99,7 @@ impl Work for Works {
         task: &Task,
     ) -> Result<bool, depaper_database::Error> {
         match task.kind {
-            Kind::BulkUpdate | Kind::BulkDelete => Ok(true),
+            Kind::BulkUpdate | Kind::BulkDelete | Kind::BulkRestore => Ok(true),
             Kind::ReprocessDocument => Ok(renewal::counts(task)),
             _ => self.imports.counts(connection, task).await,
         }

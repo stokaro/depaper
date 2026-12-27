@@ -28,7 +28,6 @@ import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { tellNumber } from '../views/count-views.ts';
-import { GoneEntries } from '../views/gone-entries.tsx';
 import type { View } from '../views/state.ts';
 import { type ListPlace, usePlainPlace } from '../views/use-place.ts';
 import { ViewMenu } from '../views/view-menu.tsx';
@@ -47,7 +46,6 @@ import {
 } from './filters/choices.ts';
 import { type ChangeFilters, FilterBar } from './filters/filter-bar.tsx';
 import { useFreshList } from './fresh-list.ts';
-import { DocumentCards } from './list/cards.tsx';
 import { ListContext } from './list/context.tsx';
 import { DisplayMenu, FormSwitch, SelectMenu, SortMenu } from './list/controls.tsx';
 import { useLinkedTitles } from './list/custom.tsx';
@@ -82,6 +80,8 @@ import { useCustomFields } from './use-custom-fields.ts';
 const longList = 10;
 
 const loadBulkBar = async () => (await import('./bulk/bulk-bar.tsx')).BulkBar;
+const loadGoneEntries = async () => (await import('../views/gone-entries.tsx')).GoneEntries;
+const loadCards = async () => (await import('./list/cards.tsx')).DocumentCards;
 
 /** A click on a column title goes from ascending to descending, and then back to the order of the server. */
 function nextOrder(order: Order | undefined, field: OrderField): Order | undefined {
@@ -386,7 +386,9 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
           )}
         </div>
         {shown?.notes(names)}
-        <GoneEntries place={place} filters={filters} names={names} />
+        {Object.keys(filters).length > 0 && (
+          <LaterPart load={loadGoneEntries} waiting={null} place={place} filters={filters} names={names} />
+        )}
         {isStill && (
           <Message
             kind="info"
@@ -453,7 +455,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
                 onOrder={(field) => setAddress((current) => withOrder(current, nextOrder(order, field)))}
               />
             ) : (
-              <DocumentCards {...form} isLarge={display.form === 'largeCards'} />
+              <LaterPart load={loadCards} {...form} isLarge={display.form === 'largeCards'} />
             )}
           </ListContext>
         )}

@@ -1,6 +1,6 @@
 //! Text documents.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use wordcraft_doc::props::VMerge;
@@ -23,7 +23,11 @@ pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
     let options = PdfOptions::default();
     let layout = paginated(&mut document, &options);
     let pdf = wordcraft_pdf::export_layout(&document, &layout, &options).map_err(unreadable)?;
-    let shown = joined(&document, document.shown_stories());
+    let shown = if kind == Kind::Rtf {
+        joined(&document, document.shown_stories())
+    } else {
+        with_list_labels(&document, &layout)
+    };
     let comments = document.comments.values();
     let comments = comments.map(|comment| {
         let words = joined(&document, vec![StoryRef::Part(comment.part)]);
@@ -54,6 +58,32 @@ pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
         missing,
         pdfs: vec![pdf],
     })
+}
+
+/// A paragraph can appear on several pages. Use its rendered label once in the text.
+fn with_list_labels(document: &Document, layout: &DocLayout) -> String {
+    let mut labels = BTreeMap::new();
+    for item in layout.pages.iter().flat_map(|page| &page.items) {
+        if let Placed::Lines {
+            story, path, para, ..
+        } = item
+            && let Some(label) = &para.label
+            && !label.text.trim().is_empty()
+        {
+            labels.entry((*story, path)).or_insert(&label.text);
+        }
+    }
+    if labels.is_empty() {
+        return joined(document, document.shown_stories());
+    }
+    let mut text = document.clone();
+    for ((story, path), label) in labels {
+        if let Ok(paragraph) = text.para_mut(story, path) {
+            let _ =
+                paragraph.insert_text(0, &format!("{} ", label.trim_end()), &Default::default());
+        }
+    }
+    joined(&text, text.shown_stories())
 }
 
 /// WordCraft can split a row, but it can leave the contents of a cell

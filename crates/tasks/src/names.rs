@@ -41,6 +41,7 @@ names! {
         CheckWorkflows = "check_workflows",
         BulkUpdate = "bulk_update",
         BulkDelete = "bulk_delete",
+        BulkRestore = "bulk_restore",
         ReprocessDocument = "reprocess_document",
         BuildShareLink = "build_share_link",
         ApplyAiSuggestions = "apply_ai_suggestions",

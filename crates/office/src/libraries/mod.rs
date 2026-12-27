@@ -24,11 +24,11 @@ pub use self::mail::{
     convert as convert_mail, properties as mail_properties, read_header as read_mail_header,
     take_apart as take_mail_apart,
 };
-pub use self::properties::read as properties;
-pub use self::recognize::recognize;
 use crate::{Converted, Damage, Error, Kind, Missing, Result};
 
 pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
+    let clean = package::without_trailer(file)?;
+    let file = clean.as_ref().map_or(file, tempfile::NamedTempFile::path);
     let content = || std::fs::read(file);
     let mut converted = match kind {
         Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf => word::convert(file, &content()?, kind),
@@ -45,6 +45,18 @@ pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
         converted.source = Some(source.text);
     }
     Ok(converted)
+}
+
+pub fn properties(file: &Path) -> Vec<crate::Property> {
+    let Ok(clean) = package::without_trailer(file) else {
+        return Vec::new();
+    };
+    properties::read(clean.as_ref().map_or(file, tempfile::NamedTempFile::path))
+}
+
+pub fn recognize(file: &Path) -> Option<crate::Recognized> {
+    let clean = package::without_trailer(file).ok()?;
+    recognize::recognize(clean.as_ref().map_or(file, tempfile::NamedTempFile::path))
 }
 
 /// Some programs write the name of the author also into the words.

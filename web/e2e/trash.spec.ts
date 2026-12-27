@@ -48,8 +48,9 @@ const elsewhere = async (page: Page, action: 'restore' | 'empty', documents: num
 /** Notes the changes that the page sends. With `answer`, they do not go to the server by themselves. */
 const changesOf = async (page: Page, answer: (route: Route, count: number) => Promise<void>) => {
   const sent: { action: string; documents?: number[] }[] = [];
-  await page.route('**/api/trash/', async (route) => {
-    sent.push(route.request().postDataJSON());
+  await page.route(/\/api\/trash\/(?:restore\/)?$/, async (route) => {
+    const data = route.request().postDataJSON();
+    sent.push({ action: 'restore', ...data });
     await answer(route, sent.length);
   });
   return sent;
@@ -386,39 +387,33 @@ test.describe('"Restore all"', () => {
     await expect(rows(page)).toHaveCount(1);
   });
 
-  test('brings all pages back, says how far it is, and the browser asks before the tab closes', async ({
-    page,
-  }) => {
-    await ownTrash(page, 450);
-    let release = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const sent = await changesOf(page, async (route, count) => {
-      if (count === 2) await held;
-      await route.continue();
-    });
+  test('restores all pages in one task that survives closing the tab', async ({ page }) => {
+    await ownTrash(page, 999);
+    const sent = await changesOf(page, pass);
+    // The browser sees the task still in progress when the tab closes.
+    await page.route('**/api/trash/restore/*/', (route) =>
+      route.fulfill({ json: { status: 'pending', result: {} } }),
+    );
     await page.goto('trash');
     await page.getByRole('button', { name: 'Restore all' }).click();
-    await expect(restoring(page)).toContainText(/^Restore everything\?\W*450\W* documents come back/);
+    await expect(restoring(page)).toContainText(/^Restore everything\?\W*999\W* documents come back/);
     await restoring(page).getByRole('button', { name: 'Restore' }).click();
-    const progress = notice(page, /200\W* of \W*450\W* are done\. .* If you close this tab/);
-    await expect(progress).toBeVisible();
+    await expect(notice(page, /The restore continues if you close this tab/)).toBeVisible();
     await expect(emptyButton(page)).toHaveAttribute('aria-disabled', 'true');
-    const asked = page.waitForEvent('dialog');
-    await page.evaluate(() => void setTimeout(() => location.reload()));
-    expect((await asked).type()).toBe('beforeunload');
-    await (await asked).dismiss();
-    await expect(progress).toBeVisible();
-    release();
-    await expect(notice(page, /^\W*450\W* documents restored/)).toBeVisible();
-    await expect(progress).toHaveCount(0);
-    await expect(page.getByText('The trash is empty.')).toBeVisible();
-    expect(sent.map(({ action, documents }) => [action, documents?.length])).toEqual([
-      ['restore', 200],
-      ['restore', 200],
-      ['restore', 50],
-    ]);
+    expect(sent.map(({ action, documents }) => [action, documents?.length])).toEqual([['restore', 999]]);
+    const browser = page.context();
+    const address = page.url();
+    const dialogs: string[] = [];
+    page.on('dialog', async (dialog) => {
+      dialogs.push(dialog.type());
+      await dialog.accept();
+    });
+    await page.close({ runBeforeUnload: true });
+    const next = await browser.newPage();
+    await next.goto(address);
+    await expect(next.getByText('The trash is empty.')).toBeVisible();
+    expect(dialogs).toEqual([]);
+    await next.close();
   });
 });
 

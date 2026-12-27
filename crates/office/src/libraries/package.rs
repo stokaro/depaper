@@ -2,14 +2,93 @@
 //! the packages that they convert themselves.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use arcforge_sdk::{Archive, Entry, EntryKind, Job, Limits, OpenOptions};
+use tempfile::NamedTempFile;
 
 /// A large presentation has a few thousand parts.
 const MOST_PARTS: u64 = 100_000;
 const MOST_MEMORY: u64 = 64 << 20;
+
+/// Gives every reader the same copy of a conventional ZIP with extra bytes.
+/// The ordinary ArcForge validation still applies to the whole package it reads.
+pub(super) fn without_trailer(path: &Path) -> io::Result<Option<NamedTempFile>> {
+    const END: &[u8; 4] = b"PK\x05\x06";
+    const FIXED_END: usize = 22;
+    const MOST_TRAILER: u64 = 1 << 20;
+    let mut input = File::open(path)?;
+    let mut head = [0; 4];
+    let length = input.metadata()?.len();
+    if length < 4 {
+        return Ok(None);
+    }
+    input.read_exact(&mut head)?;
+    if &head != b"PK\x03\x04" {
+        return Ok(None);
+    }
+    let start = length.saturating_sub(MOST_TRAILER + u64::from(u16::MAX) + FIXED_END as u64);
+    input.seek(SeekFrom::Start(start))?;
+    let mut tail = Vec::new();
+    (&mut input).take(length - start).read_to_end(&mut tail)?;
+    let ends = tail
+        .windows(4)
+        .enumerate()
+        .filter(|(_, marker)| *marker == END);
+    let mut candidate = None;
+    for (offset, _) in ends {
+        let Some(record) = tail.get(offset..offset + FIXED_END) else {
+            continue;
+        };
+        let word = |at| u16::from_le_bytes([record[at], record[at + 1]]);
+        let long = |at| u32::from(word(at)) | (u32::from(word(at + 2)) << 16);
+        let end = offset + FIXED_END + usize::from(word(20));
+        if word(4) != 0
+            || word(6) != 0
+            || word(8) != word(10)
+            || word(10) == 0
+            || u64::from(long(16)) + u64::from(long(12)) != start + offset as u64
+            || end > tail.len()
+            || (tail.len() - end) as u64 > MOST_TRAILER
+        {
+            continue;
+        }
+        if candidate.replace(end).is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "ambiguous ZIP directory",
+            ));
+        }
+    }
+    let Some(end) = candidate.filter(|end| *end < tail.len()) else {
+        return Ok(None);
+    };
+    if tail[end..].windows(4).any(|bytes| {
+        matches!(
+            bytes,
+            b"PK\x03\x04" | b"PK\x01\x02" | b"PK\x05\x06" | b"PK\x06\x06" | b"PK\x06\x07"
+        )
+    }) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "ambiguous data after the ZIP directory",
+        ));
+    }
+    let mut clean = NamedTempFile::new_in(".")?;
+    input.rewind()?;
+    let size = start + end as u64;
+    if io::copy(&mut input.take(size), &mut clean)? != size {
+        return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+    }
+    if Package::open(clean.path()).is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the office ZIP is damaged",
+        ));
+    }
+    Ok(Some(clean))
+}
 
 pub struct Package {
     archive: Archive,

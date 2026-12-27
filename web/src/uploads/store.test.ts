@@ -18,6 +18,7 @@ interface Transfer {
 let transfers: Transfer[];
 let tasks: Task[];
 let documents: Map<number, Partial<Document>>;
+let documentRequests: (readonly number[])[];
 let finished: Upload[];
 let maySeeTasks: boolean;
 /** Questions that fail once: `tasks`, or the ID of a document. */
@@ -55,6 +56,7 @@ beforeEach(() => {
   transfers = [];
   tasks = [];
   documents = new Map();
+  documentRequests = [];
   finished = [];
   maySeeTasks = true;
   failures = new Set();
@@ -71,9 +73,15 @@ beforeEach(() => {
       return tasks.toSorted((one, other) => other.id - one.id).slice(0, count);
     },
     readTask: async (taskId) => tasks.find(({ task_id }) => task_id === taskId),
-    readDocument: async (id) => {
-      failOnce(id);
-      return documents.get(id) as Document | undefined;
+    readDocuments: async (ids) => {
+      documentRequests.push(ids);
+      const found = new Map<number, Document>();
+      for (const id of ids) {
+        failOnce(id);
+        const document = documents.get(id);
+        if (document) found.set(id, document as Document);
+      }
+      return found;
     },
   };
   store = new UploadStore(
@@ -330,6 +338,21 @@ describe('the import', () => {
     tasks = [task(1, 'a', imported(5))];
     await store.ask();
     expect(outcome('a')).toEqual({ kind: 'imported', document: undefined, isCopy: false });
+  });
+
+  test('reads the titles of 100 completed uploads in one request', async () => {
+    await store.ask();
+    const numbers = Array.from({ length: 100 }, (_, i) => i + 1);
+    tasks = numbers.slice(0, 50).map((id) => task(id, `file ${id}`));
+    await store.ask();
+    tasks = numbers.map((id) => task(id, `file ${id}`));
+    await store.ask();
+    for (const id of numbers) documents.set(id, { id, title: `Title ${id}` });
+    tasks = numbers.map((id) => task(id, `file ${id}`, imported(id)));
+    await store.ask();
+    expect(documentRequests).toEqual([numbers]);
+    for (const id of numbers)
+      expect(outcome(`file ${id}`)).toMatchObject({ document: { id, title: `Title ${id}` } });
   });
 
   test('says that the same file is there already, also when it was imported', async () => {

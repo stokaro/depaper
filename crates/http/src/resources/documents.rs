@@ -384,7 +384,15 @@ impl Resource for Document {
                 false => Text::All,
             },
             version: version.transpose()?,
-            duplicates: is_one && is_wanted(query, "duplicate_documents"),
+            duplicates: if is_one {
+                is_wanted(query, "duplicate_documents")
+            } else {
+                query.get("fields").is_some_and(|fields| {
+                    fields
+                        .split(',')
+                        .any(|name| name.trim() == "duplicate_documents")
+                })
+            },
         })
     }
 

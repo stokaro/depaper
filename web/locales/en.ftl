@@ -1155,19 +1155,15 @@ undo-waiting =
     }
 undo-progress =
     { $count ->
-        [one] Depaper is bringing { $count } document back. If you close this tab, it can stay in the trash.
-       *[other] Depaper is bringing documents back: { $done } of { $count } are done. You can go on working. If you close this tab, the others stay in the trash.
+        [one] Depaper is restoring { $count } document.
+       *[other] Depaper is restoring { $count } documents. The restore continues if you close this tab.
     }
-# After it. $count documents are back, and $gone were not in the trash any more.
 undo-some =
     { $count ->
         [one] { $count } document is back. Not in the trash any more: { $gone }.
        *[other] { $count } documents are back. Not in the trash any more: { $gone }.
     }
 undo-none = None of these documents is in the trash any more.
-undo-partly = { $done } of { $total } documents are back. The others are still in the trash.
-undo-failed = Nothing was restored. The documents are still in the trash.
-undo-unanswered = The server did not answer. As far as Depaper knows, { $done } of { $total } documents are back. The trash shows the others.
 delete-failed =
     { $count ->
         [one] Deleting { $count } document has failed. Nothing was deleted.
@@ -1199,6 +1195,11 @@ read-done =
        *[other] { $count } documents were read again.
     }
 # $count documents of $all have failed.
+read-cancelled =
+    { $count ->
+        [one] { $count } pending reading was cancelled.
+       *[other] { $count } pending readings were cancelled.
+    }
 read-partly =
     { $count ->
         [one] { $count } of { $all } documents could not be read again. It stays as it was.
@@ -1508,6 +1509,7 @@ task-type =
         [mail_fetch] Fetching mail
         [bulk_update] Change of documents
         [bulk_delete] Deletion of documents
+        [bulk_restore] Restore from the trash
         [reprocess_document] Reading a document again
         [apply_ai_suggestions] Suggestions of the language model
         [build_share_link] Files for a share link
@@ -1683,7 +1685,6 @@ trash-deleted-versions =
     }
 trash-less-deleted = { $done } of { $total } documents deleted for good. The others were not in the trash anymore.
 # Somebody else has restored or deleted one of the documents, so the server did nothing.
-trash-restore-changed = Nothing was restored, because the trash has changed in the meantime. Look at the list again.
 trash-delete-changed =
     { $done ->
         [0] Nothing was deleted, because the trash has changed in the meantime. Look at the list again.

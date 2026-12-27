@@ -61,7 +61,35 @@ export function createTrash(archive: Archive) {
     return created;
   };
 
-  return {
+  const restorations = new Map<number, { owner: number; status: string; result: object }>();
+  const trash = {
+    startRestore(reader: number, rights: string[] | undefined, { documents = [] }: Change): Response {
+      if (rights?.includes('delete_document') === false) {
+        return Response.json({ detail: 'Your rights do not allow this.' }, { status: 403 });
+      }
+      const id = restorations.size + 1;
+      const task = { owner: reader, status: 'pending', result: {} };
+      restorations.set(id, task);
+      setTimeout(async () => {
+        const found = new Set(of(reader).map((entry) => entry.id));
+        const answer = trash.change(reader, rights, {
+          action: 'restore',
+          documents: documents.filter((id) => found.has(id)),
+        });
+        task.status = answer.ok ? 'success' : 'failure';
+        task.result = answer.ok
+          ? { document_count: (await answer.json()).doc_ids.length }
+          : { error_message: 'Your rights do not allow this.' };
+      }, 30);
+      return Response.json({ id, task_id: `restore-${id}` });
+    },
+
+    restoreStatus(reader: number, id: number): Response {
+      const task = restorations.get(id);
+      if (task?.owner !== reader) return Response.json({ detail: 'Not found.' }, { status: 404 });
+      return Response.json({ status: task.status, result: task.result });
+    },
+
     list(reader: number, rights: string[] | undefined, query: URLSearchParams): object[] {
       const seen = of(reader)
         .filter((document) => rights === undefined || [null, reader].includes(document.owner))
@@ -119,4 +147,5 @@ export function createTrash(archive: Archive) {
       return () => listeners.delete(listener);
     },
   };
+  return trash;
 }

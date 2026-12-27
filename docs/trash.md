@@ -6,10 +6,10 @@ A deleted document goes to the trash first. It can come back unchanged, until so
 
 The page "Trash" lists what this user can restore or remove for good. What was deleted last comes first. Each row shows how many days are left, and on the last one "Less than a day left". A sign opens the file, without a restore. A phone shows the days below the title.
 
-- **Restore** works at once. A message then leads to the document.
+- **Restore**, **Restore all** and **Undo** submit one restore task. After the server accepts it, the work continues when you close the tab. A message says how many entries came back. A single restore also links to the document.
 - **Delete for good** asks first, for one document or for the selected ones of the page.
 - **Empty the trash** is for all pages. The question says how many documents go, and exactly these go. A document that comes to the trash while the question is open stays there. If somebody has restored one of them in the meantime, the server refuses the request, and the page says so.
-- The page sends 200 documents at once and shows how far it is. A refused request deletes none of its 200, and the page sends no more. You can open other pages meanwhile. If you close the tab or sign out, the work stops, and the rest stays in the trash. When something goes wrong in the middle, the message says how many documents are gone already.
+- When emptying the trash, the page sends 200 documents at once and shows how far it is. A refused request deletes none of its 200, and the page sends no more. You can open other pages meanwhile. If you close the tab or sign out, the work stops, and the rest stays in the trash. When something goes wrong in the middle, the message says how many documents are gone already.
 - If the connection breaks before the answer comes, nobody knows whether the server has done it. The page says this too, and loads the list again. After an error of the server, it loads the list first and then says so. A full disk is different: the server has changed nothing then, and the page says that.
 - When the [clean-up is switched off](#settings), the page says so and shows no days.
 
@@ -24,15 +24,19 @@ Who does not need the trash can hide it from the navigation, in the settings und
 | `DELETE /api/documents/{id}/` | moves the document with all its versions to the trash |
 | `POST /api/documents/delete/` with `{"documents": [15, 16]}` | does the same for many documents, all or none of them. A [task](documents.md#many-documents-at-once) does it after the answer. |
 | `GET /api/trash/` | lists the trash. `ordering=deleted_at` and `ordering=-deleted_at` sort by the time of the deletion. Only Depaper has these two. `notes` and `custom_fields` are empty here, as in v3.6.3. They come back with the document. |
-| `POST /api/trash/` with `{"action": "restore", "documents": [15]}` | brings the documents back |
+| `POST /api/trash/` with `{"action": "restore", "documents": [15]}` | brings the documents back before the response |
+| `POST /api/trash/restore/` with `{"documents": [15, 16]}` | queues a restore and returns `id` and `task_id` |
+| `GET /api/trash/restore/{id}/` | shows the requester the task status and result |
 | `POST /api/trash/` with `{"action": "empty", "documents": [15]}` | removes them **for good**. Nobody can undo this. |
 | `POST /api/trash/` with `{"action": "empty"}` | removes everything that the user sees in the trash |
 
 - A document in the trash is missing in lists, searches and counts, and its [share links](share-links.md) do not work. It keeps its number, its tags, notes, values and files, and it still counts as a [duplicate](imports.md#the-same-file-again).
 - After a restore, everything is as before, also the time of the last change. If the file of a document is lost or somebody has replaced it, the document comes back too, and shows what each document with a lost file shows.
 - A version that was deleted alone is an entry of its own. It goes back to its document. While the document is in the trash too, the version has no entry, and cannot be restored alone. When the document comes back, such a version stays in the trash.
-- With one wrong ID in the list, or one that is there twice, nothing happens at all. An empty list of documents changes nothing.
+- For the synchronous restore and empty requests, with one wrong ID in the list, or one that is there twice, nothing happens at all. An empty list of documents changes nothing.
 - **Without a list, `empty` removes everything.** So a field with another name, such as `document` or `documents[]`, and a field that comes as a file are errors with the answer 400. paperless-ngx v3.6.3 ignores a wrong name and empties the whole trash.
+
+For a queued restore, Depaper checks permissions at submission and when the task runs. Restoration and the task outcome commit together. The task list shows it as `bulk_restore`. The result gives `document_count` and `left_out`, with IDs and reasons for entries that left the trash in the meantime. Losing permission prevents the entire restore.
 
 ## Who may do it
 

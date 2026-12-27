@@ -36,6 +36,7 @@ jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 quick-xml = "0.42.0"
 serde = { version = "1.0.228", features = ["derive"] }
+tempfile = "3.23.0"
 thiserror = "2.0.21"
 wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
 wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }

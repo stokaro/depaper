@@ -274,7 +274,7 @@ async fn attempt(
             if *action == Action::Delete {
                 move_into_trash(connection, documents).await?;
             } else {
-                read_again(connection, documents).await?;
+                read_again(connection, documents, assignment.user).await?;
             }
         }
     }
@@ -293,9 +293,16 @@ async fn attempt(
 
 /// Adds a task for each document, the oldest one first. They come together with the end
 /// of this one, so a stop loses none of them.
-async fn read_again(connection: &mut Connection, documents: &[i64]) -> Result<(), Error> {
+async fn read_again(
+    connection: &mut Connection,
+    documents: &[i64],
+    user: i64,
+) -> Result<(), Error> {
     let documents = BTreeSet::from_iter(documents.iter().copied());
-    let tasks: Vec<_> = documents.into_iter().map(renewal::new_task).collect();
+    let tasks: Vec<_> = documents
+        .into_iter()
+        .map(|document| renewal::new_task(document, user))
+        .collect();
     Ok(add_all(connection, &tasks).await?)
 }
 
