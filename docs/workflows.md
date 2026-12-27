@@ -63,7 +63,12 @@ At the start of an import, the document does not exist yet:
 
 A title at a later event can use `doc_id`, but `doc_title` and `doc_url` are empty there, as in v3.6.3.
 
-Before a title is saved, the server looks for mistakes in its form and for names of variables and filters that do not exist. A title with a custom field is accepted, because each document has others. `{% include %}` and `{% import %}` are refused at once. v3.6.3 accepts them, and the title never works.
+Before a title is saved, the server looks for mistakes in its form and for names of variables and filters that do not exist. A title with a custom field is accepted, because each document has others.
+
+Depaper refuses a few titles that v3.6.3 saves:
+
+- **They never work, or fail as soon as the part with the mistake runs:** `{% include %}` and `{% import %}`, a test that does not exist, and a filter that does not exist inside of an `{% if %}`.
+- **Depaper does not have it:** `{% autoescape %}`, and `varargs` and `kwargs` in a macro.
 
 ## Who should have the right to change workflows
 
