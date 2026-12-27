@@ -89,3 +89,13 @@ input {
     display: none;
   }
 }
+
+/*
+ * Safari on a phone enlarges the page for a field with smaller text, and leaves it like that. The two names of the
+ * root win over the styles of each field.
+ */
+@media (pointer: coarse) {
+  :root:root :is(input:not([type="checkbox"], [type="radio"]), textarea, select) {
+    font-size: max(1rem, 16px);
+  }
+}

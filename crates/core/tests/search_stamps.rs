@@ -111,6 +111,7 @@ const OTHER_TABLES: &[&str] = &[
     "depaper_workflow_action_objects",
     "depaper_workflow_actions",
     "depaper_workflow_emails",
+    "depaper_workflow_events",
     "depaper_workflow_runs",
     "depaper_workflow_trigger_objects",
     "depaper_workflow_triggers",
@@ -119,9 +120,9 @@ const OTHER_TABLES: &[&str] = &[
 ];
 
 /// Public functions that do not write to the tables of the index. The imports of
-/// `queue`, the `Moves` and the `Renewals` need the program of the server, so
-/// `imports.rs`, `moves.rs` and `read_again.rs` in `apps/depaper/tests` check their
-/// stamps.
+/// `queue`, the `Moves`, the `Renewals` and the `WorkflowRuns` need the program of the
+/// server, so `imports.rs`, `moves.rs`, `read_again.rs` and `workflow_updates.rs` in
+/// `apps/depaper/tests` check their stamps.
 const OTHER_FUNCTIONS: &[&str] = &[
     "Actor::require_all",
     "Archive::account_of_link",
@@ -130,6 +131,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::by_session",
     "Archive::by_token",
     "Archive::cancel_tasks",
+    "Archive::change_profile",
     "Archive::check_code",
     "Archive::check_media",
     "Archive::check_notes",
@@ -154,6 +156,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::document_of_file",
     "Archive::end_second_step",
     "Archive::end_session",
+    "Archive::existing_token",
     "Archive::export",
     "Archive::finish_second_step",
     "Archive::forget_live_events",
@@ -181,11 +184,14 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::ping",
     "Archive::plan_training",
     "Archive::preferences",
+    "Archive::profile",
     "Archive::prune_history",
     "Archive::quick_documents",
     "Archive::rebuild_search_index",
+    "Archive::record_mail",
     "Archive::remove_expired_sessions",
     "Archive::renew_password",
+    "Archive::renew_token",
     "Archive::repair_search_index",
     "Archive::replace_password",
     "Archive::request_mail_fetch",
@@ -210,8 +216,10 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::turn_off_second_factor",
     "Archive::turn_off_second_factor_of",
     "Archive::turn_on_second_factor",
+    "Archive::unlink",
     "Archive::user_named",
     "Archive::usual_mail_schedule",
+    "Archive::versions_to_send",
     "Archive::visit_share_link",
     "Archive::waiting_workflows",
     "AutomaticLabels::read",
@@ -305,6 +313,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Trash::start_restore",
     "Tree::read",
     "Turns::take",
+    "WorkflowRuns::run",
+    "WorkflowRuns::run_waiting",
     "Workflows::read",
     "Workflows::run",
 ];

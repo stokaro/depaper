@@ -1,22 +1,23 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { allPages, quickPage } from './all-pages.ts';
-import { api, body, type Document, type Name } from './client.ts';
+import { api, body, type Document } from './client.ts';
 import { answerLimit } from './server-state.ts';
+import { byId, names, statistics, trash, withAccess } from './start-queries.ts';
 import { namesOfUsers } from './user-names.ts';
 
 export type { Myself } from './client.ts';
-
-/** Lists of names are loaded at once. */
-const byId = async <Item extends Name>(
-  ...[ask]: Parameters<typeof allPages<Item>>
-): Promise<Map<number, Item>> => new Map((await allPages(ask)).map((item) => [item.id, item]));
-
-/** Who the user is, what the user may do and what the user has chosen. */
-export const myselfQuery = queryOptions({
-  queryKey: ['ui-settings'],
-  queryFn: async ({ signal }) => body(await api.GET('/api/ui_settings/', { signal })),
-  staleTime: Number.POSITIVE_INFINITY,
-});
+/** The start of the interface needs these too. A file of the start takes them from there. */
+export {
+  dashboard,
+  documentQuery,
+  myselfQuery,
+  statistics,
+  taskCountsQuery,
+  tasks,
+  trash,
+  viewsQuery,
+  withAccess,
+} from './start-queries.ts';
 
 /** One page of the document list. Without an order, the server decides. */
 export interface ListQuestion {
@@ -45,12 +46,6 @@ export const documentsQuery = ({ filters, ordering, page, pageSize }: ListQuesti
     },
     placeholderData: keepPreviousData,
   });
-
-/** Everything about the documents on the dashboard begins with this key. */
-export const dashboard = 'dashboard';
-
-/** The numbers of the whole archive begin with this key. */
-export const statistics = 'statistics';
 
 export const statisticsQuery = queryOptions({
   queryKey: [statistics],
@@ -138,45 +133,12 @@ export const listStateQuery = (filters: ListQuestion['filters']) =>
     retry: false,
   });
 
-/** The page of a document asks what the user may do with it, so that it offers nothing that the server refuses. */
-export const withAccess = { user_access: true } as const;
-
 /**
  * Whether the user still sees the document that is in the answer to a change. Whoever gives the own document
  * away sees it for the last time there. Without the right to see documents, the answer has only the ID.
  */
 export const isStillSeen = (answer: Document | { id: number }): answer is Document =>
   'title' in answer && answer.user_access?.view !== false;
-
-export const documentQuery = (id: number) =>
-  queryOptions({
-    queryKey: ['document', id],
-    queryFn: async ({ client, queryKey, signal }) => {
-      // The first answer may take its time. After that, the page asks again and again.
-      const isRepeated = client.getQueryData(queryKey) !== undefined;
-      const limited = isRepeated ? AbortSignal.any([signal, answerLimit()]) : signal;
-      const params = { path: { id }, query: withAccess };
-      return body(await api.GET('/api/documents/{id}/', { params, signal: limited }));
-    },
-    // The guard of the address loads the document, and the page must not ask again a moment later.
-    staleTime: 5000,
-    // Somebody else may have changed it while the user was in another window.
-    refetchOnWindowFocus: 'always',
-  });
-
-/** Everything about tasks begins with this key. */
-export const tasks = 'tasks';
-
-/** How many tasks are in which state, without the ones that somebody has dismissed. */
-export const taskCountsQuery = queryOptions({
-  queryKey: [tasks, 'counts'],
-  queryFn: async ({ signal }) => {
-    const limited = AbortSignal.any([signal, answerLimit()]);
-    const query = { acknowledged: false };
-    return body(await api.GET('/api/tasks/status_counts/', { params: { query }, signal: limited }));
-  },
-  retry: false,
-});
 
 /** What the page of the trash shows of an entry. */
 const trashFields = [
@@ -194,8 +156,6 @@ const trashFields = [
 /** A document in the trash, or a single version. Then `root_document` is its document. */
 export type TrashEntry = Pick<Document, (typeof trashFields)[number]>;
 
-/** Everything that shows the trash begins with this key. */
-export const trash = 'trash';
 export const trashPageSize = 25;
 
 /** One page of the trash. What somebody has deleted last comes first, because people look for that. */
@@ -230,8 +190,6 @@ export async function allInTrash(): Promise<Pick<TrashEntry, 'id' | 'root_docume
     quickPage,
   );
 }
-
-const names = { staleTime: 60_000 };
 
 /** Loads all names of one kind. */
 export const correspondentsQuery = queryOptions({
@@ -269,16 +227,6 @@ export const loadCustomFields = (signal?: AbortSignal) =>
   byId(async (query) =>
     body(await api.GET('/api/custom_fields/', { params: { query }, ...(signal && { signal }) })),
   );
-
-/** All saved views that the user can see, sorted by name. */
-export const viewsQuery = queryOptions({
-  queryKey: ['saved-views'],
-  queryFn: async () =>
-    byId(async (query) =>
-      body(await api.GET('/api/saved_views/', { params: { query: { ...query, ...withAccess } } })),
-    ),
-  ...names,
-});
 
 export const customFieldsQuery = queryOptions({
   queryKey: ['custom-fields'],

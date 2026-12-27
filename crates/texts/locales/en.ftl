@@ -160,9 +160,10 @@ mail-no-account =
     Somebody entered this mail address to get a new password in { $title }. No active account there has this address.
 
     If this was you, try another address, or ask your administrator. If not, you can ignore this mail.
+# After signing up, and after a user has changed the address.
 mail-confirm-subject = Confirm your mail address
 mail-confirm =
-    Somebody signed up in { $title } with this mail address.
+    Somebody has given this mail address to an account in { $title }.
 
     If this was you, open this link to confirm the address:
 
@@ -450,6 +451,9 @@ wrong-app-secret = This is no secret for an authenticator app. Ask for a new one
 second-factor-protected = Only a superuser can turn off the second factor of another account.
 # The QR code for the app has the name in it.
 name-too-long-for-picture = Your user name is too long for a QR code.
+# A linked account is one at another service, with which the user can sign in.
+link-unknown = You have no linked account with this number.
+last-way-to-sign-in = You can sign in to your account only with this one. Set a password first.
 
 ## The API: custom fields
 
@@ -565,6 +569,16 @@ too-many-rows = This is too much for one change: it would write { $count } tags,
 too-long-for-all = The new values are too long for one change. They need { $size } MiB in all selected documents together, and { $most } MiB is the limit. Select fewer documents, or send several changes.
 stored-file-missing = The file of this document is missing on the server. The log of the server says where it must be.
 stored-file-unreadable = The server cannot read the file of this document. Its log has the reason.
+mail-sent = The mail is sent.
+# The mail server refused the mail, or it did not answer.
+mail-not-sent = The mail was not sent. The log of the server has the reason.
+# The files of the documents that somebody wants to send in one mail.
+mail-too-large = These documents are too large for a mail. All files together can have up to { $megabytes } MiB.
+no-documents = This must be a list with at least one document.
+too-many-for-mail = One mail can have { $most } documents at most.
+# The field is a list of mail addresses with commas between them.
+no-mail-addresses = “{ $address }” is not a mail address.
+too-many-mail-addresses = One mail can go to { $most } addresses at most.
 # A browser asked for a part of a file, and the part begins after its end.
 file-part-outside =
     { $bytes ->

@@ -271,7 +271,18 @@ pub(crate) async fn ask_again(
     headers: &HeaderMap,
     waiting: Confirmation,
 ) -> Response {
-    // The form for a new account has counted already, but a sign-in has not.
+    confirm_later(state, visit, headers, waiting).await;
+    confirm_first(state, headers).await
+}
+
+/// Sends the link after a request that has not counted for its client yet. The form for a new
+/// account has, but a sign-in and a change of the own profile have not.
+pub(crate) async fn confirm_later(
+    state: &Arc<State>,
+    visit: &Visit,
+    headers: &HeaderMap,
+    waiting: Confirmation,
+) {
     match state.account_mail.count_client(visit.client) {
         Ok(()) => send_confirmation(state, visit, headers, waiting).await,
         Err(_) => tracing::warn!(
@@ -279,7 +290,6 @@ pub(crate) async fn ask_again(
              the same client"
         ),
     }
-    confirm_first(state, headers).await
 }
 
 async fn confirm_first(state: &State, headers: &HeaderMap) -> Response {

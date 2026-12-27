@@ -55,7 +55,7 @@
   --radius-tab: 7px;
   --control: 2rem;
   --top-bar: 3rem;
-  --upload-panel: min(26rem, 60dvh);
+  --upload-panel: min(26rem, var(--visible-height, 100dvh) * 0.6);
   --focus: 2px solid var(--press);
 
   /* Something appears, and something is under way. */
@@ -83,7 +83,8 @@
 /* Fingers need more room than a mouse pointer. */
 @media (pointer: coarse) {
   :root {
-    --control: 2.75rem;
+    /* The size of a finger stays the same with larger text, and the four buttons of the top bar fit into 320 pixels. */
+    --control: max(44px, 2rem);
     --top-bar: 3.5rem;
   }
 }

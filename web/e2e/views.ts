@@ -16,7 +16,6 @@ import {
   ownUser,
   passMidnight,
   requestsOf,
-  scrollTo,
   showAs,
   withoutLiveConnection,
 } from './test.ts';
@@ -490,7 +489,6 @@ const documentViews: View[] = [
     prepare: async (page) => {
       await page.goto('documents/12/details');
       const button = page.getByRole('button', { name: 'Show choices Tags' });
-      await scrollTo(button);
       const hasFinger = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
       await (hasFinger ? button.tap() : button.click());
       await expect(page.getByRole('option', { name: 'Car' })).toBeVisible();
@@ -1381,6 +1379,20 @@ const editLabel = (list: string, name: string): DialogView => ({
   open: (_, opener) => opener.click(),
 });
 
+/** A dialog for a mail rule, from its button or from the menu of a phone. */
+const fromMailRule = (entry: string, isReady: (page: Page) => Promise<void>): DialogView => ({
+  opener: async (page) => {
+    await page.goto('mail');
+    const own = page.getByRole('button', { name: new RegExp(`^${entry} of \\W*Invoices of the bank`) });
+    return own.or(page.getByRole('button', { name: /^Actions for \W*Invoices of the bank/ }));
+  },
+  open: async (page, opener) => {
+    const isMenu = (await opener.getAttribute('aria-haspopup')) !== null;
+    await (isMenu ? fromMenu(entry)(page, opener) : opener.press('Enter'));
+    await isReady(page);
+  },
+});
+
 /** A dialog for selected documents, from the menu with the actions or from the one of a narrow window. */
 const fromActions = (
   documents: number,
@@ -1516,6 +1528,69 @@ export const dialogs: Record<string, DialogView> = {
       await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Family');
     },
   },
+  'new-mail-account': {
+    opener: async (page) => {
+      await page.goto('mail');
+      return page.getByRole('button', { name: 'New mail account' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'New mail account' });
+      await dialog.getByLabel('Mail server').fill('imap.example.org');
+      await dialog.getByLabel('User name').fill('anna@example.org');
+      await dialog.getByRole('textbox', { name: 'Password' }).fill('right');
+      await dialog.getByRole('button', { name: 'Test the connection' }).press('Enter');
+      await expect(dialog.getByText('The connection works.')).toBeVisible();
+    },
+  },
+  'edit-mail-account': {
+    opener: async (page) => {
+      await page.goto('mail');
+      return page.getByRole('button', { name: 'Home invoices', exact: true });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Home invoices');
+    },
+  },
+  'new-mail-rule': {
+    opener: async (page) => {
+      await page.goto('mail');
+      return page.getByRole('button', { name: 'New mail rule' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'New mail rule' });
+      await dialog.getByRole('button', { name: /^Mark it as read/ }).press('Enter');
+      await page.getByRole('option', { name: 'Delete the mail' }).press('Enter');
+      await expect(dialog.getByText(/this rule deletes every mail/)).toBeVisible();
+    },
+  },
+  'edit-mail-rule': {
+    opener: async (page) => {
+      await page.goto('mail');
+      return page.getByRole('button', { name: 'Everything else', exact: true });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('textbox', { name: 'Folder for these mails' })).toHaveValue('Archive/2026');
+    },
+  },
+  'mail-turn-on-ask': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.goto('mail');
+      return page.getByRole('checkbox', { name: /Everything else\W* is on$/ });
+    },
+    open: async (page, opener) => {
+      await opener.press('Space');
+      await expect(page.getByRole('alertdialog')).toContainText('this rule moves every mail');
+    },
+  },
+  'mail-records-of': fromMailRule('Processed mails', (page) =>
+    expect(page.getByRole('dialog').getByRole('row')).toHaveCount(51),
+  ),
   'access-title': {
     opener: async (page) => {
       await document(page);

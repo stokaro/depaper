@@ -16,7 +16,7 @@ import {
   ViewIcon,
   WorkflowIcon,
   ZoneIcon,
-} from '../parts/icons.tsx';
+} from '../parts/start-icons.tsx';
 import type { MessageId } from '../text/catalog.ts';
 
 /** A global permission by its code, or the flag that opens the technical pages. */
@@ -118,7 +118,6 @@ export const pages: MainPage[] = [
     icon: MailIcon,
     group: 'manage',
     rights: ['view_mailaccount'],
-    planned: 169,
     hides: 'mail',
   },
   {

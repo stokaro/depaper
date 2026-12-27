@@ -24,6 +24,8 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: var(--space-4);
+  /* Only one of them can have a hint. */
+  align-items: start;
 }
 
 .factor {

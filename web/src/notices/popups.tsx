@@ -5,7 +5,7 @@ import {
   UNSTABLE_ToastContent as ToastContent,
   UNSTABLE_ToastRegion as ToastRegion,
 } from 'react-aria-components';
-import { CrossIcon } from '../parts/icons.tsx';
+import { CrossIcon } from '../parts/start-icons.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { NoticeContent } from './notice.tsx';
 import styles from './popups.module.css';

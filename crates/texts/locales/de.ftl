@@ -113,7 +113,7 @@ mail-no-account =
     Wenn Sie das waren, versuchen Sie eine andere Adresse oder fragen Sie Ihren Administrator. Wenn nicht, können Sie diese E-Mail ignorieren.
 mail-confirm-subject = E-Mail-Adresse bestätigen
 mail-confirm =
-    Jemand hat sich in { $title } mit dieser E-Mail-Adresse registriert.
+    Jemand hat diese E-Mail-Adresse bei einem Konto in { $title } eingetragen.
 
     Wenn Sie das waren, öffnen Sie diesen Link, um die Adresse zu bestätigen:
 
@@ -350,6 +350,8 @@ second-factor-is-on = Dieses Konto hat schon eine Authenticator-App. Schalten Si
 wrong-app-secret = Das ist kein Schlüssel für eine Authenticator-App. Fordern Sie einen neuen an.
 second-factor-protected = Nur ein Superuser kann den zweiten Faktor eines anderen Kontos ausschalten.
 name-too-long-for-picture = Ihr Benutzername ist zu lang für einen QR-Code.
+link-unknown = Sie haben kein verknüpftes Konto mit dieser Nummer.
+last-way-to-sign-in = Nur damit können Sie sich anmelden. Legen Sie zuerst ein Passwort fest.
 
 ## The API: custom fields
 
@@ -441,6 +443,13 @@ too-many-rows = Das ist zu viel für eine einzige Änderung: Sie würde { $count
 too-long-for-all = Die neuen Werte sind zu lang für eine einzige Änderung. In allen ausgewählten Dokumenten zusammen brauchen sie { $size } MiB, möglich sind höchstens { $most } MiB. Wählen Sie weniger Dokumente aus, oder teilen Sie die Änderung auf.
 stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.
 stored-file-unreadable = Der Server kann die Datei dieses Dokuments nicht lesen. Der Grund steht in seinem Protokoll.
+mail-sent = Die E-Mail ist verschickt.
+mail-not-sent = Die E-Mail wurde nicht verschickt. Der Grund steht im Protokoll des Servers.
+mail-too-large = Diese Dokumente sind zu groß für eine E-Mail. Alle Dateien zusammen können bis zu { $megabytes } MiB haben.
+no-documents = Das muss eine Liste mit mindestens einem Dokument sein.
+too-many-for-mail = Eine E-Mail kann höchstens { $most } Dokumente haben.
+no-mail-addresses = „{ $address }“ ist keine E-Mail-Adresse.
+too-many-mail-addresses = Eine E-Mail kann an höchstens { $most } Adressen gehen.
 file-part-outside =
     { $bytes ->
         [one] Die Datei hat nur { $bytes } Byte.

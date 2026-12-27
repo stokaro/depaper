@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, scrollTo, test } from './test.ts';
+import { expect, test } from './test.ts';
 
 const count = 5000;
 const words = ['Übersicht', 'Rechnung', 'Contract', 'Müller', 'Garden'];
@@ -23,7 +23,6 @@ test('a field with 5,000 choices draws only the visible ones', async ({ page }) 
   const field = page.getByRole('combobox', { name: 'Tags' });
   const options = page.getByRole('option');
   const button = page.getByRole('button', { name: 'Show choices Tags' });
-  await scrollTo(button);
   await button.click();
   await expect(options.first()).toBeVisible();
   expect(await options.count()).toBeLessThan(40);
@@ -54,7 +53,6 @@ test('a long name is complete in the choices', async ({ page }) => {
   );
   await page.goto('documents/12/details');
   const button = page.getByRole('button', { name: 'Show choices Document type' });
-  await scrollTo(button);
   await button.click();
   const option = page.getByRole('option', { name });
   await expect(option).toBeVisible();
@@ -63,6 +61,41 @@ test('a long name is complete in the choices', async ({ page }) => {
   );
   expect(isCut).toBe(false);
 });
+
+// The press gives the field the focus, and the browser scrolls it into sight. React Aria closes a list when the page
+// around it scrolls.
+for (const edge of ['lower', 'upper'] as const)
+  test(`a field at the ${edge} edge opens its list with the first press`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.goto('documents/12/details');
+    const name = 'Show choices Document type';
+    const button = page.getByRole('button', { name });
+    await expect(button).toBeVisible();
+    for (const hidden of [4, 12, 20]) {
+      const place = await button.evaluate(
+        async (element, { edge, hidden }) => {
+          const box = element.parentElement as HTMLElement;
+          const area = document.querySelector('main') as HTMLElement;
+          const [field, sight] = [box.getBoundingClientRect(), area.getBoundingClientRect()];
+          area.scrollTop +=
+            edge === 'lower' ? field.bottom - sight.bottom - hidden : field.top - sight.top + hidden;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const { left, width, top, bottom } = box.getBoundingClientRect();
+          return { x: left + width - 24, y: edge === 'lower' ? top + 6 : bottom - 6 };
+        },
+        { edge, hidden },
+      );
+      await page.mouse.click(place.x, place.y);
+      const option = page.getByRole('option').first();
+      await expect(option, `${hidden} pixels`).toBeVisible();
+      await page.waitForTimeout(300);
+      await expect(option, `${hidden} pixels`).toBeVisible();
+      // A list still closes when the user scrolls.
+      await page.locator('main').evaluate((area) => area.scrollBy(0, area.scrollTop > 40 ? -30 : 30));
+      await expect(option).toHaveCount(0);
+      await expect(button).toBeVisible();
+    }
+  });
 
 for (const key of ['Enter', 'Tab']) {
   test(`a name that somebody types before the list has arrived counts after it: ${key}`, async ({ page }) => {

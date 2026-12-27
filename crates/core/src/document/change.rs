@@ -11,8 +11,11 @@ use super::tags::{TagInput, Tags};
 use super::{Document, DocumentDetails, Text};
 use crate::history::{NOTHING, UPDATE};
 use crate::live::Event;
-use crate::object::{Change, existing, lock, lock_rows, new_owner, repeated, to_change, written};
+use crate::object::{
+    Change, existing, lock, lock_rows, new_owner, one, repeated, to_change, visible, written,
+};
 use crate::tree::Tree;
+use crate::workflow::run::start_later;
 use crate::{
     Access, Action, Actor, Archive, Date, Error, Found, Kind, Opened, Problems, Reading, Right,
     SharingDetails, SharingInput, Tag, Written, history, label, moves, now, search, sharing,
@@ -80,8 +83,11 @@ impl Opened<'_, Document> {
             if modified_at(&mut connection, id).await? == Some(known) {
                 return Ok(None);
             }
-            let again = written(&mut connection, &reading, id).await?;
-            Ok::<_, Error>(Some(again))
+            // A workflow or another editor can have made the document private while
+            // the files moved. Only the original write may show it one last time.
+            let rows = visible::<Document>(self.actor);
+            let again = one(&mut connection, &reading, id, rows).await?;
+            Ok::<_, Error>(Some(Written::Shown(again)))
         };
         // The change is final, so a problem is no error for the client: somebody
         // has moved the document to the trash, or the database is busy.
@@ -100,6 +106,9 @@ impl Opened<'_, Document> {
         let mut change = self.archive.change(&mut transaction, self.actor);
         let version = reading.details.version;
         change_document(&mut change, id, version, input, sharing).await?;
+        // Also if nothing is different: somebody has saved the document.
+        let this = these(change.connection.system(), &[id]);
+        start_later(change.connection, this).await?;
         Event::documents_changed(change.connection, &[id]).await?;
         let written = written(&mut transaction, reading, id).await?;
         transaction.commit().await?;
@@ -117,6 +126,19 @@ async fn modified_at(connection: &mut Connection, id: i64) -> Result<Option<i64>
         .take();
     let time: Option<(i64,)> = connection.fetch_optional(&time).await?;
     Ok(time.map(|(time,)| time))
+}
+
+/// Changes a document like [`change_document`], in a transaction that has locked no other
+/// document.
+pub(crate) async fn change_whole(
+    change: &mut Change<'_>,
+    id: i64,
+    input: &DocumentInput,
+    sharing: &SharingInput,
+) -> Result<(), Error> {
+    let list = input.custom_fields.iter().flatten();
+    let linked = Linked::in_values(list.map(|(field, value)| (*field, value)));
+    change_document(change, id, None, (input, &linked), sharing).await
 }
 
 /// Changes a document in the transaction of the caller, with all rules. Whoever

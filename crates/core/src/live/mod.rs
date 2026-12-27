@@ -67,6 +67,7 @@ impl Archive {
     /// every other server.
     pub(crate) fn ring(&self) {
         self.live().0.bell.notify_one();
+        self.workflow_bell().notify_one();
     }
 
     /// Removes the events that are old, also the ones from before the start and

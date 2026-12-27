@@ -148,3 +148,35 @@
   justify-content: end;
   text-align: end;
 }
+
+/* On a small phone, the buttons beside a title would leave it room for one word. */
+.stacked .name {
+  grid-column: 2 / -1;
+}
+
+/* All titles in one line. The others are only for screen readers, and need no place of their own. */
+.stacked .column {
+  grid-row: 1;
+}
+
+.stacked .column:not(.check, .name) {
+  grid-column: 2;
+  border: 0;
+}
+
+.stacked .row > .check {
+  grid-row: 1 / span 2;
+}
+
+.stacked .row > .name {
+  grid-row: 1;
+  border-block-end: 0;
+}
+
+.stacked .row > .preview {
+  grid-area: 2 / 2;
+}
+
+.stacked .row > .actions {
+  grid-area: 2 / 3 / auto / -1;
+}

@@ -9,7 +9,7 @@ import {
   subscribeToNotices,
 } from '../notices/store.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
-import { BellIcon, CrossIcon } from '../parts/icons.tsx';
+import { BellIcon, CrossIcon } from '../parts/start-icons.tsx';
 import { When } from '../parts/when.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './bell.module.css';

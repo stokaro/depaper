@@ -1,4 +1,4 @@
-h1:l/oA5aJ6kLZmgwX7+SJ/UPYEOEZWU1yEPY39Hqe2ucA=
+h1:OGpzr+L6mvJIw0Wx0zuXsgwZBXX02Xeu9c5EHbO1C4c=
 0000000001_installation.down.sql h1:8Ak34cQ/ZslTf4dH/pJB8dXjnciySD3rUvOEObcIxuo=
 0000000001_installation.up.sql h1:CUanKjRhc3dbZFzcTinv4T1E3aNBtJLtQ9ozwF4sPAs=
 0000000002_add_archive.down.sql h1:bbIsrCyR75fy1sW59ZBuHFtI8IFiev1D6FzvoNONfFc=
@@ -33,3 +33,5 @@ h1:l/oA5aJ6kLZmgwX7+SJ/UPYEOEZWU1yEPY39Hqe2ucA=
 0000000016_note_the_files_of_mails.up.sql h1:edPVgPfo+Kwy4dtrATmKBR77GIxqTKrU8B2gweYi2vs=
 0000000017_add_character_count.down.sql h1:pgSp8P3fFHYU4hA815UhxMHDkjoy9vkE0a1s4rsca0Q=
 0000000017_add_character_count.up.sql h1:8FISA+X6+kH9tyrc08DkYWr3+HOs4IRJs14kwohRqG8=
+0000000018_add_workflow_events.down.sql h1:JXph2FZgWz6OhAdmtp3QxthzmGBjUIeDlYTmio9le3g=
+0000000018_add_workflow_events.up.sql h1:ntWtBO9qJkIvQYh+uaUhXGFf9ouUlZE3o7Wee+adCTw=

@@ -2,8 +2,8 @@ import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/re
 import { pageAddress, readCookie, signInAddress } from '../address.ts';
 import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { isTemporary } from '../api/failure.ts';
-import { myselfQuery } from '../api/queries.ts';
 import { isShortFailure, report, whenBack } from '../api/server-state.ts';
+import { myselfQuery } from '../api/start-queries.ts';
 import { notify } from '../notices/store.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';

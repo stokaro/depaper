@@ -21,6 +21,7 @@ use crate::history::{self, Entry, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, plain, read_rows, visible};
 use crate::sharing::present;
+use crate::workflow::run::start_later;
 use crate::{
     Access, Actor, Error, Found, Kind, Problems, SharingInput, SharingWay, search, sharing,
 };
@@ -307,6 +308,7 @@ pub(super) async fn change_all(
     let changed: Vec<_> = changed.into_iter().collect();
     let changed = these(change.connection.system(), &changed);
     touch(change.connection, changed.clone()).await?;
+    start_later(change.connection, changed.clone()).await?;
     search::update_later(change.connection, changed).await
 }
 

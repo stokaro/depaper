@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -57,6 +58,30 @@ export const isMissing = (
 
 const ownName = ({ name }: Choice<string | number>): string => name;
 
+/**
+ * Whether the list can come. React Aria closes it as soon as the page around the field scrolls, and a tap on a field
+ * at the edge scrolls the page. So the list waits for the next frame, when the page has heard about that.
+ */
+function useOpenList() {
+  const state = useContext(ComboBoxStateContext);
+  const isOpen = !!state?.isOpen;
+  const [isSettled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => {
+      cancelAnimationFrame(frame);
+      setSettled(false);
+    };
+  }, [isOpen]);
+  return {
+    isOpen: isOpen && isSettled,
+    onOpenChange: (next: boolean) => {
+      if (!next) state?.close();
+    },
+  };
+}
+
 /** Only the visible choices are in the page, because an archive can have thousands of tags. */
 export function Choices<Item extends Choice<string | number>>({
   fullName = ownName,
@@ -74,8 +99,9 @@ export function Choices<Item extends Choice<string | number>>({
   below?: ReactNode;
 }) {
   const { text } = useLanguage();
+  const list = useOpenList();
   return (
-    <Popover className={`${styles.popover} ${styles.below}`}>
+    <Popover {...list} className={`${styles.popover} ${styles.below}`}>
       <Virtualizer layout={ListLayout} layoutOptions={{ estimatedRowHeight: 32, padding: 4 }}>
         <ListBox
           className={styles.choices}
@@ -100,11 +126,11 @@ export function Choices<Item extends Choice<string | number>>({
 }
 
 /**
- * Typing opens the list. After Enter, the field waits for the names. The list would open again then, and hide
- * the rest of the page from a screen reader.
+ * Only typing opens the list. After Enter or Tab, an unresolved name can differ from the selected value.
+ * Opening the list again then would hide the rest of the dialog from a screen reader.
  */
 export const opensWith = (typed: Typed | undefined): 'input' | 'manual' =>
-  typed && !typed.isEntered ? 'input' : 'manual';
+  typed && !typed.isLeft ? 'input' : 'manual';
 
 /** What happens to the typed text with Enter, with Escape, and when the user leaves the field. */
 export function useTyped<Id extends string | number, Item extends Choice<Id>>({
@@ -164,6 +190,16 @@ export function ChoiceInput({
 } & Pick<ChoiceProps<unknown, Choice>, 'typed' | 'onTyped'>) {
   const { text } = useLanguage();
   const state = useContext(ComboBoxStateContext);
+  const box = useRef<HTMLDivElement>(null);
+  const isOpen = !!state?.isOpen;
+  // The pending list can open after Tab has already moved focus to the next field.
+  useLayoutEffect(() => {
+    if (typed?.isLeft && state?.isOpen && !state.isFocused) state.close();
+  }, [state, typed?.isLeft]);
+  // Some browsers scroll to the field only later, and that would close the list.
+  useLayoutEffect(() => {
+    if (isOpen) box.current?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen]);
   const press = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
     if (!typed) {
@@ -182,7 +218,7 @@ export function ChoiceInput({
     else if (focused === state?.value) onTyped(undefined);
   };
   return (
-    <div className={styles.input} onKeyDownCapture={press}>
+    <div ref={box} className={styles.input} onKeyDownCapture={press}>
       <Input />
       {children}
       {!isReadOnly && (

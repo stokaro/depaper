@@ -112,6 +112,9 @@ fn in_clear(value: &Value) -> String {
     format!("clear:{value}")
 }
 
+/// The number of an event or an action that Depaper will not have.
+const UNKNOWN: i32 = 99;
+
 on_every_system! {
     async fn a_workflow_waits_for_what_depaper_does_not_have(database: TestDatabase) {
         let test = with_key(database).await;
@@ -119,15 +122,15 @@ on_every_system! {
             let number = id;
             let id = id.to_string();
             workflow(&test, number, &id, 0, is_enabled).await;
-            // Each of the others has something that waits: an event, or a mail.
-            trigger(&test, number, &id, 0, if number == 2 { 3 } else { 2 }).await;
+            // An old installation can have numbers that nobody knows.
+            trigger(&test, number, &id, 0, if number == 2 { UNKNOWN } else { 2 }).await;
             trigger(&test, number + 10, &id, 1, 1).await;
             action(&test, number, &id, 0).await;
         }
-        trigger(&test, 20, "NULL", 0, 3).await;
+        trigger(&test, 20, "NULL", 0, UNKNOWN).await;
         test.sql("UPDATE depaper_workflow_actions SET kind = 1").await;
         assert_eq!(test.archive.waiting_workflows().await.unwrap(), 1);
-        test.sql("UPDATE depaper_workflow_actions SET kind = 3 WHERE id > 2").await;
+        test.sql(&format!("UPDATE depaper_workflow_actions SET kind = {UNKNOWN} WHERE id > 2")).await;
         assert_eq!(test.archive.waiting_workflows().await.unwrap(), 2);
     }
 

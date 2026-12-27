@@ -4,6 +4,8 @@ import { documentation } from '../address.ts';
 import { may } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { Dialog } from '../parts/dialog.tsx';
+import { LaterDialog } from '../parts/later-dialog.tsx';
+import { Action, ActionLine, MenuOf } from '../parts/menu.tsx';
 import {
   BookIcon,
   KeyboardIcon,
@@ -11,9 +13,7 @@ import {
   PersonIcon,
   SettingsIcon,
   SignOutIcon,
-} from '../parts/icons.tsx';
-import { LaterDialog } from '../parts/later-dialog.tsx';
-import { Action, ActionLine, MenuOf } from '../parts/menu.tsx';
+} from '../parts/start-icons.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './user-menu.module.css';

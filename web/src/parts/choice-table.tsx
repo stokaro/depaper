@@ -39,6 +39,7 @@ export function ChoiceTable<Item extends { id: number }>({
   nameOf,
   selection,
   isFixed = () => false,
+  isStacked = false,
   order,
 }: {
   /** What the table lists. It is read by screen readers. */
@@ -49,17 +50,19 @@ export function ChoiceTable<Item extends { id: number }>({
   selection: Omit<RowSelection, 'choose'>;
   /** The user can do nothing with this row, so nobody can choose it. */
   isFixed?: (item: Item) => boolean;
+  /** The name of a row has a line of its own, and the signs and buttons follow below it. */
+  isStacked?: boolean;
   /** For a table with columns that can be sorted. */
   order?: TableOrder;
 }) {
   const { text } = useLanguage();
   const widths = ['max-content', ...columns.map(({ width }) => width)];
-  const look = (kind: ChoiceColumn<Item>['kind']) =>
-    kind === 'sign' ? styles.preview : kind === 'actions' ? styles.actions : '';
+  const look = ({ kind, isName }: ChoiceColumn<Item>) =>
+    kind === 'sign' ? styles.preview : kind === 'actions' ? styles.actions : isName ? styles.name : '';
   return (
     <Table
       aria-label={label}
-      className={styles.table ?? ''}
+      className={`${styles.table} ${isStacked ? styles.stacked : ''}`}
       style={{ '--columns': widths.join(' ') } as CSSProperties}
       selectionMode="multiple"
       selectedKeys={selection.keys}
@@ -82,7 +85,7 @@ export function ChoiceTable<Item extends { id: number }>({
             id={id}
             isRowHeader={isName}
             allowsSorting={isSortable}
-            className={styles.column ?? ''}
+            className={`${styles.column} ${isName ? styles.name : ''}`}
           >
             {hasNoTitle ? <span className={styles.unseen}>{title}</span> : title}
           </Column>
@@ -94,9 +97,9 @@ export function ChoiceTable<Item extends { id: number }>({
             <Cell className={`${styles.cell} ${styles.check}`}>
               <RowCheck />
             </Cell>
-            {columns.map(({ id, cell, kind }) => (
-              <Cell key={id} className={`${styles.cell} ${look(kind)}`}>
-                {cell(item)}
+            {columns.map((column) => (
+              <Cell key={column.id} className={`${styles.cell} ${look(column)}`}>
+                {column.cell(item)}
               </Cell>
             ))}
           </Row>

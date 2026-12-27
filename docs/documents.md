@@ -93,6 +93,30 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 - `Depaper-File-Mark` is the same without the name for the client, and a download has it too. It tells a client that loads a file in parts whether all of them belong to the same file, see the [additions](api-resources.md#additions-of-depaper).
 - A missing file is 404, and a name that leads out of its folder is 500. Only the log has the name of the file, together with the ID of the document.
 
+### Send documents by mail
+
+`POST /api/documents/email/` sends documents as attachments of one mail. An administrator sets up the [mail server](settings.md#mail) for all users, and `email_enabled` in `/api/ui_settings/` says whether there is one.
+
+| Field | Meaning |
+| --- | --- |
+| `documents` | The IDs, at least one and 100 at most |
+| `addresses` | The mail addresses, with commas between them, 50 at most. All of them get the same mail and see each other. |
+| `subject` | Not empty. Line breaks become spaces. |
+| `message` | Not empty. It leaves as plain text, exactly as it is. |
+| `use_archive_version` | `true` by default. Then each document sends its archive file, or its original if it has none. With `false`, it is always the original. |
+
+- The user needs the right to view documents, and must see each of them. If one is hidden, the answer is 403, and nothing leaves. An unknown document gives 400.
+- It is always the newest version. The attachment has the name of the [download](#files). If two have the same name, the next ones get `_01`, `_02` and so on.
+- The sender is `PAPERLESS_EMAIL_FROM` for everybody, and not the user. So an answer goes there too.
+- The answer 200 comes when the mail server has taken the mail. That can take some time with large files. If the server refuses the mail, if there is none, or if a file is missing, the answer is 500, and the log has the reason. Nothing is sent then.
+- All files of one mail can have up to 100 MiB together. Most mail servers take much less.
+- **Whoever can see a document can send it, to any address.** There is no right of its own for it: the same user can download the document and send it in another way. The [history](#history) of each document says who has sent it, when, and to which addresses.
+- **One user can send to 200 recipients in an hour, in all such mails together.** After that, the answer is 429, and `Retry-After` has the seconds until this mail can leave. So somebody with a stolen account cannot send masses of mails, and the provider does not block the address of the installation. An address counts again in each mail. A request with a mistake does not count.
+- Each send attempt logs the user ID and the numbers of documents and recipients. This entry omits addresses, the subject and the message. A separate delivery error can name a recipient or include the mail server's reply.
+- The mail server of the installation sees each document that leaves this way.
+
+`POST /api/documents/{id}/email/` does the same for one document, without the field `documents`. It exists for old clients.
+
 ### Versions
 
 A document can have several files, for example a scan and later a better scan. Each one is a version. `POST /api/documents/{id}/update_version/` adds one, `PATCH /api/documents/{id}/versions/{version_id}/` changes its label, and `DELETE` at the same address moves it to the [trash](trash.md). The API calls the first file the root version. It has the number of the document, stays as long as the document, and is never replaced.
@@ -319,7 +343,7 @@ A change of a field can change documents:
 
 The documents stay and lose the correspondent, the type, the storage path or the tag. Each one gets an entry in the history and a mark for the index. `modified_at` does not change, as in the reference.
 
-A workflow with the deleted object in a filter is turned off, because without this filter it would act on more documents than before. An action of a workflow loses the object and goes on. The user learns of it with #128. Until then it is a warning in the log.
+A workflow with the deleted object in a filter is turned off, because without this filter it would act on more documents than before. An action of a workflow loses the object and goes on. The log has a warning. The web interface does not say it yet.
 
 ## Suggestions
 
@@ -382,6 +406,8 @@ Whoever changes something that the index has calls `search::update_later`: the f
 The name of a stored file can contain the title, the date, the correspondent, the type, the tags, the custom fields and the storage path. [file-names.md](file-names.md#when-files-get-new-names) says which changes move the files, and in which steps.
 
 Whoever writes a function that changes one of these values calls `moves::mark` in the transaction of the change, and `Archive::follow_names` after the commit. The order for a change is: the database, the files, the workflows, the index, and the live message to the clients. Files come after the commit, because a transaction can be taken back and a move on the disk cannot. No transaction is open while files move, because it would hold up all other writers.
+
+**A function with which a user changes documents also calls `workflow::run::start_later`** in the same transaction, so that the [workflows for changed documents](workflows.md#after-a-change) run. A change by a workflow must not call it, or two workflows could start each other for ever. So it is not a part of `touch`.
 
 The path of a document can change between the moment when a function reads it and the moment when it opens the file. So everything that opens a stored file does it with `Archive::open_version`, which asks the database again and follows the note of a move. `MediaStore::open` alone is wrong for a stored document.
 

@@ -511,12 +511,13 @@ impl Scene<'_> {
         for (name, value) in &step.headers {
             headers.insert(name.clone(), self.names.fill(value)?);
         }
+        let until = self.until(step)?;
         let start = Instant::now();
         loop {
             let answer = self
                 .client
                 .send(method, &address, &headers, self.body(step)?)?;
-            let Some(conditions) = &step.until else {
+            let Some(conditions) = &until else {
                 return Ok(answer);
             };
             let longest = match wait(conditions, &answer)? {
@@ -533,6 +534,15 @@ impl Scene<'_> {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
+    }
+
+    /// The values to wait for, with the IDs of the objects that they name.
+    fn until(&self, step: &Step) -> Result<Option<BTreeMap<String, Vec<Value>>>> {
+        let mut until = step.until.clone();
+        for value in until.iter_mut().flat_map(BTreeMap::values_mut).flatten() {
+            *value = self.names.fill_json(value)?;
+        }
+        Ok(until)
     }
 
     fn body(&self, step: &Step) -> Result<Body> {
@@ -600,12 +610,13 @@ impl Scene<'_> {
     }
 
     fn heard(&mut self, step: &Step, user: &str) -> Result<RawAnswer> {
+        let until = self.until(step)?;
         let live = self
             .live
             .get_mut(user)
             .with_context(|| format!("{user} does not listen"))?;
         let mut last = Vec::new();
-        for (path, wanted) in step.until.iter().flatten() {
+        for (path, wanted) in until.iter().flatten() {
             last.push((path.parse::<Pattern>().map_err(anyhow::Error::msg)?, wanted));
         }
         let wait = if last.is_empty() {

@@ -17,6 +17,7 @@ import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { type Gone, type SectionName, sections } from '../pages/documents.ts';
 import { isOpen, may, pages } from '../pages/table.ts';
+import { AtEnd } from '../parts/at-end.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { useIsLeaving } from '../parts/here.ts';
@@ -192,7 +193,7 @@ export function DocumentPage() {
           <div className={styles.tools} ref={setTools} />
         </header>
         <div className={styles.moves}>
-          <IconButton label={text('close-document')} icon={<CrossIcon />} onPress={close} />
+          <IconButton label={text('close-document')} icon={<CrossIcon />} onPress={() => close()} />
           <IconButton
             label={text('previous-document')}
             icon={<BackIcon />}
@@ -268,6 +269,7 @@ function DocumentView({
   const navigate = useNavigate();
   const isNarrow = useNarrow('laptop');
   const isPhone = useNarrow('phone');
+  const isLow = useNarrow('low');
   const state: unknown = useLocation().state;
   const words = useMemo(() => wordsToMark(filtersFrom(new URLSearchParams(from))), [from]);
   // Somebody else can give the document a tag that is newer than the names on this page. A document without a
@@ -322,6 +324,8 @@ function DocumentView({
   };
   /** The sections beside the form load when they open. The form keeps its entries meanwhile. */
   const isForm = ['details', 'content', 'preview', 'permissions'].includes(section);
+  /** The buttons are below the page, where they stay in sight while the whole page scrolls. */
+  const isAtEnd = isLow && isForm && !(isNarrow && isPreview);
   useKeys(text('keys-document'), [
     mayChange && { key: 'Mod+s', meaning: text('save'), run: () => form.save() },
     mayChange && {
@@ -373,7 +377,7 @@ function DocumentView({
           />
         )}
       </In>
-      <In place={places.buttons}>{!isPhone && buttons}</In>
+      <In place={places.buttons}>{!isPhone && !isAtEnd && buttons}</In>
       <In place={places.messages}>
         {isGone && <Message kind="alarm">{text('document-gone')}</Message>}
         {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}
@@ -381,7 +385,7 @@ function DocumentView({
         {failed.length > 0 && !(form.error instanceof TagsUnknown) && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
-        {(!isPhone || !isForm) && saveMessages}
+        {!(isAtEnd && buttons) && saveMessages}
       </In>
       {/* The form stays in the page while the preview is open, so that no entry is lost. */}
       <div className={styles.side}>
@@ -412,32 +416,28 @@ function DocumentView({
             />
           )}
           <DocumentForm form={form}>
-            {isForm && (
-              <>
-                {section === 'content' ? (
-                  <ContentSection document={document} form={form} names={names} mayChange={mayChange} />
-                ) : (
-                  <DetailsSection
-                    document={document}
-                    form={form}
-                    names={names}
-                    fields={fields}
-                    seenFields={seen}
-                    mayChange={mayChange}
-                    suggestions={suggestions}
-                  />
-                )}
-                {isPhone && buttons && (
-                  <div className={styles.end}>
-                    {saveMessages}
-                    {buttons}
-                  </div>
-                )}
-              </>
+            {isForm && section === 'content' && (
+              <ContentSection document={document} form={form} names={names} mayChange={mayChange} />
+            )}
+            {isForm && section !== 'content' && (
+              <DetailsSection
+                document={document}
+                form={form}
+                names={names}
+                fields={fields}
+                seenFields={seen}
+                mayChange={mayChange}
+                suggestions={suggestions}
+              />
             )}
           </DocumentForm>
         </div>
       </div>
+      {isAtEnd && buttons && (
+        <AtEnd messages={saveMessages} isInert={isLeaving}>
+          {buttons}
+        </AtEnd>
+      )}
       {(!isNarrow || isPreview) && (
         <LaterPart load={loadPreview} document={document} words={words} failedClass={styles.message} />
       )}

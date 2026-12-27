@@ -1,6 +1,6 @@
 import { createBrowserRouter, type LoaderFunctionArgs, type RouteObject, replace } from 'react-router';
 import { basePath } from '../address.ts';
-import { myselfQuery } from '../api/queries.ts';
+import { myselfQuery } from '../api/start-queries.ts';
 import type { LabelKind } from '../attributes/kinds.ts';
 import { Frame } from '../frame/frame.tsx';
 import { notify } from '../notices/store.ts';
@@ -67,6 +67,9 @@ const ready: Record<string, RouteObject> = {
   tasks: {
     lazy: async () => ({ Component: (await import('../tasks/tasks-page.tsx')).TasksPage }),
     shouldRevalidate: withoutFilters,
+  },
+  mail: {
+    lazy: async () => ({ Component: (await import('../mail/mail-page.tsx')).MailPage }),
   },
   usersgroups: {
     lazy: async () => ({ Component: (await import('../accounts/accounts-page.tsx')).AccountsPage }),

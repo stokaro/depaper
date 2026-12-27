@@ -21,10 +21,16 @@
   steps:
     - request: PATCH /api/documents/{document.recipe}/
       json: {correspondent: "{correspondent.finch}", document_type: "{document_type.contract}", storage_path: "{storage_path.archive}", tags: ["{tag.paid}", "{tag.travel}"], archive_serial_number: 4294967295}
-    - {request: "GET /api/documents/{document.recipe}/metadata/", only: [media_filename, archive_media_filename, original_filename]}
+    # A file gets its new name a moment after the answer.
+    - request: GET /api/documents/{document.recipe}/metadata/
+      until: {media_filename: ["archive/2015/Apple cake.txt"]}
+      only: [media_filename, archive_media_filename, original_filename]
     - request: PATCH /api/documents/{document.recipe}/
       json: {correspondent: null, document_type: null, storage_path: null, tags: ["{tag.private}", "{tag.inbox}"], archive_serial_number: null}
-    - {request: "GET /api/documents/{document.recipe}/metadata/", only: [media_filename, archive_media_filename, original_filename]}
+    # The ID has seven digits in the name of a file.
+    - request: GET /api/documents/{document.recipe}/metadata/
+      until: {media_filename: ["000000{document.recipe}.txt", "00000{document.recipe}.txt", "0000{document.recipe}.txt"]}
+      only: [media_filename, archive_media_filename, original_filename]
 - case: replace
   version: 10
   steps:

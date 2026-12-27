@@ -43,6 +43,11 @@
   border-color: var(--alarm);
 }
 
+/* The dots for a stored password go away as soon as somebody wants to type. */
+.secret:focus::placeholder {
+  color: transparent;
+}
+
 .number {
   width: 9rem;
   font-variant-numeric: tabular-nums;

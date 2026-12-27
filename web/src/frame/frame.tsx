@@ -6,10 +6,11 @@ import { useListAddress } from '../documents/display.ts';
 import { useKeysEverywhere } from '../keys/use-keys.ts';
 import { Popups } from '../notices/popups.tsx';
 import { may } from '../pages/table.ts';
+import { EndPlace } from '../parts/at-end.tsx';
 import { IconButton } from '../parts/button.tsx';
-import { CrossIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
 import { useNarrow } from '../parts/media.ts';
+import { CrossIcon } from '../parts/start-icons.tsx';
 import { UnsavedQuestion } from '../parts/unsaved.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { StartFailed } from '../start/start-failed.tsx';
@@ -100,6 +101,7 @@ export function Frame() {
   ]);
   const isLoading = useNavigation().state !== 'idle';
   const content = useRef<HTMLElement>(null);
+  const [end, setEnd] = useState<HTMLElement | null>(null);
   const { pathname, search, key } = useLocation();
   // A bare #content would lead to <base href>, which is another page.
   const contentAddress = useHref({ pathname, search, hash: '#content' });
@@ -139,8 +141,9 @@ export function Frame() {
         {!hasDrawer && <Sidebar onArrange={() => setIsArranging(true)} />}
         <main id="content" ref={content} tabIndex={-1} className={styles.content}>
           <div className={styles.progress} hidden={!isLoading} />
-          {failure ? <StartFailed error={failure} /> : <Outlet />}
+          <EndPlace value={end}>{failure ? <StartFailed error={failure} /> : <Outlet />}</EndPlace>
         </main>
+        <div ref={setEnd} className={styles.end} />
       </div>
       {hasDrawer && (
         <Drawer
@@ -159,7 +162,8 @@ export function Frame() {
         // The menu gives the focus to its button in the next frame. On a slow phone, the dialog is there before.
         onFocusLost={hasDrawer ? () => document.getElementById('menu-button')?.focus() : undefined}
       />
-      {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
+      {/* A lost connection can interrupt the first upload. Its status must work offline. */}
+      {hasUploads && isPanelOpen && <UploadPanel onClose={foldPanel} />}
       <LaterDialog load={loadKeyboard} isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
       <DropArea />
       <Popups />

@@ -336,6 +336,20 @@ pub(crate) async fn lock_account(
     Ok(account.map(|(hash,)| hash))
 }
 
+/// Locks the account of the actor, and returns its ID and the hash of its password. If the account
+/// has another password since the sign-in, or was turned off, this is an error: a new password
+/// takes the account away from everybody who was signed in, and a request that was already on its
+/// way must not take it back.
+pub(crate) async fn lock_own_account(
+    connection: &mut Connection,
+    actor: &Actor,
+) -> Result<(i64, String), Error> {
+    let (user, checked) = actor.account().ok_or(Error::NotFound)?;
+    let current = lock_account(connection, user, LockType::Update).await?;
+    let current = current.filter(|current| current == checked);
+    Ok((user, current.ok_or(Error::SignInEnded)?))
+}
+
 /// Signs the user out everywhere.
 pub(crate) async fn end_all(connection: &mut Connection, user: i64) -> Result<(), Error> {
     let delete = Query::delete()

@@ -19,6 +19,7 @@ mod limit;
 mod names;
 pub mod operations;
 mod path;
+mod post;
 mod recording;
 pub mod reference;
 pub mod replay;
@@ -206,7 +207,8 @@ impl Suite {
     }
 
     /// New passwords for all users of the cases. The user `admin` is
-    /// the one that the server creates at its first start.
+    /// the one that the server creates at its first start, and `mailbox` stands for the
+    /// user of the mail server.
     pub fn passwords(&self) -> Result<Names> {
         let steps: Vec<_> = self
             .all()
@@ -218,7 +220,7 @@ impl Suite {
             .split("{password.")
             .skip(1)
             .filter_map(|text| text.split('}').next())
-            .chain(["admin"])
+            .chain(["admin", "mailbox"])
             .collect();
         let mut names = Names::default();
         for user in users {
@@ -227,6 +229,9 @@ impl Suite {
                 Uuid::new_v4().simple().to_string(),
             )?;
         }
+        // Each server has its own mail server and replaces these.
+        names.insert("mail.host", "mail.invalid")?;
+        names.insert("mail.port", "143")?;
         Ok(names)
     }
 }

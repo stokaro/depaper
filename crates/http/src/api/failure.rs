@@ -12,6 +12,7 @@ use depaper_core::{Problem, Trouble, reasons};
 
 use super::filters::FIELD_QUERY;
 use super::values::JSON;
+use crate::authentication::TOKEN_CHALLENGE;
 use crate::limit::Limit;
 use crate::texts::{self, Text, Texts};
 
@@ -87,6 +88,10 @@ impl From<depaper_core::Error> for Failure {
         match error {
             Error::NotFound => Self::not_found(),
             Error::NoHistory => Self::bad_request(Text::HistoryOff),
+            Error::SignInEnded => Self::NoCredential {
+                challenge: TOKEN_CHALLENGE,
+                detail: Text::CredentialMissing,
+            },
             Error::ChangedMeanwhile => Self::Refused(StatusCode::CONFLICT, Text::ChangedMeanwhile),
             Error::ChoiceMissing => Self::Refused(StatusCode::CONFLICT, Text::ChoiceMissing),
             Error::MoreThanExpected => Self::Refused(StatusCode::CONFLICT, Text::MoreThanExpected),
@@ -202,6 +207,14 @@ fn json_of(status: StatusCode, texts: Texts) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As if the request had come after the new password.
+    #[test]
+    fn a_sign_in_that_has_ended_meanwhile_is_no_credential() {
+        let answer = Failure::from(depaper_core::Error::SignInEnded).into_response();
+        assert_eq!(answer.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(answer.headers()[WWW_AUTHENTICATE], TOKEN_CHALLENGE);
+    }
 
     #[test]
     fn the_reasons_stay_in_their_line() {

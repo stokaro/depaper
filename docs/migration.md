@@ -55,8 +55,6 @@ An update of paperless-ngx was interrupted, or somebody changed the tables. Star
 
 ## Before you begin
 
-**Do your workflows set the owner or the rights of documents after a change?** Then wait: [Depaper runs workflows only for new documents](#workflows), and a changed document could be visible to more people than now.
-
 1. Pause incoming mail and stop sending files to the consumption folder. Wait for the list of tasks to show no running or waiting work. Put files you want to keep out of the consumption folder.
 2. Record the document count as an administrator. Choose a search term and a few documents whose originals and archived files you can check later. Save the original Compose file, environment files, secret, and exact image tag. Protect them like the backup.
 3. Stop the whole Compose project with `docker compose stop`. Stop any other process that can write to the same database or folders. Copy the stopped database volume or SQLite file, data volume, and media volume together. For an external database, stop application writers and use a consistent backup made with that database server's tools.
@@ -222,11 +220,10 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 ## Workflows
 
-**Your workflows come along, and Depaper runs them for new documents.** The triggers "consumption started" and "document added" work, with the actions "assign", "remove" and "move to trash". So a new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
+**Your workflows come along, and Depaper runs them for new documents and after changes.** The triggers "consumption started", "document added" and "document updated" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
 
 These parts do not work yet:
 
-- **"Document updated"** ([#128](https://github.com/stokaro/depaper/issues/128)). **If such a workflow sets the owner or the rights of documents, wait with the change to Depaper.** For example, a workflow can take a document away from a group when somebody gives it the tag `Private`. In Depaper, this document stays visible to the group.
 - Workflows on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206)).
 - Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
 - "Move to trash" for "consumption started". Depaper imports the file.

@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource};
 
 /// Every answer has this text in place of the password.
-const HIDDEN_PASSWORD: &str = "**********";
+pub(super) const HIDDEN_PASSWORD: &str = "**********";
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "User")]
@@ -70,15 +70,11 @@ impl Resource for User {
 
 impl EditableResource for User {
     fn input(fields: &mut Fields<'_>) -> UserInput {
-        let is_hidden = |password: &String| password.chars().all(|character| character == '*');
-        let password = fields.field("password").secret();
         UserInput {
             username: fields.field("username").required().text(150),
             has_any_name: false,
             email: fields.field("email").email_or_empty(),
-            password: password
-                .filter(|password| !is_hidden(password))
-                .map(NewPassword::new),
+            password: new_password(fields),
             first_name: fields.field("first_name").text_or_empty(150),
             last_name: fields.field("last_name").text_or_empty(150),
             joined_at: fields.field("date_joined").time(),
@@ -89,4 +85,11 @@ impl EditableResource for User {
             permissions: fields.field("user_permissions").texts(),
         }
     }
+}
+
+/// Clients send back what they got, so asterisks are no new password.
+pub(super) fn new_password(fields: &mut Fields<'_>) -> Option<NewPassword> {
+    let password = fields.field("password").secret();
+    let password = password.filter(|text| text.chars().any(|character| character != '*'));
+    password.map(NewPassword::new)
 }

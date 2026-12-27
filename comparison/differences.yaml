@@ -25,6 +25,24 @@
   depaper: application/json
   issue: 25
   reason: An error of the API is always JSON.
+- case: accounts/change the profile
+  field: body
+  reference: <page>
+  depaper: {id: [<text>]}
+  issue: 79
+  reason: An error of the API is always JSON, and it names the field.
+- case: accounts/change the profile
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 76
+  reason: An error of the API is always JSON.
+- case: accounts/change the profile
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 79
+  reason: An error of the API is always JSON.
 - case: accounts/change without the permission to view
   field: body.name
   reference: Unseen
@@ -1624,6 +1642,30 @@
   depaper: [<text>]
   issue: 121
   reason: The name of a folder or a keyword has at most 256 characters, like every other text of a rule.
+- case: email/a mail with documents of others
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: email/a mail with documents of others
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: email/a sign-in at a mail server
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: text/plain; charset=utf-8
+  issue: 120
+  reason: The answer is a sentence without markup, and clients show it as it is.
+- case: email/a sign-in at a mail server
+  field: body
+  reference: "<page>"
+  depaper: "<text>"
+  issue: 120
+  reason: The answer is a sentence without markup, and clients show it as it is.
 - case: mail/test of an account*
   field: headers.content-type
   reference: text/html; charset=utf-8

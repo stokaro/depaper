@@ -61,14 +61,28 @@ export function TextInputField({
   );
 }
 
-/** A new password. Nobody can read it here, and the browser does not put an old one into the field. */
-export function SecretField({ label, value, onChange, error, hint }: FieldProps<string>) {
+/**
+ * A new password. Nobody can read it here, and the browser does not put an old one into the field. With `isStored`,
+ * the server has one already, and the empty field shows dots for it.
+ */
+export function SecretField({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  isStored = false,
+}: FieldProps<string> & { isStored?: boolean }) {
   return (
     <TextField className={styles.field} type="password" value={value} onChange={onChange} isInvalid={!!error}>
       <Label className={styles.label}>
         <LabelText>{label}</LabelText>
       </Label>
-      <Input className={styles.input} autoComplete="new-password" />
+      <Input
+        className={`${styles.input} ${styles.secret}`}
+        autoComplete="new-password"
+        {...(isStored && { placeholder: '••••••••••' })}
+      />
       <Notes hint={hint} error={error} />
     </TextField>
   );

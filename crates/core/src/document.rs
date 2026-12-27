@@ -18,6 +18,7 @@ mod opening;
 pub(crate) mod parts;
 pub(crate) mod renewed;
 mod selection;
+mod sending;
 pub(crate) mod stored;
 mod suggestions;
 mod tags;
@@ -29,7 +30,9 @@ use depaper_database::{Connection, FromRow};
 pub use bulk::BulkInput;
 pub use bulk_task::{BulkAction, BulkEdit};
 pub use change::DocumentInput;
-pub(crate) use change::{NumberProblem, move_into_trash, problem_of_number, these, touch};
+pub(crate) use change::{
+    NumberProblem, change_whole, move_into_trash, problem_of_number, these, touch,
+};
 pub(crate) use facts::EndOfRequest;
 pub use facts::{Barcode, FileFacts};
 pub use field_query::{FieldQuery, QueryProblem};

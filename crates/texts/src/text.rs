@@ -286,6 +286,8 @@ texts! {
     "wrong-app-secret" => WrongAppSecret,
     "second-factor-protected" => SecondFactorProtected,
     "name-too-long-for-picture" => NameTooLongForPicture,
+    "link-unknown" => LinkUnknown,
+    "last-way-to-sign-in" => LastWayToSignIn,
 
     // Custom fields.
     "field-name-taken" => FieldNameTaken,
@@ -352,6 +354,15 @@ texts! {
     "stored-file-missing" => StoredFileMissing,
     "stored-file-unreadable" => StoredFileUnreadable,
     "file-part-outside" => FilePartOutside { bytes: u64 },
+
+    // Documents in a mail.
+    "mail-sent" => MailSent,
+    "mail-not-sent" => MailNotSent,
+    "mail-too-large" => MailTooLarge { megabytes: u64 },
+    "no-documents" => NoDocuments,
+    "too-many-for-mail" => TooManyForMail { most: usize },
+    "no-mail-addresses" => NoMailAddresses { address: String },
+    "too-many-mail-addresses" => TooManyMailAddresses { most: usize },
 
     // Uploads.
     "one-file-only" => OneFileOnly,

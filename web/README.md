@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, the log files, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, the mail accounts with their rules, the log files, and the settings of a user.
 
 ## Work on it
 
@@ -192,6 +192,8 @@ Reading again has two ends. The task of the request only makes a task for each d
 - **An answer can come late.** The user can then already type on another page. So everything that opens another page after an answer first asks the function of `useIsHere()` from `src/parts/here.ts`. While another page loads, `useIsLeaving()` makes the fields of the old one inert. The address changes a moment before React draws that, so a form with entries asks `useIsHere()` too before it takes one.
 - **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
 - **Give a text field the focus by yourself only when `hasMouse()` from `src/parts/media.ts` is true.** On a phone, the focus opens a keyboard that covers half of the page. A dialog that only asks for a text is the exception.
+- **The keyboard on the screen of a phone never covers the field with the focus or the button to save.** Chrome and Firefox make the window smaller for it, because `src/frame/visible-area.ts` asks for that. Safari only covers the page. There, the same file sets `--visible-top`, `--visible-height` and `--visible-end`. Whatever has its place at the edge of the window needs them.
+- **`AtEnd` from `src/parts/at-end.tsx` has the buttons that save a page.** They stand in a row of the frame below the page, and not over it. So nothing is behind them, whatever a failed save says there. Do not use `position: sticky` or `scroll-margin` for this: Safari does not use the margin when a field gets the focus.
 - **A dialog with entries has `isForm`.** A click beside it then does nothing, so nobody loses the entries. Escape and "Cancel" still close it. A question and a dialog that saves at once close with the click.
 - **`Dialog` gives the focus back.** Leave this to it: if something else has the focus before React Aria has given it back to a table, the table takes the first button of the cell. And `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed. `LaterPart` gives it from "Try again" to the part.
 
@@ -317,6 +319,20 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **The table is one stop for the Tab key**, and the arrow keys go from box to box. The name of each box has its row and its column. On a phone, there are no columns, and each box has its word beside it.
 - **A new password ends all sessions of the account.** For the own account, the page leads to the sign-in. After a lost answer, nobody can read whether the server has the password, so the dialog sends it again.
 - The code of an app after the password goes away at once, and not with "Save".
+
+### Mail accounts and mail rules
+
+`src/mail/` has the page. `account.ts` and `rule.ts` have what the forms know without a page, and what goes to the server.
+
+- **No password comes from the server.** Its answers have asterisks. The form begins with an empty field, and its dots are only a placeholder. An empty field means that the stored password stays. This holds for every `SecretField` with `isStored`.
+- **A new server, port or encryption needs the password again.** The API wants this too, so that nobody with the right to change an account can send its password to another server.
+- **The test of the connection takes the values of the form** and stores nothing. The words for a failure come from the server. The page adds where a user finds the right values, and takes the result away when a value changes.
+- **Nobody turns on a rule that empties its folder without reading it.** "Delete" says below the choice what goes and what stays. If a rule without a condition deletes or moves mails, a note stands beside "Save", and the switch in the list asks with the same words (`emptyingWords()`). If only the change of somebody else makes it such a rule, the save stops once (`needsLook`). The list shows the action of each rule.
+- **`Deeds` and `useSwitch()` from `src/parts/` are for each list like these:** the buttons of an entry, which are a menu on a phone, and a box that turns an entry on and off at once. The last press counts, also while the server still works on the one before. The box shows the answer of the server until the list is newer, and says when no answer came.
+- **A field that has no effect is not there**, for example the names of files when the rule takes only the mail itself. Its value goes to the server as it was.
+- "Fetch mails now" gets its answer before the mails come. The result is on the page for tasks.
+- **The processed mails ask inside of their dialog** before records go away, in the bar with the buttons. "Delete" then stands where the button was that has opened the question, so `ignoreSecondClick()` drops the second click of a double click.
+- The buttons for Gmail and Outlook come with [#205](https://github.com/stokaro/depaper/issues/205).
 
 ### Log files
 
@@ -466,7 +482,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ## Size
 
-`pnpm build` fails when the interface becomes too large. A dialog loads with `LaterDialog`, a part of a page with `LaterPart`, and a page with `lazy` in the router. **Do not use `lazy` of React.** When its script does not load, everything up to the next error boundary goes away, with the entries of the user, and there is no second try. `pnpm check` refuses it. `LaterPart` shows a message in the place of the part, with a button to try again. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
+`pnpm build` fails when the interface becomes too large. A dialog loads with `LaterDialog`, a part of a page with `LaterPart`, and a page with `lazy` in the router. **Do not use `lazy` of React.** When its script does not load, everything up to the next error boundary goes away, with the entries of the user, and there is no second try. `pnpm check` refuses it. `LaterPart` shows a message in the place of the part, with a button to try again. The start has only the signs of `src/parts/start-icons.tsx` and the questions of `src/api/start-queries.ts`. New ones belong to `icons.tsx` and `queries.ts`, because a file as a whole belongs to the start or not. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
 
 ## Dependencies
 

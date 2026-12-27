@@ -1,6 +1,6 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { serverSettings } from '../dev/trash.ts';
-import { asUser, expect, muchLater, ownUser, test } from './test.ts';
+import { asUser, expect, muchLater, ownUser, showAs, test } from './test.ts';
 
 const token = (page: Page, name: string) =>
   page.evaluate((property) => {
@@ -220,5 +220,40 @@ test.describe('when the server fails', () => {
     await narrow(page).click();
     await expect(page.getByText('Your choice could not be saved.').first()).toBeVisible();
     await expect(narrow(page)).toHaveCount(0);
+  });
+});
+
+test.describe('in the dark', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('the pictures of the list are inverted, and a document that is open is not', async ({ page }) => {
+    const filterOf = (part: Locator) => part.evaluate((element) => getComputedStyle(element).filter);
+    await showAs(page, 'smallCards');
+    await page.goto('documents');
+    const picture = page.locator('[data-document] img').first();
+    await expect(picture).toBeVisible();
+    expect(await filterOf(picture)).toContain('invert(1)');
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect(await filterOf(picture)).toBe('none');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('documents/12/preview');
+    const sheet = page.locator('.page canvas').first();
+    await expect(sheet).toBeVisible();
+    const filters = await sheet.evaluate((element) => {
+      const all = [];
+      for (let one: Element | null = element; one; one = one.parentElement)
+        all.push(getComputedStyle(one).filter);
+      return all;
+    });
+    expect(new Set(filters)).toEqual(new Set(['none']));
+  });
+
+  test('the pictures keep their colors if the user wants it', async ({ page }) => {
+    await asUser(page, { settings: { dark_mode: { thumb_inverted: false } } });
+    await showAs(page, 'smallCards');
+    await page.goto('documents');
+    const picture = page.locator('[data-document] img').first();
+    await expect(picture).toBeVisible();
+    expect(await picture.evaluate((element) => getComputedStyle(element).filter)).toBe('none');
   });
 });

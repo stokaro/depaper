@@ -420,6 +420,8 @@ fields:
   - {on: /api/tasks/, field: "**.result", is: success of an import}
   - {on: /api/tasks/, field: "**.result", is: sentence about a file}
   - {on: /api/tasks/, field: "**.error_message", is: sentence about a file}
+  - {on: /api/documents/email/, field: "**.message", is: words}
+  - {on: "/api/documents/{id}/email/", field: "**.message", is: words}
   - {field: "**.task_type_display", is: words}
   - {field: "**.status_display", is: words}
   - {field: "**.trigger_source_display", is: words}

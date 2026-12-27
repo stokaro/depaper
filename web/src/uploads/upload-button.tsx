@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Button, FileTrigger, VisuallyHidden } from 'react-aria-components';
 import { may } from '../pages/table.ts';
-import { AlarmIcon, UploadIcon } from '../parts/icons.tsx';
+import { AlarmIcon, UploadIcon } from '../parts/start-icons.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { isFinished } from './store.ts';

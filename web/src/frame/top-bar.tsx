@@ -1,7 +1,7 @@
 import { type ReactNode, type Ref, useState } from 'react';
 import { Link } from 'react-router';
 import { IconButton } from '../parts/button.tsx';
-import { MenuIcon } from '../parts/icons.tsx';
+import { MenuIcon } from '../parts/start-icons.tsx';
 import { useAppearance } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { Bell } from './bell.tsx';
