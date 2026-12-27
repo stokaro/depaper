@@ -382,13 +382,14 @@ test.describe('a document', () => {
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   });
 
-  test('closes a clean document after a live deletion', async ({ page, request }) => {
-    const id = ownDocument(16);
+  test('closes a clean document after a live deletion', async ({ page }) => {
+    await ownArchive(page);
+    const id = 101;
     const live = page.waitForEvent('websocket').then((socket) => socket.waitForEvent('framereceived'));
     await page.goto(`documents/${id}/details`);
     await live;
     await expect(title(page)).toBeVisible();
-    expect((await request.delete(`api/documents/${id}/`)).ok()).toBe(true);
+    expect((await page.request.delete(`api/documents/${id}/`)).ok()).toBe(true);
     await expect(page).toHaveURL(/\/documents$/);
     await expect(page.getByRole('alertdialog')).toContainText('This document was deleted');
   });
