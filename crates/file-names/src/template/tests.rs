@@ -80,10 +80,6 @@ const ALL: &[(&str, Function)] = &[
     ("test", |_, given| {
         let args = Args::bind(given, &["value"])?;
         let name = args.need("value")?.as_str();
-        let is_known = |name: &str| {
-            let mut words = COMPARISONS.iter().flat_map(|(names, _)| names.iter());
-            ALL.iter().any(|(known, _)| *known == name) || words.any(|known| *known == name)
-        };
         Ok(name.is_some_and(is_known).into())
     }),
     ("true", |_, given| kind(given, |value| is_bool(value, true))),
@@ -100,6 +96,11 @@ const COMPARISONS: &[(&[&str], &str)] = &[
     (&["gt", ">", "greaterthan"], "=gt"),
     (&["ge", ">="], "=ge"),
 ];
+
+pub(super) fn is_known(name: &str) -> bool {
+    let mut words = COMPARISONS.iter().flat_map(|(names, _)| names.iter());
+    ALL.iter().any(|(known, _)| *known == name) || words.any(|known| *known == name)
+}
 
 pub(super) fn add(engine: &mut Environment) {
     for (name, function) in ALL {

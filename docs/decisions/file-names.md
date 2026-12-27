@@ -21,6 +21,8 @@ A template gives the same name as in paperless-ngx v3.6.3, because people have t
 | Python | a second language and its libraries in the image, only for the names |
 | a parser of our own | much more code, and only the operators need it |
 
+**The texts of workflows** ([#130](https://github.com/stokaro/depaper/issues/130)) use the same language, the same process and the same limits, with [variables of their own](../workflows.md#placeholders). A second crate would have copied most of this one. `crates/file-names/tests/data/workflows.jsonl` has 279 answers of a running v3.6.3: the text that its webhook sent, or that nothing came.
+
 ## Limits
 
 A template is a small program, and everybody who may change a storage path can write one. It must not slow down the server for the others, or end it. Two limits work together.

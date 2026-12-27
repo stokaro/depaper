@@ -110,6 +110,10 @@ pub(super) const ALL: &[(&str, Function)] = &[
     ("wordwrap", wordwrap),
 ];
 
+pub(super) fn is_known(name: &str) -> bool {
+    ALL.iter().any(|(known, _)| *known == name)
+}
+
 pub(super) fn add(engine: &mut Environment) {
     for (name, function) in ALL {
         engine.add_filter(*name, super::plain(*function));

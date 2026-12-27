@@ -28,6 +28,43 @@ An action can have passwords for protected files (`passwords`), and a webhook ca
 - **The database has them only encrypted**, with a key from `PAPERLESS_SECRET_KEY`. After a change of this key, nobody can read them, and everybody gets the asterisks. The log of the start names the workflows. [The record about stored secrets](decisions/stored-secrets.md) has the details and the limits.
 - **Everything else is visible to everybody who sees the workflow**: the address of a webhook, its parameters and its body, and the recipients of a mail. So put a secret for a webhook into a header, and not into the address.
 
+## Placeholders
+
+The title that an action assigns, the subject and the text of a mail, and the body and the values of the parameters of a webhook are templates: `{{ created_year }}-{{ created_month }} {{ correspondent }}`. **The server can check and fill these templates already, and nothing uses it before workflows can be saved ([#127](https://github.com/stokaro/depaper/issues/127)) and run ([#128](https://github.com/stokaro/depaper/issues/128)).** Everything else in an action, such as the recipients, the address and the headers, is plain text.
+
+The language is the one of the [names for files](file-names.md), with the same filters. The variables are others:
+
+| Variable | Value |
+| --- | --- |
+| `correspondent`, `document_type`, `owner_username` | the name, or an empty text |
+| `added` | the time of the import where the server is, for example `2026-03-09T14:05:00.250000+01:00` |
+| `added_year`, `added_year_short`, `added_month`, `added_day` | `2026`, `26`, `03`, `09` |
+| `added_month_name`, `added_month_name_short`, `added_time` | `March`, `Mar`, `14:05` |
+| `created` | the date of the document, for example `2026-03-09` |
+| `created_year` and so on | as for `added`. `created_time` is always `00:00`. |
+| `original_filename` | the name of the file when it came, without its ending |
+| `filename` | the name in the media folder, without its ending |
+| `custom_fields` | the fields of the document. `custom_fields.Total.value` and `custom_fields["Invoice No"].value` have the value, and `type` instead of `value` has the type. |
+| `doc_title`, `doc_id` | the title and the ID |
+| `doc_url` | the address of the document in the web interface |
+
+- **All values are text**, also numbers such as `created_year`. Only the values of custom fields have their own types. `{{ created_year | int + 1 }}` calculates with one.
+- **Names and titles stay as they are.** In a name for a file, `A/B` becomes `A-B`, because it must not be a folder. Here this happens only to the names of custom fields and to the texts in them, as in paperless-ngx v3.6.3.
+- **A variable that does not exist is a mistake**, and so is a custom field that the document does not have. `{{ custom_fields | get_cf_value("Total", "unknown") }}` gives `unknown` then.
+- **A value is never a template.** If somebody uploads a file with the title `{{ doc_url }}`, the title is only this text.
+- **A template sees nothing but these values.** It has the [limits](decisions/file-names.md#limits) of a name for a file, and its text can have 64 KiB.
+- **The month names are English.** `{{ created | localize_date("MMMM", "de_DE") }}` gives `März`.
+
+At the start of an import, the document does not exist yet:
+
+- The date is not known, so `created` and its like are a mistake.
+- A title cannot use `doc_title`, `doc_url` and `doc_id`. In a mail and a webhook, `doc_url` and `doc_id` are empty.
+- `filename` is the same as `original_filename`. A new document has an empty `filename` until its file has its name.
+
+A title at a later event can use `doc_id`, but `doc_title` and `doc_url` are empty there, as in v3.6.3.
+
+Before a title is saved, the server looks for mistakes in its form and for names of variables and filters that do not exist. A title with a custom field is accepted, because each document has others. `{% include %}` and `{% import %}` are refused at once. v3.6.3 accepts them, and the title never works.
+
 ## Who should have the right to change workflows
 
 The server carries out the actions, and not the user who wrote them. An action can give every document another owner, or let somebody see it. **So whoever may change workflows can get every document of the archive.** Give the rights to add and to change workflows and their actions only to people who may see everything.

@@ -1,4 +1,4 @@
-//! File names from the templates of users.
+//! File names from the templates of users, and the texts of their workflows.
 //!
 //! A template such as `{{ created_year }}/{{ title }}` and the data of a
 //! document give a text, and the text gives a name below the folder of the
@@ -10,6 +10,7 @@ mod name;
 mod old;
 mod runner;
 mod template;
+mod workflow;
 
 use serde::{Deserialize, Serialize};
 use template::placeholder::without_marks;
@@ -19,6 +20,7 @@ pub use name::{Refusal, check_length, clean};
 pub use old::modern;
 pub use runner::{Runner, TASK, child_process};
 pub use template::Failure;
+pub use workflow::{DocumentPlaceholders, Placeholders};
 
 /// Whether the template can ask for the text of the document. It is large, so
 /// it is not read for the others.

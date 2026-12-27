@@ -310,7 +310,7 @@ mod tests {
         let mut runner = depaper_file_names::Runner::new("/nowhere/depaper".into());
         let error = Error::TemplateProcess(runner.try_out("{{ title }}").unwrap_err());
         let reasons = crate::causes(&error);
-        let start = "cannot test the template for file names: the process for file names did not \
+        let start = "cannot test the template for file names: the process for templates did not \
                      run: ";
         assert!(reasons.starts_with(start), "{reasons}");
         assert_eq!(reasons.matches("did not run").count(), 1, "{reasons}");

@@ -88,6 +88,18 @@ pub(crate) fn check(source: &str) -> Result<(), Failure> {
     explained(source, || engine::parse(source))
 }
 
+/// Checks the syntax, and whether each variable, filter and test has a name that somebody
+/// knows. A template can still fail for one document, for example if it asks for a custom
+/// field that this document does not have.
+pub(crate) fn check_names(source: &str, variables: &[&str]) -> Result<(), Failure> {
+    let is_variable = |name: &str| variables.contains(&name);
+    let unknown = explained(source, || engine::unknown_names(source, is_variable))?;
+    match unknown.first() {
+        Some(name) => Err(Failure::new(format_args!("`{name}` is unknown"))),
+        None => Ok(()),
+    }
+}
+
 /// The length is checked here, because the engine has a part that calls itself
 /// for each part of the source.
 fn explained<T>(source: &str, work: impl FnOnce() -> Result<T, Error>) -> Result<T, Failure> {
