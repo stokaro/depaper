@@ -33,7 +33,7 @@ These are in `READ`.
 
 ### The crates of Uturis
 
-`uturis-picture` and `uturis-base` at `4a28dfe4` have no such comment. Both are by the owner of Depaper, under the MIT License. Their code comes from ArcForge and from Depaper. [`ORIGINS.md`](https://github.com/stokaro/uturis/blob/main/ORIGINS.md) there has the list. The rules of Depaper about paperless-ngx hold there too, see its [`AGENTS.md`](https://github.com/stokaro/uturis/blob/main/AGENTS.md).
+`uturis-picture` and `uturis-base` at `59f3c6e7` have no such comment. Both are by the owner of Depaper, under the MIT License. Their code comes from ArcForge and from Depaper. [`ORIGINS.md`](https://github.com/stokaro/uturis/blob/main/ORIGINS.md) there has the list. The rules of Depaper about paperless-ngx hold there too, see its [`AGENTS.md`](https://github.com/stokaro/uturis/blob/main/AGENTS.md).
 
 ### The decoder for HEIC pictures
 

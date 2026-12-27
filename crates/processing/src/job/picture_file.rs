@@ -259,14 +259,21 @@ fn add_gaps(not_shown: &[NotShown], height: u32, notes: &mut Vec<String>) -> Res
     let mut is_damaged = false;
     let mut good = height;
     for part in not_shown {
-        let (missing, why, instead) = match part {
-            // A page has 8 bits for each color.
-            NotShown::Depth { .. } => continue,
+        // Without `_`, so that nobody misses a new kind.
+        let (missing, at_least, why, instead) = match part {
             NotShown::Rows {
                 missing,
+                at_least,
                 why,
                 instead,
-            } => (missing, why, instead),
+            } => (missing, *at_least, why, instead),
+            // A page has 8 bits for each color.
+            NotShown::Depth { .. }
+            // These are only in PDF files.
+            | NotShown::Images { .. }
+            | NotShown::Characters { .. }
+            | NotShown::Fonts { .. }
+            | NotShown::Annotations { .. } => continue,
         };
         let reason = match why {
             Gap::EndMissing => "the file ends too early",
@@ -277,7 +284,7 @@ fn add_gaps(not_shown: &[NotShown], height: u32, notes: &mut Vec<String>) -> Res
             continue;
         }
         is_damaged = true;
-        good = good.saturating_sub(missing.unwrap_or(0));
+        good = good.saturating_sub(at_least);
         notes.push(match (missing, instead, why) {
             (Some(rows), Instead::RowAbove, _) => {
                 format!("damaged lines, each shown like the line above it: {rows} of {height}")
@@ -823,6 +830,112 @@ mod tests {
         png.truncate(png.len() - 12);
         let frame = first_frame(&png, &RULES).unwrap();
         assert!(!frame.is_damaged && pixels(&frame) == whole.as_raw());
+    }
+
+    /// A gray JPEG with squares of one color. A mark behind each row of squares lets a decoder
+    /// go on after damage, as many scanners write it.
+    fn jpeg_with_restarts(columns: u16, rows: u16) -> Vec<u8> {
+        let part = |mark: u8, content: &[u8]| {
+            let length = u16::try_from(content.len() + 2).unwrap().to_be_bytes();
+            [&[0xff, mark], &length[..], content].concat()
+        };
+        let [high, low] = (rows * 8).to_be_bytes();
+        let [left, right] = (columns * 8).to_be_bytes();
+        // Twelve codes with 4 bits for the brightness, and one with 1 bit for "no details".
+        let mut brightness = [0; 17];
+        brightness[4] = 12;
+        let mut details = [0; 17];
+        (details[0], details[1]) = (0x10, 1);
+        let mut file = [
+            &b"\xff\xd8"[..],
+            &part(0xdb, &[&[0][..], &[8; 64]].concat()),
+            &part(0xc0, &[8, high, low, left, right, 1, 1, 0x11, 0]),
+            &part(
+                0xc4,
+                &[&brightness[..], &(0..12).collect::<Vec<_>>()].concat(),
+            ),
+            &part(0xc4, &[&details[..], &[0]].concat()),
+            &part(0xdd, &columns.to_be_bytes()),
+            &part(0xda, &[1, 1, 0, 0, 63, 0]),
+        ]
+        .concat();
+        for row in 0..rows {
+            let (mut bits, mut before) = (String::new(), 0_i32);
+            for column in 0..columns {
+                let color = i32::from((row * 7 + column * 29) % 200) - 100;
+                let step = color - before;
+                before = color;
+                let size = u32::BITS - step.unsigned_abs().leading_zeros();
+                let number = if step < 0 {
+                    step + (1 << size) - 1
+                } else {
+                    step
+                };
+                bits += &format!("{size:04b}");
+                if size > 0 {
+                    bits += &format!("{number:0width$b}", width = size as usize);
+                }
+                bits += "0";
+            }
+            while bits.len() % 8 != 0 {
+                bits.push('1');
+            }
+            for byte in bits.as_bytes().chunks(8) {
+                let byte = str::from_utf8(byte).unwrap();
+                file.push(u8::from_str_radix(byte, 2).unwrap());
+                if file.last() == Some(&0xff) {
+                    file.push(0);
+                }
+            }
+            file.extend([0xff, 0xd0 + (row % 8) as u8]);
+        }
+        let last = file.len() - 1;
+        file[last] = 0xd9;
+        file
+    }
+
+    /// The decoder goes on after a wrong byte, so the lines behind it are not lost.
+    #[test]
+    fn a_page_with_a_wrong_byte_and_without_its_end_is_not_almost_empty() {
+        let good = jpeg_with_restarts(40, 125);
+        let whole = first_frame(&good, &RULES).unwrap();
+        assert!(!whole.is_damaged, "{:?}", whole.notes);
+        let mut data = good.clone();
+        let start = data.windows(2).position(|pair| pair == [0xff, 0xda]);
+        // In the third row of the squares.
+        let start = start.unwrap();
+        let mut marks = data[start..].windows(2).enumerate();
+        let second = marks.find(|(_, pair)| *pair == [0xff, 0xd1]).unwrap().0;
+        data[start + second + 6] ^= 0x7f;
+        data.truncate(data.len() * 95 / 100);
+        let frame = first_frame(&data, &RULES).unwrap_or_else(|error| panic!("{error}"));
+        assert!(frame.is_damaged && frame.jpeg.is_none());
+        let same = pixels(&frame).iter().zip(pixels(&whole));
+        let same = same.filter(|(one, other)| one == other).count();
+        let all = pixels(&whole).len();
+        assert!(same > all * 9 / 10, "{same} of {all}: {:?}", frame.notes);
+    }
+
+    /// Nobody knows how many rows of a damaged PNG are right, and only that some are not
+    /// there. An almost empty page would look like a success.
+    #[test]
+    fn a_picture_with_a_tenth_of_its_rows_is_refused() {
+        let gap = |at_least, missing| NotShown::Rows {
+            missing,
+            at_least,
+            why: Gap::Damaged,
+            instead: Instead::White,
+        };
+        for (gaps, is_refused) in [
+            (vec![gap(89, None)], false),
+            (vec![gap(90, None)], true),
+            (vec![gap(90, Some(90))], true),
+            (vec![gap(50, Some(50)), gap(45, None)], true),
+            (vec![gap(0, None)], false),
+        ] {
+            let result = add_gaps(&gaps, 100, &mut Vec::new());
+            assert_eq!(result.is_err(), is_refused, "{gaps:?}");
+        }
     }
 
     /// Its list is in front of the pixels, so it is still there if the end is missing.
