@@ -390,6 +390,25 @@ test('the focus comes back to the button of the menu on a slow phone too', async
   await expect(menu).toBeFocused();
 });
 
+test('the closed menu asks for no numbers, and the open one shows them', async ({ page }) => {
+  await ownArchive(page);
+  const filter_rules = [{ rule_type: 0, value: 'bill' }];
+  const view = await page.request.post('api/saved_views/', { data: { name: 'Bills', filter_rules } });
+  const saved_views = { sidebar_views_visible_ids: [(await view.json()).id] };
+  await page.request.post('api/ui_settings/', { data: { settings: { saved_views } } });
+  let count = 0;
+  page.on('request', (request) => {
+    if (/documents\/counts|status_counts/.test(request.url())) count += 1;
+  });
+  await page.goto('dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(count).toBe(0);
+  await page.getByRole('button', { name: 'Open the navigation' }).tap();
+  await expect(page.getByRole('link', { name: /^Bills\W*\d+\W* documents?$/ })).toBeVisible();
+  await staysInWidth(page);
+});
+
 test('a tap at the edge of a choice begins to type, although buttons are close to it', async ({ page }) => {
   await page.goto('attributes/customfields');
   await page.getByRole('button', { name: 'Payment', exact: true }).tap();

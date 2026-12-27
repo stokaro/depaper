@@ -63,6 +63,20 @@ A database goes on with a statement when the client is gone, and the statement k
 - With filters, the operation can change many documents. So `read_strictly` in `crates/http/src/api/filters.rs` refuses everything that the list ignores: an unknown filter, an empty value, a part of a list that is not a number. A spelling mistake would select documents that the user does not mean. For the same reason, `all` without the field `filters` is an error, and an empty object finds all documents.
 - With a search in the filters, a client also sends the `ordering` of its list in `filters`. With a [threshold](search.md#typing-errors), a list in the order of the scores leaves out weak documents, and a list with another order shows them. Without `ordering`, the selection is the one of the first list, so an operation on a list by date would miss some documents. v3.6.3 leaves them out in both cases.
 
+### The numbers of many lists
+
+`POST /api/documents/counts/` counts the documents of up to 50 lists with one request. Only Depaper has this path. The sidebar shows a number at each saved view, and the server does not know which filters a view stands for: only the client turns its rules into parameters.
+
+```json
+{"filters": [{"tags__id__all": "3"}, {"query": "gas NOT water", "ordering": "-created"}]}
+```
+
+Each entry has the form of `filters` in a selection. The answer has one number for each, in the same order: `{"counts": [8, null]}`.
+
+- **`null` means that the server did not count.** A filter is wrong, the index is not complete, or the time was over. The other lists have their numbers all the same.
+- **The server counts for 5 seconds at most,** one list after the other. So one request never has more than one connection. The database itself ends a count when the time is over. The lists without a search come first, and the ones with a slow filter last.
+- If the time was over, a client can ask again for the lists without a number. As long as each answer has some new numbers, the server has only not reached the others. A list that gets no number alone is too slow, and a client should not ask for it often.
+
 ### Files
 
 `Archive::stored_version` checks the rights and says which file a client gets: the newest version, the one that the client names, or the version whose ID is in the path. The files of an entry in the trash are there for everybody who sees the entry, which is its owner and not a user with a grant.

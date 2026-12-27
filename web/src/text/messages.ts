@@ -29,6 +29,7 @@ export interface Messages {
   'arrange-help': undefined;
   'arrange-views': undefined;
   'arrange-views-help': undefined;
+  'tasks-need-attention': { count: number };
   'version': { version: string | number };
   'tab-title': { page: string | number; archive: string | number };
   'to-dashboard': { archive: string | number };

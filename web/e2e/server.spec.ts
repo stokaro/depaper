@@ -17,6 +17,9 @@ test.use({
   ],
 });
 
+/** The question of the imports. The number at the entry for tasks has another address. */
+const imports = /\/api\/tasks\/\?/;
+
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 
 // A page asks the server after each new connection. It could notice the end of a session before the user saves.
@@ -129,7 +132,7 @@ for (const [name, number, fail] of failures) {
     const asked: string[] = [];
     page.on('request', (request) => asked.push(new URL(request.url()).pathname));
     const times = (path: string) => asked.filter((one) => one.endsWith(path)).length;
-    await page.route('**/api/tasks/**', fail);
+    await page.route(imports, fail);
     await page.goto('documents');
     await expect(documentCount(page)).toHaveText(allDocuments);
     const notice = page.getByText('The state of the imports does not load. Depaper tries again by itself.');
@@ -148,7 +151,7 @@ for (const [name, number, fail] of failures) {
     // Nothing else loads again. The language and the rights of the user come only once too.
     expect(times('/api/tags/')).toBeLessThanOrEqual(1);
     expect(times('/api/ui_settings/')).toBeLessThanOrEqual(1);
-    await page.unroute('**/api/tasks/**');
+    await page.unroute(imports);
     await page.getByRole('button', { name: 'Try now' }).click();
     await expect(notice).toHaveCount(0);
   });
@@ -198,7 +201,7 @@ for (const [name, number, fail] of failures) {
 
 test('an address that names a time is not asked before it', async ({ page }) => {
   const asked: number[] = [];
-  await page.route('**/api/tasks/**', (route) => {
+  await page.route(imports, (route) => {
     asked.push(Date.now());
     return route.fulfill({ status: 504, headers: { 'Retry-After': '6' }, body: 'Gateway timeout' });
   });

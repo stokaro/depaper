@@ -8,7 +8,7 @@ vi.mock('../address.ts', () => ({
 
 import { api, longestSilence } from './client.ts';
 import { isAway } from './failure.ts';
-import { isCalm } from './server-state.ts';
+import { hasLostChange, isCalm } from './server-state.ts';
 
 /** Answers nothing until somebody gives up, as a server behind a broken network. */
 const silent = (request: Request, init?: RequestInit) =>
@@ -55,11 +55,19 @@ it('a question without an answer is a failure after a time, and the clock hears 
   expect(isCalm()).toBe(false);
 });
 
-it('a question that takes its data with POST is a question too', async () => {
-  const question = followed(api.POST('/api/documents/selection_data/', { body: { documents: [1] } }));
-  await vi.advanceTimersByTimeAsync(longestSilence);
-  expect(isAway(question.end)).toBe(true);
-});
+const questions = {
+  selection: () => api.POST('/api/documents/selection_data/', { body: { documents: [1] } }),
+  numbers: () => api.POST('/api/documents/counts/', { body: { filters: [{}] } }),
+};
+
+it.each(Object.entries(questions))(
+  'the question for the %s is no change, although it takes its data with POST',
+  async (_, ask) => {
+    const question = followed(ask());
+    await vi.advanceTimersByTimeAsync(longestSilence);
+    expect(isAway(question.end)).toBe(true);
+  },
+);
 
 it('a change waits for its answer, because nobody could say whether it still arrives', async () => {
   const change = followed(api.PATCH('/api/tags/{id}/', { params: { path: { id: 1 } }, body: { name: 'a' } }));
@@ -75,4 +83,13 @@ it('a page that stops its question is no failure', async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(question.end).toBeInstanceOf(DOMException);
   expect(isCalm()).toBe(true);
+});
+
+// This is the last test, because the end of the session is known to the whole page.
+it('the end of a session has lost a change, and never a question', async () => {
+  vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 }));
+  for (const ask of Object.values(questions)) await ask().catch(() => {});
+  expect(hasLostChange()).toBe(false);
+  await api.PATCH('/api/tags/{id}/', { params: { path: { id: 1 } }, body: { name: 'a' } }).catch(() => {});
+  expect(hasLostChange()).toBe(true);
 });

@@ -7,7 +7,7 @@ import { LanguageFields, type LanguageValues } from '../preferences/language-fie
 import { productColor } from '../preferences/theme.ts';
 import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { Group, Pick, Planned, Switch, VisibleList } from './fields.tsx';
+import { Group, Pick, Switch, VisibleList } from './fields.tsx';
 import styles from './settings-page.module.css';
 import { useForm } from './use-settings-form.ts';
 
@@ -118,7 +118,6 @@ function SavedViews() {
   return (
     <Group title={text('title-saved-views')}>
       <Switch name="saved_views.warn_on_unsaved_change" label={text('views-warn')} />
-      <Planned tasks={[457]} />
       <Switch name="saved_views.sidebar_views_show_count" label={text('views-count')} />
     </Group>
   );

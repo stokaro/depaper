@@ -137,6 +137,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::configuration",
     "Archive::confirm_address",
     "Archive::confirmation",
+    "Archive::count_documents",
     "Archive::count_selection",
     "Archive::count_task_choices",
     "Archive::count_tasks",

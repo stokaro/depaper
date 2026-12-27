@@ -36,7 +36,9 @@ function changes(page: Page): { method: string; path: string; body: unknown }[] 
   page.on('request', (request) => {
     const method = request.method();
     const path = new URL(request.url()).pathname.split('/api/')[1] ?? '';
-    if (method !== 'GET') sent.push({ method, path, body: request.postDataJSON() });
+    // The navigation asks for its numbers with a body too, and changes nothing.
+    if (method !== 'GET' && path !== 'documents/counts/')
+      sent.push({ method, path, body: request.postDataJSON() });
   });
   return sent;
 }
@@ -131,7 +133,10 @@ test('the order in the sidebar waits for "Save" too', async ({ page }) => {
   const [bills, taxes] = [await create(page, 'Bills'), await create(page, 'Taxes')];
   await show(page, { sidebar_views_visible_ids: [1, bills] });
   await page.goto('savedviews');
-  const links = sidebar(page).getByRole('link', { name: /Bills|Papers|Taxes/ });
+  // Without the numbers behind the names.
+  const links = sidebar(page)
+    .getByRole('link', { name: /Bills|Papers|Taxes/ })
+    .locator('[dir=auto]');
   await expect(links).toHaveText(['Bills', first]);
   const rows = page.getByRole('grid', { name: 'Order in the sidebar' }).getByRole('row');
   await expect(rows).toHaveText([/Bills/, /Papers/]);
@@ -325,7 +330,9 @@ test.describe('a view that cannot be saved', () => {
       }
       return isLost ? route.abort() : route.continue();
     });
+    const lost = page.waitForEvent('requestfailed', (request) => request.method() === 'PATCH');
     await save(page).click();
+    await lost;
     await expect(card(page, 'My bills').or(card(page, 'Bills'))).toBeVisible();
     await page.unroute(`**/api/saved_views/${id}/`);
     await expect(async () => {

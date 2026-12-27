@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { loader } from './loader.ts';
+import { loader, seldom } from './loader.ts';
 
 /** Seconds since the start, at which a request began, ended or was canceled. */
 let log: string[];
@@ -103,4 +103,27 @@ test('without a list on the page nothing is asked, and a message still counts la
   soon();
   await wait(10);
   expect(log).toEqual(['begin 1', 'end 1.1', 'begin 5.2', 'end 5.3']);
+});
+
+test('something less important waits longer, also after a load that did not come from a message', async () => {
+  let quietUntil = 0;
+  time = 2;
+  show();
+  const stop = queries.getQueryCache().subscribe(({ query }) => {
+    if (query.state.fetchStatus === 'idle') quietUntil = query.state.dataUpdatedAt + seldom(time * 1000);
+  });
+  await wait(2.5);
+  const { soon } = loader(queries, 'documents', () => quietUntil - Date.now());
+  const messages = async (seconds: number) => {
+    for (let message = 0; message < seconds * 10; message += 1) {
+      soon();
+      await wait(0.1);
+    }
+  };
+  await messages(30);
+  expect(log).toEqual(['begin 0', 'end 2', 'begin 22', 'end 24']);
+  await messages(25);
+  expect(log.slice(4)).toEqual(['begin 44', 'end 46']);
+  stop();
+  expect([seldom(100), seldom(2000)]).toEqual([5000, 20_000]);
 });

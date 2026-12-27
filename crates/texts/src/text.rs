@@ -323,6 +323,7 @@ texts! {
     "permissions-empty" => PermissionsEmpty { name: &'static str },
     "more-than-expected" => MoreThanExpected,
     "expected-only-deleted" => ExpectedOnlyDeleted,
+    "too-many-lists" => TooManyLists { most: usize },
     "excluded-without-all" => ExcludedWithoutAll,
     "expected-without-all" => ExpectedWithoutAll,
     "other-count" => OtherCount { expected: i64, found: i64 },

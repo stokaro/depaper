@@ -31,6 +31,11 @@ arrange = Navigation anpassen
 arrange-help = Jede Änderung gilt sofort, in jedem Browser, den Sie benutzen.
 arrange-views = Reihenfolge der gespeicherten Ansichten
 arrange-views-help = Ziehen Sie eine Ansicht an eine andere Stelle, oder nehmen Sie die beiden Schaltflächen daneben.
+tasks-need-attention =
+    { $count ->
+        [one] { $count } braucht Aufmerksamkeit
+       *[other] { $count } brauchen Aufmerksamkeit
+    }
 version = Version { $version }
 tab-title = { $page } – { $archive }
 to-dashboard = { $archive }, zur Übersicht

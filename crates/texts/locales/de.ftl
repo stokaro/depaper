@@ -405,6 +405,7 @@ permissions-empty = `{ $name }` ist leer. Lassen Sie es weg, oder nennen Sie, we
 more-than-expected = Es würde auch ein Objekt gelöscht, das nicht in `expected_ids` steht, zum Beispiel ein Schlagwort, das inzwischen unter einem von diesen liegt. Es wurde nichts gelöscht.
 # `delete` is the name of an operation.
 expected-only-deleted = Das gibt es nur für die Operation `delete`.
+too-many-lists = Eine Anfrage kann die Dokumente von { $most } Listen zählen.
 excluded-without-all = `excluded_documents` funktioniert nur zusammen mit `all`.
 expected-without-all = `expected_count` funktioniert nur zusammen mit `all`.
 other-count =

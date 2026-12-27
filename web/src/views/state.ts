@@ -37,7 +37,10 @@ const usualColumns: readonly string[] = fieldIds.filter((id) => id !== 'added');
 const listIn = (value: string | null) => (value ? value.split(',') : []);
 
 /** The state of the view in the form of a list address, as the server has it. */
-export function savedAddress(view: View): URLSearchParams {
+export function savedAddress(
+  view: Pick<View, 'id' | 'filter_rules' | 'sort_field' | 'sort_reverse'> &
+    Partial<Pick<View, 'display_mode' | 'display_fields'>>,
+): URLSearchParams {
   const { id, filter_rules, sort_field, sort_reverse, display_mode, display_fields } = view;
   return new URLSearchParams({
     ...readRules(filter_rules).filters,

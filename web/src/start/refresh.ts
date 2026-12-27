@@ -1,7 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Document } from '../api/client.ts';
 import type { LiveMessage } from '../api/live.ts';
-import { documentQuery, trash } from '../api/queries.ts';
+import { documentQuery, tasks, trash } from '../api/queries.ts';
+import { progressFrom } from '../uploads/progress.ts';
+import { numbersChanged, untilNumbers, viewNumbers } from '../views/use-numbers.ts';
 import type { Live } from './live.ts';
 import { loader } from './loader.ts';
 
@@ -16,6 +18,12 @@ function changedDocument({ type, data }: LiveMessage): { id: number; modified: n
 export function startRefresh(queries: QueryClient, live: Live): { lists: () => void } {
   const lists = loader(queries, 'documents');
   const trashed = loader(queries, trash);
+  const numbers = loader(queries, viewNumbers, untilNumbers);
+  const taskCounts = loader(queries, tasks);
+  const countAgain = () => {
+    numbersChanged();
+    numbers.soon();
+  };
   let wasOpen = false;
   live.listen({
     onMessage: (message) => {
@@ -25,9 +33,14 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
         lists.now();
         queries.invalidateQueries({ queryKey: ['document'] });
       }
+      const step = progressFrom(message);
+      // No other message says something about a task.
+      if (type === 'bulk_operation_status' || step?.progress.isEnd) taskCounts.soon();
+      if (step?.hasDocument) countAgain();
       if (type !== 'documents_deleted' && type !== 'document_updated') return;
       lists.soon();
       trashed.soon();
+      countAgain();
       const changed = changedDocument(message);
       if (!changed) return;
       const { queryKey } = documentQuery(changed.id);
@@ -39,6 +52,8 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
       if (isOpen && wasOpen) {
         lists.soon();
         trashed.soon();
+        countAgain();
+        taskCounts.soon();
         queries.invalidateQueries({ queryKey: ['document'] });
       }
       wasOpen ||= isOpen;

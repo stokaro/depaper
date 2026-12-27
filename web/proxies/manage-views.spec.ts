@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { Archive, button } from './archive.ts';
-import { signIn } from './users.ts';
+import { headersOf, signIn } from './users.ts';
 
 /** The page with all saved views, with the real server. The tests of `e2e` have the details. */
 const base = 'http://localhost:9480';
@@ -9,6 +9,9 @@ const more = ['view', 'add', 'change', 'delete'].map((action) => `${action}_save
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const saved = (page: Page) => page.getByText('Saved.', { exact: true });
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' });
+/** The names of the own views in the navigation, without their numbers. */
+const namesOf = (page: Page, own: string) =>
+  sidebar(page).getByRole('link', { name: own }).locator('[dir=auto]');
 
 test('several views change together, and only what the user has changed', async ({ page, request }) => {
   const archive = await Archive.open(page, request, base, more);
@@ -42,10 +45,7 @@ test('several views change together, and only what the user has changed', async 
   expect(byId(taxes).display_fields.toSorted()).toEqual(['pagecount', 'title']);
   // The order is there after a reload too, so the server has it.
   await page.reload();
-  await expect(sidebar(page).getByRole('link', { name: own })).toHaveText([
-    `Taxes ${own}`,
-    `My bills ${own}`,
-  ]);
+  await expect(namesOf(page, own)).toHaveText([`Taxes ${own}`, `My bills ${own}`]);
 });
 
 test('a refused view does not stop the others, and a deleted one is gone for everybody', async ({
@@ -134,7 +134,7 @@ test('the places from another device stay, and a deleted view does not come back
   await button(page, 'Save').click();
   await expect(saved(page)).toBeVisible();
   await page.reload();
-  await expect(sidebar(page).getByRole('link', { name: own })).toHaveText([`Rent ${own}`, `Taxes ${own}`]);
+  await expect(namesOf(page, own)).toHaveText([`Rent ${own}`, `Taxes ${own}`]);
   const settings = await page.evaluate(
     async (address) => (await fetch(address)).json(),
     `${base}/api/ui_settings/`,
@@ -170,7 +170,7 @@ test('what the user arranges in the navigation is there in another browser', asy
   await dialog.getByText('Mail', { exact: true }).click();
   await button(page, 'Close').click();
   const order = [`Taxes ${own}`, `Bills ${own}`, `Rent ${own}`];
-  await expect(sidebar(page).getByRole('link', { name: own })).toHaveText(order);
+  await expect(namesOf(page, own)).toHaveText(order);
   await expect(sidebar(page).getByText(/^Version \W*\d+\.\d+\.\d+/)).toBeVisible();
 
   const other = await (await browser.newContext()).newPage();
@@ -179,10 +179,60 @@ test('what the user arranges in the navigation is there in another browser', asy
     await other.goto(`${base}/dashboard`);
     if (await other.getByRole('textbox', { name: /user name/i }).isVisible())
       await signIn(other, archive.user);
-    await expect(sidebar(other).getByRole('link', { name: own })).toHaveText(order, { timeout: 2000 });
+    await expect(namesOf(other, own)).toHaveText(order, { timeout: 2000 });
     await expect(sidebar(other).getByRole('link', { name: 'Mail' })).toHaveCount(0, { timeout: 2000 });
   }).toPass();
   await other.goto(`${base}/mail`);
   await expect(other.getByRole('heading', { name: 'Mail', level: 1 })).toBeVisible();
   await other.context().close();
+});
+
+test('the numbers in the navigation follow the documents and the failed tasks', async ({ page, request }) => {
+  // The page asks seldom, and the test waits for four answers.
+  test.setTimeout(90_000);
+  const archive = await Archive.open(page, request, base, [...more, 'change_paperlesstask']);
+  const own = randomBytes(4).toString('hex');
+  const view = (name: string, rule_type: number, value: string) =>
+    archive.create('saved_views', { name: `${name} ${own}`, filter_rules: [{ rule_type, value }] });
+  // The title, all words anywhere, and a tag that nobody has.
+  await view('Title', 0, `bill ${own}`);
+  await view('Words', 49, `copper ${own}`);
+  await view('Tag', 6, String(await archive.createTag(`Unused ${own}`)));
+  await archive.import(`bill ${own} one.txt`, `copper ${own}\n`);
+  await page.goto(`${base}/savedviews`);
+  for (const name of ['Title', 'Words', 'Tag'])
+    await card(page, `${name} ${own}`)
+      .getByRole('checkbox', { name: 'Show it in the sidebar' })
+      .press('Space');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  const entry = (name: string, count: number) =>
+    sidebar(page).getByRole('link', { name: new RegExp(`^${name} ${own}\\W*${count}\\W* documents?$`) });
+  await expect(entry('Title', 1)).toBeVisible();
+  await expect(entry('Words', 1)).toBeVisible();
+  await expect(entry('Tag', 0)).toBeVisible();
+  const second = await archive.import(`bill ${own} two.txt`, `nothing special ${own}\n`);
+  await expect(entry('Title', 2)).toBeVisible({ timeout: 15_000 });
+  await expect(entry('Words', 1)).toBeVisible();
+  await archive.remove(second);
+  // The page waits at least five seconds after its last question.
+  await expect(entry('Title', 1)).toBeVisible({ timeout: 15_000 });
+
+  const headers = headersOf(archive.user);
+  // The begin of the file is right, so the server takes it, and finds out later that it is broken.
+  const buffer = Buffer.from(`%PDF-1.7\n${own}\n`);
+  const document = { name: `${own}.pdf`, mimeType: 'application/pdf', buffer };
+  const upload = await request.post(`${base}/api/documents/post_document/`, {
+    headers,
+    multipart: { document },
+  });
+  expect(upload.status()).toBe(200);
+  const failed = sidebar(page).getByRole('link', { name: /^Tasks.*1\W* needs attention$/ });
+  await expect(failed).toBeVisible({ timeout: 15_000 });
+  const [task] = await archive.list('tasks', `task_id=${await upload.json()}`);
+  const seen = await request.post(`${base}/api/tasks/acknowledge/`, { headers, data: { tasks: [task.id] } });
+  expect(seen.ok()).toBe(true);
+  // No message tells of this, but the next import does.
+  await archive.import(`another ${own}.txt`, `another one ${own}\n`);
+  await expect(failed).toHaveCount(0, { timeout: 15_000 });
 });

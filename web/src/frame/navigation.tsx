@@ -16,7 +16,9 @@ import { useSaveOnTheSide } from '../preferences/save.ts';
 import { useApp, useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
+import { useFormats } from '../text/use-formats.ts';
 import { useShownViews } from '../views/shown-views.ts';
+import { useTasksNumber, useViewNumbers } from '../views/use-numbers.ts';
 import { ViewPicture } from '../views/view-picture.tsx';
 import styles from './navigation.module.css';
 
@@ -26,19 +28,53 @@ interface EntryProps {
   narrow: boolean;
   /** The entry is not marked while one of its parts is the current page. */
   end?: boolean;
+  /** How many things there need somebody. */
+  attention?: number;
 }
 
-function Entry({ page, address, narrow, end = false }: EntryProps) {
+/** More than this is only "many" beside a sign. */
+const mostInNarrow = 999;
+
+/** A number at the end of an entry, or at its sign in the narrow form. The words are for screen readers. */
+function Count({
+  count,
+  words,
+  narrow,
+  isMarked = false,
+}: {
+  count: number;
+  words: string;
+  narrow: boolean;
+  isMarked?: boolean;
+}) {
+  const { number } = useFormats();
+  const shown = narrow && count > mostInNarrow ? `${number(mostInNarrow)}+` : number(count);
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className={`${narrow ? styles.badge : styles.count} ${isMarked ? styles.marked : ''}`}
+      >
+        {shown}
+      </span>
+      <span className={styles.unseen}>{`, ${words}`}</span>
+    </>
+  );
+}
+
+function Entry({ page, address, narrow, end = false, attention = 0 }: EntryProps) {
   const { text } = useLanguage();
   const name = text(page.name);
   const Icon = page.icon;
+  const words = attention > 0 && text('tasks-need-attention', { count: attention });
   return (
-    <Hint text={name} placement="end" isOff={!narrow}>
+    <Hint text={words ? `${name}, ${words}` : name} placement="end" isOff={!narrow}>
       <Focusable>
         <NavLink to={address} end={end} className={styles.entry ?? ''}>
           {Icon && <Icon />}
           <span className={narrow ? styles.unseen : styles.label}>{name}</span>
           {page.planned && <span className={narrow ? styles.unseen : styles.planned}>{text('planned')}</span>}
+          {words && <Count count={attention} words={words} narrow={narrow} isMarked />}
         </NavLink>
       </Focusable>
     </Hint>
@@ -109,27 +145,36 @@ function Group({
   );
 }
 
-/** The saved views that the user has put here. #457 adds their numbers. */
+/** The saved views that the user has put here, with the number of their documents. */
 function Views({ narrow }: { narrow: boolean }) {
   const { text } = useLanguage();
   const views = useShownViews('sidebar');
+  const numbers = useViewNumbers(views);
+  const isCounted = usePreference('saved_views.sidebar_views_show_count');
   if (!views.length) return null;
   return (
     <Group heading={text('title-saved-views')} narrow={narrow}>
-      {views.map(({ id, name, icon }) => (
-        <li key={id}>
-          <Hint text={name} placement="end" isOff={!narrow}>
-            <Focusable>
-              <NavLink to={`/view/${id}`} className={styles.entry ?? ''}>
-                <ViewPicture name={icon} />
-                <span className={narrow ? styles.unseen : styles.label} dir="auto">
-                  {name}
-                </span>
-              </NavLink>
-            </Focusable>
-          </Hint>
-        </li>
-      ))}
+      {views.map(({ id, name, icon }) => {
+        const { [id]: count } = numbers;
+        const words = count === undefined ? '' : text('document-count', { count });
+        return (
+          <li key={id}>
+            <Hint text={words ? `${name}, ${words}` : name} placement="end" isOff={!narrow}>
+              <Focusable>
+                <NavLink to={`/view/${id}`} className={styles.entry ?? ''}>
+                  <ViewPicture name={icon} />
+                  <span className={narrow ? styles.unseen : styles.label} dir="auto">
+                    {name}
+                  </span>
+                  {count !== undefined && <Count count={count} words={words} narrow={narrow} />}
+                  {/* The name keeps its lines when the number comes. */}
+                  {isCounted && count === undefined && !narrow && <span className={styles.count} />}
+                </NavLink>
+              </Focusable>
+            </Hint>
+          </li>
+        );
+      })}
     </Group>
   );
 }
@@ -140,6 +185,7 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const myself = useMyself();
   const hidden = usePreference('sidebar.hidden_items');
   const list = useListAddress();
+  const attention = useTasksNumber();
   const { depaper_version: version } = myself.settings;
   const visible = pages.filter(
     (page) => isOpen(page, myself) && !(page.hides && hidden.includes(page.hides)),
@@ -166,6 +212,7 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
                       page={page}
                       address={page.path === 'documents' ? list : `/${page.path}`}
                       narrow={narrow}
+                      {...(page.path === 'tasks' && { attention })}
                     />
                   )}
                 </li>

@@ -897,15 +897,7 @@ async fn list<T: Object>(
         let on_top = connection.system().id_in_set(T::KIND.column("id"), &ids);
         all = visible::<T>(actor).and_where(on_top).take();
     }
-    let count = Query::select()
-        .expr_as(Expr::col(Alias::new("id")).count(), Alias::new("count"))
-        .from_subquery(
-            all.clone().expr(T::KIND.column("id")).take(),
-            Alias::new("found"),
-        )
-        .take();
-    let (count,): (i64,) = connection.fetch_one(&count).await?;
-    let count = count.unsigned_abs();
+    let count = count::<T>(connection, all.clone()).await?;
     let (page, last_page) = selection.page.of(count, selection.page_size)?;
 
     let mut count_with_descendants = None;
@@ -973,6 +965,19 @@ pub(crate) async fn filtered<T: Object>(
         rows.cond_where((filter.rule)(actor, connection).await?);
     }
     Ok(rows)
+}
+
+/// The number of the rows, which have no columns yet.
+pub(crate) async fn count<T: Object>(
+    connection: &mut Connection,
+    mut rows: SelectStatement,
+) -> Result<u64, Error> {
+    let count = Query::select()
+        .expr_as(Expr::col(Alias::new("id")).count(), Alias::new("count"))
+        .from_subquery(rows.expr(T::KIND.column("id")).take(), Alias::new("found"))
+        .take();
+    let (count,): (i64,) = connection.fetch_one(&count).await?;
+    Ok(count.unsigned_abs())
 }
 
 /// An object without the parts that a reader has to ask for.

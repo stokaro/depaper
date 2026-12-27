@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
   type SyntheticEvent,
@@ -27,6 +27,7 @@ import { tagsBelow } from '../parts/tag-tree.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
+import { tellNumber } from '../views/count-views.ts';
 import { GoneEntries } from '../views/gone-entries.tsx';
 import type { View } from '../views/state.ts';
 import { type ListPlace, usePlainPlace } from '../views/use-place.ts';
@@ -71,10 +72,10 @@ import {
 } from './list-address.ts';
 import styles from './list-page.module.css';
 import { type Names, useNames } from './names.ts';
+import { useOldDay } from './old-day.ts';
 import { forgetOpened, lastOpened, noteScroll, restoreScroll } from './place.ts';
 import { isChosen } from './selection/selection.ts';
 import { useHasChoice, useSelection } from './selection/use-selection.ts';
-import { useOldDay } from './server-day.ts';
 import { useCustomFields } from './use-custom-fields.ts';
 
 /** A list with more documents than this has the pages at its end too. */
@@ -140,6 +141,18 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
   useEffect(() => {
     if (old !== undefined && !isStill) void refetch();
   }, [old, isStill, refetch]);
+  const queries = useQueryClient();
+  const saved = shown && !shown.isChanged ? shown.view : undefined;
+  const { isFetching } = list;
+  const askedAt = useRef(0);
+  useEffect(() => {
+    if (isFetching) askedAt.current = Date.now();
+  }, [isFetching]);
+  // Also the same number tells something: it is still right.
+  const found = isFetching || list.isPlaceholderData || error ? undefined : data?.count;
+  useEffect(() => {
+    if (saved && found !== undefined) tellNumber(queries, saved, found, askedAt.current);
+  }, [queries, saved, found]);
   const documents = data?.results;
   const { names, failed: failedNames } = useNames(documents, list.dataUpdatedAt);
   const { fields, failed: failedFields } = useCustomFields(custom.length > 0, documents, list.dataUpdatedAt);

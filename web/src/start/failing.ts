@@ -5,6 +5,12 @@ import { isJustNow, setFailing } from '../api/server-state.ts';
 const hasFailed = ({ state: { error } }: Query): boolean => canPass(error);
 
 /**
+ * For the `meta` of a query that nobody misses, such as a number in the navigation. When it fails, it is asked for
+ * again together with the others, but the page does not say that something is missing.
+ */
+export const unnoticed = { isUnnoticed: true };
+
+/**
  * Tells the frame which queries of the open page have no answer. When the user leaves a page or changes a
  * filter, the old query loses its last observer. Nobody asks for it any more, so it does not count. The same is
  * true for a query that is not in the cache any more.
@@ -15,7 +21,7 @@ export function watchQueries(queries: QueryClient): void {
     if (event.type === 'removed' || !query.isActive()) return setFailing(query);
     // Without data, a query forgets its error as soon as it is asked again. So only the end of a question counts.
     if (event.type !== 'updated' || !['error', 'success'].includes(event.action.type)) return;
-    setFailing(query, hasFailed(query) ? 'page' : undefined);
+    setFailing(query, hasFailed(query) ? (query.meta?.isUnnoticed ? 'quiet' : 'page') : undefined);
   });
 }
 
