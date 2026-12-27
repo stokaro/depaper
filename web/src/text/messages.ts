@@ -1412,6 +1412,7 @@ export interface Messages {
   'mail-password': undefined;
   'mail-password-hint': undefined;
   'mail-password-stored': undefined;
+  'mail-check-destination': undefined;
   'mail-password-again': undefined;
   'mail-password-missing': undefined;
   'mail-token-field': undefined;

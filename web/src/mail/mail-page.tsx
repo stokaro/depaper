@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { RequestError } from '../api/client.ts';
 import { isAway } from '../api/failure.ts';
 import { detailsOf } from '../attributes/kinds.ts';
@@ -41,8 +41,9 @@ import {
   type MailRule,
   mailAccountsQuery,
   mailRulesQuery,
+  readMailRule,
 } from './requests.ts';
-import { actions, emptiesFolder, type MailAction, type RuleFields, ruleFieldsOf } from './rule.ts';
+import { actions, emptyingOf, type MailAction, type RuleFields, ruleFieldsOf } from './rule.ts';
 import { actionNames, emptyingWords } from './words.ts';
 
 const loadAccountDialog = async () => (await import('./account-dialog.tsx')).MailAccountDialog;
@@ -238,7 +239,7 @@ function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] 
           </>
         )}
         {/* The server deletes all of them, and says nothing about the ones that this user cannot see. */}
-        {!myself.user.is_superuser && (
+        {(!myself.user.is_superuser || !rules) && (
           <p>{text(itsRules.length ? 'mail-account-ask-others' : 'mail-account-ask-all')}</p>
         )}
         <p>{text('mail-account-ask-documents')}</p>
@@ -256,17 +257,27 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
   const sharing = useOpen<MailRule>();
   const asking = useOpen<MailRule>();
   const looking = useOpen<MailRule>();
+  const daring = useOpen<MailRule>();
+  const confirmed = useRef<MailRule | undefined>(undefined);
+  const scope = (rule: MailRule) => emptyingOf({ ...ruleFieldsOf(rule), enabled: true });
   const turning = useSwitch({
-    change: changeRule,
+    change: async (id, enabled) => {
+      if (enabled) {
+        const seen = confirmed.current;
+        confirmed.current = undefined;
+        // The list can be old, and the rule can change again while the question is open.
+        const current = await readMailRule(id);
+        const effect = scope(current);
+        if (effect !== 'nothing' && (seen?.id !== id || scope(seen) !== effect)) {
+          daring.open(current);
+          return { enabled: current.enabled };
+        }
+      }
+      return changeRule(id, enabled);
+    },
     loadAgain: loadMailAgain,
     updatedAt: list.dataUpdatedAt,
   });
-  /** A rule that takes everything out of its folder. The question has the words of the dialog. */
-  const daring = useOpen<MailRule>();
-  const turn = (rule: MailRule, isOn: boolean) => {
-    if (isOn && emptiesFolder(ruleFieldsOf(rule))) daring.open(rule);
-    else turning.turn(rule, isOn);
-  };
   const actionOf = ({ action }: MailRule) => (
     <span className={action === actions.delete ? styles.alarm : undefined}>
       {text(actionNames[action as MailAction])}
@@ -373,7 +384,10 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
                         <LooseCheck
                           label={text('mail-turn-on', { name: rule.name })}
                           value={turning.isOn(rule)}
-                          onChange={(isOn) => turn(rule, isOn)}
+                          onChange={(isOn) => {
+                            confirmed.current = undefined;
+                            turning.turn(rule, isOn);
+                          }}
                           isDisabled={!mayChange || !rule.user_access?.change}
                         />
                       </span>
@@ -416,10 +430,12 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
         onClose={daring.close}
         onConfirm={() => {
           daring.close();
+          confirmed.current = daring.item;
           if (daring.item) turning.turn(daring.item, true);
         }}
       >
         <p>{text('mail-turn-on-name', { name: daring.item?.name ?? '' })}</p>
+        {daring.item && <p>{accountOf(daring.item)}</p>}
         <Message kind="alarm">{daring.item && emptyingWords(text, ruleFieldsOf(daring.item))}</Message>
         <p>{text('mail-turn-on-soon')}</p>
       </RemovalQuestion>

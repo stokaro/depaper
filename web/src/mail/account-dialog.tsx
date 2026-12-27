@@ -16,6 +16,7 @@ import {
   type AccountFields,
   accountChange,
   accountFieldsOf,
+  changedDestination,
   firstAccount,
   needsPassword,
   portAfter,
@@ -41,6 +42,7 @@ const accounts: RecordKind<AccountFields, MailAccount> = {
   change: (id, changes) => changeMailAccount(id, accountChange(changes)),
   texts: ['name', 'imap_server', 'username', 'character_set'],
   secret: 'password',
+  needsLook: changedDestination,
   loadAgain: loadMailAgain,
 };
 
@@ -102,6 +104,8 @@ function OpenDialog({ id, onClose }: Props) {
     <AccountDialogFrame
       title={isNew ? text('new-mail-account') : text('edit-mail-account')}
       form={form}
+      note={form.needsLook ? text('mail-check-destination') : undefined}
+      isNoteAlarm
       isEmpty={hasNoLogin || !values?.name.trim()}
       fields={Object.keys(fieldNames)}
       isIncomplete={hasNoPort || wantsPassword}

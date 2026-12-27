@@ -2198,6 +2198,7 @@ mail-user-hint = Bei den meisten Anbietern ist das die ganze Mailadresse.
 mail-password = Passwort
 mail-password-hint = Manche Anbieter verlangen ein Passwort, das Sie nur für Depaper anlegen.
 mail-password-stored = Depaper hat ein Passwort. Lassen Sie das Feld leer, um es zu behalten.
+mail-check-destination = Der Mailserver, der Port oder die Verschlüsselung hat sich geändert. Prüfen Sie vor dem erneuten Speichern, wohin Ihr Passwort gesendet wird.
 mail-password-again = Das gespeicherte Passwort gehört zum alten Server, Port oder zur alten Verschlüsselung. Geben Sie es noch einmal ein, damit es nur an einen Server geht, den Sie meinen.
 mail-password-missing = Geben Sie das Passwort ein.
 mail-token-field = Zugriffstoken

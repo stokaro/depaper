@@ -113,6 +113,18 @@ test.describe('a mail account', () => {
     expect(requests.at(-1)?.data).toEqual({ imap_server: 'imap.example.net', password: 'new' });
   });
 
+  test('rechecks the destination of a new password before saving', async ({ page }) => {
+    const requests = sent(page);
+    await page.goto('mail');
+    await button(page, /^Edit \W*Home invoices/).click();
+    await field(dialog(page), 'Password').fill('new');
+    await page.request.patch('api/mail_accounts/1/', { data: { imap_server: 'other.example.org' } });
+    await button(dialog(page), 'Save').click();
+    await expect(dialog(page).getByText(/Read the note beside the button/)).toBeVisible();
+    await expect(field(dialog(page), 'Mail server')).toHaveValue('other.example.org');
+    expect(requests).toEqual([]);
+  });
+
   test('gets the usual port with another encryption', async ({ page }) => {
     await page.goto('mail');
     await button(page, 'New mail account').click();
@@ -142,6 +154,25 @@ test.describe('a mail account', () => {
     await expect(row(page, 'Scans')).toBeVisible();
     // The keyboard goes on beside the entry that is gone.
     await expect(page.locator('main table').first().locator('button:focus')).toHaveCount(1);
+  });
+
+  test('warns about the rules even while their list is loading', async ({ page }) => {
+    let release = () => {};
+    const waiting = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route('**/api/mail_rules/?*', async (route) => {
+      await waiting;
+      await route.fallback();
+    });
+    try {
+      await page.goto('mail');
+      await button(page, /^Delete \W*Home invoices/).click();
+      const question = page.getByRole('alertdialog', { name: 'Delete for good?' });
+      await expect(question).toContainText('All rules of this account go too');
+    } finally {
+      release();
+    }
   });
 
   test('says that the rules of other users go too', async ({ page }) => {
@@ -291,6 +322,26 @@ test.describe('a mail rule', () => {
     await expect.poll(() => enabled(page, 2)).toBe(false);
   });
 
+  test('rechecks the rule before enabling it and after confirmation', async ({ page }) => {
+    await page.request.patch('api/mail_rules/2/', { data: { action: 3 } });
+    await page.goto('mail');
+    await expect(row(page, 'Everything else')).toContainText('Mark it as read');
+    await expect(box(page, 'Everything else')).not.toBeChecked();
+    const requests = sent(page);
+    await page.request.patch('api/mail_rules/2/', { data: { action: 1, consumption_scope: 2 } });
+    await turn(page, 'Everything else');
+    const question = page.getByRole('alertdialog', { name: 'Turn this rule on?' });
+    await expect(question).toContainText(/deletes every mail in the folder \W*INBOX/);
+    await page.request.patch('api/mail_rules/2/', { data: { folder: 'Receipts', maximum_age: 0 } });
+    await button(question, 'Turn it on').click();
+    await expect(question).toContainText('Receipts');
+    expect(requests).toEqual([]);
+    // Two quick clicks at the same place count as one. Confirm the new question by keyboard.
+    await button(question, 'Turn it on').press('Enter');
+    await expect.poll(() => enabled(page, 2)).toBe(true);
+    expect(requests.map(({ data }) => data)).toEqual([{ enabled: true }]);
+  });
+
   test('takes the last press, also while the server works', async ({ page }) => {
     const requests = sent(page);
     let release = () => {};
@@ -429,6 +480,7 @@ test.describe('the processed mails', () => {
   });
 
   test('can be forgotten, after a question', async ({ page }) => {
+    // Firefox can still count two clicks as one double click after a slow redraw.
     const requests = sent(page);
     const list = await open(page);
     await list.getByRole('row').nth(1).getByRole('checkbox').locator('xpath=ancestor::label').click();

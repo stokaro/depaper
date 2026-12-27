@@ -4,6 +4,7 @@ import {
   actions,
   correspondents,
   emptiesFolder,
+  emptyingOf,
   firstRule,
   hasNoDate,
   missingIn,
@@ -43,6 +44,18 @@ describe('a mail account', () => {
 });
 
 describe('a mail rule', () => {
+  it('asks again if another edit changes which mailbox or messages are affected', () => {
+    const before = { ...firstRule, account: 1, action: actions.delete, consumption_scope: scopes.mail };
+    for (const change of [
+      { account: 2 },
+      { folder: 'Receipts' },
+      { maximum_age: 0 },
+      { filter_attachment_filename_include: '*.pdf' },
+      { filter_attachment_filename_exclude: '*.txt' },
+    ])
+      expect(emptyingOf({ ...before, ...change })).not.toBe(emptyingOf(before));
+  });
+
   it('can be saved with a name and an account', () => {
     expect(missingIn(firstRule)).toEqual(['account']);
     expect(missingIn({ ...firstRule, account: 1 })).toEqual([]);

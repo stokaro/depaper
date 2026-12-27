@@ -13,9 +13,11 @@ let last: (Place & { at: number }) | undefined;
 let change: (Place & { until: number }) | undefined;
 /** The click that is going on is ignored. */
 let isIgnored = false;
+let isAtChange = false;
 
 function press({ clientX: x, clientY: y, timeStamp: at }: PointerEvent): void {
-  isIgnored = !!change && at < change.until && Math.hypot(x - change.x, y - change.y) < reach;
+  isAtChange = !!change && Math.hypot(x - change.x, y - change.y) < reach;
+  isIgnored = !!change && isAtChange && at < change.until;
   if (isIgnored) return;
   last = { x, y, at };
   change = undefined;
@@ -23,6 +25,9 @@ function press({ clientX: x, clientY: y, timeStamp: at }: PointerEvent): void {
 
 function pass(event: MouseEvent): void {
   if (event instanceof PointerEvent && event.type === 'pointerdown') press(event);
+  // With a slow redraw or a longer system interval, the browser can still count a double click.
+  // Only the mouse event carries the count.
+  if (event.type === 'mousedown' && isAtChange && event.detail > 1) isIgnored = true;
   // The keyboard and programs click without a press before it. Such a click has no number.
   if (!isIgnored || (event.type === 'click' && event.detail === 0)) return;
   event.preventDefault();

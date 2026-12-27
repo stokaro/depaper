@@ -48,6 +48,10 @@ export const portAfter = (port: number | null, before: Security, next: Security)
 
 const ofServer = ['imap_server', 'imap_port', 'imap_security'] as const;
 
+/** Recheck the destination if a refresh would send a new password to another server. */
+export const changedDestination = (entered: AccountFields, now: AccountFields): boolean =>
+  !!entered.password && ofServer.some((name) => entered[name] !== now[name]);
+
 /** A stored password counts only for its server. So nobody can send it to another one. */
 export const needsPassword = (stored: AccountFields | undefined, now: AccountFields): boolean =>
   !now.password && (!stored || ofServer.some((name) => stored[name] !== now[name]));

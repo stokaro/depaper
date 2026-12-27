@@ -2522,6 +2522,7 @@ mail-user-hint = With most providers, this is the whole mail address.
 mail-password = Password
 mail-password-hint = Some providers want a password that you make only for Depaper.
 mail-password-stored = Depaper has a password. Leave this empty to keep it.
+mail-check-destination = The mail server, port or encryption changed. Check where your password will go before you save again.
 mail-password-again = The stored password belongs to the old server, port or encryption. Enter it again, so that it only goes to a server that you mean.
 mail-password-missing = Enter the password.
 # In the place of the password, when the box below is on.

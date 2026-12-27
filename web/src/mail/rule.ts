@@ -114,7 +114,17 @@ export const emptiesFolder = (rule: RuleFields): boolean =>
 /** What a rule that is on takes out of its folder. With the files alone, the mails without one stay. */
 export function emptyingOf(rule: RuleFields): string {
   if (!rule.enabled || !emptiesFolder(rule)) return 'nothing';
-  return `${rule.action} ${takesMail(rule.consumption_scope) ? 'every mail' : 'mails with files'}`;
+  return JSON.stringify([
+    rule.account,
+    rule.folder,
+    rule.maximum_age,
+    rule.action,
+    rule.action_parameter,
+    rule.consumption_scope,
+    rule.attachment_type,
+    rule.filter_attachment_filename_include,
+    rule.filter_attachment_filename_exclude,
+  ]);
 }
 
 export type MissingField = 'account' | 'order' | 'maximum_age' | 'action_parameter' | 'assign_correspondent';
