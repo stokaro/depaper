@@ -6,17 +6,18 @@
 //! lost or imported twice.
 //!
 //! After its import, a mail is deleted, moved or marked as its rule says, see
-//! [`action`]. Nothing starts all this yet: the schedule comes with #125.
+//! [`action`]. [`rounds`] has what the schedule, a request and the command start.
 
 mod action;
 mod choice;
 mod files;
 mod known;
 mod processed;
+mod rounds;
 mod row;
 mod run;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -29,6 +30,7 @@ pub(crate) use row::{FileEnd, MailPart, PART, forget_validity, part_of, settle};
 
 pub use self::action::Actions;
 pub use self::processed::ProcessedMail;
+pub use self::rounds::Round;
 use self::row::{Letter, MailEnd, Origin, Place, hold_origin, record, waiting};
 use self::run::Run;
 use crate::import::{Imports, blocking};
@@ -37,9 +39,9 @@ use crate::{
     Actor, Archive, Error, Kind, MailAccount, MailAccountInput, MailLogin, MailRule, reasons,
 };
 
-/// So many mails wait for their imports at most, and so many bytes. Then the fetch
-/// waits too. So a large mailbox does not fill the disk, and the file of a user
-/// does not wait behind thousands of mails.
+/// So many mails of an account wait for their imports at most, and so many bytes. Then
+/// the fetch ends, and another one goes on later. So a large mailbox does not fill the
+/// disk, and the file of a user does not wait behind thousands of mails.
 const MOST_WAITING: u64 = 100;
 const MOST_BYTES: u64 = 1 << 30;
 
@@ -53,6 +55,17 @@ pub struct Mailroom {
     mailboxes: Mailboxes,
     attempts: Attempts,
     pauses: &'static [Duration],
+    /// The accounts whose run is not at its end.
+    open: Arc<Mutex<HashMap<i64, Open>>>,
+}
+
+/// What the next fetch of an account has to know when this one stops in the middle of a
+/// run, because too many mails wait for their import.
+#[derive(Debug, Default)]
+struct Open {
+    taken: Taken,
+    /// Whether the run has found a file for the archive.
+    has_files: bool,
 }
 
 /// The mails of a rule for which the child process has ended without an answer, with the
@@ -81,6 +94,9 @@ pub struct Fetch {
     pub recognized: u64,
     /// Which rules had a problem, or the account. The text is for the log.
     pub problems: Vec<String>,
+    /// The account has more mails, and too many wait for their import now. The next
+    /// fetch goes on.
+    pub is_open: bool,
 }
 
 /// A problem that ends the work with a rule or with a mail.
@@ -113,8 +129,9 @@ impl Trouble {
     }
 }
 
-/// The mails that a rule of this run has taken, by the folder.
-type Taken = HashSet<(String, u32)>;
+/// The mails that the rules of this run have taken, by the folder and the number, with
+/// the rule.
+type Taken = HashMap<String, HashMap<u32, i64>>;
 
 impl Mailroom {
     pub fn new(imports: Imports, mailboxes: Mailboxes) -> Self {
@@ -123,6 +140,7 @@ impl Mailroom {
             mailboxes,
             attempts: Attempts::default(),
             pauses: PAUSES,
+            open: Arc::default(),
         }
     }
 
@@ -136,14 +154,16 @@ impl Mailroom {
         self.imports.archive()
     }
 
-    /// Takes the new mails of an account. It returns when all files wait for their
-    /// import. A problem with one rule does not stop the others, and is in the result.
+    /// Takes the new mails of an account, or the first ones of many. It returns when their
+    /// files wait for the import. A problem with one rule does not stop the others, and is
+    /// in the result.
     ///
     /// # Errors
     ///
     /// The database does not answer, or there is no such account.
     pub async fn fetch(&self, account: i64) -> Result<Fetch, Error> {
         let mut fetch = Fetch::default();
+        let open = self.open().remove(&account).unwrap_or_default();
         let rules = self.rules(account).await?;
         if rules.is_empty() {
             return Ok(fetch);
@@ -173,7 +193,7 @@ impl Mailroom {
             charset: self.charset(account).await?,
             login: for_server,
             mailbox: None,
-            taken: Taken::new(),
+            open,
             fetch,
             shorter: 0,
         };
@@ -190,7 +210,7 @@ impl Mailroom {
                     }
                 }
             }
-            if rule.object.stop_processing && run.fetch.files > 0 {
+            if run.fetch.is_open || rule.object.stop_processing && run.open.has_files {
                 break;
             }
         }
@@ -204,6 +224,9 @@ impl Mailroom {
                  estimate the size",
                 run.shorter
             );
+        }
+        if run.fetch.is_open {
+            self.open().insert(account, run.open);
         }
         Ok(run.fetch)
     }
@@ -241,11 +264,16 @@ impl Mailroom {
         Ok(account.await?.current().object.character_set.clone())
     }
 
-    /// Waits until fewer mails wait for their import.
-    async fn has_room(&self) -> Result<bool, Error> {
+    fn open(&self) -> MutexGuard<'_, HashMap<i64, Open>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether at most this part of the largest number of mails of the account waits for
+    /// its import.
+    async fn has_room(&self, account: i64, part: u64) -> Result<bool, Error> {
         let mut connection = self.archive().database().connection().await?;
-        let (mails, bytes) = waiting(&mut connection).await?;
-        Ok(mails < MOST_WAITING && bytes < MOST_BYTES)
+        let (mails, bytes) = waiting(&mut connection, account).await?;
+        Ok(mails < MOST_WAITING / part && bytes < MOST_BYTES / part)
     }
 
     fn attempts(&self) -> MutexGuard<'_, HashMap<(i64, Place), (usize, Instant)>> {

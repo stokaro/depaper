@@ -657,6 +657,22 @@ export interface paths {
         patch: operations["mail_accounts_partial_update"];
         trace?: never;
     };
+    "/api/mail_accounts/{id}/process/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mail_accounts_process_process"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mail_rules/": {
         parameters: {
             query?: never;
@@ -3641,6 +3657,10 @@ export interface components {
         };
         StartTaskRequest: {
             task_type: string;
+        };
+        StartedMailFetch: {
+            /** @description Always `OK`. The list of tasks has the result later */
+            result: string;
         };
         StartedRestore: {
             /** Format: int64 */
@@ -7961,6 +7981,52 @@ export interface operations {
                     "application/json": components["schemas"]["MailAccount"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_process_process: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NothingRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["NothingRequest"];
+                "multipart/form-data": components["schemas"]["NothingRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedMailFetch"];
                 };
             };
             /** @description The request has no success */

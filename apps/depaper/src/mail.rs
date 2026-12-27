@@ -1,0 +1,165 @@
+//! The fetch of mails: the job of the server, and the command that does it by hand.
+
+use anyhow::Context;
+use clap::Args;
+use depaper_config::Settings;
+use depaper_core::{Archive, Imports, Mailroom, Round, TaskKind, counted, escaped, reasons};
+use depaper_mail::Mailboxes;
+use depaper_tasks::{Failure, Jobs, Outcome, Running, Schedule};
+use jiff::Timestamp;
+
+use crate::commands::{Maintenance, Work};
+use crate::old_files;
+
+pub fn room(settings: &Settings, imports: &Imports) -> Mailroom {
+    let mailboxes = Mailboxes::new(
+        settings.mail.certificates.clone(),
+        settings.allows_internal_mail_servers,
+    );
+    Mailroom::new(imports.clone(), mailboxes)
+}
+
+/// When the server fetches mails by itself. Nothing else decides it.
+pub async fn schedule(settings: &Settings, archive: &Archive) -> anyhow::Result<Schedule> {
+    match settings.mail_schedule {
+        Some(schedule) => Ok(schedule),
+        None => Ok(archive.usual_mail_schedule().await?),
+    }
+}
+
+/// Says how many mailboxes the schedule reads. An installation that is only a copy, for
+/// a trial, would take the mails away from the real one. Before the first run it is a
+/// warning, because nobody can take the first mails back.
+pub async fn announce(settings: &Settings, archive: &Archive) -> anyhow::Result<()> {
+    let Schedule::At(cron) = schedule(settings, archive).await? else {
+        return Ok(());
+    };
+    let zone = &settings.time_zone;
+    let now = Timestamp::now().to_zoned_datetime(zone.clone());
+    let count = archive.count_mailboxes().await?;
+    let Some(next) = cron.next_after(&now).filter(|_| count > 0) else {
+        return Ok(());
+    };
+    let next = next.to_zoned_datetime(zone.clone());
+    let words = format!(
+        "the server fetches the mails of {}, on {} at the latest, and the mail rules can delete \
+         or move mails on the mail server; PAPERLESS_EMAIL_TASK_CRON=disable stops it",
+        counted(count, "account"),
+        next.strftime("%Y-%m-%d at %H:%M")
+    );
+    match archive.has_no_mail_run().await? {
+        true => tracing::warn!("{words}, for example in a copy that you only try"),
+        false => tracing::info!("{words}"),
+    }
+    Ok(())
+}
+
+pub fn with_fetches(jobs: Jobs, schedule: Schedule, room: Mailroom) -> Jobs {
+    let run = move |task| fetch(room.clone(), task);
+    jobs.with(TaskKind::MailFetch, schedule, run)
+}
+
+/// Fetches the mails for a task. Without a list of accounts, it takes all.
+async fn fetch(room: Mailroom, task: Running) -> Result<Outcome, Failure> {
+    let accounts = task.input_value("account_ids");
+    let accounts: Option<Vec<i64>> = accounts.and_then(|ids| serde_json::from_value(ids).ok());
+    let fetched = tokio::select! {
+        fetched = room.fetch_accounts(accounts.as_deref()) => fetched,
+        // Every mail is either in the archive completely or not at all.
+        () = task.stopped() => return Err(Failure::new("ServerEnded", "The server ended.")),
+    };
+    match fetched {
+        Ok(Some(round)) => Ok(outcome(round)),
+        Ok(None) => Ok(Outcome::default().with("message", WORKS_ALREADY)),
+        Err(error) => {
+            tracing::error!("cannot fetch the mails: {}", reasons(&error));
+            let words = "Depaper cannot fetch the mails. Its log has the reason.";
+            Err(Failure::new("MailError", words))
+        }
+    }
+}
+
+const WORKS_ALREADY: &str = "Another fetch of mails is running, so this one did nothing.";
+
+fn outcome(round: Round) -> Outcome {
+    let mut outcome = Outcome::default()
+        .with("mail_count", round.mails)
+        .with("file_count", round.files);
+    for (name, accounts) in [
+        ("failed_accounts", round.failed),
+        ("accounts_with_more_mails", round.open),
+    ] {
+        if !accounts.is_empty() {
+            outcome = outcome.with(name, accounts);
+        }
+    }
+    outcome
+}
+
+/// Fetch the mails of all accounts. The server can run meanwhile, and it does the
+/// imports
+#[derive(Args)]
+pub struct MailFetcher {}
+
+impl Maintenance for MailFetcher {
+    const NAME: &'static str = "mail_fetcher";
+
+    async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
+        let engines = work.engines.take().context("the checks found an error")?;
+        let (archive, settings) = (work.archive.clone(), work.settings);
+        let imports = engines.open(archive, settings, old_files(settings)).await?;
+        let room = room(settings, &imports);
+        let fetch = async { Ok::<_, anyhow::Error>(room.fetch_accounts(None).await?) };
+        let left = "the next fetch takes the other mails";
+        match work.unless_stopped(fetch, left).await? {
+            Some(round) => tracing::info!("{}", summary(&round)),
+            None => tracing::info!("another fetch of mails is running, so nothing was done"),
+        }
+        Ok(())
+    }
+}
+
+fn summary(round: &Round) -> String {
+    let mut text = format!(
+        "{} of {} wait for the import by the server",
+        counted(round.files, "file"),
+        counted(round.mails, "mail")
+    );
+    for (words, accounts) in [
+        (
+            "these accounts have more mails, which the next fetch takes",
+            &round.open,
+        ),
+        (
+            "these accounts had a problem, and the lines above have the reasons",
+            &round.failed,
+        ),
+    ] {
+        if !accounts.is_empty() {
+            let names: Vec<_> = accounts
+                .iter()
+                .map(|name| escaped(name).to_string())
+                .collect();
+            text += &format!("; {words}: {}", names.join(", "));
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_summary_names_the_accounts_with_a_problem() {
+        let mut round = Round {
+            mails: 1,
+            files: 2,
+            ..Round::default()
+        };
+        let words = "2 files of 1 mail wait for the import by the server";
+        assert_eq!(summary(&round), words);
+        round.failed = vec!["Box".into(), "Bank".into()];
+        assert!(summary(&round).ends_with("have the reasons: \"Box\", \"Bank\""));
+    }
+}

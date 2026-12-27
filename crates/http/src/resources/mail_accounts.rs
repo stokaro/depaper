@@ -4,12 +4,15 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::http::StatusCode;
-use depaper_core::{Error, MailAccount, MailAccountInput, Order, PlacesById, Secret};
+use depaper_core::{
+    Action, Error, Kind, MailAccount, MailAccountInput, Order, PlacesById, Right, Secret,
+};
 use depaper_mail::MailboxError;
 use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::sync::Semaphore;
 
+use super::second_factor::Nothing;
 use crate::api::{
     Body, Call, EditableResource, Endpoint, Failure, Fields, Filters, Input, Permission, Resource,
 };
@@ -110,12 +113,30 @@ fn login_input(fields: &mut Fields<'_>) -> MailAccountInput {
 /// MariaDB with 65,535 bytes.
 const LONGEST_PASSWORD: usize = 8192;
 
-/// The test of the login data, before or after somebody saves them.
-pub(super) fn endpoint() -> Endpoint<Call> {
-    // Which right somebody needs depends on the content.
-    Endpoint::new("mail_accounts/test/", Permission::SignedIn)
+pub(super) fn endpoints() -> [Endpoint<Call>; 2] {
+    // The test of the login data, before or after somebody saves them. Which right
+    // somebody needs depends on the content.
+    let test = Endpoint::new("mail_accounts/test/", Permission::SignedIn)
         .plain_failures()
-        .post("create", test)
+        .post("create", test);
+    let right = Permission::Always(Right::To(Action::Add, Kind::MailAccount));
+    let fetch = Endpoint::new("mail_accounts/{id}/process/", right).post("process", fetch);
+    [test, fetch]
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "StartedMailFetch")]
+struct StartedJson {
+    /// Always `OK`. The list of tasks has the result later
+    result: &'static str,
+}
+
+/// Fetches the mails of one account soon.
+async fn fetch(call: Call, _: Body<Nothing>) -> Result<Json<StartedJson>, Failure> {
+    let id = call.request.id()?;
+    let archive = &call.request.state.archive;
+    archive.request_mail_fetch(&call.actor, id).await?;
+    Ok(Json(StartedJson { result: "OK" }))
 }
 
 /// How many tests run at the same moment, for one user and for all. A mail server

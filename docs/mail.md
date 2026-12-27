@@ -2,7 +2,7 @@
 
 A mail account has the login data of a mailbox. A mail rule says which mails of an account become documents, which data they get, and what happens to the mail afterward.
 
-The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). **It does not read a mailbox by itself yet.** The import of mails ([#122](https://github.com/stokaro/depaper/issues/122), [#123](https://github.com/stokaro/depaper/issues/123)) and the action after it ([#124](https://github.com/stokaro/depaper/issues/124)) are built, but nothing starts them: the schedule, the command and the request come with [#125](https://github.com/stokaro/depaper/issues/125), and the pages with [#169](https://github.com/stokaro/depaper/issues/169). The mails that Depaper sends have their own [settings](settings.md#mail).
+The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). The pages of the web interface come with [#169](https://github.com/stokaro/depaper/issues/169). The mails that Depaper sends have their own [settings](settings.md#mail).
 
 Both follow the [common rules](api-resources.md) for lists, owners, access and versions. The fields are in the description of the API at `/api/schema/view/`. This page has what the description does not say.
 
@@ -55,7 +55,16 @@ Both follow the [common rules](api-resources.md) for lists, owners, access and v
 
 ## How a mail comes in
 
-This is what the server will do at each run, from [#125](https://github.com/stokaro/depaper/issues/125) on.
+### When the mails come
+
+- The server fetches the mails of all accounts every ten minutes. `PAPERLESS_EMAIL_TASK_CRON` has another [schedule](settings.md#regular-jobs), or `disable`.
+- The log of each start says how many accounts the schedule reads. **A copy of an installation reads the same mailboxes**, so turn the schedule off in a copy that you only try.
+- `POST /api/mail_accounts/{id}/process/` does it at once for one account, for example to try a new rule. The user needs the right to add mail accounts, and must be the owner of the account. An account without an owner is open to all of them. The right to change an account that somebody shares is not enough. The answer comes at once, and the result is in the list of tasks.
+- [`mail_fetcher`](commands.md) does it for all accounts.
+- Only one fetch runs at a time. A second one ends at once and says so. It is no error. If the server ends in the middle, the next fetch goes on, and nobody has to clean up.
+- The accounts come one after the other. If one has a problem, the log names it with the reason, the task has its name in `failed_accounts`, and the next one follows. An account without an enabled rule needs no connection.
+- **A mailbox with many mails comes in steps.** A fetch takes mails until 100 of the account, or 1 GiB, wait for their import. Then the next account has its turn, and the task has the name in `accounts_with_more_mails`. The server goes on by itself when half of them are imported. All steps count as one run, also after a start by hand. `mail_fetcher` ends after the first step.
+- A fetch runs beside the other tasks, so a long import does not stop the mail.
 
 ### Which mails
 
@@ -71,7 +80,7 @@ This is what the server will do at each run, from [#125](https://github.com/stok
 - **In a later run, a second rule can take a mail that another rule had.** If you have a last rule for all other mails, give the first rule an action that its mails do not have afterward, for example another folder. paperless-ngx does the same.
 - **A folder can get new numbers**, for example when somebody creates it again. The old numbers also mean nothing any more when an account gets another server or another user name, and when a rule gets another account. Then Depaper compares the subject and the date with its records. It takes only the mails that it does not know, and the log says how many it knew. The records of an old installation are compared in the same way at the first run. A mail without a date that Depaper can read counts as new.
 - If the mail server cannot give one mail, the others still come in, and the next run tries this one again. If the process that reads a mail has no memory or no time left, Depaper tries this mail again after ten minutes, an hour, six hours and a day. Then the mail gets a record with the reason.
-- 100 mails or 1 GiB of files wait for their import at most. Then the run waits, so a mailbox with thousands of mails does not fill the disk, and an upload does not wait behind all of them.
+- 100 mails or 1 GiB of files of an account wait for their import at most, so a mailbox with thousands of mails does not fill the disk, and an upload does not wait behind all of them.
 
 ### Which files
 

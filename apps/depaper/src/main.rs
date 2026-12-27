@@ -13,6 +13,7 @@ mod jobs;
 mod languages;
 mod learning;
 mod log;
+mod mail;
 mod own_folders;
 mod processing;
 mod reader;
@@ -449,7 +450,11 @@ async fn run(
                 .await?;
             let trash = trash(settings, &imports, old_files);
             jobs::announce_removal(settings, &trash).await;
+            mail::announce(settings, imports.archive()).await?;
+            let room = mail::room(settings, &imports);
+            let schedule = mail::schedule(settings, imports.archive()).await?;
             let jobs = jobs::jobs(settings, imports.archive(), &trash);
+            let jobs = mail::with_fetches(jobs, schedule, room.clone());
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
             let watcher = consumption::watcher(settings, &imports)?;
@@ -490,6 +495,7 @@ async fn run(
                 renewals.run().await;
             });
             let moving = tokio::spawn(async move { moves.run().await });
+            let acting = tokio::spawn(room.follow_up());
             let mut watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
             let mut away = None;
             let stop = async {
@@ -518,6 +524,8 @@ async fn run(
             // Their notes stay, and the next start goes on.
             removing.abort();
             moving.abort();
+            // Deleting, moving and marking a mail twice does no harm.
+            acting.abort();
             // A file is in the queue, or the next start finds it in the folder.
             if let Some(watching) = watching {
                 watching.abort();
@@ -535,6 +543,11 @@ async fn run(
                 stop,
             };
             command.run(work).await?;
+            archive.close().await;
+        }
+        Command::Migrate { .. } => {
+            // The server has not read a mailbox yet, so this is the best moment.
+            mail::announce(settings, &archive).await?;
             archive.close().await;
         }
         _ => archive.close().await,

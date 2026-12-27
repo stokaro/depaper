@@ -25,6 +25,7 @@ depaper-file-names = { path = "../../crates/file-names" }
 depaper-http = { path = "../../crates/http" }
 depaper-learning = { path = "../../crates/learning" }
 depaper-log = { path = "../../crates/log" }
+depaper-mail = { path = "../../crates/mail" }
 depaper-matching = { path = "../../crates/matching" }
 depaper-processing = { path = "../../crates/processing" }
 depaper-storage = { path = "../../crates/storage" }
@@ -33,6 +34,7 @@ jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 depaper-tasks = { path = "../../crates/tasks" }
 rpassword = "7.4.0"
 rustix = { version = "1.1.6", features = ["fs", "process", "thread"] }
+serde_json = "1.0.145"
 sha2 = "0.11.3"
 tempfile = "3.23.0"
 tokio = { version = "1.55.0", features = ["macros", "net", "process", "rt-multi-thread", "signal", "time"] }
@@ -48,7 +50,6 @@ mimalloc = { version = "0.1.52", features = ["override", "v2"] }
 [dev-dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["tokio"] }
 base64 = "0.22.1"
-depaper-mail = { path = "../../crates/mail" }
 depaper-test-documents = { path = "../../crates/test-documents" }
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 http-body-util = "0.1.3"
@@ -56,7 +57,6 @@ image = { version = "0.25.10", default-features = false, features = ["gif", "png
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 ring = "0.17.14"
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
-serde_json = "1.0.145"
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "regexp", "runtime-tokio", "sqlite-bundled"] }
 url = "2.5.9"
 tokio = { version = "1.55.0", features = ["io-util", "test-util", "time"] }

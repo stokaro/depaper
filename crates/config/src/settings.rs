@@ -56,6 +56,9 @@ pub struct Settings {
     /// When the server looks for documents that have been there for so long.
     pub trash_schedule: Schedule,
     pub automatic: Automatic,
+    /// When the server fetches the mails of all accounts. Without a value, it is every
+    /// ten minutes.
+    pub mail_schedule: Option<Schedule>,
     pub ocr: Ocr,
     pub import: Import,
     pub dates: Dates,
@@ -363,6 +366,7 @@ impl Settings {
                 .get("PAPERLESS_EMPTY_TRASH_DELAY")
                 .map_or(30, |days: i64| days.max(1)),
             trash_schedule: values.get_or("PAPERLESS_EMPTY_TRASH_TASK_CRON", "0 1 * * *"),
+            mail_schedule: values.get("PAPERLESS_EMAIL_TASK_CRON"),
             search_language: values
                 .get_filled("PAPERLESS_SEARCH_LANGUAGE")
                 .or_else(|| Language::of_text_recognition(&ocr.language)),

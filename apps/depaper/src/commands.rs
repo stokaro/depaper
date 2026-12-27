@@ -31,6 +31,7 @@ use crate::conversion::ConvertUuids;
 use crate::history::PruneHistory;
 use crate::imports::Engines;
 use crate::learning::LearnCommand;
+use crate::mail::MailFetcher;
 use crate::reader::{Archiver, Thumbnails};
 use crate::renamer::RenamerCommand;
 use crate::search::IndexCommand;
@@ -55,7 +56,7 @@ const COMMANDS: [Entry; 19] = [
     missing("document_sanity_checker", 146),
     here::<Thumbnails>(),
     missing("invalidate_cachalot", 222),
-    missing("mail_fetcher", 125),
+    here::<MailFetcher>(),
     here::<PruneHistory>(),
 ];
 

@@ -93,7 +93,7 @@ pub use live::{
 };
 pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};
-pub use mails::{Actions, Fetch, Mailroom, ProcessedMail};
+pub use mails::{Actions, Fetch, Mailroom, ProcessedMail, Round};
 pub use moves::{Moves, Renamed};
 pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Offsets, Opened, Order, Page, Reading,

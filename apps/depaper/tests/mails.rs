@@ -24,6 +24,7 @@ const NOTHING: Fetch = Fetch {
     others: 0,
     recognized: 0,
     problems: Vec::new(),
+    is_open: false,
 };
 
 on_every_system! {
@@ -232,17 +233,11 @@ on_every_system! {
             world.server.put("INBOX", &letter(&format!("Letter {number}")));
         }
         let room = world.room();
-        let account = world.account;
-        let fetch = tokio::spawn(async move { room.fetch(account).await.unwrap() });
-        while world.waiting().await.len() < 100 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        assert_eq!(world.waiting().await.len(), 100);
-        assert!(!fetch.is_finished());
-        let working = world.importer.start().await;
-        assert_eq!(fetch.await.unwrap(), Fetch { mails: 104, files: 104, ..NOTHING });
-        working.stop().await;
+        let first = room.fetch(world.account).await.unwrap();
+        assert_eq!(first, Fetch { mails: 100, files: 100, is_open: true, ..NOTHING });
+        assert_eq!(room.fetch(world.account).await.unwrap(), Fetch { is_open: true, ..NOTHING });
+        world.import().await;
+        assert_eq!(room.fetch(world.account).await.unwrap(), Fetch { mails: 4, files: 4, ..NOTHING });
     }
 }
 
@@ -754,6 +749,63 @@ async fn one_bad_mail_does_not_block_the_others() {
         world.server.play_nothing();
         assert_eq!(world.fetch().await.mails, 1);
     }
+}
+
+/// A mailbox with many mails comes in steps, and another account does not wait behind
+/// it. The steps are one run, so the last rule gets only what the first one leaves.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_mailbox_comes_in_steps() {
+    let world = world().await;
+    let of = |position: i32, subject: &str| MailRuleInput {
+        position: Some(position),
+        filter_subject: Some(Some(subject.into())),
+        ..MailRuleInput::default()
+    };
+    let invoices = world.rule("Invoices", of(1, "invoice")).await;
+    let others = world.rule("Others", of(2, "")).await;
+    for number in 0..130 {
+        let subject = match number % 13 {
+            0 => format!("Letter {number}"),
+            _ => format!("Invoice {number}"),
+        };
+        world.server.put("INBOX", &letter(&subject));
+    }
+    let second = MailAccountInput {
+        name: Some("Second".into()),
+        ..world.input()
+    };
+    let second = create::<MailAccount>(world.test(), second, None).await;
+    world.server.create("Other", 1);
+    let input = MailRuleInput {
+        name: Some("Other folder".into()),
+        account_id: Some(second),
+        folder: Some("Other".into()),
+        maximum_age_days: Some(0),
+        ..Default::default()
+    };
+    let other_folder = create::<MailRule>(world.test(), input, None).await;
+    world.server.put("Other", &letter("Other"));
+
+    let room = world.room();
+    let round = room.fetch_accounts(None).await.unwrap().unwrap();
+    assert_eq!((round.mails, round.files), (101, 101));
+    assert_eq!((round.open, round.failed), (vec!["Box".into()], vec![]));
+    let working = world.importer.start().await;
+    let server = tokio::spawn(room.follow_up());
+    let start = std::time::Instant::now();
+    while world.tasks().await.len() < 131 {
+        assert!(start.elapsed() < Duration::from_secs(120));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    // One more look finds nothing.
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    server.abort();
+    working.stop().await;
+    let rules = world.tasks_of_rules().await;
+    let count = |rule| rules.iter().filter(|one| **one == rule).count();
+    assert_eq!(rules.len(), 131);
+    assert_eq!((count(invoices), count(others)), (120, 10));
+    assert_eq!(count(other_folder), 1);
 }
 
 #[tokio::test]
