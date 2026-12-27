@@ -284,6 +284,19 @@ mail-server-unwilling = Der Mailserver nimmt die Anmeldung nicht an und nennt ei
 mail-server-needs-encryption = Dieser Mailserver nimmt kein Passwort ohne Verschlüsselung an. Wählen Sie TLS oder STARTTLS.
 mail-server-not-trusted = Depaper vertraut dem Zertifikat dieses Mailservers nicht. Es kann abgelaufen sein, für einen anderen Namen gelten oder von einer Stelle kommen, die Depaper nicht kennt. Ein Administrator kann die Stelle Ihres eigenen Servers hinzufügen.
 action-without-parameter = Diese Aktion braucht einen Wert im Feld action_parameter: den Ordner oder das Schlüsselwort.
+workflow-name-taken = Ein anderer Workflow hat diesen Namen.
+consumption-without-filter = Dieser Auslöser braucht einen Filter für den Namen oder den Pfad der Datei oder eine E-Mail-Regel.
+email-missing = Diese Aktion braucht eine E-Mail in „email“ mit einem Betreff, einem Text und einem Empfänger.
+webhook-missing = Diese Aktion braucht eine Adresse in „webhook“.
+passwords-missing = Diese Aktion braucht eine Liste mit mindestens einem Passwort, und keines darf leer sein.
+suggestion-fields-missing = Diese Aktion braucht mindestens eines dieser Felder und keine anderen: { $fields }.
+suggestions-without-trigger = Vorschläge eines Sprachmodells brauchen einen Auslöser, der nicht der Beginn eines Imports ist.
+ocr-without-trigger = Diese Aktion braucht einen Auslöser für den Beginn eines Imports.
+secrets-incomplete = Geben Sie alle diese Werte noch einmal ein. Sternchen stehen nur für die gespeicherten Werte, und Header gelten nur für die Adresse, für die sie eingegeben wurden.
+wrong-headers = Ein Header hat einen Namen ohne Leerzeichen und einen Wert ohne Zeilenumbruch.
+wrong-params = Die Parameter sind ein Objekt mit Namen, und jeder Wert ist ein Text, eine Zahl, true oder false.
+wrong-web-address = Geben Sie eine vollständige Adresse mit http:// oder https:// ein.
+wrong-field-ids = Die Namen in diesem Objekt müssen die IDs von eigenen Feldern sein.
 unknown-mail-color = Diese Farbe gibt es in Apple Mail nicht. Es gibt: { $colors }
 
 ## The API: tags, correspondents, document types and storage paths

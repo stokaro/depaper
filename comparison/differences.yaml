@@ -2401,3 +2401,19 @@
   depaper: <today>
   issue: 109
   reason: Four numbers with dots between them are the address of a computer or a version, and no date.
+- case: workflows/create, change and delete
+  field: status
+  reference: 204
+  depaper: 404
+  issue: 127
+  reason: The triggers and actions of a workflow go away together with it. In the reference, they stay without a workflow until somebody saves another one.
+- case: workflows/create, change and delete
+  field: body
+  depaper: {detail: <text>}
+  issue: 127
+  reason: The triggers and actions of a workflow go away together with it. In the reference, they stay without a workflow until somebody saves another one.
+- case: workflows/create, change and delete
+  field: headers.content-type
+  depaper: application/json
+  issue: 127
+  reason: The triggers and actions of a workflow go away together with it. In the reference, they stay without a workflow until somebody saves another one.

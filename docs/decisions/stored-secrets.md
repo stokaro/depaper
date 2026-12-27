@@ -14,7 +14,7 @@ Depaper needs some secrets in clear text again: it signs in to a mail server wit
 | Who may read the passwords and the headers in the actions of a workflow? | Option C of the issue: whoever may change workflows gets the values. Everybody else gets ten asterisks for each of them. |
 | How are the secrets stored? | Option B: encrypted, with a key that comes from `PAPERLESS_SECRET_KEY`. |
 
-What is built: the first row, the second row for reading, and the third row ([#119](https://github.com/stokaro/depaper/issues/119), [#120](https://github.com/stokaro/depaper/issues/120), [#443](https://github.com/stokaro/depaper/issues/443)). Changing workflows follows with [#127](https://github.com/stokaro/depaper/issues/127).
+All three are built ([#119](https://github.com/stokaro/depaper/issues/119), [#120](https://github.com/stokaro/depaper/issues/120), [#127](https://github.com/stokaro/depaper/issues/127), [#443](https://github.com/stokaro/depaper/issues/443)).
 
 ### A password belongs to its server
 
@@ -33,6 +33,8 @@ The refresh token of a mail provider goes away when the server changes, because 
 | C: only who may change workflows gets them | chosen | Such a script normally has an account with all rights, so it keeps working. |
 
 Two rights lead to a change: `change_workflow`, and `change_workflowaction` for the path of a single action. Whoever has one of them could send a header to an own server, so both let a user read the values.
+
+A header belongs to the address of its webhook, as a password belongs to its server. A request that changes the address must have the values of the headers again. Ten asterisks stand for a stored value only with the same address and the same name.
 
 ### The form in the database
 

@@ -8,18 +8,19 @@ use std::fmt;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use depaper_database::{Connection, FromRow, counted, escaped};
+use depaper_texts::Text;
 use serde_json::{Map, Value};
 
-use super::{WorkflowAction, may_change_workflows};
-use crate::object::repeated;
-use crate::secret::{Place, Seal, Unreadable, is_marked, is_sealed, some_of};
+use super::{WorkflowAction, WorkflowWebhook, may_change_workflows};
+use crate::object::{Change, repeated};
+use crate::secret::{CLEAR, Place, Seal, Unreadable, is_marked, is_sealed, some_of};
 use crate::{Actor, Archive, Error, Kind, Secret, reasons};
 
 pub(super) const WEBHOOKS: &str = "depaper_workflow_webhooks";
 
 /// A column with secrets: a list or an object in JSON. Its values are sealed, or still in
 /// clear text after a takeover.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Stored(Option<Value>);
 
 impl From<Option<String>> for Stored {
@@ -119,12 +120,106 @@ fn open(seal: &Seal, stored: &Value, place: &Place) -> Result<Value, Unreadable>
     Ok(serde_json::from_str(text).unwrap_or_else(|_| text.into()))
 }
 
+/// A new value before it is sealed. The beginning keeps it apart from a sealed one, whatever
+/// the client sent.
+fn in_clear(value: &Value) -> Value {
+    format!("{CLEAR}{value}").into()
+}
+
+/// Whether HTTP can send it. A line break in a value would begin another header.
+fn is_header(name: &str, value: &Value) -> bool {
+    let is_sign = |sign: u8| sign.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&sign);
+    let is_value = match value {
+        Value::String(text) => !text.chars().any(|sign| sign.is_control() && sign != '\t'),
+        value => value.is_number() || value.is_boolean(),
+    };
+    !name.is_empty() && name.bytes().all(is_sign) && is_value
+}
+
 fn close(seal: &Seal, value: &Value, place: &Place) -> Result<Value, Error> {
     let secret = Secret::new(value.to_string());
     seal.close(&secret, place).map(Value::String)
 }
 
 impl Stored {
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
+    /// The passwords that a client sent. Ten asterisks stand for the ones that are stored,
+    /// because a client can have received nothing else. That works only for all of them
+    /// together: among several passwords, nobody knows which one is meant.
+    pub(super) fn passwords(&self, sent: Value) -> Result<Self, Text> {
+        let items = match sent {
+            Value::Null => return Ok(Self(None)),
+            Value::Array(items) => items,
+            _ => return Err(Text::NoList),
+        };
+        if !items.iter().all(Value::is_string) {
+            return Err(Text::PasswordsMissing);
+        }
+        let masks = items.iter().filter(|item| *item == Secret::MASK).count();
+        if masks == 0 {
+            return Ok(Self(Some(items.iter().map(in_clear).collect())));
+        }
+        match &self.0 {
+            Some(Value::Array(stored)) if [masks, stored.len()] == [items.len(); 2] => {
+                Ok(self.clone())
+            }
+            _ => Err(Text::SecretsIncomplete),
+        }
+    }
+
+    /// The same for the headers of a webhook. `self` are those for the same address, because
+    /// a header counts only for the one that it was entered for.
+    pub(super) fn headers(&self, sent: Value) -> Result<Self, Text> {
+        let sent = match sent {
+            Value::Null => return Ok(Self(None)),
+            Value::Object(sent) => sent,
+            _ => return Err(Text::NoObject),
+        };
+        if !sent.iter().all(|(name, value)| is_header(name, value)) {
+            return Err(Text::WrongHeaders);
+        }
+        let is_mask = |value: &Value| value == Secret::MASK;
+        if !sent.values().any(is_mask) {
+            let headers = sent
+                .iter()
+                .map(|(name, value)| (name.clone(), in_clear(value)));
+            return Ok(Self(Some(headers.collect())));
+        }
+        let stored = |name: &str| self.0.as_ref().and_then(|stored| stored.get(name)).cloned();
+        let kept = sent.into_iter().map(|(name, value)| {
+            let kept = stored(&name).filter(|_| is_mask(&value));
+            kept.map(|kept| (name, kept))
+        });
+        let kept: Option<Map<_, _>> = kept.collect();
+        kept.map(|kept| Self(Some(Value::Object(kept))))
+            .ok_or(Text::SecretsIncomplete)
+    }
+
+    /// Whether there is a password, and none of them is blank.
+    pub(super) fn has_passwords(&self) -> bool {
+        let is_blank = |item: &Value| match item.as_str() {
+            Some(text) if is_sealed(text) => false,
+            Some(text) => serde_json::from_str::<String>(text.strip_prefix(CLEAR).unwrap_or(text))
+                .is_ok_and(|text| text.trim().is_empty()),
+            None => true,
+        };
+        let items = self.0.as_ref().and_then(Value::as_array);
+        items.is_some_and(|items| !items.is_empty() && !items.iter().any(is_blank))
+    }
+
+    /// The values in clear text, to seal them for another place.
+    fn opened(&self, seal: &Seal, column: Column<'_>) -> Result<Self, Unreadable> {
+        let mut change = |value: &Value, names: &[String]| {
+            open(seal, value, &column.place(names)).map(|value| in_clear(&value))
+        };
+        let value = self.0.as_ref();
+        let opened = value.map(|value| each(value, &mut Vec::new(), &mut change));
+        opened.transpose().map(Self)
+    }
+
     /// What a reader gets. Without a key, somebody who may see the values gets the same
     /// as everybody else, and so do unreadable ones.
     fn shown(&self, seal: Option<&Seal>, column: Column<'_>) -> Value {
@@ -240,6 +335,71 @@ impl Secrets {
             _ => format!("action {} without a workflow", self.action_id),
         }
     }
+}
+
+impl WorkflowAction {
+    /// The same action without an ID, with its secrets in clear text. So they can be sealed
+    /// for another one.
+    pub(super) fn to_model(&self, seal: &Seal) -> Result<Self, Unreadable> {
+        let mut model = self.clone();
+        let passwords = Column::Passwords { action: self.id };
+        model.passwords = self.passwords.opened(seal, passwords)?;
+        if let Some(webhook) = &mut model.webhook {
+            let (id, url) = (webhook.id, webhook.url.clone());
+            let headers = Column::Headers {
+                webhook: id,
+                url: &url,
+            };
+            webhook.headers = webhook.headers.opened(seal, headers)?;
+            webhook.id = 0;
+        }
+        if let Some(email) = &mut model.email {
+            email.id = 0;
+        }
+        (model.id, model.workflow_id) = (0, None);
+        Ok(model)
+    }
+
+    /// Writes the passwords of the action with this ID.
+    pub(super) async fn write_passwords(
+        &self,
+        change: &mut Change<'_>,
+        id: i64,
+    ) -> Result<(), Error> {
+        write(change, &self.passwords, Column::Passwords { action: id }).await
+    }
+}
+
+impl WorkflowWebhook {
+    /// Writes the headers of the webhook with this ID.
+    pub(super) async fn write_headers(
+        &self,
+        change: &mut Change<'_>,
+        id: i64,
+    ) -> Result<(), Error> {
+        let column = Column::Headers {
+            webhook: id,
+            url: &self.url,
+        };
+        write(change, &self.headers, column).await
+    }
+}
+
+/// Seals what is not sealed yet, and writes all of it. Nothing needs the key if there is no
+/// secret.
+async fn write(change: &mut Change<'_>, stored: &Stored, column: Column<'_>) -> Result<(), Error> {
+    let text = match stored.is_empty() {
+        true => None,
+        false => stored.sealed(change.seal()?, column)?,
+    };
+    let (table, row, name) = column.table();
+    let update = Query::update()
+        .table(Alias::new(table))
+        .value(Alias::new(name), text)
+        .and_where(Expr::col(Alias::new("id")).eq(row))
+        .take();
+    change.connection.execute(&update).await?;
+    Ok(())
 }
 
 impl Archive {

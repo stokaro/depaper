@@ -2,9 +2,12 @@
 //! keeps them and does not run them yet (#128).
 
 mod action;
+mod change;
 mod deletion;
+mod input;
 mod references;
 mod secrets;
+mod titles;
 mod trigger;
 
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
@@ -13,7 +16,12 @@ use depaper_database::{Connection, FromRow};
 use crate::{Action, Actor, Archive, Column, Error, Filter, Kind, Object, Order, Reading, Right};
 
 pub use action::{WorkflowAction, WorkflowEmail, WorkflowWebhook};
+use change::{Parts, hold_workflow_of, write_row};
 pub(crate) use deletion::before_deletion;
+pub use input::{
+    InputSecret, ReferenceField, ReferenceInput, WorkflowActionInput, WorkflowEmailInput,
+    WorkflowInput, WorkflowTriggerInput, WorkflowWebhookInput,
+};
 pub use references::References;
 pub use secrets::ActionSecrets;
 pub use trigger::WorkflowTrigger;
@@ -37,6 +45,7 @@ pub struct Workflow {
 }
 
 impl Workflow {
+    pub const LONGEST_NAME: usize = 256;
     pub const BY_POSITION: Order<Self> = Order::by("position");
 
     pub fn enabled(is_enabled: bool) -> Filter<Self> {

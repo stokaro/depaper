@@ -108,19 +108,3 @@ async fn passwords_and_headers_are_only_for_those_who_may_change_workflows() {
         assert_eq!(user.get(PATHS[2]).await.results()[0], actions[1]);
     }
 }
-
-/// Creating and changing them needs checks that Depaper does not have yet (#127).
-#[tokio::test]
-async fn nobody_can_write_a_workflow_yet() {
-    let server = server().await;
-    let admin = server.superuser("admin").await;
-    for path in PATHS {
-        let new = json!({ "name": "New", "triggers": [], "actions": [], "type": 1 });
-        admin.send("POST", path, new.clone()).await.refused(405);
-        let one = format!("{path}1/");
-        for method in ["PUT", "PATCH", "DELETE"] {
-            admin.send(method, &one, new.clone()).await.refused(405);
-        }
-        admin.get(&one).await.ok();
-    }
-}
