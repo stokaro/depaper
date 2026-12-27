@@ -40,6 +40,32 @@ test('the list has cards, sorts and opens a document with a tap', async ({ page,
   await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
 });
 
+test('filter buttons stay under the finger when the pager arrives', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route('**/api/documents/?*', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('documents');
+  const filters = page.getByRole('region', { name: 'Filters' });
+  const tags = filters.getByRole('button', { name: /^Tags/ });
+  const before = async () => {
+    await filters.getByRole('button', { name: 'More filters' }).tap();
+    await expect(tags).toBeVisible();
+    return tags.boundingBox();
+  };
+  const position = await before().finally(release);
+  const pager = page.getByRole('group', { name: 'Pages of the list', exact: true });
+  await expect(pager).toBeVisible();
+  await expect(tags).toBeVisible();
+  expect(await tags.boundingBox()).toEqual(position);
+  await pager.getByRole('button', { name: 'Next page' }).tap();
+  await expect(page).toHaveURL(/[?&]page=2\b/);
+});
+
 test('a filter is chosen with a tap', async ({ page }) => {
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });
