@@ -135,10 +135,10 @@ async fn deliver(
     let count = count.map_err(|wait| Failure::TooMany {
         wait: wait.as_secs().max(1),
     })?;
+    // Sharing and the newest version can change while another mail is being sent.
+    let turn = state.account_mail.turn_for_documents().await;
     let versions = state.archive.versions_to_send(&call.actor, documents);
     let mut versions = versions.await?;
-    // Before the files are in the memory. The mails of others wait here, and not their files.
-    let turn = state.account_mail.turn_for_documents().await;
     let attachments = attachments(call, &mut versions, letter.wants_original).await?;
     let mail = Mail {
         to: letter.addresses,

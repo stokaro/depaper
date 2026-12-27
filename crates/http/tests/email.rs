@@ -12,6 +12,7 @@ mod log;
 mod mailbox;
 
 use std::fs;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{NewDocument, NewFile, Server, TestDatabase, User};
@@ -173,7 +174,10 @@ async fn one_mail_has_all_documents() {
 #[tokio::test]
 async fn the_newest_version_goes_out() {
     let world = World::new().await;
-    let anna = world.server.user("anna", &["view_document"]).await;
+    let anna = world
+        .server
+        .user("anna", &["view_document", "view_logentry"])
+        .await;
     let id = world.document("Rent", Some(anna.id)).await;
     let version = file().insert_version(&world.server.test.database, id).await;
     world.store(version);
@@ -193,6 +197,8 @@ async fn the_newest_version_goes_out() {
     for (_, _, files) in mails {
         assert_eq!(files[0].1, format!("archive {version}").into_bytes());
     }
+    let sent = json!({ "Email Sent": ["None", "ada@example.test"] });
+    assert_eq!(history(&anna, id).await, [sent.clone(), sent]);
 }
 
 #[tokio::test]
@@ -313,7 +319,12 @@ async fn a_failure_is_no_success() {
 /// The mail can be out already when the client goes away.
 #[tokio::test]
 async fn the_history_knows_a_mail_whose_sender_is_gone() {
-    let world = World::new().await;
+    let go = Arc::new(tokio::sync::Notify::new());
+    let world = World::with(Behavior {
+        before_data: Some(go.clone()),
+        ..Default::default()
+    })
+    .await;
     let anna = world
         .server
         .user("anna", &["view_document", "view_logentry"])
@@ -325,10 +336,11 @@ async fn the_history_knows_a_mail_whose_sender_is_gone() {
         }
     };
     tokio::select! {
-        biased;
         () = is_under_way => {}
         _ = anna.send("POST", PATH, mail(&[id])) => panic!("the answer was too quick"),
     }
+    // The client has gone away before the server accepts the mail.
+    go.notify_one();
     let start = Instant::now();
     while history(&anna, id).await.is_empty() {
         assert!(start.elapsed() < Duration::from_secs(20));

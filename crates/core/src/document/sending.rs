@@ -53,8 +53,9 @@ impl Archive {
             let mut transaction = self.database().begin().await?;
             let mut change = self.change(&mut transaction, actor);
             for version in versions {
-                let (document, file) = (version.document_id, version.id);
-                record(&mut change, UPDATE, document, file, &changes).await?;
+                // The user sent the document. Its history stays visible across versions.
+                let document = version.document_id;
+                record(&mut change, UPDATE, document, document, &changes).await?;
             }
             transaction.commit().await?;
             Ok(())

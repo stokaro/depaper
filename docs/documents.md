@@ -112,7 +112,7 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 - All files of one mail can have up to 100 MiB together. Most mail servers take much less.
 - **Whoever can see a document can send it, to any address.** There is no right of its own for it: the same user can download the document and send it in another way. The [history](#history) of each document says who has sent it, when, and to which addresses.
 - **One user can send to 200 recipients in an hour, in all such mails together.** After that, the answer is 429, and `Retry-After` has the seconds until this mail can leave. So somebody with a stolen account cannot send masses of mails, and the provider does not block the address of the installation. An address counts again in each mail. A request with a mistake does not count.
-- The log has a line for each mail with the number of the user, of the documents and of the recipients. It has no address, no subject and no text of a mail.
+- Each send attempt logs the user ID and the numbers of documents and recipients. This entry omits addresses, the subject and the message. A separate delivery error can name a recipient or include the mail server's reply.
 - The mail server of the installation sees each document that leaves this way.
 
 `POST /api/documents/{id}/email/` does the same for one document, without the field `documents`. It exists for old clients.
