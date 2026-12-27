@@ -4,11 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
-use depaper_core::{Date, Filter, Object, TextMatch};
+use depaper_core::{Date, FieldQuery, Filter, Object, TextMatch};
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
-use super::days::Limits;
+use super::days::{Limits, today};
 use super::fields::time;
 use super::{ApiRequest, Failure, Query, Version};
 use crate::texts::{Text, Texts};
@@ -21,6 +21,9 @@ macro_rules! names {
     };
 }
 pub(crate) use names;
+
+/// The filter with a query for the values of custom fields. A problem in it has a place.
+pub(super) const FIELD_QUERY: &str = "custom_field_query";
 
 /// Parameters of a list that do not change which objects are in it. They can be
 /// among the filters for an operation, because clients copy them from the
@@ -413,12 +416,27 @@ impl<'a, T: Object> Filters<'a, T> {
         }
     }
 
-    /// The same for the names in `ordering` that begin with this text.
-    pub fn missing_orders(&mut self, beginning: &str) {
-        let names = self.query.get("ordering").unwrap_or_default().split(',');
-        let mut names = names.map(|name| name.trim().trim_start_matches('-'));
-        if names.any(|name| name.starts_with(beginning)) {
-            self.refuse("ordering", Text::OrderPlanned);
+    /// A query for the values of custom fields. The second value is the date of today where
+    /// the server is.
+    pub fn field_query(
+        &mut self,
+        description: &'static str,
+        filter: impl FnOnce(FieldQuery, Date) -> Filter<T>,
+    ) {
+        self.described
+            .push(Parameter::text(FIELD_QUERY, description));
+        let Some(text) = self
+            .value(FIELD_QUERY)
+            .filter(|text| !text.trim().is_empty())
+        else {
+            return;
+        };
+        match FieldQuery::read(text) {
+            Ok(query) => self.found.push(filter(query, today(self.zone))),
+            Err(problem) => {
+                let problem = Texts::of_query(problem);
+                self.problems.insert(FIELD_QUERY.into(), problem);
+            }
         }
     }
 

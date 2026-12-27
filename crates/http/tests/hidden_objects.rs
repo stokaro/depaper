@@ -14,6 +14,7 @@ use std::{fmt, iter};
 use common::worlds::{Accounts, HIDDEN, OTHER, REFERRED, VIEWED, VISIBLE, World};
 use common::{Answer, User, whole};
 use serde_json::{Map, Value, json};
+use url::form_urlencoded;
 
 /// Resources that everybody with the global permission can see as a whole. The
 /// task of the resource must say so.
@@ -459,10 +460,29 @@ fn queries(operation: &Value) -> Vec<String> {
                 let text = parameter["description"].as_str().unwrap();
                 let names = text.strip_prefix("One or more of ").unwrap();
                 let (names, _) = names.split_once(", with commas").unwrap();
-                let names = names.split(", ");
-                names
-                    .flat_map(|name| [name.to_owned(), format!("-{name}")])
-                    .collect()
+                let names = names.split(", ").flat_map(|name| {
+                    let ids = if name.contains("<id>") { 2 } else { 1 };
+                    let ids = VISIBLE.iter().take(ids);
+                    ids.map(|id| name.replace("<id>", &id.to_string()))
+                });
+                names.flat_map(|name| [format!("-{name}"), name]).collect()
+            }
+            // Custom fields belong to nobody, so none of them is hidden.
+            "custom_field_query" => {
+                let field = VISIBLE[0];
+                let queries = [
+                    json!([field, "exists", true]),
+                    json!(["NOT", [field, "exists", true]]),
+                    json!([field, "isnull", true]),
+                    json!([field, "in", [WORD, "middle"]]),
+                    json!([field, "icontains", WORD]),
+                    json!([format!("middle {field}"), "exists", true]),
+                    json!([HIDDEN[0], "exists", true]),
+                ];
+                let encoded = |query: Value| {
+                    form_urlencoded::byte_serialize(query.to_string().as_bytes()).collect()
+                };
+                queries.map(encoded).into()
             }
             _ => {
                 let ids = [VISIBLE[0], VIEWED, HIDDEN[0], REFERRED].map(|id| id.to_string());

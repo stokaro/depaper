@@ -1,9 +1,10 @@
 /** The order, the page and the filters of the document list, as they stand in the address (#53, #54). */
 
 import { documentParameters } from '../api/parameters.ts';
+import { type CustomKey, isCustomKey } from './custom-fields.ts';
 import { restOf } from './filters/query.ts';
 
-/** The values of `sort`. The names are the ones of the API. */
+/** The values of `sort`, beside the custom fields. The names are the ones of the API. */
 export const orderFields = [
   'title',
   'created',
@@ -19,7 +20,11 @@ export const orderFields = [
   'score',
 ] as const;
 
-export type OrderField = (typeof orderFields)[number];
+export type OrderField = (typeof orderFields)[number] | CustomKey;
+
+/** The server refuses the list if a custom field does not exist any more. */
+export const isOrderField = (name: string): name is OrderField =>
+  isCustomKey(name) || orderFields.some((field) => field === name);
 
 export interface Order {
   field: OrderField;
@@ -40,8 +45,8 @@ export const hasRelevance = (filters: Filters): boolean =>
 
 /** The order that the address names. Without one, the server decides: the newest or the best match first. */
 export function orderFrom(address: URLSearchParams): Order | undefined {
-  const field = orderFields.find((name) => name === address.get('sort'));
-  if (!field || (field === 'score' && !hasRelevance(filtersFrom(address)))) return undefined;
+  const field = address.get('sort') ?? '';
+  if (!isOrderField(field) || (field === 'score' && !hasRelevance(filtersFrom(address)))) return undefined;
   return { field, descending: address.get('reverse') === '1' };
 }
 

@@ -36,9 +36,11 @@ A count of documents, such as `document_count` of a tag, uses `reader.visible(Ki
 
 `custom_fields__icontains` looks for a part of a decimal number in the text that the database makes from it. The systems write very small and very large numbers in different ways, so the result depends on the system: 0.0000001 is `1e-07` with PostgreSQL, `0.0000001` with MariaDB, and `1.0e-07` with SQLite. This is a known difference, and other numbers have the same text everywhere.
 
-The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. The list also refuses a filter of the contract that Depaper does not have yet, because all documents would look like a result. These are `more_like_id` (#208), and `custom_field_query` and `ordering=custom_field_<id>` (#190).
+The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. The list also refuses a filter of the contract that Depaper does not have yet, because all documents would look like a result. This is `more_like_id` (#208).
 
 A filter that has to read something first is a `Filter::reading`. It gets the reader and the connection, and returns a condition. `Filter::ids` lets a list of documents through. Both work together with all other filters, the orders, the pages, `all` and the counts, and cannot show a hidden document.
+
+`custom_field_query` finds documents by the values of their custom fields, see [below](#queries-for-custom-fields).
 
 The [search](search.md) is not a filter, because it can wait for the index and has a warning, scores and passages in its result. `Archive::search` returns a `SearchResult`. Its `filter(order)` is for selections and counts of a list in this order, and `Archive::list_found` makes a page of a list from it.
 
@@ -239,6 +241,38 @@ A bulk action names the tags to remove and the tags to add. It removes first, so
 - An infinite number of an old installation is `null` in the API. `null` from a client keeps it, because the client sends back what it got and cannot know that there is a value. Another number replaces it, and it goes away with the field.
 - A link can have any length with every database. An amount without a currency can also have the forms `.5`, `5.` and `+5`, and spaces around it. The server keeps the text as it is.
 - A value that changes writes an entry in the history for each field. A field that goes away has the value `None` there, like a field without a value.
+
+### Queries for custom fields
+
+`document/field_query.rs` reads the parameter `custom_field_query`, a query in JSON:
+
+| Form | Meaning |
+| --- | --- |
+| `["Amount", "gt", 100]` | A condition: the name or the ID of the field, an operator, a value |
+| `["AND", [query, ...]]`, `["OR", [query, ...]]` | All of them, or at least one |
+| `["NOT", query]` | All other documents, also the ones without the field |
+
+A query has at most 10 levels, 20 conditions and 1,000 values in all its lists together. For links, each list in `in` counts as a condition. The case matters in the names of fields and operators, and not in `AND`, `OR` and `NOT`.
+
+| Operator | Types of fields | Value |
+| --- | --- | --- |
+| `exact`, `in` | all | One value, or a list of values |
+| `exists` | all | `true` for the documents with the field, `false` for the others |
+| `isnull` | all | `true` for a field without a value, `false` for one with a value |
+| `icontains`, `istartswith`, `iendswith` | `string`, `longtext`, `url`, `monetary` | A text. Upper and lower case are the same. |
+| `gt`, `gte`, `lt`, `lte`, `range` | `integer`, `float`, `date`, `monetary` | One value, or a list with the first and the last value |
+| `contains` | `documentlink` | A list of IDs. The document links to all of them. |
+
+- **An amount** counts with its number, whatever currency it has. The value can have a currency or not.
+- **A choice** has its label or its ID as the value. An unknown one finds nothing.
+- **A date** is a day such as `2026-12-31`, or relative to the day of the server: `today`, `yesterday`, `-1 week`, `in 30 days`, `1 month ago`. Only English words count. paperless-ngx v3.6.3 also knows other languages.
+- **A part of a date** can be in front of the operator, for example `month__exact`: `year`, `iso_year`, `quarter`, `month`, `week`, `day`, `week_day` (1 is Sunday) and `iso_week_day` (1 is Monday). The weeks are the ones of ISO 8601.
+- **`exact` and `in` for texts** compare the exact characters on every database. On MariaDB, they also find other cases and accents in v3.6.3, because the old columns compare that way.
+- **`exact` for links** means these documents and no other one, in any order. In v3.6.3 the order matters.
+- **The names of fields and choices are for users who may see custom fields.** Others can use the IDs, because the documents show them.
+- **A problem has the position in the query as its key.** `{"custom_field_query": {"1": {"0": {"2": ["..."]}}}}` is about the value in the first condition of an `AND`.
+
+`ordering=custom_field_<id>` sorts by the value: texts without upper and lower case, choices by their labels (by their IDs for a user who may not see custom fields), amounts by their number. The documents with a value come first in both directions, then the ones with an empty field, then the others. Links have no order. A list can have at most three custom fields in its order, and it waits for a place among the slow lists.
 
 A field of the type `documentlink` has links to other documents, and each link has two ends:
 

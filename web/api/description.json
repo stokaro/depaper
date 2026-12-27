@@ -9595,7 +9595,7 @@
             }
           },
           {
-            "description": "One or more of id, title, correspondent__name, document_type__name, storage_path__name, created, added, modified, archive_serial_number, num_notes, owner, page_count, with commas. A minus in front reverses the order.",
+            "description": "One or more of id, title, correspondent__name, document_type__name, storage_path__name, created, added, modified, archive_serial_number, num_notes, owner, page_count, custom_field_<id>, with commas. A minus in front reverses the order.",
             "in": "query",
             "name": "ordering",
             "schema": {
@@ -10139,6 +10139,14 @@
             }
           },
           {
+            "description": "A query for the values of custom fields, as JSON: `[field, operator, value]`, `[\"AND\", [query, ...]]`, `[\"OR\", [query, ...]]` or `[\"NOT\", query]`. The documentation has the operators of each type.",
+            "in": "query",
+            "name": "custom_field_query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "The archive serial number",
             "in": "query",
             "name": "archive_serial_number",
@@ -10526,14 +10534,6 @@
             "description": "Depaper does not have this filter yet, and refuses it.",
             "in": "query",
             "name": "more_like_id",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Depaper does not have this filter yet, and refuses it.",
-            "in": "query",
-            "name": "custom_field_query",
             "schema": {
               "type": "string"
             }

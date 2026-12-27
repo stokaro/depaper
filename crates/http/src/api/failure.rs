@@ -10,6 +10,7 @@ use axum::response::{IntoResponse, Response};
 use depaper_config::Rate;
 use depaper_core::{Problem, Trouble, reasons};
 
+use super::filters::FIELD_QUERY;
 use super::values::JSON;
 use crate::limit::Limit;
 use crate::texts::{self, Text, Texts};
@@ -97,6 +98,10 @@ impl From<depaper_core::Error> for Failure {
                     add(&mut fields, problem);
                 }
                 Self::Invalid(fields)
+            }
+            Error::WrongQuery(problem) => {
+                let problem = Texts::of_query(*problem);
+                Self::Invalid(BTreeMap::from([(FIELD_QUERY.into(), problem)]))
             }
             Error::Busy => Self::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::PasswordsBusy),
             Error::Crowded => Self::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::SearchesBusy),

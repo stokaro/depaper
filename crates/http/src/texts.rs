@@ -12,6 +12,7 @@ use axum::body::Body;
 use axum::http::header::{ACCEPT_LANGUAGE, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
+use depaper_core::QueryProblem;
 pub(crate) use depaper_texts::{Language, Text};
 use serde_json::{Map, Value};
 
@@ -50,6 +51,15 @@ impl Texts {
             Self::Of(parts) => parts.entry(name).or_default(),
             other => other,
         }
+    }
+
+    /// The problem at its place in the query, with the positions as names.
+    pub fn of_query(problem: QueryProblem) -> Self {
+        let last = Self::List(vec![problem.message]);
+        let path = problem.path.iter().rev();
+        path.fold(last, |inner, position| {
+            Self::Of(BTreeMap::from([(position.to_string(), inner)]))
+        })
     }
 
     pub fn json(&self, language: &Language) -> Value {

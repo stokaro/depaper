@@ -71,6 +71,18 @@ pub trait Object: Record + Sync + 'static {
         Vec::new()
     }
 
+    /// The values for an order by the custom field with this ID, see [`Order::by_field`].
+    /// Only documents have such fields. The reader matters: the order must not tell the
+    /// names of choices to somebody who cannot see them.
+    fn field_values(
+        connection: &mut Connection,
+        reader: &Actor,
+        field: i64,
+    ) -> impl Future<Output = Result<FieldValues, Error>> + Send {
+        let _ = (connection, reader, field);
+        async { Err(Error::NotFound) }
+    }
+
     fn id(&self) -> i64;
 
     /// Fills in what is in other tables, for all objects of a page at once. The
@@ -362,9 +374,27 @@ impl TextMatch {
     }
 }
 
+/// The most custom fields in one order. Each one more is a search for each document.
+const MOST_FIELDS: usize = 3;
+
+/// What an order by a custom field needs.
+pub struct FieldValues {
+    /// The value. An object without one is after the others in both directions.
+    pub(crate) value: Expr,
+    /// Whether the object has the field. Among the objects without a value, the ones with
+    /// the field are first.
+    pub(crate) has_field: Expr,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OrderedBy {
+    Column(&'static str),
+    Field(i64),
+}
+
 /// What a list is sorted by. Objects with the same value follow their ID.
 pub struct Order<T> {
-    column: &'static str,
+    by: OrderedBy,
     is_optional: bool,
     is_descending: bool,
     kind: PhantomData<fn() -> T>,
@@ -383,8 +413,18 @@ impl<T: Object> Order<T> {
     /// `Object::order_values`.
     pub(crate) const fn by(column: &'static str) -> Self {
         Self {
-            column,
+            by: OrderedBy::Column(column),
             is_optional: false,
+            is_descending: false,
+            kind: PhantomData,
+        }
+    }
+
+    /// The value of a custom field. The list is an error if no such field exists.
+    pub(crate) const fn by_field(id: i64) -> Self {
+        Self {
+            by: OrderedBy::Field(id),
+            is_optional: true,
             is_descending: false,
             kind: PhantomData,
         }
@@ -787,12 +827,12 @@ async fn list<T: Object>(
     }
     let mut all_ids = None;
     if selection.with_all_ids {
-        sort::<T>(&mut to_sort, actor, &selection.order);
+        sort::<T>(connection, &mut to_sort, actor, &selection.order).await?;
         let mut ids = ids::<T>(connection, to_sort).await?;
         ids.retain(|id| found.as_ref().is_none_or(|found| found.contains(id)));
         all_ids = Some(ids);
     }
-    sort::<T>(&mut all, actor, &selection.order);
+    sort::<T>(connection, &mut all, actor, &selection.order).await?;
     let mut rows = all;
     rows.limit(selection.page_size)
         .offset((page - 1) * selection.page_size);
@@ -817,7 +857,9 @@ impl<T: Object> Selection<T> {
     /// Whether the list needs a place among the slow reads.
     pub(crate) fn is_slow(&self) -> bool {
         let is_large = T::KIND == Kind::Document && self.page_size > LARGE_PAGE;
-        is_large || are_slow(&self.filters)
+        // It reads a value for each document, and not only for the ones of the page.
+        let has_field = |order: &Order<T>| matches!(order.by, OrderedBy::Field(_));
+        is_large || self.order.iter().any(has_field) || are_slow(&self.filters)
     }
 }
 
@@ -863,20 +905,36 @@ pub(crate) async fn written<T: Object>(
 }
 
 /// Sorts the rows. Objects with the same values follow their ID.
-pub(crate) fn sort<T: Object>(rows: &mut SelectStatement, actor: &Actor, order: &[Order<T>]) {
+pub(crate) async fn sort<T: Object>(
+    connection: &mut Connection,
+    rows: &mut SelectStatement,
+    actor: &Actor,
+    order: &[Order<T>],
+) -> Result<(), Error> {
     let mut columns = T::columns(actor);
     columns.extend(T::order_values(actor));
-    let mut sorted: Vec<&str> = Vec::new();
+    let mut sorted = Vec::new();
     for order in order {
         // The first one decides. Each one more costs time for nothing.
-        if sorted.contains(&order.column) {
+        if sorted.contains(&order.by) {
             continue;
         }
-        sorted.push(order.column);
-        let computed = columns.iter().find(|column| column.name == order.column);
-        let value = match computed {
-            Some(column) => column.value.clone(),
-            None => T::KIND.column(order.column),
+        sorted.push(order.by);
+        let (value, has_field) = match order.by {
+            OrderedBy::Column(name) => {
+                let computed = columns.iter().find(|column| column.name == name);
+                let value = computed.map(|column| column.value.clone());
+                (value.unwrap_or_else(|| T::KIND.column(name)), None)
+            }
+            OrderedBy::Field(field) => {
+                let fields = sorted.iter().filter(|by| matches!(by, OrderedBy::Field(_)));
+                if fields.count() > MOST_FIELDS {
+                    let fields = MOST_FIELDS;
+                    return Err(Problems::one("ordering", Text::TooManyFields { fields }).into());
+                }
+                let values = T::field_values(connection, actor, field).await?;
+                (values.value, Some(values.has_field))
+            }
         };
         let direction = match order.is_descending {
             true => Direction::Desc,
@@ -886,10 +944,14 @@ pub(crate) fn sort<T: Object>(rows: &mut SelectStatement, actor: &Actor, order: 
             true => rows.order_by_expr_with_nulls(value, direction, NullOrdering::Last),
             false => rows.order_by_expr(value, direction),
         };
+        if let Some(has_field) = has_field {
+            rows.order_by_expr(has_field, Direction::Desc);
+        }
     }
-    if !sorted.contains(&"id") {
+    if !sorted.contains(&OrderedBy::Column("id")) {
         rows.order_by_expr(T::KIND.column("id"), Direction::Asc);
     }
+    Ok(())
 }
 
 pub(crate) async fn ids<T: Object>(
@@ -1170,7 +1232,26 @@ mod tests {
     use sqlx::error::{DatabaseError, ErrorKind};
 
     use super::*;
-    use crate::{Changes, Trouble};
+    use crate::{Changes, Document, Trouble};
+
+    #[test]
+    fn an_order_by_a_custom_field_waits_for_a_place() {
+        let is_slow = |order| {
+            let selection = Selection::<Document> {
+                filters: Vec::new(),
+                order,
+                page: Page::Number(1),
+                page_size: 25,
+                with_all_ids: false,
+                is_top: false,
+                sharing: SharingDetails::default(),
+                details: Default::default(),
+            };
+            selection.is_slow()
+        };
+        assert!(!is_slow(vec![Document::BY_TITLE]));
+        assert!(is_slow(vec![Document::BY_TITLE, Document::by_field(1)]));
+    }
 
     /// An answer of PostgreSQL with this code.
     #[derive(Debug)]

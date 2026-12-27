@@ -210,8 +210,21 @@ texts! {
     "filter-unknown" => FilterUnknown,
     "filter-empty" => FilterEmpty,
     "filter-wrong-type" => FilterWrongType,
-    "order-planned" => OrderPlanned,
     "too-many-words" => TooManyWords { words: usize },
+    "too-many-fields" => TooManyFields { fields: usize },
+
+    // A query for the values of custom fields.
+    "no-field-query" => NoFieldQuery,
+    "no-logical-word" => NoLogicalWord,
+    "no-queries" => NoQueries,
+    "query-too-deep" => QueryTooDeep { levels: usize },
+    "too-many-conditions" => TooManyConditions { conditions: usize },
+    "no-field-of-query" => NoFieldOfQuery,
+    "no-operator-of-field" => NoOperatorOfField { kind: &'static str },
+    "no-number" => NoNumber,
+    "no-date-of-query" => NoDateOfQuery,
+    "no-range" => NoRange,
+    "too-many-values" => TooManyValues { values: usize },
 
     // References to other objects.
     "missing-object" => MissingObject { kind: &'static str, id: i64 },

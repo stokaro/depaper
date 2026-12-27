@@ -304,10 +304,15 @@ impl Resource for Document {
     const PATHS: [&'static str; 2] = ["documents/", "documents/{id}/"];
     type Json = DocumentJson;
     const ORDERS: &'static [(&'static str, Order<Self>)] = filters::ORDERS;
+    const MORE_ORDERS: &'static [&'static str] = &["custom_field_<id>"];
     const DEFAULT_ORDER: &'static [Order<Self>] =
         &[Self::BY_CREATED.descending(), Self::BY_ID.descending()];
     const SELECTS_FIELDS: bool = true;
     const FIXED_FIELD: Option<&'static str> = Some("__search_hit__");
+
+    fn other_order(name: &str) -> Result<Option<Order<Self>>, crate::texts::Text> {
+        filters::field_order(name)
+    }
 
     fn json(self, call: &Call) -> Result<DocumentJson, Failure> {
         let has_permissions = call.is_change() || call.request.query.is_on("full_perms");

@@ -54,6 +54,7 @@ const table: [type: number, value: string | null, filter: string, written?: Rule
   [39, '9', 'custom_fields__id__in=9'],
   [40, '9', 'custom_fields__id__none=9'],
   [41, 'true', 'has_custom_fields=true'],
+  [42, '["AND",[[9,"exists","true"]]]', 'custom_field_query=["AND",[[9,"exists","true"]]]'],
   [43, '2024-05-01', 'created__date__lte=2024-05-01'],
   [44, '2024-05-01', 'created__date__gte=2024-05-01'],
   [45, '2024-05-01', 'added__date__lte=2024-05-01'],
@@ -64,8 +65,8 @@ const table: [type: number, value: string | null, filter: string, written?: Rule
   [50, 'false', 'has_duplicates=false'],
 ];
 const older = [8, 9, 13, 14];
-/** The list does not have these filters yet (#208, #190). */
-const waiting = [rule(21, '12'), rule(42, '["OR",[["9","exists","true"]]]')];
+/** The list does not have this filter yet (#208). */
+const waiting = [rule(21, '12')];
 
 const asFilters = (text: string): Record<string, string> => {
   const [name = '', ...value] = text.split('=');
@@ -175,6 +176,9 @@ describe('a rule that the list cannot use', () => {
     rule(2, 'not a number'),
     rule(9, '2024-02-30'),
     rule(6, '5,six'),
+    ...['x', '["x"]', '["AND",[]]', '["XOR",[[1,"exists",true]]]', '["NOT",[1,2,3]]'].map((query) =>
+      rule(42, query),
+    ),
   ];
 
   it.each(unusable)('stays with $rule_type and $value, whatever else changes', (own) => {

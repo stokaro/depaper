@@ -4,24 +4,56 @@ use sea_query::Expr;
 
 use crate::System;
 
-/// A part of a date that comes back again and again.
+/// A part of a date, as a number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatePart {
+    Year,
+    /// The year that the week of the date belongs to. In the days around New Year it
+    /// can be another one than the year of the date.
+    IsoYear,
+    /// 1 to 4
+    Quarter,
     /// 1 to 12
     Month,
+    /// 1 to 53. A week begins on Monday, and the first one has the first Thursday of
+    /// the year.
+    IsoWeek,
     /// The day of the month, from 1
     Day,
+    /// 1 to 7 for Sunday to Saturday
+    Weekday,
+    /// 1 to 7 for Monday to Sunday
+    IsoWeekday,
 }
 
 impl System {
     pub fn date_part(self, part: DatePart, date: Expr) -> Expr {
         let part = match (self, part) {
+            (Self::Sqlite, DatePart::Year) => "CAST(strftime('%Y', ?) AS INTEGER)",
+            (Self::Sqlite, DatePart::IsoYear) => "CAST(strftime('%G', ?) AS INTEGER)",
+            (Self::Sqlite, DatePart::Quarter) => "(CAST(strftime('%m', ?) AS INTEGER) + 2) / 3",
             (Self::Sqlite, DatePart::Month) => "CAST(strftime('%m', ?) AS INTEGER)",
+            (Self::Sqlite, DatePart::IsoWeek) => "CAST(strftime('%V', ?) AS INTEGER)",
             (Self::Sqlite, DatePart::Day) => "CAST(strftime('%d', ?) AS INTEGER)",
+            (Self::Sqlite, DatePart::Weekday) => "CAST(strftime('%w', ?) AS INTEGER) + 1",
+            (Self::Sqlite, DatePart::IsoWeekday) => "CAST(strftime('%u', ?) AS INTEGER)",
+            (Self::Postgres, DatePart::Year) => "CAST(EXTRACT(YEAR FROM $1) AS BIGINT)",
+            (Self::Postgres, DatePart::IsoYear) => "CAST(EXTRACT(ISOYEAR FROM $1) AS BIGINT)",
+            (Self::Postgres, DatePart::Quarter) => "CAST(EXTRACT(QUARTER FROM $1) AS BIGINT)",
             (Self::Postgres, DatePart::Month) => "CAST(EXTRACT(MONTH FROM $1) AS BIGINT)",
+            (Self::Postgres, DatePart::IsoWeek) => "CAST(EXTRACT(WEEK FROM $1) AS BIGINT)",
             (Self::Postgres, DatePart::Day) => "CAST(EXTRACT(DAY FROM $1) AS BIGINT)",
+            (Self::Postgres, DatePart::Weekday) => "CAST(EXTRACT(DOW FROM $1) AS BIGINT) + 1",
+            (Self::Postgres, DatePart::IsoWeekday) => "CAST(EXTRACT(ISODOW FROM $1) AS BIGINT)",
+            (Self::MariaDb, DatePart::Year) => "YEAR(?)",
+            // The year and the week in one number, for example 202653.
+            (Self::MariaDb, DatePart::IsoYear) => "YEARWEEK(?, 3) DIV 100",
+            (Self::MariaDb, DatePart::Quarter) => "QUARTER(?)",
             (Self::MariaDb, DatePart::Month) => "MONTH(?)",
+            (Self::MariaDb, DatePart::IsoWeek) => "WEEK(?, 3)",
             (Self::MariaDb, DatePart::Day) => "DAYOFMONTH(?)",
+            (Self::MariaDb, DatePart::Weekday) => "DAYOFWEEK(?)",
+            (Self::MariaDb, DatePart::IsoWeekday) => "WEEKDAY(?) + 1",
         };
         Expr::cust_with_exprs(part, [date])
     }

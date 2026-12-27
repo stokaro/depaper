@@ -497,7 +497,7 @@ test.describe('a rule', () => {
     });
 
   test('that the list cannot use is named, and stays when another filter changes', async ({ page }) => {
-    const query = rule(42, '["OR",[["9","exists","true"]]]');
+    const query = rule(42, '["x"]');
     const { id } = await create(page, { filter_rules: [query, tax, rule(21, '12')] });
     await page.goto(`view/${id}`);
     await expect(page.getByText(/cannot use \W*2\W* rules of this view yet/)).toBeVisible();
@@ -512,6 +512,35 @@ test.describe('a rule', () => {
     await choose(page, 'Save the view');
     await expect(mark(page)).toHaveCount(0);
     expect((await stored(page, id)).filter_rules).toEqual([tax, rule(6, '4'), rule(21, '12')]);
+  });
+
+  test('about a custom field filters the list, and the column of the field sorts it', async ({ page }) => {
+    const asked = questions(page);
+    const query = '["AND",[[8,"exists",true]]]';
+    const { id } = await create(page, {
+      filter_rules: [rule(42, query)],
+      sort_field: 'custom_field_8',
+      display_mode: 'table',
+      display_fields: ['title', 'custom_field_8'],
+    });
+    await page.goto(`view/${id}`);
+    const amount = page.getByRole('columnheader', { name: 'Amount' });
+    await expect(amount).toHaveAttribute('aria-sort', 'ascending');
+    await loaded(page);
+    const sent = Object.fromEntries(asked.at(-1) ?? []);
+    expect(sent).toMatchObject({ custom_field_query: query, ordering: 'custom_field_8' });
+    await expect(page.getByText(/cannot use/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Order: \W*Amount/ })).toBeVisible();
+    await amount.click();
+    await expect(amount).toHaveAttribute('aria-sort', 'descending');
+    await expect(mark(page)).toBeVisible();
+    await choose(page, 'Save the view');
+    await expect(mark(page)).toHaveCount(0);
+    expect(await stored(page, id)).toMatchObject({
+      filter_rules: [rule(42, query)],
+      sort_field: 'custom_field_8',
+      sort_reverse: true,
+    });
   });
 
   test('that would begin to filter goes away with the save, and the page says so before', async ({

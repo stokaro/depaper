@@ -54,6 +54,15 @@ function queryTest(query: string): Test {
     });
 }
 
+const customValue = (document: Document, id: number) =>
+  document.custom_fields.find(({ field }) => field === id)?.value;
+
+/** The tests need only one form of a query: an AND of fields that a document has. */
+function hasFields(document: Document, query: string): boolean {
+  const [, conditions] = JSON.parse(query) as ['AND', [field: number, operator: 'exists', value: true][]];
+  return conditions.every(([field]) => customValue(document, field) !== undefined);
+}
+
 /** The filters that the tests of the interface use. The real server has more. */
 function testOf(name: string, value: string, archive: Archive): Test | undefined {
   const inbox = () => archive.tags.filter((tag) => tag.is_inbox_tag).map(({ id }) => id);
@@ -76,6 +85,7 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
     archive_serial_number__lt: (document) => (serial(document) ?? Number.POSITIVE_INFINITY) < Number(value),
     has_duplicates: ({ duplicate_documents: copies }) => copies.length > 0 === isOn(value),
     id__in: ({ id }) => ids(value).includes(id),
+    custom_field_query: (document) => hasFields(document, value),
     created__month: ({ created }) => Number(created.slice(5, 7)) === Number(value),
     created__date__gte: ({ created }) => created >= value,
     created__date__lte: ({ created }) => created <= value,
@@ -125,6 +135,12 @@ export function sorted(archive: Archive, documents: Document[], ordering: string
     storage_path__name: [names(archive.storagePaths), oneOf.storage_path],
   } as const;
   const value = (document: Document): string | number | undefined => {
+    const [, custom] = /^custom_field_(\d+)$/.exec(field) ?? [];
+    if (custom) {
+      const stored = customValue(document, Number(custom));
+      const [, amount] = /^[A-Z]{3}(-?[\d.]+)$/.exec(String(stored)) ?? [];
+      return amount ? Number(amount) : (stored as string | number | undefined);
+    }
     if (Object.hasOwn(labels, field)) {
       const [name, read] = labels[field as keyof typeof labels];
       return name.get(read(document) ?? 0);

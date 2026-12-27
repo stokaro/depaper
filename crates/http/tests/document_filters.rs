@@ -8,6 +8,7 @@ use common::{NewDocument, NewFile, Server, TestDatabase, User, insert};
 use depaper_core::{Date, Month};
 use depaper_database::System;
 use serde_json::{Value, json};
+use url::form_urlencoded;
 
 const COUNTS: &str = "/api/documents/selection_data/";
 
@@ -321,15 +322,66 @@ async fn an_unknown_filter_is_ignored_and_an_unreadable_one_refused() {
             "modified__date__lt=2020-01-01T00:00:00Z",
             "modified__date__lt",
         ),
-        // Depaper cannot do these yet. All documents would look like a result.
+        // Depaper cannot do this yet. All documents would look like a result.
         ("more_like_id=1", "more_like_id"),
         ("custom_field_query=[]", "custom_field_query"),
-        ("ordering=-custom_field_1", "ordering"),
+        ("custom_field_query=x", "custom_field_query"),
+        ("ordering=-custom_field_99", "ordering"),
+        ("ordering=title,custom_field_x", "ordering"),
+        ("ordering=custom_field_", "ordering"),
     ] {
         admin
             .get(&format!("/api/documents/?{query}"))
             .await
             .wrong(&[field]);
+    }
+}
+
+/// `crates/core/tests/field_queries.rs` has the operators.
+#[tokio::test]
+async fn a_query_finds_values_of_custom_fields() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let Archive { one, two, .. } = fill(&server, &admin).await;
+    let address = |query: &Value| {
+        let mut address = form_urlencoded::Serializer::new(String::new());
+        address.append_pair("custom_field_query", &query.to_string());
+        address.finish()
+    };
+    for (query, expected) in [
+        (json!(["Reference", "exact", "R-15"]), vec![one]),
+        (json!([1, "icontains", "r-"]), vec![one]),
+        (json!(["NOT", ["Reference", "exists", true]]), vec![two]),
+    ] {
+        assert_eq!(found(&admin, &address(&query)).await, expected, "{query}");
+        let expects_one = expected == [one];
+        // An operation for the whole list finds the same documents.
+        let filters =
+            json!({ "all": true, "filters": { "custom_field_query": query.to_string() } });
+        let counts = admin.send("POST", COUNTS, filters).await;
+        let counts = &counts.ok()["selected_custom_fields"];
+        let expected = json!([{ "id": 1, "document_count": i64::from(expects_one) }]);
+        assert_eq!(*counts, expected, "{query}");
+    }
+    assert_eq!(found(&admin, "custom_field_query=").await, [two, one]);
+
+    let query = json!([
+        "AND",
+        [["Reference", "exists", true], ["Reference", "gt", 1]]
+    ]);
+    let answer = admin
+        .get(&format!("/api/documents/?{}", address(&query)))
+        .await;
+    assert_eq!(answer.status, 400);
+    let text = "A field of the type string does not have this operator.";
+    let expected = json!({ "custom_field_query": { "1": { "1": { "1": [text] } } } });
+    assert_eq!(answer.json, expected);
+    for (order, expected) in [
+        ("custom_field_1", [one, two]),
+        ("-custom_field_1", [one, two]),
+        ("-title,custom_field_1", [two, one]),
+    ] {
+        assert_eq!(found(&admin, &format!("ordering={order}")).await, expected);
     }
 }
 

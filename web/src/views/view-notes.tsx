@@ -1,5 +1,5 @@
 import { wordsOf } from '../documents/filters/words.ts';
-import { filtersFrom, orderFields, withFilters } from '../documents/list-address.ts';
+import { filtersFrom, isOrderField, withFilters } from '../documents/list-address.ts';
 import type { ListView } from '../documents/list-page.tsx';
 import type { Names } from '../documents/names.ts';
 import { ActionButton } from '../parts/button.tsx';
@@ -36,7 +36,7 @@ export function ViewNotes({
     (index) => !without.includes(index) && !leaving.includes(index),
   );
   const isRefused = useIsRefused(view);
-  const hasOtherOrder = view.sort_field !== null && !orderFields.some((field) => field === view.sort_field);
+  const hasOtherOrder = view.sort_field !== null && !isOrderField(view.sort_field);
   return (
     <>
       {changed && isRefused && save && (

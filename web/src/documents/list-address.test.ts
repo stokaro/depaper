@@ -31,7 +31,7 @@ const address = (text: string) => new URLSearchParams(text);
 describe('the order in the address', () => {
   it('is left to the server when the address names none or an unknown one', () => {
     expect(orderFrom(address(''))).toBeUndefined();
-    expect(orderFrom(address('sort=custom_field_9'))).toBeUndefined();
+    expect(orderFrom(address('sort=custom_field_x'))).toBeUndefined();
     expect(orderOfServer({})).toEqual({ field: 'created', descending: true });
     expect(orderOfServer({ text: 'rent' })).toEqual({ field: 'score', descending: true });
   });
@@ -39,6 +39,10 @@ describe('the order in the address', () => {
   it('is ascending unless reverse is 1', () => {
     expect(orderFrom(address('sort=title'))).toEqual({ field: 'title', descending: false });
     expect(orderFrom(address('sort=title&reverse=1'))?.descending).toBe(true);
+    expect(orderFrom(address('sort=custom_field_9&reverse=1'))).toEqual({
+      field: 'custom_field_9',
+      descending: true,
+    });
   });
 
   it('knows a relevance only during a search', () => {

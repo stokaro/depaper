@@ -40,6 +40,15 @@ pub(crate) trait Resource: Object {
     /// The names for the parameter `ordering`.
     const ORDERS: &'static [(&'static str, Order<Self>)];
 
+    /// More names for the documentation, with a part that changes. `other_order` reads them.
+    const MORE_ORDERS: &'static [&'static str] = &[];
+
+    /// The order for a name that is not in `ORDERS`. A name that nobody knows does nothing.
+    fn other_order(name: &str) -> Result<Option<Order<Self>>, Text> {
+        let _ = name;
+        Ok(None)
+    }
+
     /// The order without that parameter.
     const DEFAULT_ORDER: &'static [Order<Self>];
 
@@ -130,7 +139,7 @@ pub(crate) fn list_selection<T: Resource>(call: &Call) -> Result<Selection<T>, F
     let query = &call.request.query;
     Ok(Selection {
         filters: Filters::read(&call.request, T::filters)?,
-        order: order(query),
+        order: order(query)?,
         page: page(query)?,
         page_size: page_size(query),
         with_all_ids: call.request.version < Version::V10,
@@ -148,7 +157,7 @@ pub(crate) async fn whole_list<T: Resource>(
 ) -> Result<Vec<Found<T>>, Failure> {
     let selection = Selection {
         filters: Filters::read(&call.request, T::filters)?,
-        order: order(&call.request.query),
+        order: order(&call.request.query)?,
         page: Page::Number(1),
         page_size: LARGEST_PAGE,
         with_all_ids: false,
@@ -238,25 +247,28 @@ pub(crate) fn page(query: &Query) -> Result<Page, Failure> {
     }
 }
 
-fn order<T: Resource>(query: &Query) -> Vec<Order<T>> {
-    let names = query.get("ordering").unwrap_or_default().split(',');
-    let orders = names.filter_map(|name| {
+fn order<T: Resource>(query: &Query) -> Result<Vec<Order<T>>, Failure> {
+    let mut orders = Vec::new();
+    for name in query.get("ordering").unwrap_or_default().split(',') {
         let name = name.trim();
         let (name, is_descending) = match name.strip_prefix('-') {
             Some(name) => (name, true),
             None => (name, false),
         };
-        let (_, order) = T::ORDERS.iter().find(|(known, _)| *known == name)?;
-        Some(match is_descending {
+        let known = T::ORDERS.iter().find(|(known, _)| *known == name);
+        let order = match known {
+            Some((_, order)) => Some(*order),
+            None => T::other_order(name).map_err(|text| Failure::invalid("ordering", text))?,
+        };
+        orders.extend(order.map(|order| match is_descending {
             true => order.descending(),
-            false => *order,
-        })
-    });
-    let orders: Vec<_> = orders.collect();
-    match orders.is_empty() {
-        true => T::DEFAULT_ORDER.to_vec(),
-        false => orders,
+            false => order,
+        }));
     }
+    if orders.is_empty() {
+        orders = T::DEFAULT_ORDER.to_vec();
+    }
+    Ok(orders)
 }
 
 /// The address of another page of the same list, with all parameters.
@@ -313,7 +325,8 @@ pub(crate) fn list_parameters<T: Resource>() -> Vec<Parameter> {
         Parameter::number("page_size", "Objects on one page, 25 without it"),
     ];
     if !T::ORDERS.is_empty() {
-        let orders: Vec<_> = T::ORDERS.iter().map(|(name, _)| *name).collect();
+        let names = T::ORDERS.iter().map(|(name, _)| name);
+        let orders: Vec<_> = names.chain(T::MORE_ORDERS).copied().collect();
         let orders = format!(
             "One or more of {}, with commas. A minus in front reverses the order.",
             orders.join(", ")

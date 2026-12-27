@@ -314,7 +314,7 @@ async fn by_score(
         Document::BY_CREATED.descending(),
         Document::BY_ID.descending(),
     ];
-    sort::<Document>(&mut rows, actor, &newest_first);
+    sort::<Document>(connection, &mut rows, actor, &newest_first).await?;
     let mut found = ids::<Document>(connection, rows).await?;
     let score = |id: &i64| scores.get(id).copied().unwrap_or(0.0);
     found.sort_by(|one, other| match is_worst_first {

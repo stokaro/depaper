@@ -5,6 +5,8 @@ use depaper_database::{Changes, Meaning, Trouble};
 use depaper_processing::{Error as ProcessingError, InstallationError};
 use depaper_texts::Text;
 
+use crate::document::QueryProblem;
+
 /// Why the archive did not do what an actor asked for.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -19,6 +21,10 @@ pub enum Error {
     /// The user can correct this.
     #[error("the input is wrong: {0}")]
     Invalid(Problems),
+
+    /// The query of a client for the values of custom fields is wrong.
+    #[error("the query is wrong: {}", .0.message)]
+    WrongQuery(Box<QueryProblem>),
 
     /// The settings turn the history of changes off.
     #[error("the history of changes is turned off")]
@@ -278,6 +284,12 @@ impl Error {
             return None;
         };
         error.trouble().filter(|_| !Changes::are_final())
+    }
+}
+
+impl From<QueryProblem> for Error {
+    fn from(problem: QueryProblem) -> Self {
+        Self::WrongQuery(Box::new(problem))
     }
 }
 
