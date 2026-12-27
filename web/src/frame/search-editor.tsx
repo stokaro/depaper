@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { GroupDialog } from '../accounts/group-dialog.tsx';
-import { UserDialog } from '../accounts/user-dialog.tsx';
 import { api, body } from '../api/client.ts';
 import { LabelDialog } from '../attributes/label-dialog.tsx';
 import { FieldDialog } from '../custom-fields/field-dialog.tsx';
 import { ActionButton } from '../parts/button.tsx';
 import { Dialog } from '../parts/dialog.tsx';
 import { TextInputField } from '../parts/fields.tsx';
+import { LaterDialog } from '../parts/later-dialog.tsx';
 import { Loading } from '../parts/loading.tsx';
 import { Failure } from '../parts/message.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { type EditTarget, editors, isLabel } from './search-results.ts';
+
+const loadUserDialog = async () => (await import('../accounts/user-dialog.tsx')).UserDialog;
+const loadGroupDialog = async () => (await import('../accounts/group-dialog.tsx')).GroupDialog;
 
 interface Props {
   target: EditTarget;
@@ -24,8 +26,8 @@ export function SearchEditor({ target, isOpen, onClose }: Props) {
   if (!isOpen) return null;
   if (isLabel(kind)) return <LabelDialog kind={kind} label={{ id }} isOpen onClose={onClose} />;
   if (kind === 'custom_fields') return <FieldDialog id={id} isOpen onClose={onClose} />;
-  if (kind === 'users') return <UserDialog id={id} isOpen onClose={onClose} />;
-  if (kind === 'groups') return <GroupDialog id={id} isOpen onClose={onClose} />;
+  if (kind === 'users') return <LaterDialog load={loadUserDialog} id={id} isOpen onClose={onClose} />;
+  if (kind === 'groups') return <LaterDialog load={loadGroupDialog} id={id} isOpen onClose={onClose} />;
   return <NameEditor kind={kind} id={id} onClose={onClose} />;
 }
 
