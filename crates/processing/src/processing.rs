@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Once, OnceLock};
 use std::time::{Duration, Instant};
 
-use depaper_office::{MailLayout, Missing, Recognized};
+use depaper_office::{Envelope, MailLayout, Missing, Recognized};
 use jiff::tz::TimeZone;
 
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Rights, Stop, plain};
@@ -104,6 +104,7 @@ pub struct Processing {
     short_gate: Gate,
     type_gate: Gate,
     properties_gate: Gate,
+    mail_gate: Gate,
     /// The folder of `add_languages`.
     _languages: Option<PrivateFolder>,
     /// See [`Programs::places`]. The search needs a moment, so it is done once.
@@ -175,6 +176,21 @@ pub struct OfficeFile {
     pub missing: Vec<Missing>,
 }
 
+/// A mail and its files. They are in a private folder, which is gone with this
+/// value.
+#[derive(Debug)]
+pub struct MailParts {
+    pub envelope: Envelope,
+    folder: PrivateFolder,
+}
+
+impl MailParts {
+    /// The file with this number in `envelope.files`.
+    pub fn path(&self, number: usize) -> PathBuf {
+        self.folder.path().join(job::mail::part(number))
+    }
+}
+
 /// A checked logo of an installation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Logo {
@@ -206,6 +222,7 @@ impl Processing {
             short_gate: Gate::new(limits.short_at_once),
             type_gate: Gate::new(limits.short_at_once),
             properties_gate: Gate::new(limits.short_at_once),
+            mail_gate: Gate::new(1),
             _languages: None,
             places: OnceLock::new(),
             limits,
@@ -617,6 +634,40 @@ impl Processing {
     pub fn office(&self, file: &Path, media_type: &str, stop: &Stop) -> Result<OfficeFile> {
         let clock = Clock::new(self.limits.time.min(self.limits.office_time));
         self.drawn_until(file, office_task(media_type)?, &clock, stop)
+    }
+
+    /// Reads what a mail says about itself, and takes its files out. `zone` is for a
+    /// time without one. This has a place of its own, so it does not wait for an
+    /// import that takes long.
+    pub fn mail_parts(&self, file: &Path, zone: &TimeZone, stop: &Stop) -> Result<MailParts> {
+        let _place = enter(&self.mail_gate, 1, stop)?;
+        let folder = self.folder()?;
+        let end = Instant::now() + self.limits.time.min(self.limits.office_time);
+        let task = Task::MailFiles { zone: zone.clone() };
+        // An error of the child process stays one of the installation: the mail can be
+        // the reason, or a computer that has too much to do. The caller tries it again.
+        match self.work(file, folder.path(), task, 1, end, stop)? {
+            Answer::MailFiles(envelope) => Ok(MailParts { envelope, folder }),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// Reads the lines of some headers. One that nobody can read has an empty envelope.
+    pub fn mail_headers(
+        &self,
+        headers: &[Vec<u8>],
+        zone: &TimeZone,
+        stop: &Stop,
+    ) -> Result<Vec<Envelope>> {
+        let _place = enter(&self.mail_gate, 1, stop)?;
+        let folder = self.folder()?;
+        let input = folder.path().join("headers");
+        std::fs::write(&input, job::mail::headers_as_text(headers))?;
+        let task = Task::MailHeaders { zone: zone.clone() };
+        match self.work(&input, folder.path(), task, 1, self.usual_end(), stop)? {
+            Answer::MailHeaders(envelopes) if envelopes.len() == headers.len() => Ok(envelopes),
+            _ => Err(unexpected()),
+        }
     }
 
     /// The file is the reason if its conversion needs too much, and not the

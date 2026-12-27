@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::http::StatusCode;
-use depaper_core::{Error, MailAccount, MailAccountInput, MailLogin, Order, PlacesById, Secret};
-use depaper_mail::{MailboxError, Password, Security};
+use depaper_core::{Error, MailAccount, MailAccountInput, Order, PlacesById, Secret};
+use depaper_mail::MailboxError;
 use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::sync::Semaphore;
@@ -180,7 +180,7 @@ async fn test(call: Call, body: Body<LoginTest>) -> Result<Json<TestResult>, Fai
         }
         error => error.into(),
     })?;
-    let login = connection(login)?;
+    let login = login.for_server()?;
     let places = &state.mail_tests;
     let _own = match call.actor.user_id() {
         Some(user) => Some(places.of_user.try_enter(user).ok_or(Failure::TooMany {
@@ -213,24 +213,6 @@ async fn test(call: Call, body: Body<LoginTest>) -> Result<Json<TestResult>, Fai
             Err(Failure::Plain(StatusCode::BAD_REQUEST, detail))
         }
     }
-}
-
-/// The login in the form of the crate that connects.
-fn connection(login: MailLogin) -> Result<depaper_mail::MailLogin, Failure> {
-    let port = u16::try_from(login.port);
-    let port = port.map_err(|_| Failure::invalid("imap_port", Text::NoChoice))?;
-    Ok(depaper_mail::MailLogin {
-        server: login.server,
-        port,
-        security: match login.security {
-            1 => Security::Off,
-            3 => Security::StartTls,
-            _ => Security::Tls,
-        },
-        user: login.username,
-        password: Password::new(login.password.expose()),
-        is_token: login.is_token,
-    })
 }
 
 const PORTS: std::ops::RangeInclusive<i32> = 1..=65_535;

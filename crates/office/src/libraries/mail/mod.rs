@@ -1,6 +1,7 @@
 //! Mails.
 
 mod clean;
+mod files;
 mod letter;
 mod page;
 
@@ -12,6 +13,7 @@ use wordcraft_doc::{Block, Document, SectionProps, Table};
 use wordcraft_pdf::PdfOptions;
 
 use self::clean::Cleaned;
+pub use self::files::{read_header, take_apart};
 use self::letter::{Letter, Picture};
 use super::unreadable;
 use crate::{Error, HeaderLine, Mail, MailLayout, Missing, Names, Result};

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use depaper_office::{MailLayout, Missing, convert_mail};
+use depaper_office::{Envelope, MailLayout, Missing, convert_mail};
 use jiff::tz::TimeZone;
 
 use super::context::Context;
@@ -10,7 +10,7 @@ use super::office::{Contents, drawn, limited, refused, write};
 use super::properties::Property;
 use super::viewer::Viewer;
 use super::words::Text;
-use crate::error::{FileError, Result};
+use crate::error::{Error, FileError, Result};
 use crate::processing::MOST_TEXT;
 
 /// Writes the PDF to `output`.
@@ -38,6 +38,32 @@ pub fn convert(
         created: mail.created,
         missing: limited(missing),
     })
+}
+
+/// The name of a file of the mail in the private folder.
+pub fn part(number: usize) -> String {
+    format!("part-{number}")
+}
+
+/// Writes the files of the mail into the folder, see [`part`].
+pub fn files(context: &Context<'_>, input: &Path, zone: &TimeZone) -> Result<Envelope> {
+    let write = |number, content: &[u8]| std::fs::write(context.file(&part(number)), content);
+    depaper_office::take_mail_apart(input, zone, write).map_err(refused)
+}
+
+/// Reads the list of [`headers_as_text`]. A header that nobody can read has an empty
+/// envelope.
+pub fn headers(input: &Path, zone: &TimeZone) -> Result<Vec<Envelope>> {
+    let headers: Vec<Vec<u8>> = serde_json::from_reader(std::fs::File::open(input)?)
+        .map_err(|error| Error::answer("Depaper", error))?;
+    let headers = headers.iter();
+    Ok(headers
+        .map(|header| depaper_office::read_mail_header(header, zone))
+        .collect())
+}
+
+pub fn headers_as_text(headers: &[Vec<u8>]) -> Vec<u8> {
+    serde_json::to_vec(headers).expect("a list of bytes is JSON")
 }
 
 /// The header of the mail, in the form for the details of a stored file.

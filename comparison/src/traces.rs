@@ -47,7 +47,10 @@ pub fn remove_from(value: &mut Value) -> bool {
             let mut changed = false;
             for (key, value) in fields {
                 let is_empty = value.is_null() || value == "";
-                if key == "traceback" && !is_empty {
+                // The record of a mail has the reason of a failure and its trace in
+                // one text.
+                let is_reason = key == "error" && value.as_str().is_some_and(is_in);
+                if key == "traceback" && !is_empty || is_reason {
                     *value = KNOWN.into();
                     changed = true;
                 } else {
@@ -100,6 +103,22 @@ mod tests {
             clean.json().unwrap(),
             json!([{"a": {"traceback": "<error trace>"}}, {"traceback": null}, {"traceback": ""}])
         );
+    }
+
+    /// `error` in `/api/processed_mail/`. Without a trace, it is a text like others.
+    #[test]
+    fn the_error_of_a_mail_loses_its_trace() {
+        let body = json!({"results": [
+            {"status": "FAILED", "error": format!("It failed. {EXAMPLE}")},
+            {"status": "FAILED", "error": "It failed."},
+            {"status": "SUCCESS", "error": null},
+        ]});
+        let clean = answer(200, "application/json", &body.to_string());
+        let errors = ["<error trace>".into(), "It failed.".into(), Value::Null];
+        for (number, error) in errors.into_iter().enumerate() {
+            assert_eq!(clean.json().unwrap()["results"][number]["error"], error);
+        }
+        assert!(!is_in(&String::from_utf8(clean.body).unwrap()));
     }
 
     #[test]

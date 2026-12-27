@@ -26,7 +26,7 @@ mod thumbnail;
 mod user_arguments;
 
 pub use child::{CHILD_PROCESS, Rights, Stop, child_process};
-pub use depaper_office::{MailLayout, Missing, Names};
+pub use depaper_office::{Envelope, MailFile, MailLayout, Missing, Names};
 pub use ending::lacks_end;
 pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, remove_leftovers};
@@ -36,7 +36,7 @@ pub use media_type::{
 };
 pub use pages::{Merged, PageChoice};
 pub use processing::{
-    Limits, Logo, MailPages, OfficeFile, PagePicture, Preview, Processed, Processing,
+    Limits, Logo, MailPages, MailParts, OfficeFile, PagePicture, Preview, Processed, Processing,
 };
 pub use programs::Programs;
 pub use report::{Line, PageReport, Report};

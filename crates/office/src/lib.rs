@@ -398,6 +398,31 @@ pub struct Mail {
     pub missing: Vec<Missing>,
 }
 
+/// What a mail says about itself. A text is empty if the mail does not have it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Envelope {
+    pub subject: String,
+    /// Without the angle brackets.
+    pub message_id: String,
+    pub sender_name: String,
+    pub sender_address: String,
+    /// The time in the header, in microseconds since 1970.
+    pub sent_at: Option<i64>,
+    pub files: Vec<MailFile>,
+    /// The mail has more or longer lines than Depaper reads, so some files can be
+    /// missing here.
+    pub is_cut: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailFile {
+    /// As the sender wrote it, so it can have a path.
+    pub name: String,
+    /// The sender wanted it beside the text. Otherwise it can be a part of the text,
+    /// for example a picture.
+    pub is_attached: bool,
+}
+
 /// A line of the header, and also what Depaper says about the mail itself. These
 /// have an empty prefix.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -441,6 +466,28 @@ pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
 /// The file is no mail, or the mail has no sender.
 pub fn convert_mail(file: &Path, layout: MailLayout, zone: &TimeZone) -> Result<Mail> {
     libraries::convert_mail(file, layout, zone)
+}
+
+/// What a mail says about itself, and its files. Each file goes to `take` with its
+/// number in the list, so that not all of them are in memory. `zone` is for a time
+/// without one.
+///
+/// # Errors
+///
+/// The file is no mail, or `take` had a problem.
+pub fn take_mail_apart(
+    file: &Path,
+    zone: &TimeZone,
+    take: impl FnMut(usize, &[u8]) -> std::io::Result<()>,
+) -> Result<Envelope> {
+    libraries::take_mail_apart(file, zone, take)
+}
+
+/// The same for the lines of a header without their mail. If nobody can read them,
+/// everything is empty.
+#[must_use]
+pub fn read_mail_header(lines: &[u8], zone: &TimeZone) -> Envelope {
+    libraries::read_mail_header(lines, zone)
 }
 
 /// The lines in the header of a mail, its attachments and its time. `zone` is for

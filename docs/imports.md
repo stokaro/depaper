@@ -1,6 +1,6 @@
 # Imports
 
-Every new document comes into the archive in the same way, whatever brings its file. The upload endpoint and the [consumption folder](#the-consumption-folder) use it today. Mail ([#123](https://github.com/stokaro/depaper/issues/123)) and workflows will use it too. This page has the rules for users and administrators first, and then what a developer needs for a new source.
+Every new document comes into the archive in the same way, whatever brings its file. The upload endpoint and the [consumption folder](#the-consumption-folder) use it today. The files of [mails](mail.md#how-a-mail-comes-in) will come in this way too, when the server fetches them ([#125](https://github.com/stokaro/depaper/issues/125)). This page has the rules for users and administrators first, and then what a developer needs for a new source.
 
 ## What an import does
 

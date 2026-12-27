@@ -54,7 +54,7 @@ pub use area::FOLDER as IMPORT_AREA;
 pub(crate) use area::Incoming;
 use area::{Area, Sum};
 pub use folder::{FolderFiles, Known, Leftover, Offered};
-pub(crate) use made::{Made, MadeFile, values_like};
+pub(crate) use made::{MAIL, Made, MadeFile, OfMail, values_like};
 pub(crate) use notes::{noted_places, write_unneeded};
 pub use place::FolderFile;
 use place::Place;
@@ -439,7 +439,7 @@ impl Imports {
         Ok(added.task_id)
     }
 
-    async fn media_type(
+    pub(crate) async fn media_type(
         &self,
         file: &Path,
         name: &str,

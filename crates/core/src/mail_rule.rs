@@ -8,13 +8,14 @@ use depaper_database::{Connection, FromRow};
 use depaper_texts::Text;
 
 use crate::access::unknown;
+use crate::mails;
 use crate::object::Change;
 use crate::{Access, Actor, Column, Editable, Error, Kind, Object, Order, Problems, Reading};
 
 const TAGS: &str = "depaper_mail_rule_tags";
 
 /// A keyword with this beginning stands for a color of Apple Mail.
-const APPLE: &str = "apple:";
+pub(crate) const APPLE: &str = "apple:";
 const APPLE_COLORS: [&str; 7] = ["red", "orange", "yellow", "blue", "green", "violet", "grey"];
 
 /// Which mails of an account become documents, and how.
@@ -107,8 +108,14 @@ impl MailRule {
         (4, "Flag"),
         (Self::TAG, "Add a keyword"),
     ];
-    const MOVE: i32 = 2;
-    const TAG: i32 = 5;
+    pub(crate) const MOVE: i32 = 2;
+    pub(crate) const TAG: i32 = 5;
+
+    /// `consumption_scope`: only the files of the mail, or only the mail itself.
+    pub(crate) const ONLY_FILES: i32 = 1;
+    pub(crate) const ONLY_MAIL: i32 = 2;
+    /// `attachment_type`: also the files in the text of the mail.
+    pub(crate) const ALL_FILES: i32 = 2;
 
     pub const TITLES: [(i32, &'static str); 3] =
         [(1, "Subject"), (2, "Name of the file"), (3, "None")];
@@ -368,6 +375,14 @@ impl Editable for MailRule {
         id: i64,
         old: Option<&Self>,
     ) -> Result<(), Error> {
+        if old.is_some_and(|old| old.account_id != self.account_id) {
+            let rule = Query::select()
+                .column(Alias::new("id"))
+                .from(Alias::new(Self::KIND.place().table))
+                .and_where(Expr::col(Alias::new("id")).eq(id))
+                .take();
+            mails::forget_validity(change.connection, rule).await?;
+        }
         if old.map_or(&[][..], |old| &old.assign_tags) == self.assign_tags {
             return Ok(());
         }

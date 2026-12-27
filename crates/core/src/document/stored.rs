@@ -52,6 +52,8 @@ pub struct StoredVersion {
     pub id: i64,
     pub document_id: i64,
     pub mime_type: String,
+    /// For a mail: which pages its rule wants.
+    pub mail_layout: Option<i32>,
     /// SHA-256 of the original.
     pub checksum: String,
     original_path: Option<String>,
@@ -490,6 +492,7 @@ async fn one_stored(
                 "id",
                 "document_id",
                 "mime_type",
+                "mail_layout",
                 "checksum",
                 "original_path",
                 "archive_path",

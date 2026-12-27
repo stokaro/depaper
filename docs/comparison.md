@@ -185,7 +185,7 @@ The issues about documents ([#90](https://github.com/stokaro/depaper/issues/90) 
 
 The suite keeps lines of the source of the reference away from everybody who works on Depaper:
 
-- The answer for a failed task has a field `traceback`. It is replaced when the answer arrives, before anything is written or shown. A trace in any other text cannot be recorded.
+- The answer for a failed task has a field `traceback`, and the record of a mail in `/api/processed_mail/` can have a trace in its field `error`. Both are replaced when the answer arrives, before anything is written or shown. A trace in any other text cannot be recorded.
 - The body of an answer with a status of 500 or more is dropped, and an HTML page becomes `<page>`.
 - A command that runs in the container prints to nowhere.
 - `check-takeover` copies the database file and nothing else from the data folder.

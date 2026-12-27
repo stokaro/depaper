@@ -14,8 +14,8 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Meaning, escaped};
 use depaper_file_names::Runner;
 use depaper_processing::{
-    Error as ProcessingError, FileError, Identified, MailPages, Missing, Processed, Processor,
-    Settings, Source, Stop, neutral_thumbnail,
+    Error as ProcessingError, FileError, Identified, MailLayout, MailPages, Missing, Processed,
+    Processor, Settings, Source, Stop, neutral_thumbnail,
 };
 use depaper_storage::{
     Apart, Folder, Identity, MediaLock, MediaStore, NotApart, PreparedFile, SourceFolder,
@@ -33,7 +33,7 @@ use super::copies::Copies;
 use super::dates;
 use super::duplicate::{self, Match};
 use super::folder::{self, Known};
-use super::made::VERSION_BEFORE_EDIT;
+use super::made::{self, VERSION_BEFORE_EDIT};
 use super::notes::{self, Left, Note, OwnFile, StoredFiles};
 use super::place::{FolderFile, Place, in_folder};
 use super::shares::{At, NoAnswer, Visit};
@@ -48,6 +48,7 @@ use crate::document::holders::{Asker, OldNames, Question};
 use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
+use crate::mails::{self, FileEnd};
 use crate::matching::LabelRules;
 use crate::pages::{self, Part, Settled};
 use crate::persistence::{GaveUp, Tries, concerns_all, persist};
@@ -169,7 +170,7 @@ impl Work for Imports {
         &self,
         connection: &mut Connection,
         task: &Task,
-        _: &str,
+        words: &str,
         was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
         let place = task.private_input.as_deref().and_then(Place::read);
@@ -180,6 +181,9 @@ impl Work for Imports {
         folder::end(connection, place.as_ref(), end).await?;
         if let Some(part) = pages::part_of(task) {
             pages::forget(connection, part).await?;
+        }
+        if let Some(part) = mails::part_of(task) {
+            mails::settle(connection, part, FileEnd::Failed(words)).await?;
         }
         progress::end(connection, task, ImportStep::Failed, None).await
     }
@@ -293,7 +297,13 @@ impl Imports {
         if !is_page_edit {
             self.check_target(task, &name, &target).await?;
         }
-        let identified = self.identify(&name, &file, stop).await?;
+        let identified = match made::is_whole_mail(task) {
+            true => Identified {
+                media_type: made::MAIL.into(),
+                processor: Processor::Mail,
+            },
+            false => self.identify(&name, &file, stop).await?,
+        };
         self.tell(task, ImportStep::ParsingDocument).await;
         let processed = self.read(task, &name, &file, &identified, stop).await?;
         self.tell(task, ImportStep::GeneratingThumbnail).await;
@@ -338,6 +348,7 @@ impl Imports {
             checksum: file.checksum.clone(),
             original_name: name.clone(),
             page_count: page_count.and_then(|count| i32::try_from(count).ok()),
+            mail_layout: made::layout_of(task),
             archive: self.archive_copy(&name, &contents).await?,
             notes: FileNotes::default(),
             text,
@@ -902,19 +913,14 @@ impl Imports {
         } = self.effect(task, name).await?;
         let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
         let identified = identified.clone();
+        let layout = made::layout_of(task);
         let read = blocking(move || {
             let Identified {
                 media_type,
                 processor,
             } = &identified;
-            read_file(
-                &imports,
-                &opened.path,
-                media_type,
-                *processor,
-                &settings,
-                &stop,
-            )
+            let kind = (&**media_type, *processor, layout);
+            read_file(&imports, &opened.path, kind, &settings, &stop)
         });
         read.await
             .map_err(|error| match about_pixels(&error, pixels_from) {
@@ -1432,6 +1438,9 @@ impl Imports {
                 folder::note_import(&mut transaction, &file.place).await?;
             }
         }
+        if let Some(part) = mails::part_of(task) {
+            mails::settle(&mut transaction, part, FileEnd::Stored).await?;
+        }
         task.succeed(&mut transaction, &outcome).await?;
         progress::end(&mut transaction, task, ImportStep::Finished, Some(id)).await?;
         is_unclear.store(true, Ordering::Relaxed);
@@ -1494,6 +1503,21 @@ impl Imports {
             if let Some(part) = pages::part_of(task) {
                 pages::forget(&mut transaction, part).await?;
             }
+            if let Some(part) = mails::part_of(task) {
+                // The archive has the content, and the mail can go. But the trash gets
+                // empty one day, and then the mail would be the only copy.
+                let end = match &source {
+                    Some((_, _, checksum, found))
+                        if found.is_in_trash
+                            && !self.is_outside_of_trash(&mut transaction, checksum).await? =>
+                    {
+                        FileEnd::Failed("The archive has this file only in the trash.")
+                    }
+                    Some(_) => FileEnd::Stored,
+                    None => FileEnd::Failed(failure.message()),
+                };
+                mails::settle(&mut transaction, part, end).await?;
+            }
             match task.fail(&mut transaction, &failure).await {
                 Ok(()) => {}
                 Err(depaper_tasks::Error::Lost) => return Ok(End::Stopped),
@@ -1508,6 +1532,18 @@ impl Imports {
             Ok(End::Failed(failure.clone(), Fate::Stays, step))
         });
         Err(end.await?)
+    }
+
+    /// Whether a document outside of the trash has a file with this content.
+    async fn is_outside_of_trash(
+        &self,
+        connection: &mut Connection,
+        checksum: &str,
+    ) -> Result<bool, Error> {
+        let mut found = duplicate::find(connection, checksum).await?;
+        found.retain(|found| !found.is_in_trash);
+        let has_file = |found: &Match, media: &MediaStore| found.has_file(media);
+        Ok(self.first_with(found, has_file).await.0.is_some())
     }
 
     /// Repeats a step while the database does not answer, until the import has
@@ -1770,12 +1806,23 @@ impl Prepared {
     }
 }
 
-/// The text and the archive file of a document.
+/// The pages for a number of [`MailRule::LAYOUTS`](crate::MailRule::LAYOUTS). 0 is
+/// the setting of the installation.
+fn mail_layout(number: i32) -> Option<MailLayout> {
+    match number {
+        1 => Some(MailLayout::HeaderFirst),
+        2 => Some(MailLayout::HtmlFirst),
+        3 => Some(MailLayout::OnlyHtml),
+        4 => Some(MailLayout::OnlyHeader),
+        _ => None,
+    }
+}
+
+/// The text and the archive file of a document. The layout is only for a mail.
 pub(crate) fn read_file(
     imports: &Imports,
     path: &Path,
-    media_type: &str,
-    processor: Processor,
+    (media_type, processor, layout): (&str, Processor, Option<i32>),
     settings: &Settings,
     stop: &Stop,
 ) -> Result<Processed, ProcessingError> {
@@ -1789,7 +1836,7 @@ pub(crate) fn read_file(
         Processor::Office => processing.process_office(path, media_type, settings, stop),
         Processor::Mail => {
             let pages = MailPages {
-                layout: own.mail_layout,
+                layout: layout.and_then(mail_layout).unwrap_or(own.mail_layout),
                 zone: own.time_zone.clone(),
             };
             processing.process_mail(path, &pages, settings, stop)

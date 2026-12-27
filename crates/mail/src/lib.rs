@@ -7,14 +7,18 @@
 
 mod address;
 mod error;
+mod fetched;
+mod folder;
 mod imap;
 mod mail;
 mod mailbox;
 mod mailer;
+mod names;
 mod settings;
 
 pub use address::is_public;
 pub use error::{Error, MailboxError};
+pub use folder::{Folder, HeaderLines, PIECE, Search, is_keyword};
 pub use mail::{Attachment, Mail};
 pub use mailbox::{MailLogin, Mailbox, Mailboxes, Security};
 pub use mailer::Mailer;

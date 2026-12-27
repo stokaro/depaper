@@ -20,7 +20,10 @@ mod word;
 
 use std::path::Path;
 
-pub use self::mail::{convert as convert_mail, properties as mail_properties};
+pub use self::mail::{
+    convert as convert_mail, properties as mail_properties, read_header as read_mail_header,
+    take_apart as take_mail_apart,
+};
 pub use self::properties::read as properties;
 pub use self::recognize::recognize;
 use crate::{Converted, Damage, Error, Kind, Missing, Result};
