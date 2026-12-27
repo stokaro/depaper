@@ -197,10 +197,18 @@ export function useViewsForm(views: Views | undefined) {
     },
     [touch, preferences],
   );
-  /** The user deletes a view here. Its changes are no loss, and nobody has to read about them. */
-  const forget = useCallback((id: number) => {
-    setDrafts((present) => withDraft(present, id, undefined));
-  }, []);
+  /** Discarding a draft keeps its place. Deleting the view here gives that place up too. */
+  const forget = useCallback(
+    (id: number, deleted = false) => {
+      setDrafts((present) => withDraft(present, id, undefined));
+      if (deleted) {
+        const remaining = new Map(views);
+        remaining.delete(id);
+        setPlaces((present) => placesAmong(present, remaining));
+      }
+    },
+    [views],
+  );
   return {
     drafts,
     places,

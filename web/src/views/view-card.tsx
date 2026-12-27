@@ -204,7 +204,7 @@ export const ViewCard = memo(function ViewCard({
         view={view}
         isOpen={open === 'deletion'}
         onClose={close}
-        onDeleted={forget}
+        onDeleted={() => forget(id, true)}
       />
     </section>
   );

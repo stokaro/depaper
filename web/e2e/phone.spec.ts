@@ -66,6 +66,44 @@ test('filter buttons stay under the finger when the pager arrives', async ({ pag
   await expect(page).toHaveURL(/[?&]page=2\b/);
 });
 
+test('a long list of tags scrolls inside the menu and a tap applies the last tag', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ownArchive(page);
+  let last = 0;
+  for (let number = 100; number < 300; number++) {
+    const data = { name: `Zzz ${number}` };
+    const response = await page.request.post('api/tags/', { data });
+    expect(response.ok()).toBe(true);
+    last = (await response.json()).id;
+  }
+  await page.goto('documents');
+  const filters = page.getByRole('region', { name: 'Filters' });
+  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Tags/ }).tap();
+  const menu = page.getByRole('dialog', { name: /Tags/ });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const row = menu.getByRole('option').first();
+  await expect(row).toBeVisible();
+  await expect
+    .poll(() =>
+      row.evaluate((element) => {
+        for (let area = element.parentElement; area; area = area.parentElement) {
+          if (area.getAttribute('role') === 'dialog') break;
+          if (area.scrollHeight <= area.clientHeight) continue;
+          area.scrollTop = area.scrollHeight;
+          if (area.scrollTop > 0) return true;
+        }
+        return false;
+      }),
+    )
+    .toBe(true);
+  const tag = menu.getByRole('option', { name: /Zzz 299/ });
+  await expect(tag).toBeInViewport();
+  await tag.tap();
+  await expect(page).toHaveURL(new RegExp(`[?&]tags__id__all=${last}$`));
+  await staysInWidth(page);
+});
+
 test('a filter is chosen with a tap', async ({ page }) => {
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });

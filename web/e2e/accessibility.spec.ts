@@ -428,10 +428,15 @@ for (const touch of [true, false]) {
       for (const id of [101, 102]) {
         expect((await page.request.patch(`api/documents/${id}/`, { data: { tags: [1] } })).ok()).toBe(true);
       }
-      const press = async (control: Locator) => (touch ? control.tap() : control.press('Enter'));
+      const press = async (control: Locator) => {
+        await expect(control).toBeVisible();
+        if (touch) await control.tap({ timeout: 8000 });
+        else await control.press('Enter');
+      };
       await page.goto('documents?id__in=101,102');
       const cards = page.locator('[data-document]');
       await expect(cards).toHaveCount(2);
+      const first = await cards.first().getAttribute('data-document');
       const next = await cards.last().getAttribute('data-document');
       await press(cards.first().getByRole('link').first());
       const sections = page.getByRole('navigation', { name: 'Sections of the document' });
@@ -441,9 +446,13 @@ for (const touch of [true, false]) {
       await press(page.getByRole('button', { name: 'Remove Inbox' }));
       const tags = page.getByRole('combobox', { name: 'Tags' });
       if (touch) {
-        await page.getByRole('button', { name: 'Show choices Tags' }).tap();
-        await page.getByRole('option', { name: 'House', exact: true }).tap();
-        await page.touchscreen.tap(8, 8);
+        const toggle = tags.locator('..').getByRole('button', { includeHidden: true });
+        await expect(toggle).toHaveAccessibleName(/Show choices/);
+        await press(toggle);
+        await press(page.getByRole('option', { name: 'House' }));
+        // A multiple choice stays open for the next tag. Close it with its own button.
+        if ((await tags.getAttribute('aria-expanded')) === 'true') await press(toggle);
+        await expect(tags).toHaveAttribute('aria-expanded', 'false');
       } else {
         await tags.pressSequentially('Warr');
         await expect(page.getByRole('option', { name: 'Warranty' })).toBeVisible();
@@ -453,10 +462,16 @@ for (const touch of [true, false]) {
       }
       const remove = touch ? 'Remove House' : 'Remove Warranty';
       await expect(page.getByRole('button', { name: remove })).toBeAttached();
-      await press(page.getByRole('button', { name: 'Save', exact: true }));
-      await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
-      await press(page.getByRole('button', { name: 'Next document' }));
+      if (touch) {
+        await press(page.getByRole('button', { name: 'Save and open next' }));
+      } else {
+        await press(page.getByRole('button', { name: 'Save', exact: true }));
+        await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+        await press(page.getByRole('button', { name: 'Next document' }));
+      }
       await expect(page).toHaveURL(new RegExp(`/documents/${next}/details$`));
+      const saved = await page.request.get(`api/documents/${first}/`);
+      expect((await saved.json()).tags).toEqual([touch ? 4 : 8]);
     });
   });
 }
