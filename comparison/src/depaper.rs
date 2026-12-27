@@ -20,6 +20,7 @@ use crate::client::Client;
 use crate::clock::Clock;
 use crate::limit;
 use crate::names::Names;
+use crate::post::Post;
 use crate::run::{Host, PART, Patience, SCRIPTS, Server};
 
 /// A running Depaper. It ends with this value, and its files are removed.
@@ -163,8 +164,10 @@ impl Depaper {
         program: &Path,
         tools: [(&'static str, PathBuf); 2],
         log: &Path,
-        old: Old,
+        mut old: Old,
     ) -> Result<Self> {
+        let post = Post::start(&old.names)?;
+        post.name(&mut old.names)?;
         let directory = tempfile::tempdir()?;
         for folder in FOLDERS {
             std::fs::create_dir(directory.path().join(folder))?;
@@ -203,6 +206,9 @@ impl Depaper {
             ("PAPERLESS_TIME_ZONE", "Asia/Kolkata".into()),
             ("PAPERLESS_TOKEN_THROTTLE_RATE", "100000/day".into()),
             ("PAPERLESS_OCR_LANGUAGE", "eng".into()),
+            ("PAPERLESS_EMAIL_HOST", "127.0.0.1".into()),
+            ("PAPERLESS_EMAIL_PORT", post.port.to_string()),
+            ("PAPERLESS_EMAIL_FROM", "archive@example.org".into()),
             ("PAPERLESS_PRE_CONSUME_SCRIPT", path("before-import")),
             ("PAPERLESS_POST_CONSUME_SCRIPT", path("after-import")),
             ("COMPARISON_SCRIPTS", path(SCRIPTS)),

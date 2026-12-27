@@ -2,6 +2,7 @@
 
 mod bulk;
 mod counts;
+mod email;
 pub(crate) mod files;
 mod filters;
 mod history;
@@ -177,7 +178,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 22] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 24] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -208,6 +209,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 22] {
     let history = history::endpoint();
     let [bulk, delete, reprocess] = bulk::endpoints();
     let [rotate, edit, unlock, merge, join] = pages::endpoints();
+    let [send, send_one] = email::endpoints();
     [
         list,
         one,
@@ -231,6 +233,8 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 22] {
         unlock,
         merge,
         join,
+        send,
+        send_one,
     ]
 }
 

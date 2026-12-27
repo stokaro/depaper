@@ -30,6 +30,8 @@ pub struct Behavior {
     pub knows_8bit: bool,
     /// It takes the connection and says nothing after this many answers.
     pub silent_after: Option<usize>,
+    /// Wait before accepting the body so a test can drop the client request.
+    pub before_data: Option<Arc<tokio::sync::Notify>>,
     /// The start of a command, and the answer to it. `{}` in the answer stands
     /// for the rest of the command.
     pub refuses: Option<(&'static str, &'static str)>,
@@ -45,6 +47,7 @@ impl Default for Behavior {
             offers_login: false,
             knows_8bit: true,
             silent_after: None,
+            before_data: None,
             refuses: None,
         }
     }
@@ -203,6 +206,9 @@ impl Talk {
                     self.say(&mut stream, "235 welcome").await?;
                 }
                 "DATA" => {
+                    if let Some(go) = &self.behavior.before_data {
+                        go.notified().await;
+                    }
                     self.say(&mut stream, "354 go on").await?;
                     let mut mail = Vec::new();
                     loop {

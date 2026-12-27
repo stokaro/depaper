@@ -2324,6 +2324,73 @@
         ],
         "type": "object"
       },
+      "EmailDocumentRequest": {
+        "properties": {
+          "addresses": {
+            "description": "The mail addresses of all recipients, 50 at most, with commas between them. Everybody gets the same mail and sees the others",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "use_archive_version": {
+            "description": "Attaches the archive files. A document without one sends its original. The default is `true`",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "addresses",
+          "subject",
+          "message"
+        ],
+        "type": "object"
+      },
+      "EmailDocumentsRequest": {
+        "properties": {
+          "addresses": {
+            "description": "The mail addresses of all recipients, 50 at most, with commas between them. Everybody gets the same mail and sees the others",
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "use_archive_version": {
+            "description": "Attaches the archive files. A document without one sends its original. The default is `true`",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documents",
+          "addresses",
+          "subject",
+          "message"
+        ],
+        "type": "object"
+      },
+      "EmailSent": {
+        "properties": {
+          "message": {
+            "description": "A sentence for the user",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
       "FileProperty": {
         "properties": {
           "key": {
@@ -13315,6 +13382,77 @@
         ]
       }
     },
+    "/api/documents/email/": {
+      "post": {
+        "operationId": "documents_email_email_documents",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDocumentsRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDocumentsRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDocumentsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSent"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/merge/": {
       "post": {
         "operationId": "documents_merge_merge",
@@ -14317,6 +14455,86 @@
           },
           "304": {
             "description": "The copy of the client is still current"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/email/": {
+      "post": {
+        "operationId": "documents_email_email_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDocumentRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDocumentRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDocumentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSent"
+                }
+              }
+            },
+            "description": "Success"
           },
           "4XX": {
             "content": {

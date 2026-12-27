@@ -1,0 +1,41 @@
+# Documents that leave in a mail (#90), and a sign-in to a mailbox (#120). The mail
+# servers are in compose.yaml and src/post.rs. The suite does not look into the mails:
+# crates/http/tests/email.rs does.
+
+- case: a mail with documents
+  version: 10
+  steps:
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}", "{document.manual}"], addresses: "ada@example.org, bert@example.org", subject: The contract, message: "Hello,\n\nAda"}}
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}"], addresses: ada@example.org, subject: x, message: x, use_archive_version: false}}
+    - {request: "POST /api/documents/{document.contract}/email/", form: {addresses: ada@example.org, subject: x, message: x}}
+- case: a mail with documents of others
+  as: viewer
+  version: 10
+  steps:
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}"], addresses: ada@example.org, subject: x, message: x}}
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}", "{document.payslip}"], addresses: ada@example.org, subject: x, message: x}}
+    - {request: "POST /api/documents/{document.payslip}/email/", form: {addresses: ada@example.org, subject: x, message: x}}
+- case: mails that are refused
+  version: 10
+  each:
+    - {request: POST /api/documents/email/, json: {}}
+    - {request: POST /api/documents/email/, json: {documents: [], addresses: ada@example.org, subject: x, message: x}}
+    - {request: POST /api/documents/email/, json: {documents: [4711], addresses: ada@example.org, subject: x, message: x}}
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}"], addresses: "ada@example.org, bad", subject: x, message: x}}
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}"], addresses: ada@example.org, subject: " ", message: x}}
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}"], addresses: ada@example.org, subject: x, message: ""}}
+    - {request: POST /api/documents/4711/email/, form: {addresses: ada@example.org, subject: x, message: x}}
+    - {request: "POST /api/documents/{document.contract}/email/", form: {addresses: bad, subject: x, message: x}}
+- case: a mail without the right to see documents
+  as: stranger
+  version: 10
+  each:
+    - {request: POST /api/documents/email/, json: {documents: ["{document.contract}"], addresses: ada@example.org, subject: x, message: x}}
+- case: a sign-in at a mail server
+  version: 10
+  steps:
+    - {request: POST /api/mail_accounts/test/, json: {name: x, imap_server: "{mail.host}", imap_port: "{mail.port}", imap_security: 1, username: archive, password: "{password.mailbox}"}}
+    - {request: POST /api/mail_accounts/test/, json: {name: x, imap_server: "{mail.host}", imap_port: "{mail.port}", imap_security: 1, username: archive, password: wrong}}
+    - {request: POST /api/mail_accounts/, json: {name: post office, imap_server: "{mail.host}", imap_port: "{mail.port}", imap_security: 1, username: archive, password: "{password.mailbox}"}, name: mail_account.office, only: [name]}
+    - {request: POST /api/mail_accounts/test/, json: {id: "{mail_account.office}", name: x, imap_server: "{mail.host}", imap_port: "{mail.port}", imap_security: 1, username: archive, password: "****"}}
+    - {request: "DELETE /api/mail_accounts/{mail_account.office}/"}

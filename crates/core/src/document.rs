@@ -18,6 +18,7 @@ mod opening;
 pub(crate) mod parts;
 pub(crate) mod renewed;
 mod selection;
+mod sending;
 pub(crate) mod stored;
 mod suggestions;
 mod tags;

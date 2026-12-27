@@ -225,6 +225,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/email/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_email_email_documents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/merge/": {
         parameters: {
             query?: never;
@@ -379,6 +395,22 @@ export interface paths {
         get: operations["documents_download_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/email/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_email_email_document"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2050,6 +2082,27 @@ export interface components {
             source_mode?: "latest_version" | "explicit_selection";
             /** @description With `true`, the result is a new version of the document. Otherwise it is a new document. */
             update_document?: boolean;
+        };
+        EmailDocumentRequest: {
+            /** @description The mail addresses of all recipients, 50 at most, with commas between them. Everybody gets the same mail and sees the others */
+            addresses: string;
+            message: string;
+            subject: string;
+            /** @description Attaches the archive files. A document without one sends its original. The default is `true` */
+            use_archive_version?: boolean;
+        };
+        EmailDocumentsRequest: {
+            /** @description The mail addresses of all recipients, 50 at most, with commas between them. Everybody gets the same mail and sees the others */
+            addresses: string;
+            documents: number[];
+            message: string;
+            subject: string;
+            /** @description Attaches the archive files. A document without one sends its original. The default is `true` */
+            use_archive_version?: boolean;
+        };
+        EmailSent: {
+            /** @description A sentence for the user */
+            message: string;
         };
         FileProperty: {
             key: string;
@@ -6169,6 +6222,50 @@ export interface operations {
             };
         };
     };
+    documents_email_email_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EmailDocumentsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["EmailDocumentsRequest"];
+                "multipart/form-data": components["schemas"]["EmailDocumentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSent"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_merge_merge: {
         parameters: {
             query?: never;
@@ -6759,6 +6856,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_email_email_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EmailDocumentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["EmailDocumentRequest"];
+                "multipart/form-data": components["schemas"]["EmailDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSent"];
+                };
             };
             /** @description The request has no success */
             "4XX": {

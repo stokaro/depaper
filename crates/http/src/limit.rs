@@ -45,21 +45,32 @@ impl<K: Eq + Hash> Limit<K> {
     where
         K: Clone,
     {
+        self.start_with(key, 1)
+    }
+
+    /// The same for an attempt that counts as much as several.
+    pub fn start_with(&self, key: K, weight: usize) -> Result<Attempt<'_, K>, Duration>
+    where
+        K: Clone,
+    {
         let time = Instant::now();
-        self.count_at(key.clone(), time)?;
+        self.count_with(key.clone(), weight, time)?;
         Ok(Attempt {
             limit: self,
             key,
+            weight,
             time,
             has_ended: false,
         })
     }
 
-    fn take_back(&self, key: &K, time: Instant) {
+    fn take_back(&self, key: &K, weight: usize, time: Instant) {
         let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(times) = log.requests.get_mut(key) {
-            if let Some(place) = times.iter().rposition(|other| *other == time) {
-                times.remove(place);
+            for _ in 0..weight {
+                if let Some(place) = times.iter().rposition(|other| *other == time) {
+                    times.remove(place);
+                }
             }
             if times.is_empty() {
                 log.requests.remove(key);
@@ -74,6 +85,10 @@ impl<K: Eq + Hash> Limit<K> {
     }
 
     fn count_at(&self, key: K, now: Instant) -> Result<(), Duration> {
+        self.count_with(key, 1, now)
+    }
+
+    fn count_with(&self, key: K, weight: usize, now: Instant) -> Result<(), Duration> {
         let is_old = |time: &Instant| now.duration_since(*time) >= self.rate.period;
         let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
         if now >= log.next_cleaning {
@@ -85,11 +100,14 @@ impl<K: Eq + Hash> Limit<K> {
         while times.front().is_some_and(is_old) {
             times.pop_front();
         }
-        if times.len() >= usize::try_from(self.rate.count).unwrap_or(usize::MAX) {
-            let first = times.front().map_or(now, |first| *first);
-            return Err(self.rate.period.saturating_sub(now.duration_since(first)));
+        let most = usize::try_from(self.rate.count).unwrap_or(usize::MAX);
+        let too_many = (times.len() + weight).saturating_sub(most);
+        if too_many > 0 {
+            // So many of the old ones have to go first.
+            let last = times.get(too_many - 1).map_or(now, |last| *last);
+            return Err(self.rate.period.saturating_sub(now.duration_since(last)));
         }
-        times.push_back(now);
+        times.extend(std::iter::repeat_n(now, weight));
         Ok(())
     }
 }
@@ -101,6 +119,7 @@ impl<K: Eq + Hash> Limit<K> {
 pub(crate) struct Attempt<'a, K: Eq + Hash> {
     limit: &'a Limit<K>,
     key: K,
+    weight: usize,
     time: Instant,
     has_ended: bool,
 }
@@ -115,7 +134,7 @@ impl<K: Eq + Hash> Attempt<'_, K> {
 impl<K: Eq + Hash> Drop for Attempt<'_, K> {
     fn drop(&mut self) {
         if !self.has_ended {
-            self.limit.take_back(&self.key, self.time);
+            self.limit.take_back(&self.key, self.weight, self.time);
         }
     }
 }
@@ -189,6 +208,26 @@ mod tests {
         drop(third);
         drop(limit.start(1).unwrap());
         assert!(limit.log.lock().unwrap().requests.is_empty());
+    }
+
+    #[test]
+    fn an_attempt_can_count_several_times() {
+        let limit = Limit::new(Rate {
+            count: 5,
+            period: 10 * SECOND,
+        });
+        let start = Instant::now();
+        limit.count_with(1, 2, start).unwrap();
+        limit.count_with(1, 2, start + SECOND).unwrap();
+        // Three need two more places, and four need three.
+        let wait = |weight| limit.count_with(1, weight, start + 2 * SECOND);
+        assert_eq!(wait(3), Err(8 * SECOND));
+        assert_eq!(wait(4), Err(9 * SECOND));
+        wait(1).unwrap();
+        limit.forget(&1);
+        drop(limit.start_with(1, 5).unwrap());
+        limit.start_with(1, 5).unwrap().end();
+        assert!(limit.start(1).is_err());
     }
 
     #[test]
