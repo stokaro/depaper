@@ -115,7 +115,7 @@ export function PlainListPage() {
 
 export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: ListView }) {
   const { text } = useLanguage();
-  const { day } = useFormats();
+  const { day, number } = useFormats();
   const { address, setAddress, list: search, path } = place;
   const { state } = useLocation();
   const myself = useMyself();
@@ -342,6 +342,11 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
           <p role="status" aria-busy={!selection.isReady && !list.isError}>
             {status()}
           </p>
+          {data && !isWaiting && (
+            <span className={styles.total} title={status()} aria-hidden="true">
+              {chosenCount && !isPhone ? text('selection-count', { count: chosenCount }) : number(data.count)}
+            </span>
+          )}
           {isPhone && pager}
           <div className={styles.tools}>
             {!isPhone && pager}
