@@ -391,6 +391,53 @@ pub(crate) async fn copy(
     grants: &Grants,
 ) -> Result<(), Error> {
     let mut grants = grants.clone();
+    keep_known(connection, &mut grants).await?;
+    write(connection, kind, object, &replaced_by(&grants)).await
+}
+
+/// The input that gives an object exactly these grants.
+pub(crate) fn replaced_by(grants: &Grants) -> GrantsInput {
+    let input = |holders: &Holders| HoldersInput {
+        users: Some(holders.users.clone()),
+        groups: Some(holders.groups.clone()),
+    };
+    GrantsInput {
+        view: input(&grants.view),
+        change: input(&grants.change),
+    }
+}
+
+/// An action of a workflow can name a user or a group that is gone. Nobody can delete a user
+/// who owns something, so this happens only in a short moment, or in a database with a
+/// mistake. The object stays with the owner from `before` then. Without an owner, everybody
+/// could see it.
+pub(crate) async fn keep_existing(
+    connection: &mut Connection,
+    owner: &mut Option<i64>,
+    before: Option<i64>,
+    grants: &mut Grants,
+) -> Result<(), Error> {
+    if let Some(user) = *owner
+        && !is_user(connection, user).await?
+    {
+        tracing::warn!("a workflow gives a document to the user {user}, who is gone");
+        *owner = before;
+    }
+    keep_known(connection, grants).await
+}
+
+pub(crate) async fn is_user(connection: &mut Connection, id: i64) -> Result<bool, Error> {
+    let user = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new(Kind::User.place().table))
+        .and_where(Expr::col(Alias::new("id")).eq(id))
+        .take();
+    let user: Option<(i64,)> = connection.fetch_optional(&user).await?;
+    Ok(user.is_some())
+}
+
+/// Leaves out the users and groups that are gone.
+async fn keep_known(connection: &mut Connection, grants: &mut Grants) -> Result<(), Error> {
     for table in [USERS, GROUPS] {
         let view = table.holders(&mut grants.view);
         let change = table.holders(&mut grants.change);
@@ -410,15 +457,7 @@ pub(crate) async fn copy(
             holders.retain(|holder| known.contains(&(*holder,)));
         }
     }
-    let input = |holders: Holders| HoldersInput {
-        users: Some(holders.users),
-        groups: Some(holders.groups),
-    };
-    let input = GrantsInput {
-        view: input(grants.view),
-        change: input(grants.change),
-    };
-    write(connection, kind, object, &input).await
+    Ok(())
 }
 
 /// Removes everything that is left of the rights of a deleted object.

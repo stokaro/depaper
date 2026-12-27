@@ -111,6 +111,7 @@ const OTHER_TABLES: &[&str] = &[
     "depaper_workflow_action_objects",
     "depaper_workflow_actions",
     "depaper_workflow_emails",
+    "depaper_workflow_events",
     "depaper_workflow_runs",
     "depaper_workflow_trigger_objects",
     "depaper_workflow_triggers",
@@ -119,9 +120,9 @@ const OTHER_TABLES: &[&str] = &[
 ];
 
 /// Public functions that do not write to the tables of the index. The imports of
-/// `queue`, the `Moves` and the `Renewals` need the program of the server, so
-/// `imports.rs`, `moves.rs` and `read_again.rs` in `apps/depaper/tests` check their
-/// stamps.
+/// `queue`, the `Moves`, the `Renewals` and the `WorkflowRuns` need the program of the
+/// server, so `imports.rs`, `moves.rs`, `read_again.rs` and `workflow_updates.rs` in
+/// `apps/depaper/tests` check their stamps.
 const OTHER_FUNCTIONS: &[&str] = &[
     "Actor::require_all",
     "Archive::account_of_link",
@@ -303,6 +304,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Trash::start_restore",
     "Tree::read",
     "Turns::take",
+    "WorkflowRuns::run",
+    "WorkflowRuns::run_waiting",
     "Workflows::read",
     "Workflows::run",
 ];

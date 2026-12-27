@@ -41,7 +41,7 @@ use super::place::{FolderFile, Place, in_folder};
 use super::shares::{At, NoAnswer, Visit};
 use super::target::{ImportTarget, sender};
 use super::values::title;
-use super::workflows::{Started, is_user};
+use super::workflows::Started;
 use super::{Imports, Inner, blocking, progress};
 use crate::automatic::{AutomaticLabels, Reader};
 use crate::configuration::{Effect, Saved};
@@ -56,6 +56,7 @@ use crate::mails::{self, FileEnd, StoredFile};
 use crate::matching::LabelRules;
 use crate::pages::{self, Part, Settled};
 use crate::persistence::{GaveUp, Tries, concerns_all, persist};
+use crate::sharing::is_user;
 use crate::{Access, Actor, Date, Error, FilePlace, ImportStep, reasons};
 
 /// After how many seconds the log says that an import waits for the lock of the

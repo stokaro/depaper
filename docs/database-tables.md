@@ -64,6 +64,7 @@ The last column has the main issues that build on the table.
 | `depaper_workflow_action_objects` | Objects that an action assigns or removes | #127, #129 |
 | `depaper_workflow_emails` | The mail of an action | #131 |
 | `depaper_workflow_webhooks` | The web request of an action | #131 |
+| `depaper_workflow_events` | Changed documents whose workflows have not run yet. A change writes the row in its own transaction, and a workflow never does | #128 |
 | `depaper_workflow_runs` | Runs of workflows: the workflow, the document, the event and the time. A schedule acts once because of them | #128, #206 |
 | **Server** | | |
 | `depaper_tasks` | Records of work in the background | #40, #110, #111 |

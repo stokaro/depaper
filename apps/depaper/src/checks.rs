@@ -115,7 +115,7 @@ pub async fn waiting_workflows(archive: &Archive) -> anyhow::Result<()> {
     if count > 0 {
         tracing::warn!(
             "workflows with an event or an action that this version of Depaper does not have: \
-             {count}. It runs workflows for new documents, and not yet after a change, on a \
+             {count}. It runs workflows for new and changed documents, and not yet on a \
              schedule or by hand. docs/workflows.md has the actions that work"
         );
     }

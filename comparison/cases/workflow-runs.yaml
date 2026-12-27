@@ -1,4 +1,4 @@
-# Workflows for new documents (#128, #129). Most workflows here only give a tag of their own, so the
+# Workflows for new and changed documents (#128, #129). Most workflows here only give a tag of their own, so the
 # tags of the document say which ones ran. Each case removes its objects again. The change of a
 # shared workflow at the end changes nothing. v3.6.3 removes the triggers and actions of the
 # deleted workflows then.
@@ -184,3 +184,37 @@
     - {request: "DELETE /api/workflows/{workflow.never}/"}
     - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
     - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.missed}"], object_type: "tags", operation: "delete"}}
+- case: a change that makes a document private
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Run private", matching_algorithm: 0}, name: {"tag.private": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "open.txt", pages: ["The electricity meter 4718"]}, title: "Open"}, name: {"task.open": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.open}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.open": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.open}/", only: ["title"]}
+    - {request: "PATCH /api/documents/{document.open}/", json: {set_permissions: {view: {users: ["{user.viewer}"], groups: ["{group.garden}"]}, change: {users: [], groups: ["{group.garden}"]}}}, only: ["title"]}
+    - {request: POST /api/workflows/, json: {name: "Run hide", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 3, filter_has_tags: ["{tag.private}"]}], actions: [{type: 2, remove_view_groups: ["{group.garden}"], remove_change_groups: ["{group.garden}"]}, {type: 1, assign_owner: "{user.editor}", assign_correspondent: "{correspondent.finch}", assign_title: "{{ correspondent }} {{ original_filename }}{{ doc_title }}"}]}, name: {"workflow.hide": "id"}, only: ["name"]}
+    - {request: "PATCH /api/documents/{document.open}/", json: {tags: ["{tag.private}"]}, only: ["title"]}
+    - {request: "GET /api/documents/{document.open}/?full_perms=true", until: {title: ["Marlow & Finch open"]}, only: ["title", "tags", "correspondent", "document_type", "storage_path", "custom_fields", "owner", "permissions"]}
+    - {request: "DELETE /api/documents/{document.open}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.open}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.hide}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.private}"], object_type: "tags", operation: "delete"}}
+- case: two workflows that wait for each other
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Run ping", matching_algorithm: 0}, name: {"tag.ping": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run pong", matching_algorithm: 0}, name: {"tag.pong": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "swap.txt", pages: ["The electricity meter 4719"]}, title: "Swap"}, name: {"task.swap": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.swap}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.swap": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.swap}/", only: ["title"]}
+    - {request: POST /api/workflows/, json: {name: "Run ping", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 3, filter_has_tags: ["{tag.ping}"]}], actions: [{type: 2, remove_tags: ["{tag.ping}"]}, {type: 1, assign_tags: ["{tag.pong}"], assign_title: "Ping"}]}, name: {"workflow.ping": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run pong", order: 2, triggers: [{filter_mailrule: null, sources: [], type: 3, filter_has_tags: ["{tag.pong}"]}], actions: [{type: 2, remove_tags: ["{tag.pong}"]}, {type: 1, assign_tags: ["{tag.ping}"], assign_title: "Pong"}]}, name: {"workflow.pong": "id"}, only: ["name"]}
+    - {request: "PATCH /api/documents/{document.swap}/", json: {tags: ["{tag.ping}"]}, only: ["title"]}
+    - {request: "GET /api/documents/{document.swap}/?full_perms=true", until: {title: ["Pong"]}, only: ["title", "tags"]}
+    - {request: "DELETE /api/documents/{document.swap}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.swap}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.ping}/"}
+    - {request: "DELETE /api/workflows/{workflow.pong}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.ping}", "{tag.pong}"], object_type: "tags", operation: "delete"}}
