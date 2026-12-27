@@ -1027,6 +1027,8 @@ const bulkViews: View[] = [
     name: 'the question before a change, after one more document has come',
     prepare: async (page) => {
       await ownArchive(page);
+      // Its message can be faster than the click below, and then the question has the new number already.
+      await withoutLiveConnection(page);
       await page.request.patch('api/documents/101/', { data: { tags: [4] } });
       await page.goto('documents?tags__id__all=4&title_search=delivery');
       await expect(page.locator('[data-document]')).toHaveCount(1);
