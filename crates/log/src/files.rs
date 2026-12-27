@@ -10,7 +10,7 @@
 
 use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
 use crate::{Log, older};
@@ -37,7 +37,7 @@ pub(crate) struct Writer {
 struct LogFile {
     path: PathBuf,
     open: Option<Open>,
-    /// A line has only its first part in the file.
+    /// The file ends in the middle of a line, so the next one needs a new line first.
     is_cut: bool,
     /// How many lines are missing since the last one that was written.
     missing: u64,
@@ -182,6 +182,8 @@ impl LogFile {
         }
         let (open, size) = Open::at(&self.path)?;
         self.open = Some(open);
+        // The power can have failed, or the disk was full for another process.
+        self.is_cut |= ends_in_a_line(&self.path, size);
         Ok(size)
     }
 }
@@ -193,6 +195,13 @@ impl Open {
         let identity = identity(&found);
         Ok((Self { file, identity }, found.len()))
     }
+}
+
+/// Whether the last line has no end. If nobody can say it, the line has one.
+fn ends_in_a_line(path: &Path, size: u64) -> bool {
+    let mut last = *b"\n";
+    let read = |file: File| file.read_exact_at(&mut last, size.saturating_sub(1));
+    size > 0 && File::open(path).and_then(read).is_ok() && last != *b"\n"
 }
 
 fn identity(found: &Metadata) -> (u64, u64) {
@@ -443,6 +452,27 @@ mod tests {
         assert_eq!(write("four\n"), Change::Works(2));
         assert_eq!(write("five\n"), Change::Nothing);
         assert_eq!(read(folder.path(), "mail.log"), "missing: 2\nfour\nfive\n");
+    }
+
+    /// After a power failure, or when the disk was full for another process.
+    #[test]
+    fn half_a_line_at_the_end_stays_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let limits = Limits {
+            size: 1000,
+            older_files: 2,
+        };
+        for (content, start) in [("one\nhalf", "one\nhalf\n"), ("one\n", "one\n"), ("", "")] {
+            fs::write(folder.path().join("mail.log"), content).unwrap();
+            let mut writer = Writer::open(folder.path(), limits).unwrap();
+            for line in ["two\n", "three\n"] {
+                assert_eq!(writer.write(Log::Mail, line, note), Change::Nothing);
+            }
+            assert_eq!(
+                read(folder.path(), "mail.log"),
+                format!("{start}two\nthree\n")
+            );
+        }
     }
 
     #[test]

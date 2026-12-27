@@ -40,7 +40,7 @@ The folder must not be a place for new documents. Depaper stops at the start if 
 4. The first eight characters of the ID of the background task, if the message belongs to one. All lines of an import have the same.
 5. The message, and values with their names.
 
-A further line of a message begins with four spaces. A control character stands there in a readable form, such as `\r`. So nobody can write a line that looks like another message, for example with the name of a file.
+A further line of a message begins with four spaces. A control character stands there in a readable form, such as `\r`. So nobody can write a line that looks like another message, for example with the name of a file. A backtick stands only in the lines of `paperless.auth`, and is an apostrophe in all others. A filter that looks for a failed sign-in finds the address between two backticks.
 
 These sources stay the same, so other programs can look for them. All others can change with each version.
 
@@ -59,6 +59,8 @@ Give this mark only to people who may know something about all documents. The lo
 
 These never get into the files: passwords, tokens, links for a new password, what Depaper sends to a mail server, and the text of a document. Libraries write only warnings and errors there. A line about a rule names the words of the rule that fit.
 
+A failed sign-in names the user as somebody has typed it. A password in the wrong field is in the log then.
+
 ## More than one server
 
 Several processes can write to the same files, for example the server and a command. No line gets lost or mixes with another one. If two of them write while a file turns over, it can get some lines longer than its limit, and a line can be at the end of the older file.
@@ -70,6 +72,10 @@ Another program can rename, empty or delete a file. Depaper sees it and goes on 
 ## If the files cannot be written
 
 A full disk, a missing right or a missing folder never stops the server. It goes on without the files, and the console says it once. When the file works again, its next line says how many messages are missing.
+
+If the folder disappears while the server runs, Depaper does not create it again, because a network folder can be away for a moment. The files go on when it is back.
+
+**Use a folder on a local disk.** A network folder that gives no answer and no error stops everything that writes a message, and so the server.
 
 If a file cannot be renamed, it grows beyond its limit. The console says this too.
 

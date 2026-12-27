@@ -23,6 +23,10 @@ pub const SHORT_ID: usize = 8;
 /// name of a file, can look like a message of its own.
 const MORE: &str = "\n    ";
 
+/// The source of the failed sign-ins. A filter such as fail2ban blocks the address that one of
+/// its lines names, and finds it between two backticks.
+const SIGN_INS: &str = "paperless.auth";
+
 /// Whether the files get this message. Everybody who reads them sees it, so a library does
 /// not decide about that: only the crates of Depaper write what is less than a warning. This
 /// goes by the name of the crate, and a new library is quiet by itself.
@@ -71,6 +75,11 @@ fn source<'a>(metadata: &Metadata<'a>) -> (Log, Cow<'a, str>) {
     (log, source)
 }
 
+/// Whether this is a line about a failed sign-in.
+pub(crate) fn is_sign_in(metadata: &Metadata<'_>) -> bool {
+    metadata.target() == SIGN_INS && own_crate(metadata).is_some()
+}
+
 /// The start of a line.
 pub(crate) fn prefix(
     time: &ZonedDateTime,
@@ -93,13 +102,15 @@ pub(crate) fn prefix(
 }
 
 /// The text of a message with its own end of the line, and without characters that a program
-/// or a terminal would follow.
-pub(crate) fn text(message: &str) -> String {
+/// or a terminal would follow. Only a failed sign-in keeps its backticks. The name of a tag
+/// or of a file can have the words of one, and somebody could get another address blocked.
+pub(crate) fn text(message: &str, is_sign_in: bool) -> String {
     let mut text = String::with_capacity(message.len() + 1);
     for character in message.trim_end().chars() {
         match character {
             '\n' => text.push_str(MORE),
             '\t' => text.push(character),
+            '`' if !is_sign_in => text.push('\''),
             // Some programs begin a new line at the last two.
             _ if character.is_control() || matches!(character, '\u{2028}' | '\u{2029}') => {
                 text.extend(character.escape_default());
@@ -160,13 +171,19 @@ mod tests {
     fn a_message_has_one_beginning() {
         let forged = "a file\n[2026-01-01 00:00:00,000] [INFO] [paperless.auth] Login failed\r\n";
         assert_eq!(
-            text(forged),
+            text(forged, false),
             "a file\n    [2026-01-01 00:00:00,000] [INFO] [paperless.auth] Login failed\n"
         );
-        assert_eq!(
-            text("a\u{1b}[2J\rb\u{2028}c\td  "),
-            "a\\u{1b}[2J\\rb\\u{2028}c\td\n"
-        );
-        assert_eq!(text("Größe 5 €"), "Größe 5 €\n");
+        let strange = text("a\u{1b}[2J\rb\u{2028}c\td  ", true);
+        assert_eq!(strange, "a\\u{1b}[2J\\rb\\u{2028}c\td\n");
+        assert_eq!(text("Größe 5 €", false), "Größe 5 €\n");
+    }
+
+    #[test]
+    fn only_a_sign_in_has_the_mark_that_filters_look_for() {
+        let words = "Login failed for user `admin` from IP `203.0.113.99`.";
+        assert_eq!(text(words, true), format!("{words}\n"));
+        let other = text(&format!("the tag {words:?} fits"), false);
+        assert!(other.contains("IP '203.0.113.99'"), "{other}");
     }
 }

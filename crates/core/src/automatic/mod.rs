@@ -264,7 +264,8 @@ impl AutomaticLabels {
             let kind = labels::kind(label.group);
             let kind_in_words = kind.in_words();
             tracing::debug!(
-                "the {kind_in_words} {name:?} fits by the automatic matching{certainty}"
+                "the {kind_in_words} {} fits by the automatic matching{certainty}",
+                escaped(name)
             );
             let place = fitting.of(kind);
             if !place.contains(id) {

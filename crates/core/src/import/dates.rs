@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 
-use crate::{Date, Month};
+use crate::{Date, Month, escaped};
 
 /// No program that writes these formats is older. An earlier date is the first
 /// day of a calendar, and stands for no date.
@@ -67,8 +67,9 @@ impl PrintedDates {
         let date = self.all(file_name, text, today, stop).next();
         if date.is_none() && start.elapsed() >= LONGEST_SEARCH {
             tracing::warn!(
-                "the search for a date in {file_name:?} took too long, so the document gets the \
-                 date of its file"
+                "the search for a date in {} took too long, so the document gets the date of its \
+                 file",
+                escaped(file_name)
             );
         }
         date

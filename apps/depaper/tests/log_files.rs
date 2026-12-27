@@ -362,7 +362,7 @@ async fn no_secret_and_no_text_of_a_document_is_in_the_files() {
 /// PostgreSQL repeats a refused row in the details of its error.
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn a_text_that_the_database_refuses_is_not_in_the_files() {
+async fn a_text_that_the_database_refuses_is_not_in_the_files_with_postgres() {
     let (database, mut installation) = installation_with(System::Postgres).await;
     let server = installation.start();
     let ada = installation.client(&server);

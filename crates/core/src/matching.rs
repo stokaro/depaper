@@ -12,7 +12,7 @@ use depaper_database::sea_query::{Alias, ExprTrait, Order, Query};
 use depaper_matching::{Algorithm, Answer, Limit, Rule, Rules, Runner, Stop};
 
 use crate::label::{Label, MatchAlgorithm};
-use crate::{Access, Actor, Error, Kind, reasons};
+use crate::{Access, Actor, Error, Kind, escaped, reasons};
 
 /// All kinds with rules, in the order in which a document gets them.
 const KINDS: [Kind; 4] = [
@@ -138,28 +138,30 @@ impl LabelRules {
         let mut fitting = Fitting::default();
         let mut not_tried = Vec::new();
         for ((kind, label), answer) in self.labels.iter().zip(answers) {
-            let what = || format!("the {} {:?}", kind.in_words(), label.name);
-            let pattern = &label.match_text;
+            let what = || format!("the {} {}", kind.in_words(), escaped(&label.name));
+            let pattern = escaped(&label.match_text);
             match answer {
                 Answer::No => {}
                 Answer::Yes(reason) => {
+                    // A name or a word must not look like a failed sign-in, see `escaped`.
+                    let reason = reason.to_string().replace('`', "_");
                     tracing::debug!("{} fits: {reason}", what());
                     fitting.of(*kind).push(label.id);
                 }
                 Answer::Mistake(mistake) => tracing::error!(
-                    "the rule of {} finds nothing, because its expression {pattern:?} has a \
+                    "the rule of {} finds nothing, because its expression {pattern} has a \
                      mistake: {mistake}",
                     what()
                 ),
                 Answer::TooLong => tracing::warn!(
                     "the rule of {} finds nothing in this document, because its expression \
-                     {pattern:?} needs more than {time:?} of processor time; \
+                     {pattern} needs more than {time:?} of processor time; \
                      PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS is the limit",
                     what()
                 ),
                 Answer::Stopped(reason) => tracing::warn!(
                     "the rule of {} finds nothing in this document, because the search for its \
-                     expression {pattern:?} was stopped: {reason}",
+                     expression {pattern} was stopped: {reason}",
                     what()
                 ),
                 Answer::NotTried => not_tried.push(what()),

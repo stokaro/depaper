@@ -145,7 +145,8 @@ where
         });
         let mut words = Words::default();
         event.record(&mut words);
-        let words = line::text(&(shared.hide)(&words.joined()));
+        let words = (shared.hide)(&words.joined());
+        let words = line::text(&words, line::is_sign_in(event.metadata()));
         let (log, prefix) = line::prefix(&(shared.now)(), event.metadata(), task.as_deref());
         let line = prefix + &words;
         match &mut *shared.state() {
@@ -196,7 +197,8 @@ mod tests {
     fn a_line_has_the_form_that_other_programs_know() {
         let [application, mail, tasks] = logged(|| {
             tracing::warn!(document = 5, file = "a b", "the s3cret text of {}", 7);
-            tracing::info!(target: "paperless.auth", "Login failed");
+            tracing::info!(target: "paperless.auth", "Login failed from `::1`");
+            tracing::info!("Login failed from `::2`");
             let task = tracing::info_span!("task", id = "1f0c2d3e-0000");
             task.in_scope(|| {
                 tracing::error!(target: "paperless.consumer", "inside");
@@ -209,7 +211,8 @@ mod tests {
         let expected = [
             "[INFO] [paperless.log] before the files are open",
             "[WARNING] [paperless.log] the [hidden] text of 7 document=5 file=\"a b\"",
-            "[INFO] [paperless.auth] Login failed",
+            "[INFO] [paperless.auth] Login failed from `::1`",
+            "[INFO] [paperless.log] Login failed from '::2'",
             "[ERROR] [paperless.consumer] [1f0c2d3e] inside",
         ];
         let expected = expected.map(|line| format!("{time} {line}\n")).concat();
