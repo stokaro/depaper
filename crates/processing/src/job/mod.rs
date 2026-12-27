@@ -16,6 +16,7 @@ mod fonts;
 mod free_fonts;
 #[cfg(test)]
 mod fuzz;
+mod gaps;
 mod geometry;
 mod glyph_names;
 mod keep;

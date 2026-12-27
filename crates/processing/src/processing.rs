@@ -124,7 +124,8 @@ pub struct Processed {
     pub archive: Option<ArchiveFile>,
     /// For the log. It contains no text of the document.
     pub report: Report,
-    /// Only for an office file, a mail and a picture: what the document does not have.
+    /// Only for an office file, a mail, a picture and a PDF: what the document does not
+    /// have.
     pub missing: Vec<Missing>,
     /// Only for an office file and a mail: when it was created or sent, as the file has it.
     pub created: Option<String>,
@@ -465,6 +466,7 @@ impl Processing {
             },
         };
         processed.page_count = Some(facts.pages.len());
+        processed.missing.clone_from(&facts.missing);
         if processed.archive.is_none() {
             // An archive file has its own lines about what it lost.
             let warnings = &mut processed.report.warnings;

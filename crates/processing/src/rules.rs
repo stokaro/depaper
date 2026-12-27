@@ -1,6 +1,7 @@
 //! The decisions: which text a document gets, and whether it gets an archive
 //! file. They depend only on the facts of a file and on the settings.
 
+use depaper_office::Missing;
 use serde::{Deserialize, Serialize};
 
 use crate::job::UNKNOWN;
@@ -20,6 +21,8 @@ pub struct Facts {
     pub warnings: Vec<String>,
     /// What a person should know about a damaged file.
     pub damage: Vec<String>,
+    /// What a person has to know, because it is lost.
+    pub missing: Vec<Missing>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

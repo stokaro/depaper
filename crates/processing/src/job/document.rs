@@ -3,8 +3,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use depaper_office::Missing;
+
 use super::context::Context;
 use super::encode::Pictures;
+use super::gaps::{self, Gaps};
 use super::geometry::Frame;
 use super::loops;
 use super::named_fonts::{Explained, UNKNOWN, explain};
@@ -35,6 +38,10 @@ pub struct Document<'a> {
     facts: Facts,
     /// The fonts that a picture can show with wrong letters.
     doubtful: HashSet<String>,
+    /// How many pages the file names, as PDFium says it.
+    named_pages: Option<usize>,
+    /// qpdf cannot read the file, so only the pages are left of it.
+    is_for_pdfium_only: bool,
     /// The pages that became pictures.
     pub pictures: Pictures,
     pub warnings: Vec<String>,
@@ -86,13 +93,23 @@ pub fn read<T>(context: &Context<'_>, needs: Needs, work: impl Fn(Way) -> Result
     }
 }
 
+/// What was wrong with a file.
+#[derive(Default)]
+struct Repairs {
+    /// What qpdf had to guess or to leave out.
+    messages: Vec<String>,
+    /// How many pages the file names, if only PDFium can read it.
+    rescued_of: Option<usize>,
+}
+
 /// Writes a repaired file. Returns what was wrong with the one that came in.
 fn repair(
     viewer: &Viewer,
     context: &Context<'_>,
     input: &Path,
     repaired: &Path,
-) -> Result<Vec<String>> {
+) -> Result<Repairs> {
+    let mut rescued_of = None;
     let mut repairs = match qpdf::repair(context, input, repaired) {
         Err(Error::File(FileError::Damaged { reason })) => {
             // PDFium can read more than qpdf.
@@ -100,6 +117,7 @@ fn repair(
             let Some((found, said)) = viewer.rescue(input, &copy)? else {
                 return Err(Error::damaged(reason));
             };
+            rescued_of = Some(said);
             let mut repairs = vec![
                 format!("{found} of its {said} pages can be read, and nothing else"),
                 reason,
@@ -122,7 +140,10 @@ fn repair(
             )),
         }
     }
-    Ok(repairs)
+    Ok(Repairs {
+        messages: repairs,
+        rescued_of,
+    })
 }
 
 impl<'a> Document<'a> {
@@ -142,6 +163,10 @@ impl<'a> Document<'a> {
         let original = viewer.open(input);
         // The repaired file can be without the signature.
         let is_signed = original.as_ref().is_ok_and(OpenFile::is_signed);
+        // PDFium believes this number, and the repaired file has only what is there.
+        let named_pages = original.as_ref().ok().map(OpenFile::page_count);
+        let mut rescued_of = None;
+        let mut is_for_pdfium_only = false;
         let mut opened = match original {
             _ if way.is_repaired => None,
             Err(NotOpened::NeedsPassword) => return Err(FileError::NeedsPassword.into()),
@@ -154,27 +179,40 @@ impl<'a> Document<'a> {
         };
         let mut was_damaged = opened.is_none();
         if needs_structure || was_damaged {
-            repairs = repair(viewer, context, input, &repaired)?;
+            Repairs {
+                messages: repairs,
+                rescued_of,
+            } = repair(viewer, context, input, &repaired)?;
         } else if way.needs == Needs::AllPages
             && let Some(file) = &opened
-            && let Ok(count) = qpdf::page_count(context, input)
-            && count != file.page_count()
         {
-            let better = repair(viewer, context, input, &repaired).and_then(|more| {
-                let file = open(&repaired)?;
-                Ok((more, file))
-            });
-            match better {
-                Ok((more, file)) if file.page_count() == count => {
-                    (repairs, opened, was_damaged) = (more, Some(file), true);
+            match qpdf::page_count(context, input) {
+                Ok(count) if count != file.page_count() => {
+                    let better = repair(viewer, context, input, &repaired).and_then(|more| {
+                        let file = open(&repaired)?;
+                        Ok((more, file))
+                    });
+                    match better {
+                        Ok((more, file)) if file.page_count() == count => {
+                            Repairs {
+                                messages: repairs,
+                                rescued_of,
+                            } = more;
+                            (opened, was_damaged) = (Some(file), true);
+                        }
+                        // The file is not the reason, so a later try can have all pages.
+                        Err(error) if !matches!(error, Error::File(_)) => return Err(error),
+                        // The pages that PDFium shows are better than nothing.
+                        _ => warnings.push(format!(
+                            "PDFium shows {} pages, and qpdf finds {count}",
+                            file.page_count()
+                        )),
+                    }
                 }
-                // The file is not the reason, so a later try can have all pages.
-                Err(error) if !matches!(error, Error::File(_)) => return Err(error),
-                // The pages that PDFium shows are better than nothing.
-                _ => warnings.push(format!(
-                    "PDFium shows {} pages, and qpdf finds {count}",
-                    file.page_count()
-                )),
+                Err(Error::File(FileError::Damaged { .. })) => is_for_pdfium_only = true,
+                // PDFium has read the file, so nothing is lost without the answer. If only
+                // the attachments need a password, qpdf asks for it and PDFium does not.
+                _ => {}
             }
         }
         let is_repaired = needs_structure || was_damaged;
@@ -294,6 +332,8 @@ impl<'a> Document<'a> {
             was_damaged,
             facts,
             doubtful,
+            named_pages: rescued_of.or(named_pages),
+            is_for_pdfium_only: is_for_pdfium_only || rescued_of.is_some(),
             pictures: Pictures::new(context.folder)?,
             warnings,
         })
@@ -407,6 +447,30 @@ pub fn repair_warning(repairs: &[String]) -> Option<String> {
     Some(format!("the file was repaired: {first}{more}"))
 }
 
+/// What the document does not have, because the file is damaged. A repair alone is no
+/// reason to say it: most of them lose nothing.
+fn losses(document: &Document<'_>, gaps: Gaps) -> Vec<Missing> {
+    let mut missing = losses_of_bytes(gaps);
+    if missing.is_empty() && document.is_for_pdfium_only {
+        missing.push(Missing::PartsOfPdf);
+    }
+    let found = document.texts().page_count() as u64;
+    let said = document.named_pages.map(|pages| pages as u64);
+    if let Some(said) = said.or(gaps.pages).filter(|said| *said > found) {
+        missing.push(Missing::PagesOfPdf { said, found });
+    }
+    missing
+}
+
+fn losses_of_bytes(gaps: Gaps) -> Vec<Missing> {
+    let loss = match gaps {
+        Gaps { end: true, .. } => Some(Missing::EndOfPdf),
+        Gaps { inside: true, .. } => Some(Missing::PartsOfPdf),
+        _ => None,
+    };
+    loss.into_iter().collect()
+}
+
 /// What a person should know about a damaged file that is only read. PDFium
 /// repairs a file without a word, so an empty page is the reason to ask qpdf.
 fn damage(
@@ -472,11 +536,14 @@ pub fn text_on_paper(viewer: &Viewer, context: &Context<'_>, input: &Path) -> Re
 }
 
 fn read_facts(viewer: &Viewer, context: &Context<'_>, input: &Path, way: Way) -> Result<Facts> {
-    let document = match Document::open(viewer, context, input, way) {
+    let document = Document::open(viewer, context, input, way);
+    let gaps = gaps::look(std::fs::File::open(input).map_err(|error| cannot_read(&error))?)?;
+    let document = match document {
         Ok(document) => document,
         Err(Error::File(FileError::NeedsPassword)) => {
             return Ok(Facts {
                 protection: Protection::Password,
+                missing: losses_of_bytes(gaps),
                 ..Facts::default()
             });
         }
@@ -492,6 +559,7 @@ fn read_facts(viewer: &Viewer, context: &Context<'_>, input: &Path, way: Way) ->
     facts.pages = (0..texts.page_count()).map(text).collect::<Result<_>>()?;
     facts.warnings = document.warnings.clone();
     facts.damage = damage(context, &document, &facts.pages, input)?;
+    facts.missing = losses(&document, gaps);
     for (page, text) in facts.pages.iter().enumerate() {
         let problems = document.problems_of_text(page, text)?.into_iter();
         let problems = problems.map(|problem| format!("page {}: {problem}", page + 1));
