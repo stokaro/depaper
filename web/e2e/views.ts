@@ -1205,7 +1205,49 @@ const savedViews: View[] = [
 ];
 
 /** States of the pages that need more than an address. */
-export const views: View[] = [...documentViews, ...bulkViews, ...savedViews, ...settingsViews, ...parts];
+async function openGroupSearch(page: Page) {
+  const group = { id: 1, name: 'Filing team', permissions: [] };
+  await page.route(/\/api\/search\/\?/, (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        documents: [],
+        saved_views: [],
+        tags: [],
+        correspondents: [],
+        document_types: [],
+        storage_paths: [],
+        users: [],
+        groups: [group],
+        custom_fields: [],
+        mail_accounts: [],
+        mail_rules: [],
+        workflows: [],
+      },
+    }),
+  );
+  await page.route('**/api/groups/1/', (route) => route.fulfill({ json: group }));
+  await openPage(page, 'dashboard');
+  const field = page.getByRole('searchbox', { name: 'Search the archive' });
+  await field.fill('Filing');
+  const result = page.getByRole('link', { name: /Edit.*Filing team/ });
+  await expect(result).toBeVisible();
+  return result;
+}
+
+export const views: View[] = [
+  ...documentViews,
+  ...bulkViews,
+  ...savedViews,
+  ...settingsViews,
+  ...parts,
+  {
+    name: 'the results of the archive search',
+    prepare: async (page) => {
+      await openGroupSearch(page);
+    },
+  },
+];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
@@ -1289,6 +1331,15 @@ export const dialogs: Record<string, DialogView> = {
   account: { opener: userMenu, open: fromMenu('Your account') },
   'language-and-dates': { opener: userMenu, open: fromMenu('Language and dates') },
   keyboard: { opener: userMenu, open: fromMenu('Keyboard') },
+  'global-search-rename': {
+    opener: openGroupSearch,
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue(
+        'Filing team',
+      );
+    },
+  },
   arrange: {
     opener: async (page) => {
       await ownArchive(page);
