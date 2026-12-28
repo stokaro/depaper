@@ -220,6 +220,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::share_labels",
     "Archive::share_links_of",
     "Archive::sign_up",
+    "Archive::sign_up_with_provider",
     "Archive::start_provider_step",
     "Archive::start_second_step",
     "Archive::start_session",

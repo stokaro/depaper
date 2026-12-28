@@ -1824,6 +1824,7 @@ export interface Messages {
   'profile-disconnect-ask': { name: string | number; provider: string | number };
   'profile-disconnected': undefined;
   'profile-last-link': undefined;
+  'profile-passwords-off': undefined;
   'profile-email-hint': undefined;
   'profile-email-again': undefined;
   'profile-password-hint': undefined;

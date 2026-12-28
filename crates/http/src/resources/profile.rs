@@ -35,6 +35,10 @@ struct ProfileJson {
     social_accounts: Vec<Link>,
     /// False for an account that an identity provider has created
     has_usable_password: bool,
+    /// Whether this installation accepts password sign-in in a browser.
+    /// Only returned when requested by name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    password_sign_in_enabled: Option<bool>,
     is_mfa_enabled: bool,
 }
 
@@ -107,7 +111,8 @@ impl Input for WhichLink {
 pub(super) fn endpoints() -> [Endpoint<Call>; 4] {
     let fields = || {
         let text = "Only these fields, with commas between them. Without `auth_token`, the \
-                    answer does not have the token. `has_auth_token` is there only if it is named";
+                    answer does not have the token. Name `has_auth_token` or `password_sign_in_enabled` \
+                    explicitly to request it";
         vec![Parameter::text("fields", text)]
     };
     [
@@ -149,6 +154,8 @@ async fn read(call: Call) -> Result<Json<Chosen>, Failure> {
         auth_token,
         social_accounts: links.collect(),
         has_usable_password: profile.has_password,
+        password_sign_in_enabled: (names_fields && is_wanted(query, "password_sign_in_enabled"))
+            .then_some(!call.request.state.settings.sign_in.disable_passwords),
         is_mfa_enabled: profile.user.has_second_factor,
     });
     let Value::Object(mut fields) = profile else {
@@ -197,7 +204,14 @@ async fn unlink(call: Call, body: Body<WhichLink>) -> Result<Json<i64>, Failure>
     let WhichLink(link) = body.read(&call.request).await?;
     let link = link.unwrap_or_default();
     let archive = &call.request.state.archive;
-    let password_sign_in = !call.request.state.settings.sign_in.disable_passwords;
-    archive.unlink(&call.actor, link, password_sign_in).await?;
+    let settings = &call.request.state.settings.sign_in;
+    let providers: Vec<_> = settings
+        .providers
+        .iter()
+        .map(|provider| provider.id.as_str())
+        .collect();
+    archive
+        .unlink(&call.actor, link, !settings.disable_passwords, &providers)
+        .await?;
     Ok(Json(link))
 }

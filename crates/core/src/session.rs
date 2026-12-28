@@ -18,7 +18,12 @@ use ring::hmac;
 use crate::access::{column, not_allowed};
 use crate::object::repeated;
 use crate::random::{hexadecimal, random_text};
+use crate::sign_in::provider::{finish_deferred, warn_no_admin};
 use crate::{Actor, Archive, Error, PasswordOnly, now, second_factor};
+
+// Ordinary keys have only hex digits. The prefix is part of the hashed
+// key, so a missing provider record can never mean a password sign-in.
+const PROVIDER_CODE: &str = "p-";
 
 /// How long the user has for the code after the password. Somebody has to find
 /// the phone, or the paper with the recovery codes.
@@ -29,6 +34,7 @@ pub const SECOND_STEP: Duration = Duration::from_secs(10 * 60);
 pub(crate) enum Purpose<'a> {
     Session,
     SecondStep,
+    ProviderCode(&'a crate::Secret),
     Provider {
         challenge: &'a str,
     },
@@ -80,8 +86,11 @@ impl Archive {
     /// for the cookie. It is no session, and opens nothing. The result is
     /// nothing for the same reason as in `start_session`.
     pub async fn start_second_step(&self, user: &PasswordOnly) -> Result<Option<String>, Error> {
-        self.start(user.actor(), SECOND_STEP, Purpose::SecondStep)
-            .await
+        let purpose = user
+            .1
+            .as_ref()
+            .map_or(Purpose::SecondStep, Purpose::ProviderCode);
+        self.start(user.actor(), SECOND_STEP, purpose).await
     }
 
     /// The name of the user who has to give a code, or nothing if this sign-in
@@ -116,7 +125,12 @@ impl Archive {
         let Some(user) = self.waiting(&mut transaction, key).await? else {
             return Ok(CodeCheck::Over);
         };
-        let lock = LockType::Share;
+        let provider = key.starts_with(PROVIDER_CODE);
+        let lock = if provider {
+            LockType::Update
+        } else {
+            LockType::Share
+        };
         if lock_account(&mut transaction, user, lock).await?.is_none() {
             return Ok(CodeCheck::Over);
         }
@@ -134,16 +148,37 @@ impl Archive {
             // Without a commit, the row of this sign-in stays.
             return Ok(CodeCheck::Wrong);
         }
+        let lost_admin = if provider {
+            let hash = self.key_hash(key, Purpose::SecondStep);
+            let Some(details) = self.consume_provider_step(&mut transaction, hash).await? else {
+                return Ok(CodeCheck::Over);
+            };
+            let Some(lost_admin) = finish_deferred(&mut transaction, user, &details).await? else {
+                return Ok(CodeCheck::Over);
+            };
+            lost_admin
+        } else {
+            false
+        };
         let key = self
             .insert_session(&mut transaction, user, age, Purpose::Session)
             .await?;
         transaction.commit().await?;
+        if lost_admin {
+            warn_no_admin();
+        }
         Ok(CodeCheck::Right(key))
     }
 
     /// The user has canceled the sign-in.
     pub async fn end_second_step(&self, key: &str) -> Result<(), Error> {
-        self.end(key, Purpose::SecondStep).await
+        self.end(key, Purpose::SecondStep).await?;
+        if key.starts_with(PROVIDER_CODE) {
+            let mut connection = self.database().writer().await?;
+            self.consume_provider_step(&mut connection, self.key_hash(key, Purpose::SecondStep))
+                .await?;
+        }
+        Ok(())
     }
 
     /// The user of a sign-in that waits for the code. If somebody has turned the
@@ -200,7 +235,12 @@ impl Archive {
             .and_where(Expr::col(Alias::new("expires_at")).lte(now()))
             .take();
         connection.execute(&old).await?;
-        let key = random_text()?;
+        let mut key = random_text()?;
+        if let Purpose::ProviderCode(details) = purpose {
+            key.insert_str(0, PROVIDER_CODE);
+            self.save_provider_step(connection, self.key_hash(&key, purpose), details)
+                .await?;
+        }
         let age = i64::try_from(age.as_micros()).unwrap_or(i64::MAX);
         let insert = Query::insert()
             .into_table(Alias::new("depaper_sessions"))
@@ -292,7 +332,7 @@ impl Archive {
     fn key_hash(&self, key: &str, purpose: Purpose<'_>) -> String {
         let purpose = match purpose {
             Purpose::Session => "session",
-            Purpose::SecondStep => "second step",
+            Purpose::SecondStep | Purpose::ProviderCode(_) => "second step",
             Purpose::Provider { challenge } => &format!("identity provider {challenge}"),
             Purpose::NewPassword { address } => &format!("new password {address}"),
         };

@@ -27,7 +27,6 @@ enum Topic {
 /// The part of `/accounts/` that each topic answers.
 const ADDRESSES: [(&str, Topic); 5] = [
     (INACTIVE, Topic::Inactive),
-    // #77 brings the other services.
     ("/accounts/3rdparty/", Topic::OtherService),
     ("/accounts/3rdparty/{*rest}", Topic::OtherService),
     (
@@ -65,9 +64,14 @@ async fn explain(state: &State, topic: Topic, request: Request) -> Response {
         Topic::OtherServiceFailed => (StatusCode::UNAUTHORIZED, Text::ToSignIn),
         _ => (StatusCode::OK, Text::ToSignIn),
     };
+    let mut address = sign_in::start(state);
+    if state.settings.sign_in.redirect_to_provider && !state.settings.sign_in.providers.is_empty() {
+        // A canceled visit must not send the person to the same service again.
+        address.push_str("?loggedout=1");
+    }
     let page = Page {
         lead: Some(reason),
-        links: vec![(sign_in::start(state), link)],
+        links: vec![(address, link)],
         ..Page::new(heading)
     };
     page.answer(state, headers, status).await

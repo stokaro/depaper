@@ -2,6 +2,7 @@
 //! confirmation. A link needs the same signed-in session at both ends.
 
 mod protocol;
+mod signup;
 
 use std::sync::Arc;
 
@@ -9,7 +10,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::header::SET_COOKIE;
 use axum::http::{Method, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::any;
 use depaper_config::Provider;
 use depaper_core::{PasswordCheck, ProviderRules, Secret};
@@ -20,7 +21,6 @@ use crate::account_pages::INACTIVE;
 use crate::address::Visit;
 use crate::forms::Visitor;
 use crate::pages::{Form, Page, not_stored, server_problem};
-use crate::random::random_text;
 use crate::sign_in::{self, Destination, Session};
 use crate::texts::Text;
 use crate::{State, authentication, redirect, second_step, sign_up};
@@ -44,6 +44,11 @@ pub(crate) fn router(state: &Arc<State>) -> Router {
             };
             router = router.route(&address, any(handler));
         }
+    }
+    if !state.settings.sign_in.providers.is_empty() {
+        let state = Arc::clone(state);
+        let page = move |request| async move { not_stored(signup::page(&state, request).await) };
+        router = router.route(signup::ADDRESS, any(page));
     }
     router
 }
@@ -115,37 +120,25 @@ async fn visit(
         visitor.query.get("next")
     };
     let to = Destination::read(state, &visitor.visit, next);
-    if visitor.is_sending && visitor.check_origin(state).is_ok() {
-        return begin(state, provider, &visitor.visit, &to, session).await;
-    }
-    let Some(token) = state
-        .cookies
-        .csrf_token(headers)
-        .map(str::to_owned)
-        .or_else(random_text)
-    else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    };
-    let mut page = Page::new(Text::OtherService);
-    page.providers
-        .push(form(state, provider, &to, &token, link));
-    page.links.push((
-        format!("{}?loggedout=1", sign_in::start(state)),
-        Text::ToSignIn,
-    ));
-    let status = if visitor.is_sending
-        && let Err(mistake) = visitor.check_origin(state)
-    {
-        page.alarm = Some(mistake.text);
-        StatusCode::FORBIDDEN
+    let (status, alarm) = if visitor.is_sending {
+        match visitor.check_origin(state) {
+            Ok(()) => return begin(state, provider, &visitor.visit, &to, session).await,
+            Err(mistake) => (StatusCode::FORBIDDEN, Some(mistake.text)),
+        }
     } else {
-        StatusCode::OK
+        (StatusCode::OK, None)
     };
-    let mut response = page.answer(state, headers, status).await;
-    response
-        .headers_mut()
-        .append(SET_COOKIE, state.cookies.new_csrf_token(&token));
-    response
+    visitor
+        .form_page(state, status, |token| Page {
+            providers: vec![form(state, provider, &to, &token, link)],
+            links: vec![(
+                format!("{}?loggedout=1", sign_in::start(state)),
+                Text::ToSignIn,
+            )],
+            alarm,
+            ..Page::new(Text::OtherService)
+        })
+        .await
 }
 
 #[derive(Serialize, Deserialize)]
@@ -280,11 +273,7 @@ async fn complete(
             Err(error) => server_problem(state, headers, error.into()),
         };
     }
-    let rules = ProviderRules {
-        sync_groups: settings.sync_groups,
-        superuser_group: settings.superuser_group.as_deref(),
-        staff_group: settings.staff_group.as_deref(),
-    };
+    let rules = rules(state);
     let session = match state.archive.provider_sign_in(identity, rules).await {
         Ok(PasswordCheck::Right(actor)) => {
             let key = state
@@ -298,12 +287,23 @@ async fn complete(
         Ok(PasswordCheck::Unconfirmed(waiting)) => {
             return sign_up::ask_again(state, &visitor.visit, headers, waiting).await;
         }
-        Ok(PasswordCheck::Wrong) => return failed(state, "no linked account"),
+        Ok(PasswordCheck::Wrong) => {
+            return signup::offer(state, visitor, provider, person, &to).await;
+        }
         Err(error) => return server_problem(state, headers, error.into()),
     };
     match session {
         Ok(Some(answer)) => answer,
         Ok(None) => failed(state, "account changed"),
         Err(error) => server_problem(state, headers, error.into()),
+    }
+}
+
+fn rules(state: &State) -> ProviderRules<'_> {
+    let settings = &state.settings.sign_in;
+    ProviderRules {
+        sync_groups: settings.sync_groups,
+        superuser_group: settings.superuser_group.as_deref(),
+        staff_group: settings.staff_group.as_deref(),
     }
 }

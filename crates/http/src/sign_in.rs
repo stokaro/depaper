@@ -478,6 +478,9 @@ async fn sign_out(state: &State, request: Request) -> Response {
     }
     // Somebody can also leave between the password and the code.
     // A pending visit to an identity provider ends at sign-out too.
+    if cookies.provider_signup(headers).is_some() {
+        added.append(SET_COOKIE, cookies.set_provider_signup(None));
+    }
     if cookies.provider(headers).is_some() {
         added.append(SET_COOKIE, cookies.no_provider());
     }

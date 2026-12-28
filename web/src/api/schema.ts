@@ -4061,6 +4061,11 @@ export interface components {
             last_name: string;
             /** @description Always the same text. A client can send it back without an effect. */
             password: string;
+            /**
+             * @description Whether this installation accepts password sign-in in a browser.
+             *     Only returned when requested by name.
+             */
+            password_sign_in_enabled?: boolean | null;
             social_accounts: components["schemas"]["LinkedAccount"][];
         };
         RemovePdfPasswordRequest: {
@@ -10071,7 +10076,7 @@ export interface operations {
     profile_retrieve: {
         parameters: {
             query?: {
-                /** @description Only these fields, with commas between them. Without `auth_token`, the answer does not have the token. `has_auth_token` is there only if it is named */
+                /** @description Only these fields, with commas between them. Without `auth_token`, the answer does not have the token. Name `has_auth_token` or `password_sign_in_enabled` explicitly to request it */
                 fields?: string;
             };
             header?: never;
@@ -10112,7 +10117,7 @@ export interface operations {
     profile_partial_update: {
         parameters: {
             query?: {
-                /** @description Only these fields, with commas between them. Without `auth_token`, the answer does not have the token. `has_auth_token` is there only if it is named */
+                /** @description Only these fields, with commas between them. Without `auth_token`, the answer does not have the token. Name `has_auth_token` or `password_sign_in_enabled` explicitly to request it */
                 fields?: string;
             };
             header?: never;

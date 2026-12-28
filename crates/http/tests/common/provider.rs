@@ -30,14 +30,23 @@ impl Drop for Provider {
 
 impl Provider {
     pub async fn start() -> Self {
+        Self::with_issuer(false).await
+    }
+
+    pub async fn with_issuer(slash: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let issuer = format!("http://{}", listener.local_addr().unwrap());
+        let published = if slash {
+            format!("{issuer}/")
+        } else {
+            issuer.clone()
+        };
         let pem = rcgen::KeyPair::generate_for(&rcgen::PKCS_ED25519)
             .unwrap()
             .serialize_pem();
         let key = CoreEdDsaPrivateSigningKey::from_ed25519_pem(&pem, None).unwrap();
         let discovery = json!({
-            "issuer": issuer, "authorization_endpoint": format!("{issuer}/authorize"),
+            "issuer": published, "authorization_endpoint": format!("{issuer}/authorize"),
             "token_endpoint": format!("{issuer}/token"), "jwks_uri": format!("{issuer}/keys"),
             "userinfo_endpoint": format!("{issuer}/about"),
             "response_types_supported": ["code"], "subject_types_supported": ["public"],
@@ -77,7 +86,7 @@ impl Provider {
             .route("/about", get(about));
         let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         Self {
-            issuer,
+            issuer: published,
             responses,
             key,
             task,
@@ -85,10 +94,15 @@ impl Provider {
     }
 
     pub fn configuration(&self) -> String {
+        let server = if self.issuer.ends_with('/') {
+            format!("{}.well-known/openid-configuration", self.issuer)
+        } else {
+            self.issuer.clone()
+        };
         json!({"openid_connect":{
             "OAUTH_PKCE_ENABLED":true,
             "APPS":[{"provider_id":"mill", "name":"The mill", "client_id":"archive",
-                     "secret":"invented-client-secret", "settings":{"server_url":self.issuer}}]
+                     "secret":"invented-client-secret", "settings":{"server_url":server}}]
         }})
         .to_string()
     }
@@ -96,7 +110,10 @@ impl Provider {
     /// Issue a response for the given browser visit.
     pub fn answer(&self, address: &str, changes: Value) -> String {
         let url = Url::parse(address).unwrap();
-        assert_eq!(url.origin().ascii_serialization(), self.issuer);
+        assert_eq!(
+            url.origin().ascii_serialization(),
+            self.issuer.trim_end_matches('/')
+        );
         assert_eq!(url.path(), "/authorize");
         let fields: BTreeMap<_, _> = url.query_pairs().into_owned().collect();
         assert_eq!(fields["response_type"], "code");

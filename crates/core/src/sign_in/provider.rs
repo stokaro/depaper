@@ -95,7 +95,7 @@ impl ProviderIdentity<'_> {
 
     /// The provider can withdraw the rights of the last administrator.
     /// Ordinary user edits still have to keep an administrator.
-    async fn synchronize(
+    pub(crate) async fn synchronize(
         &self,
         connection: &mut Connection,
         actor: &Actor,
@@ -198,30 +198,103 @@ impl Archive {
         {
             return Ok(PasswordCheck::Unconfirmed(waiting));
         }
+        if !identity.satisfies_mfa && second_factor::is_required(&mut transaction, user).await? {
+            let pending = Deferred {
+                link,
+                provider: identity.provider.into(),
+                subject: identity.subject.into(),
+                groups: identity.groups.to_vec(),
+                sync_groups: rules.sync_groups,
+                superuser_group: rules.superuser_group.map(str::to_owned),
+                staff_group: rules.staff_group.map(str::to_owned),
+            };
+            let details = serde_json::to_string(&pending).expect("strings and numbers are JSON");
+            return Ok(PasswordCheck::NeedsCode(PasswordOnly(
+                actor,
+                Some(crate::Secret::new(details)),
+            )));
+        }
         let lost_admin = identity
-            .synchronize(&mut transaction, &actor, rules)
+            .complete(&mut transaction, &actor, link, rules)
             .await?;
+        let actor = Actor::of_user(&mut transaction, user)
+            .await?
+            .ok_or(Error::NotFound)?;
+        transaction.commit().await?;
+        if lost_admin {
+            warn_no_admin();
+        }
+        Ok(PasswordCheck::Right(actor))
+    }
+}
+
+impl ProviderIdentity<'_> {
+    async fn complete(
+        &self,
+        connection: &mut Connection,
+        actor: &Actor,
+        link: i64,
+        rules: ProviderRules<'_>,
+    ) -> Result<bool, Error> {
+        let lost_admin = self.synchronize(connection, actor, rules).await?;
         let seen = Query::update()
             .table(Alias::new(LINKS))
             .value(Alias::new("last_login_at"), now())
             .and_where(Expr::col(Alias::new("id")).eq(link))
             .take();
-        transaction.execute(&seen).await?;
-        let actor = Actor::of_user(&mut transaction, user)
-            .await?
-            .ok_or(Error::NotFound)?;
-        let needs_code =
-            !identity.satisfies_mfa && second_factor::is_required(&mut transaction, user).await?;
-        transaction.commit().await?;
-        if lost_admin {
-            tracing::warn!(
-                "provider sign-in removed the last active administrator. Run createsuperuser on the server to restore access"
-            );
-        }
-        Ok(if needs_code {
-            PasswordCheck::NeedsCode(PasswordOnly(actor))
-        } else {
-            PasswordCheck::Right(actor)
-        })
+        connection.execute(&seen).await?;
+        Ok(lost_admin)
     }
+}
+
+/// Only the verified claims and rules needed after the local code.
+/// The archive seals them with the key of this one pending sign-in.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Deferred {
+    link: i64,
+    provider: String,
+    subject: String,
+    groups: Vec<String>,
+    sync_groups: bool,
+    superuser_group: Option<String>,
+    staff_group: Option<String>,
+}
+
+/// The caller holds the account lock until the session is created.
+pub(crate) async fn finish_deferred(
+    connection: &mut Connection,
+    user: i64,
+    details: &crate::Secret,
+) -> Result<Option<bool>, Error> {
+    let Ok(pending) = serde_json::from_str::<Deferred>(details.expose()) else {
+        return Ok(None);
+    };
+    let identity = ProviderIdentity {
+        provider: &pending.provider,
+        subject: &pending.subject,
+        name: None,
+        groups: &pending.groups,
+        satisfies_mfa: false,
+    };
+    if identity.linked(connection, true).await? != Some((pending.link, user)) {
+        return Ok(None);
+    }
+    let Some(actor) = Actor::of_user(connection, user).await? else {
+        return Ok(None);
+    };
+    let rules = ProviderRules {
+        sync_groups: pending.sync_groups,
+        superuser_group: pending.superuser_group.as_deref(),
+        staff_group: pending.staff_group.as_deref(),
+    };
+    identity
+        .complete(connection, &actor, pending.link, rules)
+        .await
+        .map(Some)
+}
+
+pub(crate) fn warn_no_admin() {
+    tracing::warn!(
+        "provider sign-in removed the last active administrator. Run createsuperuser on the server to restore access"
+    );
 }

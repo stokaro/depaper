@@ -79,6 +79,43 @@ on_every_system! {
         assert!(rename(&archive, &Actor::system(), "team").await);
     }
 
+    async fn a_provider_waits_for_the_code_before_changing_roles(test: TestDatabase) {
+        use depaper_core::{ProviderIdentity, ProviderRules};
+
+        let test = Test::new(test).await;
+        let archive = test.archive.clone().with_secret_key(&random_password());
+        let (user, _) = test.user("anna", &[]).await;
+        let actor = test.actor(user).await;
+        let app = App::turn_on(&test, user).await;
+        let groups = ["staff".to_owned()];
+        let identity = ProviderIdentity {
+            provider: "mill", subject: "id-1", name: None, groups: &groups, satisfies_mfa: false,
+        };
+        let rules = ProviderRules { staff_group: Some("staff"), ..Default::default() };
+        assert!(archive.link_provider(&actor, identity).await.unwrap());
+        let start = async || {
+            let PasswordCheck::NeedsCode(step) = archive.provider_sign_in(identity, rules).await.unwrap() else {
+                panic!("an authenticator code must be required");
+            };
+            archive.start_second_step(&step).await.unwrap().unwrap()
+        };
+        let key = start().await;
+        archive.end_second_step(&key).await.unwrap();
+        assert!(!test.actor(user).await.is_staff());
+        let key = start().await;
+        let link = archive.profile(&actor).await.unwrap().links[0].id;
+        archive.unlink(&actor, link, true, &["mill"]).await.unwrap();
+        assert!(matches!(archive.finish_second_step(&key, &app.code(0), HOUR).await.unwrap(), CodeCheck::Over));
+        assert!(!test.actor(user).await.is_staff());
+        assert!(archive.link_provider(&actor, identity).await.unwrap());
+        let key = start().await;
+        let code = async |value: &str| archive.finish_second_step(&key, value, HOUR).await.unwrap();
+        assert!(matches!(code("wrong").await, CodeCheck::Wrong));
+        assert!(!test.actor(user).await.is_staff());
+        let CodeCheck::Right(key) = code(&app.code(0)).await else { panic!("no session") };
+        assert!(archive.by_session(&key).await.unwrap().unwrap().is_staff());
+    }
+
     async fn a_provider_refreshes_the_rights_of_the_linked_account(test: TestDatabase) {
         use depaper_core::{ProviderIdentity, ProviderRules};
 
@@ -159,7 +196,7 @@ on_every_system! {
         let links = archive.profile(&known).await.unwrap().links;
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].name, "Pat");
-        archive.unlink(&known, links[0].id).await.unwrap();
+        archive.unlink(&known, links[0].id, true, &["mill"]).await.unwrap();
         assert!(matches!(sign_in(identity).await, PasswordCheck::Wrong));
     }
 
@@ -239,7 +276,7 @@ on_every_system! {
         let key = random_password();
         let here = Archive::new(test.database.clone()).with_secret_key(&key);
         let there = Archive::new(test.database.clone()).with_secret_key(&key);
-        let proof = depaper_core::Secret::new(random_password());
+        let proof = depaper_core::Secret::new(random_password().repeat(4096));
         let start = async || here.start_provider_step("mill:one", &proof).await.unwrap();
         let cookie = start().await;
         let read = Query::select()

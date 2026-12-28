@@ -390,9 +390,7 @@ A check of a password needs 64 MiB of memory. At most four run at the same time,
 
 The pages and the errors of the API use the language in the cookie `django_language`, then the languages of the browser or the app (`Accept-Language`), then English. `POST /api/ui_settings/` sets this cookie when a user saves a `language`, and removes it when the user saves an empty one for the language of the browser. So the sign-in page has the same language after the sign-out. `GET /api/ui_settings/` sets the cookie too, if the user has saved a language and the browser has no cookie or the one of another user. A request with an API token gets no cookie. `PAPERLESS_COOKIE_PREFIX` changes the name of this cookie too. There are texts in English and German.
 
-Other services for the sign-in do not exist yet. Their addresses explain what to do instead.
-
-**Identity providers do not work yet** ([#77](https://github.com/stokaro/depaper/issues/77)). With `PAPERLESS_DISABLE_REGULAR_LOGIN=true` nobody can sign in with a browser until then. The same happens later when your provider does not work. Set it to `false` and start Depaper again.
+Test [OpenID Connect](#openid-connect-settings) in another browser before setting `PAPERLESS_DISABLE_REGULAR_LOGIN=true`. With passwords off, a browser needs a working identity provider. To restore password sign-in, set this to `false` and restart Depaper.
 
 A new `PAPERLESS_SECRET_KEY` ends all sessions. The passwords of users and the API tokens stay valid. The passwords of [mail accounts](mail.md#the-password) and the [passwords and headers of workflows](workflows.md#passwords-and-headers) are lost, and somebody has to enter them again.
 
@@ -419,6 +417,24 @@ Each entry in `APPS` needs a unique `provider_id`, a display `name`, a `client_i
 
 Use the issuer's HTTPS address or its discovery address ending in `/.well-known/openid-configuration` for `settings.server_url`. Reserve HTTP for an isolated test. The address must have no credentials, query or fragment. The optional `settings.token_auth_method` can be `client_secret_basic` or `client_secret_post`. The user identifier is `sub`. Set `settings.fetch_userinfo` to `false` to rely on the signed ID token alone.
 
+If another service in `PAPERLESS_APPS` also has provider settings, Depaper stops at startup. Other modules with no matching provider settings give a warning. See the [decision about Python services](decisions/python-services.md). A browser visit to a provider expires after ten minutes. All servers that handle the visit need the same database, provider settings and `PAPERLESS_SECRET_KEY`. The browser and the profile support OpenID Connect. The JSON sign-in routes for applications under `/api/auth/headless/` are still planned.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | Begin with the first provider automatically. Open `/accounts/login/?loggedout=1` for the other choices. |
+| `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | `true` | Let a new identity create an account without a password. Turn this off to admit only linked identities, including on an empty installation. |
+| `PAPERLESS_SOCIAL_AUTO_SIGNUP` | `false` | Skip the form when both the name and mail address are available. An address alone never connects two accounts. |
+| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | Empty | Add these existing groups to those of `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` at registration. Separate names with commas. |
+| `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | `mfa` | A method in this list satisfies the second step only when it appears in the signed ID token. Separate methods with commas. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | `groups` | Name of the group claim. User information takes precedence over the ID token. A string names one group. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | `false` | At sign-in, replace all memberships with the matching local groups, including memberships set by hand. A missing or empty claim clears them all. Only a superuser may rename groups when this is on. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | Empty | Give superuser and staff rights to members of this group. Remove superuser rights from everyone else who signs in through a provider. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | Empty | Give staff rights to members and superusers. Remove them from other users who sign in through a provider. |
+
+The two role settings work even with group synchronization off. The first account on an empty installation starts as an administrator. On later visits the provider can remove even the last administrator. If the archive asks for a local code, group and role changes wait until that code succeeds. Canceling leaves the account unchanged.
+
+Depaper writes a warning when the last active administrator loses those rights. To recover, run `depaper createsuperuser` on the server. If necessary, enable password sign-in as described above, then open `/accounts/login/?loggedout=1` and use the new account. Correct the group assignment at the provider before turning passwords off again.
+
 ### New accounts and forgotten passwords
 
 | Setting | Default | Meaning |
@@ -437,7 +453,7 @@ An address gets at most three mails for a new password in 15 minutes, and three 
 
 `mandatory` needs a server for mail. Without one, Depaper asks nobody to confirm anything. It counts only for accounts from the form, not for those that an administrator or a command creates. A user who has confirmed one address, or never had to, can sign in with a new one before its confirmation. If the mail for the first account does not arrive, repair the settings and sign in again with the right password. Another link leaves then, within the limits above. `depaper createsuperuser` works too.
 
-With `PAPERLESS_DISABLE_REGULAR_LOGIN=true`, only the first account of an empty archive is possible, and nobody can get a new password by mail.
+With `PAPERLESS_DISABLE_REGULAR_LOGIN=true`, nobody can get a new password by mail. If a provider is active, only a provider can register the first account in a browser. Without a provider, the local form remains available for the first account of an empty archive.
 
 ## Mail
 

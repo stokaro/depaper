@@ -120,13 +120,35 @@ impl Archive {
             ..Default::default()
         };
         User::prepare(self, &Actor::system(), None, &mut input).await?;
-        repeated(|| self.try_to_sign_up(input.clone(), rules)).await
+        repeated(|| self.try_to_sign_up(input.clone(), rules, None)).await
+    }
+
+    /// Create an account without a password. If another account already
+    /// owns this identity, roll the whole sign-up back.
+    pub async fn sign_up_with_provider(
+        &self,
+        username: &str,
+        email: &str,
+        rules: SignUpRules<'_>,
+        identity: crate::ProviderIdentity<'_>,
+        provider: crate::ProviderRules<'_>,
+    ) -> Result<Option<NewAccount>, Error> {
+        if !rules.is_open {
+            return Ok(None);
+        }
+        let input = UserInput {
+            username: Some(username.to_owned()),
+            email: Some(email.to_owned()),
+            ..Default::default()
+        };
+        repeated(|| self.try_to_sign_up(input.clone(), rules, Some((identity, provider)))).await
     }
 
     async fn try_to_sign_up(
         &self,
         mut input: UserInput,
         rules: SignUpRules<'_>,
+        provider: Option<(crate::ProviderIdentity<'_>, crate::ProviderRules<'_>)>,
     ) -> Result<Option<NewAccount>, Error> {
         let mut transaction = self.database().begin().await?;
         lock_sign_ups(&mut transaction).await?;
@@ -158,7 +180,24 @@ impl Archive {
         }
         let confirmation = self.unconfirmed(&mut transaction, id).await?;
         let actor = Actor::of_user(&mut transaction, id).await?;
-        let actor = actor.ok_or(Error::NotFound)?;
+        let mut actor = actor.ok_or(Error::NotFound)?;
+        if let Some((identity, mut policy)) = provider {
+            if !identity.attach(&mut transaction, id).await? {
+                return Ok(None);
+            }
+            // The first account sets up the archive. Later sign-ins use
+            // the same administrator rule as every other account.
+            if is_first {
+                policy.superuser_group = None;
+                policy.staff_group = None;
+            }
+            identity
+                .synchronize(&mut transaction, &actor, policy)
+                .await?;
+            actor = Actor::of_user(&mut transaction, id)
+                .await?
+                .ok_or(Error::NotFound)?;
+        }
         transaction.commit().await?;
         Ok(Some(NewAccount {
             actor,

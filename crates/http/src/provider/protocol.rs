@@ -59,12 +59,14 @@ type Service = Client<
 type Failure = &'static str;
 
 pub(super) struct Connection {
+    issuer: String,
     service: Service,
     client: reqwest::Client,
 }
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Proof {
+    issuer: String,
     nonce: String,
     verifier: Option<String>,
 }
@@ -120,10 +122,21 @@ impl Connection {
             .timeout(Duration::from_secs(10))
             .build()
             .map_err(|_| "cannot prepare provider request")?;
-        let metadata =
-            CoreProviderMetadata::discover_async(issuer, &|request| send(client.clone(), request))
-                .await
-                .map_err(|_| "provider discovery failed")?;
+        let http = |request| send(client.clone(), request);
+        // The two issuer names share a discovery URL. Only a setting that
+        // names the document itself leaves the final slash unspecified.
+        let metadata = match CoreProviderMetadata::discover_async(issuer, &http).await {
+            Err(openidconnect::DiscoveryError::Validation(_))
+                if provider.discovery_address && !provider.issuer.ends_with('/') =>
+            {
+                let alternate = IssuerUrl::new(format!("{}/", provider.issuer))
+                    .map_err(|_| "invalid issuer")?;
+                CoreProviderMetadata::discover_async(alternate, &http).await
+            }
+            other => other,
+        }
+        .map_err(|_| "provider discovery failed")?;
+        let issuer = metadata.issuer().as_str().to_owned();
         let scheme = metadata.authorization_endpoint().url().scheme();
         if !(scheme == "https" || scheme == "http" && !secure) {
             return Err("unsupported authorization address");
@@ -147,7 +160,11 @@ impl Connection {
         )
         .set_auth_type(auth)
         .set_redirect_uri(callback);
-        Ok(Self { service, client })
+        Ok(Self {
+            issuer,
+            service,
+            client,
+        })
     }
 
     pub fn start(&self, provider: &Provider) -> (String, String, Proof) {
@@ -173,6 +190,7 @@ impl Connection {
             url.into(),
             state.secret().clone(),
             Proof {
+                issuer: self.issuer.clone(),
                 nonce: nonce.secret().clone(),
                 verifier,
             },
@@ -186,6 +204,9 @@ impl Connection {
         code: &str,
         proof: Proof,
     ) -> Result<Person, Failure> {
+        if proof.issuer != self.issuer {
+            return Err("provider issuer changed");
+        }
         let request = |request| send(self.client.clone(), request);
         let mut exchange = self
             .service

@@ -32,56 +32,70 @@ export function ConnectedAccounts({ profile, edited }: { profile: Profile; edite
   });
   if (available.error) return <Failure error={available.error} onRetry={() => void available.refetch()} />;
   if (!available.data?.length) return null;
-  const last = accounts.length === 1 && !profile.has_usable_password;
-  const choices = available.data.filter(({ name }) => !accounts.some(({ provider }) => provider === name));
+  const passwordsOff = profile.password_sign_in_enabled === false;
+  // The account link keeps its provider ID when the display name changes.
+  const services = available.data.map(({ name, login_url }) => {
+    const href = localPage(login_url);
+    const id = href?.match(/\/accounts\/oidc\/([^/]+)\/login\/(?:\?|$)/)?.[1] ?? name;
+    return { id, name, href };
+  });
+  const choices = services.filter(({ id }) => !accounts.some(({ provider }) => provider === id));
+  const active = accounts.filter(({ provider }) => services.some(({ id }) => id === provider));
+  const remaining = active.length ? active : accounts;
+  const needsLink = passwordsOff || !profile.has_usable_password;
+  const protectedId = needsLink && remaining.length === 1 ? remaining[0]?.id : undefined;
   return (
     <section ref={place} tabIndex={-1} className={styles.part} aria-label={text('profile-links')}>
       <h3>{text('profile-links')}</h3>
-      {accounts.map(({ id, provider, name }) => (
-        <div className={styles.buttons} key={id}>
-          <bdi>{provider}</bdi>
-          <bdi>{name}</bdi>
-          {confirm === id ? (
-            <Message
-              kind="info"
-              actions={
-                <>
-                  <ActionButton isDisabled={removal.isPending} onPress={() => removal.mutate(id)}>
-                    {text('profile-disconnect')}
-                  </ActionButton>
-                  <ActionButton isDisabled={removal.isPending} onPress={() => setConfirm(undefined)}>
-                    {text('cancel')}
-                  </ActionButton>
-                </>
-              }
-            >
-              {text('profile-disconnect-ask', { name, provider })}
-            </Message>
-          ) : (
-            <ActionButton
-              isDisabled={last || confirm !== undefined}
-              onPress={() => {
-                removal.reset();
-                setConfirm(id);
-              }}
-            >
-              {text('profile-disconnect-from', { provider })}
-            </ActionButton>
-          )}
-        </div>
-      ))}
-      {last && <p className={styles.hint}>{text('profile-last-link')}</p>}
+      {accounts.map(({ id, provider: key, name }) => {
+        const provider = services.find((service) => service.id === key)?.name ?? key;
+        return (
+          <div className={styles.buttons} key={id}>
+            <bdi>{provider}</bdi>
+            <bdi>{name}</bdi>
+            {confirm === id ? (
+              <Message
+                kind="info"
+                actions={
+                  <>
+                    <ActionButton isDisabled={removal.isPending} onPress={() => removal.mutate(id)}>
+                      {text('profile-disconnect')}
+                    </ActionButton>
+                    <ActionButton isDisabled={removal.isPending} onPress={() => setConfirm(undefined)}>
+                      {text('cancel')}
+                    </ActionButton>
+                  </>
+                }
+              >
+                {text('profile-disconnect-ask', { name, provider })}
+              </Message>
+            ) : (
+              <ActionButton
+                isDisabled={id === protectedId || confirm !== undefined}
+                onPress={() => {
+                  removal.reset();
+                  setConfirm(id);
+                }}
+              >
+                {text('profile-disconnect-from', { provider })}
+              </ActionButton>
+            )}
+          </div>
+        );
+      })}
+      {protectedId !== undefined && (
+        <p className={styles.hint}>{text(passwordsOff ? 'profile-passwords-off' : 'profile-last-link')}</p>
+      )}
       {removal.error && <Failure error={removal.error} />}
       {removal.isSuccess && <Message kind="good">{text('profile-disconnected')}</Message>}
       {edited && choices.length > 0 && <p className={styles.hint}>{text('profile-connect-save')}</p>}
       {!edited &&
         !pending &&
         confirm === undefined &&
-        choices.map(({ name, login_url }) => {
-          const href = localPage(login_url);
+        choices.map(({ id, name, href }) => {
           return (
             href && (
-              <a key={name} href={href}>
+              <a key={id} href={href}>
                 {text('profile-connect', { provider: name })}
               </a>
             )

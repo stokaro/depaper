@@ -207,6 +207,9 @@ pub struct SignIn {
     pub superuser_group: Option<String>,
     /// Authentication methods in a signed ID token that satisfy the second step.
     pub trusted_methods: Vec<String>,
+    pub provider_sign_up: bool,
+    pub automatic_sign_up: bool,
+    pub provider_groups: Vec<String>,
 }
 
 /// Who can make an account, and which mails about accounts leave the server.
@@ -612,6 +615,13 @@ impl SignIn {
                 .get("PAPERLESS_REDIRECT_LOGIN_TO_SSO")
                 .unwrap_or(false),
             providers: crate::providers::providers(values),
+            provider_sign_up: values
+                .get("PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS")
+                .unwrap_or(true),
+            automatic_sign_up: values.get("PAPERLESS_SOCIAL_AUTO_SIGNUP").unwrap_or(false),
+            provider_groups: values
+                .get("PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS")
+                .unwrap_or_default(),
             sync_groups: values
                 .get("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS")
                 .unwrap_or(false),

@@ -151,7 +151,7 @@ tables:
     platform: *table
     columns:
       key_hash: { type: VARCHAR(64), primary: true }
-      details: { type: TEXT, not_null: true }
+      details: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
       expires_at: { type: BIGINT, not_null: true }
     indexes:
       depaper_provider_sign_ins_expiry: { fields: [expires_at] }

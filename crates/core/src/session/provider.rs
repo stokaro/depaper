@@ -36,18 +36,29 @@ impl Archive {
     ) -> Result<String, Error> {
         let cookie = random_text()?;
         let hash = self.key_hash(&cookie, Purpose::Provider { challenge });
-        let expires = now() + i64::try_from(SECOND_STEP.as_micros()).expect("ten minutes fit");
-        let sealed = self.seal()?.close(details, &place(&hash, expires))?;
         let mut connection = self.database().writer().await?;
         // The schedule that cleans up sessions can be off.
         discard_expired(&mut connection).await?;
+        self.save_provider_step(&mut connection, hash, details)
+            .await?;
+        Ok(cookie)
+    }
+
+    pub(super) async fn save_provider_step(
+        &self,
+        connection: &mut Connection,
+        hash: String,
+        details: &Secret,
+    ) -> Result<(), Error> {
+        let expires = now() + i64::try_from(SECOND_STEP.as_micros()).expect("ten minutes fit");
+        let sealed = self.seal()?.close(details, &place(&hash, expires))?;
         let insert = Query::insert()
             .into_table(Alias::new(TABLE))
             .columns(["key_hash", "details", "expires_at"].map(Alias::new))
             .values_panic([hash.into(), sealed.into(), expires.into()])
             .take();
         connection.execute(&insert).await?;
-        Ok(cookie)
+        Ok(())
     }
 
     /// Take and forget a request. Another server may read the same row
@@ -59,6 +70,14 @@ impl Archive {
     ) -> Result<Option<Secret>, Error> {
         let hash = self.key_hash(cookie, Purpose::Provider { challenge });
         let mut connection = self.database().writer().await?;
+        self.consume_provider_step(&mut connection, hash).await
+    }
+
+    pub(super) async fn consume_provider_step(
+        &self,
+        connection: &mut Connection,
+        hash: String,
+    ) -> Result<Option<Secret>, Error> {
         let select = Query::select()
             .columns(["details", "expires_at"].map(Alias::new))
             .from(Alias::new(TABLE))

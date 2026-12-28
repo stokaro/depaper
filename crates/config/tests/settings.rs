@@ -44,6 +44,15 @@ const PROVIDER: &str = r#"{"provider_id":"mill","name":"The mill","client_id":"a
     "secret":"invented-key","settings":{"server_url":"https://identity.example.org/accounts"}}"#;
 
 #[test]
+fn a_python_worker_monitor_and_an_unknown_module_have_replacements() {
+    let loaded = load_text(&[("PAPERLESS_ENABLE_FLOWER", "1"), (APPS, "my_own_module")]);
+    assert!(loaded.settings.unwrap().sign_in.providers.is_empty());
+    let warnings = loaded.warnings.join(" ");
+    assert!(warnings.contains("PAPERLESS_APPS") && warnings.contains("OpenID Connect"));
+    assert!(warnings.contains("PAPERLESS_ENABLE_FLOWER") && warnings.contains("/api/tasks/"));
+}
+
+#[test]
 fn the_provider_rules_are_independent() {
     let defaults = settings(&[]).sign_in;
     assert!(!defaults.sync_groups);

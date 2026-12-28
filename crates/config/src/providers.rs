@@ -22,6 +22,8 @@ pub struct Provider {
     pub client_id: String,
     pub secret: Password,
     pub issuer: String,
+    /// A discovery address can describe an issuer with or without a final slash.
+    pub discovery_address: bool,
     pub authentication: Option<TokenAuth>,
     pub scopes: Vec<String>,
     pub pkce: bool,
@@ -147,6 +149,7 @@ fn read(config: &Json) -> Result<Vec<Provider>, &'static str> {
             client_id: required(&app["client_id"], "needs a client_id for each app")?.into(),
             secret: Password::new(required(&app["secret"], "needs a secret for each app")?),
             issuer: issuer.into(),
+            discovery_address: server.ends_with(DISCOVERY),
             authentication,
             scopes: scopes.clone(),
             pkce,

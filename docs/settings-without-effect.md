@@ -45,7 +45,7 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_DB_READ_CACHE_ENABLED` | Depaper has no database read cache. Restore scripts can still run [`invalidate_cachalot`](commands.md#commands-that-work). |
 | `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_COMPRESSION` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
-| `PAPERLESS_ENABLE_FLOWER` | Planned in [#223](https://github.com/stokaro/depaper/issues/223). |
+| `PAPERLESS_ENABLE_FLOWER` | See running and finished tasks on the [tasks page](decisions/python-services.md) or at `/api/tasks/`. |
 | `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
@@ -65,7 +65,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_PRE_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
 | `PAPERLESS_READ_CACHE_REDIS_URL` | Depaper does not connect to a cache service. |
 | `PAPERLESS_READ_CACHE_TTL` | A whole number from 1 to 31536000 seconds. Depaper checks the value at startup and keeps no database read cache. |
-| `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_REDIS` | Depaper runs without a message broker. |
 | `PAPERLESS_REDIS_PREFIX` | Depaper runs without a message broker. |
 | `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
@@ -73,9 +72,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_REMOTE_OCR_ENDPOINT` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_REMOTE_OCR_ENGINE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_REMOTE_OCR_MODE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIAL_AUTO_SIGNUP` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SRC_DIR` | The compiled server runs without a directory of source files. |
 | `PAPERLESS_START_TIME_S` | Depaper starts without a timestamp from the launcher. |
 | `PAPERLESS_STATICDIR` | Use `DEPAPER_WEB_DIR` for the built web interface. |

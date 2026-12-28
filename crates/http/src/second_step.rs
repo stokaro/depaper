@@ -110,9 +110,14 @@ async fn second_step(state: &State, request: Request) -> Response {
 /// The sign-in begins with the password again.
 fn to_sign_in(state: &State, headers: &HeaderMap, to: &Destination, is_over: bool) -> Response {
     let mut address = to.after(state, sign_in::LOGIN[0]);
+    let separator = if address.contains('?') { '&' } else { '?' };
     if is_over {
-        let separator = if address.contains('?') { '&' } else { '?' };
         address += &format!("{separator}{OVER}=1");
+    } else if state.settings.sign_in.redirect_to_provider
+        && !state.settings.sign_in.providers.is_empty()
+    {
+        // Give the user a choice after canceling, just as after signing out.
+        address += &format!("{separator}loggedout=1");
     }
     let mut answer = redirect(&address);
     if state.cookies.second_step(headers).is_some() {

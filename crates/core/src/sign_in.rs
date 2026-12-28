@@ -37,8 +37,9 @@ pub enum PasswordCheck {
     Wrong,
 }
 
-/// A user who has given the right password and not yet a code.
-pub struct PasswordOnly(Actor);
+/// A user who has completed the first step. For a provider visit, keep
+/// the pending group changes private until the user also gives a code.
+pub struct PasswordOnly(Actor, pub(crate) Option<crate::Secret>);
 
 impl PasswordOnly {
     pub(crate) fn actor(&self) -> &Actor {
@@ -154,7 +155,7 @@ impl Archive {
         }
         let needs_code = second_factor::is_required(&mut connection, account.id).await?;
         Ok(Some(match needs_code {
-            true => PasswordCheck::NeedsCode(PasswordOnly(actor)),
+            true => PasswordCheck::NeedsCode(PasswordOnly(actor, None)),
             false => PasswordCheck::Right(actor),
         }))
     }
@@ -182,7 +183,11 @@ impl Archive {
     /// password. Each code works once. Recovery codes are only for the page, see
     /// `finish_second_step`.
     pub async fn check_code(&self, user: PasswordOnly, code: &str) -> Result<Option<Actor>, Error> {
-        let PasswordOnly(actor) = user;
+        // Only a password can lead directly to an API token here. A provider
+        // visit has to finish in the browser that started the second step.
+        let PasswordOnly(actor, None) = user else {
+            return Ok(None);
+        };
         let Some(id) = actor.user_id() else {
             return Ok(None);
         };

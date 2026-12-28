@@ -41,7 +41,7 @@ For a problem across several documents, check [system status](system-status.md) 
 
 **Can I undo emptying the trash?** A document can be restored while it is in the trash. After permanent deletion you need a backup. Check [what gets removed](trash.md#what-goes-and-what-stays) before emptying it.
 
-**Does every stored setting or workflow action work?** Some settings and actions are kept for migration. Check the [inactive settings](settings-without-effect.md) and [workflow actions](workflows.md#the-actions). For example, sign-in through an identity provider is [planned](settings.md#sign-in).
+**Does every stored setting or workflow action work?** Some settings and actions are kept for migration. Check the [inactive settings](settings-without-effect.md) and [workflow actions](workflows.md#the-actions). For sign-in through an identity provider, see [OpenID Connect](settings.md#openid-connect-settings).
 
 ## Coming from paperless-ngx
 

@@ -7,7 +7,8 @@ export type ProfileChange = Schemas['PatchedProfileInputRequest'];
 export type NewApp = Schemas['NewAuthenticatorApp'];
 
 /** The token is not one of them. It only comes when somebody wants to see or copy it. */
-const fields = 'email,first_name,last_name,has_usable_password,is_mfa_enabled,has_auth_token,social_accounts';
+const fields =
+  'email,first_name,last_name,has_usable_password,password_sign_in_enabled,is_mfa_enabled,has_auth_token,social_accounts';
 
 // A pending change keeps the dialog open for its answer. Bound that wait even if the connection stalls.
 const limit = () => AbortSignal.timeout(longestSilence);

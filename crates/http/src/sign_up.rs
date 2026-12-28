@@ -50,6 +50,12 @@ pub(crate) enum Offer {
 
 impl Offer {
     pub async fn now(state: &State) -> Result<Self, Error> {
+        let sign_in = &state.settings.sign_in;
+        if sign_in.disable_passwords && !sign_in.providers.is_empty() {
+            // Even the first local registration would open a session and
+            // skip the only sign-in method the operator has enabled.
+            return Ok(Self::Closed);
+        }
         Ok(match state.archive.is_new().await? {
             true => Self::First,
             false if rules(state).is_open => Self::Open,
@@ -145,7 +151,7 @@ async fn sign_up(state: &Arc<State>, request: Request) -> Response {
 }
 
 /// Signs the new user in, or asks for the confirmation of the address first.
-async fn finish(
+pub(crate) async fn finish(
     state: &Arc<State>,
     visitor: &Visitor,
     account: NewAccount,
