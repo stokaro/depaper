@@ -2,11 +2,12 @@
 //! `letters german 60 30 1 700` are 700 letters of 60 senders, 30 of 1,000 characters are
 //! wrong, and 1 is the first number for the chance.
 
+mod samples;
+
 use std::error::Error;
 use std::path::PathBuf;
 
 use depaper_test_documents::letters::{Archive, Language, letters};
-use depaper_test_documents::{office, old_sheet, open, rich_text};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
@@ -28,6 +29,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         return Ok(());
     }
+    if let [command, folder] = arguments.as_slice()
+        && command == "office"
+    {
+        let folder = PathBuf::from(folder);
+        std::fs::create_dir(&folder)?;
+        let count = samples::office(&folder)?;
+        println!("{count} office documents in {}", folder.display());
+        return Ok(());
+    }
     let [folder] = arguments.as_slice() else {
         return Err("name the folder for the documents".into());
     };
@@ -41,16 +51,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let facts = serde_json::to_string(&documents)?;
     std::fs::write(folder.join("facts.json"), facts + "\n")?;
-    for (name, document) in [
-        ("letter.docx", office::docx()),
-        ("table.xlsx", office::xlsx()),
-        ("talk.pptx", office::pptx()),
-        ("table.ods", open::ods()),
-    ] {
-        std::fs::write(folder.join(name), office::pack(&document.parts))?;
-    }
-    std::fs::write(folder.join("table.xls"), old_sheet::table().content)?;
-    std::fs::write(folder.join("letter.rtf"), rich_text::letter().content)?;
-    println!("{} documents in {}", documents.len(), folder.display());
+    let count = documents.len() + samples::office(&folder)?;
+    println!("{count} documents in {}", folder.display());
     Ok(())
 }
