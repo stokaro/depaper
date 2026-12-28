@@ -22,6 +22,8 @@ The first target is the server with its web interface. Desktop and mobile applic
 
 ## Compatibility
 
+The [API guide](docs/api.md) includes tested requests and a [list of operations](docs/api-operations.md). For server configuration, start with the [index of active settings](docs/settings-index.md).
+
 Depaper follows the external contracts of [paperless-ngx v3.6.3](docs/decisions/reference-updates.md), including the REST API, and the formats and names that other programs depend on. The aim is that existing clients and scripts work with Depaper, and that an existing archive can be moved to it.
 
 The move goes in one direction. [Exports](docs/export.md) are for backups, and paperless-ngx cannot import an export of Depaper. The way back is the old database, which Depaper does not change, or a backup from before the switch. Both are without everything that was added in Depaper. [The decision about exports](docs/decisions/exports.md) has the reasons.

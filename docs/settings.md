@@ -2,7 +2,7 @@
 
 Depaper reads the settings of paperless-ngx v3.6.3 under their existing names, which start with `PAPERLESS_`. An environment file or a `paperless.conf` that works there works here.
 
-**Most settings have no effect yet, because Depaper is in early development.** The log of each start lists the ones that you have set and that this version does not use, see [messages at the start](#messages-at-the-start).
+Find a name in the [index of active settings](settings-index.md) or the [list of settings without an effect](settings-without-effect.md). At startup the log names the settings you supplied that this version does not use. See [messages at the start](#messages-at-the-start).
 
 One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it that leaves the server, and encrypts the passwords of [mail accounts](mail.md#the-password) and of [workflows](workflows.md#passwords-and-headers) with it. Use a long random text, for example the output of `openssl rand -hex 32`, and keep a copy of it. `depaper migrate` only prepares the database and works without the key.
 
@@ -42,6 +42,8 @@ PAPERLESS_DATA_DIR=${HOME}/paperless/data
 A line that Depaper cannot read has no effect. The log has its number.
 
 ## Application configuration
+
+`PAPERLESS_ENABLE_UPDATE_CHECK` is optional. The server reports its value in `settings.update_checking.backend_setting` in the UI settings response, or `"default"` when you leave it unset.
 
 Administrators change some settings while the server runs. Depaper keeps them in its database, and a takeover brings the ones of paperless-ngx along. The API has them at `/api/config/`, and the web interface has the page "Configuration" for them.
 
@@ -197,6 +199,10 @@ Some wrong values for the text recognition and for dates give only a warning, be
 
 ## Database
 
+For a database server, `PAPERLESS_DBNAME` and `PAPERLESS_DBUSER` each default to `paperless`. Set `PAPERLESS_DBPASS` to the password for that user or use a [secret file](#secret-files). Set `PAPERLESS_DBPORT` to use a port other than 5432 for PostgreSQL or 3306 for MariaDB.
+
+`DEPAPER_PTAH` selects the executable for database migrations. Otherwise Depaper looks for Ptah next to the server program and then on the search path. Depaper checks the version before it runs a migration.
+
 Without `PAPERLESS_DBENGINE`, Depaper uses PostgreSQL when `PAPERLESS_DBHOST` is set, and SQLite otherwise. `PAPERLESS_DB_OPTIONS` has the details of the connection, as pairs with commas between them:
 
 ```sh
@@ -235,9 +241,17 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 
 ## Container
 
+The image sets `DEPAPER_CONTAINER` in the environment to enable container startup checks and folder preparation. Outside the image it defaults to false.
+
 `USERMAP_UID` and `USERMAP_GID` are the IDs of the user that runs Depaper in the container. [image.md](image.md) describes them, the ports and the health check. They count only in the environment, not in a configuration file.
 
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
+
+## Folders and logs
+
+Use absolute paths. The default `PAPERLESS_DATA_DIR` is `/usr/src/paperless/data` and the default `PAPERLESS_MEDIA_ROOT` is `/usr/src/paperless/media`. Keep both on persistent storage. `PAPERLESS_SCRATCH_DIR` defaults to a folder called `paperless` in the system temporary directory.
+
+`PAPERLESS_LOGGING_DIR` defaults to the `log` folder under the data directory. Each log rotates at `PAPERLESS_LOGROTATE_MAX_SIZE` bytes (1,048,576 by default), keeping `PAPERLESS_LOGROTATE_MAX_BACKUPS` older files (20 by default). See [log settings](logs.md#settings) for the effect of zero.
 
 ## Time zone
 
@@ -282,6 +296,8 @@ The other schedules of paperless-ngx (`PAPERLESS_*_CRON`) have no effect yet, be
 
 ## First administrator
 
+`PAPERLESS_ADMIN_MAIL` supplies the mail address for the account created from the settings. It defaults to `root@localhost`.
+
 While the archive has no account and no document, the sign-in page has a link to a form. **The first person who fills it in becomes the administrator**, so do that before others can open the server. The log has a warning until then. The form does not depend on any setting. After the first account or the first document it is closed, also for two visitors at the same moment.
 
 These settings create the account without the form:
@@ -297,6 +313,18 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 `depaper createsuperuser` creates another superuser at any time, also while the server runs. This is the way back when no administrator can sign in. `depaper changepassword <user>` sets a new password for an existing account, and [commands.md](commands.md) has all commands. `createsuperuser` asks for the name, the mail address and the password. For scripts, use `--noinput --username <name>` and put the password into `DJANGO_SUPERUSER_PASSWORD`. Without this variable, the command uses `PAPERLESS_ADMIN_PASSWORD`.
 
 ## Address and proxy
+
+The server listens on the unspecified IPv6 address (`::`) and port 8000 by default. `GRANIAN_HOST` takes precedence over `PAPERLESS_BIND_ADDR` for the IP address. `GRANIAN_PORT` takes precedence over `PAPERLESS_PORT`. A Kubernetes service address in `PAPERLESS_PORT` is ignored.
+
+List your proxies in `PAPERLESS_TRUSTED_PROXIES`. Use the [proxy settings](reverse-proxy.md#the-settings) to choose which information Depaper accepts from them. When several installations share a host, use `PAPERLESS_COOKIE_PREFIX` to give each one its own cookie names.
+
+| Purpose | Settings |
+| --- | --- |
+| Additional origins for session requests or for scripts reading responses | `PAPERLESS_CSRF_TRUSTED_ORIGINS`, `PAPERLESS_CORS_ALLOWED_HOSTS` |
+| Determine the client IP address | `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT`, `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` |
+| Read the public host, port or protocol from forwarded headers | `PAPERLESS_USE_X_FORWARD_HOST`, `PAPERLESS_USE_X_FORWARD_PORT`, `PAPERLESS_PROXY_SSL_HEADER` |
+| Serve the application or its static files under a path prefix | `PAPERLESS_FORCE_SCRIPT_NAME`, `PAPERLESS_STATIC_URL` |
+| Restrict cookies to HTTPS | `PAPERLESS_COOKIE_SECURE` |
 
 Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com`. Without it and without `PAPERLESS_ALLOWED_HOSTS`, Depaper answers under every host name, and the log has a warning.
 
@@ -418,6 +446,8 @@ Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is 
 A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host name of the request, but only if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are not enough, because a stranger could choose the name then. Without such a name, no mail with a link leaves, and the log says why.
 
 ## Imports
+
+`PAPERLESS_THREADS_PER_WORKER` sets how many pages a worker can process at once. If it is zero or absent, Depaper uses the parallelism available to the process, falling back to one page.
 
 [imports.md](imports.md) explains what an import does and how it ends. The settings for text recognition and archive files (`PAPERLESS_OCR_*`, `PAPERLESS_ARCHIVE_FILE_GENERATION`) work too. A language without data stops the start. If Tesseract is missing, the server starts with a warning, and the import of a scan fails with the reason.
 
