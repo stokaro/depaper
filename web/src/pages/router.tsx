@@ -9,9 +9,7 @@ import type { App } from '../start/app.tsx';
 import { isConfigurationSection } from './configuration.ts';
 import type { Gone } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
-import { MissingPage } from './missing-page.tsx';
 import { isSettingsSection } from './settings.ts';
-import { SignedInPage } from './signed-in-page.tsx';
 import { isOpen, olderAddresses, type Page, pages } from './table.ts';
 
 type Loader = (args: LoaderFunctionArgs) => Promise<Response | Gone | null> | Response | null;
@@ -91,6 +89,10 @@ const ready: Record<string, RouteObject> = {
   },
   usersgroups: {
     lazy: async () => ({ Component: (await import('../accounts/accounts-page.tsx')).AccountsPage }),
+  },
+  'share-links': {
+    lazy: async () => ({ Component: (await import('../shares/links-page.tsx')).ShareLinksPage }),
+    shouldRevalidate: withoutFilters,
   },
   trash: {
     lazy: async () => ({ Component: (await import('../trash/trash-page.tsx')).TrashPage }),
@@ -210,7 +212,11 @@ export function createRouter({ queries, myself: first, failure, language }: App)
 
   const router = createBrowserRouter(
     [
-      { path: 'signed-in', element: <SignedInPage /> },
+      {
+        path: 'signed-in',
+        lazy: async () => ({ Component: (await import('./signed-in-page.tsx')).SignedInPage }),
+        hydrateFallbackElement: <Loading />,
+      },
       {
         element: <Frame />,
         hydrateFallbackElement: <Loading />,
@@ -238,7 +244,10 @@ export function createRouter({ queries, myself: first, failure, language }: App)
                     (Object.hasOwn(olderAddresses, section) && olderAddresses[section]) || '/attributes',
                   ),
               },
-              { path: '404', element: <MissingPage /> },
+              {
+                path: '404',
+                lazy: async () => ({ Component: (await import('./missing-page.tsx')).MissingPage }),
+              },
               ...gallery,
               { path: '*', loader: () => replace('/404') },
             ],

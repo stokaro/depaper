@@ -3120,3 +3120,130 @@ job-not-started = This did not start: { $name }
 job-unconfirmed = The server did not confirm the start of “{ $name }”. Check the task list before starting it again.
 job-unknown = The task status is unknown.
 job-retry = Try again to check the status of “{ $name }”
+
+## Links for people without an account
+
+# The dialog on the page of a document, and its button
+share-title = Share links
+share-help = Everybody who knows the address of a link can read the file, without an account. Treat it like a password.
+share-links = Links to this document
+share-none = There is no link yet.
+share-new = New link
+share-period = The link ends
+share-after =
+    { $count ->
+        [one] After { $count } day
+       *[other] After { $count } days
+    }
+share-never = Never
+share-never-note = Such a link works until somebody deletes it. Whoever finds the address in some years can still read the file.
+share-archive = Archive version
+share-archive-help = The PDF file that Depaper has made. Without it, the visitor gets the original.
+share-no-archive = This document has no archive version, so the visitor gets the original.
+# The button that makes a link. It says that the clipboard gets a new content.
+share-create = Create and copy
+share-created-copied = The link is there, and its address is in the clipboard.
+share-create-open = The server did not answer, so nobody knows yet whether there is a new link. Look at the list before you try it again.
+share-address = Address of the link
+share-copy-by-hand = The browser did not copy it. Copy the marked text yourself.
+# Each link in the list
+share-endless = Never ends
+share-ends =
+    { $count ->
+        [one] Ends within a day
+       *[other] Ends in { $count } days
+    }
+share-ends-at = Ends on { $time }
+share-ended = Has ended
+share-of-archive = Archive version
+share-of-original = Original
+# $id is the number of a version
+share-of-version = Always the version { $id }
+share-until = Until { $time }
+share-made = Created { $time }
+share-by = By { $name }
+share-stopped = Does not work
+share-stopped-creator = Does not work, because the user who made it cannot open the document anymore.
+share-stopped-file = Does not work, because the server does not find the file.
+# The names of the buttons beside a link. $link says which one it is, for example "Ends in 3 days".
+share-copy = Copy the address: { $link }
+share-give = Send the address with another app: { $link }
+share-delete = Delete the link: { $link }
+share-copied = The address is in the clipboard.
+share-delete-ask = The address stops working at once, for everybody who has it.
+share-delete-now = Delete the link
+share-deleted = The link is deleted.
+share-delete-open = Depaper could not confirm deletion. The link may still work. Check the list or ask an administrator.
+# For somebody who is signed in and opens a link that does not work
+share-visit = The share link does not work. Ask the sender for a new one.
+
+# One link to several documents, from the menu for selected documents
+bundle-share = Share as one link …
+bundle-title =
+    { $count ->
+        [one] One link to { $count } document
+       *[other] One link to { $count } documents
+    }
+bundle-help = The server packs the files into one ZIP file. Everybody who knows the address of the link can download it, without an account.
+bundle-documents = Documents
+bundle-more =
+    { $count ->
+        [one] And { $count } more
+       *[other] And { $count } more
+    }
+bundle-link = Link to the ZIP file
+bundle-created-copied = The address is in the clipboard. It works when the ZIP file is ready.
+bundle-wait = You can close this dialog. The server goes on.
+bundle-on-page = Select only the documents on this page to share one link.
+bundle-changed = This link changed. Review the current documents before publishing.
+bundle-pending = Waits for the server
+bundle-processing = The server packs the files
+bundle-ready = Ready
+bundle-failed = Failed
+bundle-again = Pack again
+bundle-failed-help = The server could not pack the files. Its log has the reason.
+bundle-file-missing = The server does not find the file of one of the documents. Its log has the details.
+bundle-interrupted = The server stopped in the middle of its work.
+bundle-no-documents = All documents of this link are gone or in the trash.
+bundle-no-right = The user who made this link cannot open all of its documents anymore.
+bundle-disk-full = The disk of the server has no space for the ZIP file.
+bundle-quarantined = The old ZIP could not be verified against the remaining documents. Public access is blocked.
+bundle-restore = Restore this public download?
+bundle-current = Current document or version IDs: { $ids }
+bundle-public = Anyone with the original address will be able to download the new ZIP. It may include newer versions. The old ZIP stays blocked.
+bundle-publish = Rebuild and publish
+
+# The page with all links, and its two tabs
+shares-help = Everybody who knows the address of a link can read its files, without an account. Delete the links that nobody needs anymore.
+shares-documents = One document
+shares-bundles = Several documents
+# Titles of columns
+shares-created = Created
+shares-ends = End
+shares-version = Version
+shares-state = State
+shares-built = Packed
+shares-content = Content
+shares-over = Ended { $time }
+shares-count =
+    { $count ->
+        [one] { $count } link
+       *[other] { $count } links
+    }
+shares-no-documents = No documents
+# The name of a bundle for a screen reader and in a question
+shares-bundle = ZIP file { $id } from { $time }
+# The same for a link to one document. A document can have several links.
+shares-link = { $title }, link { $id }
+shares-explain = Why it failed: { $name }
+shares-again = Pack again: { $name }
+shares-ask = Delete this link?
+shares-ask-link = This link goes away: { $name }. The document stays.
+shares-ask-bundle = This link goes away, and its file with it: { $name }. The documents stay.
+share-links-none = There is no link to a document.
+share-links-none-help = You can make one on the page of a document, with the button "Share links".
+bundles-none = There is no link to several documents.
+bundles-none-help = Select documents in the list, and choose "Share as one link" in the menu "Actions".
+bundle-why = Why there is no ZIP file
+bundle-why-time = Time
+bundle-why-words = Message of the server

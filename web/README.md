@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, the mail accounts with their rules, the log files, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of labels, custom fields and share links, the trash, the background tasks, the users and groups, the mail accounts with their rules, the log files, and the settings of a user.
 
 ## Work on it
 
@@ -114,14 +114,14 @@ useKeys(text('title-documents'), [
 - **A button says why it does nothing.** `RefusableButton` can have the focus, and its reason belongs to its description. The page knows only the documents that it shows, so the server can still refuse a change, and the dialog has its reason then.
 - `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialogs of the menu "Actions" always appear.
 
-The menu "Actions" has the download, the access, [sending by e-mail](#documents-in-an-e-mail), the two operations that make new PDF files (`rotate/` and `merge/`), reading again and deleting. An action whose server part is not built is not in the menu. Workflows and zones follow with #433.
+The menu "Actions" has the download, a share link for the selection, the access, [sending by e-mail](#documents-in-an-e-mail), the two operations that make new PDF files (`rotate/` and `merge/`), reading again and deleting. An action whose server part is not built is not in the menu. Workflows and zones follow with #433.
 
 - **An entry that cannot work has its reason above the entries**, before the user has chosen anything in a dialog. For example, the server makes at most 10,000 new files for one request.
 - **The end of the operation is not the end of the work.** The new files then wait for their import, and the list of the uploads shows them. What the operation left out is only in the result of its task, so `useSending()` asks for it. Old documents that stay after all are in the result of the last import, `originals_kept`, and the uploads tell about them with a notification. A user without the right to see tasks gets neither.
 - **A number in the last notification is a promise**, because a user can delete the old documents after it. So it is there only when the page knows what was left out. Without the result of the task, the notification has no number and asks the user to look at the new document first.
 - **What a turn could not do is only in a sentence of the server.** `failuresIn()` in `pages.ts` reads the numbers of the documents from it, so that the user sees titles and reasons in the right language. Any other sentence is shown as it is. A list in the result of the task would replace this (#407).
 - **The browser saves the files of a download, and no script does.** `download.ts` sends a form into a frame that nobody sees. A script would keep the whole ZIP file in the memory, and that can be some GB. A file does not appear in the frame, but an error does, and the page reads its reason there. An attachment gives the frame no load event. The page sets a marker cookie for a random `download_id`. The server clears it when the response starts, so the page can remove the frame even after a long pause in the background. The page cannot tell when the transfer finishes or which files the archive contains. So the dialog names `missing-files.txt`. The CSRF token is a field of the form, see [the server part](../docs/documents.md#the-files-of-many-documents).
-- **Without the right to change documents,** the bar has only the download.
+- **Without the right to change documents,** the bar can still offer downloads, sharing and email according to the user’s permissions.
 - **The order of the selection is the order of the pages.** The selection keeps the order of the clicks, also when it is compared with a changed list. In the dialog, a row can be dragged, and it has two buttons for the keyboard.
 - **A deletion turns "the whole list" into its documents**, right before the request. Otherwise a document that comes into the list later would be selected without a click, also after a lost answer or when only a part was deleted.
 - **"Undo" is `restore()` in `src/trash/undo.ts`.** The server refuses a whole portion because of one document that is not in the trash any more. So `bringBack()` looks again what is left after each failure, goes on with that, and says how many are back. The trash does one thing at a time, so a second "Undo" waits. After a second, a notification says how far it is. The work ends with the tab, so the browser asks before it closes. After that, "Restore all" in the trash is the way back. The server gets a task for this with #441.
@@ -397,6 +397,16 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **`foreignLink()`** from `src/parts/safe-link.ts` decides whether an address from a file, a note or a history can be a link. Use it for each address that no user of this page has typed.
 - **`history-lines.ts`** turns the changes of an entry into lines with names. A name that is missing is private or deleted, and the page cannot tell which. A new field of a document needs its name in the table there. A field without one shows the name that the server sends.
 - **`CopyButton`** from `src/parts/copy-button.tsx` puts a value into the clipboard and says so.
+
+### Share links
+
+`src/shares/` has the dialog with the links to a document and the one for a link to many. [Share links](../docs/share-links.md) describes what the server does.
+
+- **`shareAddress()`** makes the public address. Never write an address of a link into a message of the console or into an address of the interface.
+- **A new link goes into the clipboard, and its button says so before.** Safari allows this only at the moment of the press, and the address comes later from the server. So `copyLater()` gives the browser a promise. If the browser refuses, the dialog has the address in a field, and its text is selected.
+- **The dialog with a ZIP file asks every two seconds** until the file is ready. The link has its address from the start, so the user can close the dialog before.
+- **The reason why a link does not work** is only for its creator and for those who may delete it.
+- **`links-page.tsx`** has all links, with one tab for each kind. It asks the server every five seconds, because the state of a ZIP file changes and somebody else can delete a link. An ended link has no button to copy it.
 
 ### The preview of a file
 

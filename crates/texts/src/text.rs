@@ -59,7 +59,6 @@ texts! {
     "too-many-attempts" => TooManyAttempts { minutes: u64 },
     "signed-out" => SignedOut,
     "share-link-missing" => ShareLinkMissing,
-    "share-link-expired" => ShareLinkExpired,
     "sign-in-over" => SignInOver,
     "no-account-yet" => NoAccountYet,
     "address-confirmed" => AddressConfirmed,

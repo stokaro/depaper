@@ -16,8 +16,7 @@ too-many-attempts =
 ## Notices on the sign-in page
 
 signed-out = Sie sind abgemeldet.
-share-link-missing = Dieser Freigabelink ist nicht gültig. Bitten Sie den Absender um einen neuen.
-share-link-expired = Dieser Freigabelink ist abgelaufen. Bitten Sie den Absender um einen neuen.
+share-link-missing = Dieser Freigabelink funktioniert nicht. Bitten Sie den Absender um einen neuen.
 sign-in-over = Diese Anmeldung ist beendet. Geben Sie Ihr Passwort noch einmal ein.
 no-account-yet = Dieses Archiv hat noch kein Konto. Das erste darf alles. Legen Sie es an, bevor es jemand anderes tut.
 address-confirmed = Ihre E-Mail-Adresse ist bestätigt.

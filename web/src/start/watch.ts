@@ -73,8 +73,12 @@ export function watchServer(app: App): void {
     // A failure here is no reason for a message: the next change reads the preferences again.
     if (data === 'preferences-changed' && !failure) preferences.refresh().catch(() => {});
   });
-  if (!failure && takeServerNotice() === 'signed-in') {
+  const notice = failure ? undefined : takeServerNotice();
+  if (notice === 'signed-in') {
     const { first_name, username } = app.myself.user;
     notify({ kind: 'good', text: language.current().text('welcome', { name: first_name || username }) });
   }
+  // The address of a link leads to the sign-in page, and that one leads here.
+  if (notice === 'share-link-missing')
+    notify({ kind: 'alarm', text: language.current().text('share-visit') });
 }

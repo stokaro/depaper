@@ -20,6 +20,7 @@ const pages = [
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
   { name: 'notes', address: 'documents/17/notes', ready: '[data-note]' },
+  { name: 'share-links', address: 'share-links', ready: '[role=rowheader]' },
   { name: 'storage-paths', address: 'attributes/storagepaths', ready: '[role=row] button' },
   { name: 'template', address: 'attributes/storagepaths', ready: '[role=row] button' },
   { name: 'settings', address: 'settings', ready: 'main form' },
@@ -33,7 +34,7 @@ const windows = [
 /** One file of each result. The server of the test refuses `.bin`, and cannot read a damaged file. */
 async function upload(page: Page): Promise<void> {
   const names = ['Invoice 2026-114.pdf', 'setup.bin', 'damaged scan.pdf', 'عقد الإيجار.pdf'];
-  await page.locator('input[type=file]').setInputFiles(
+  await page.locator('header input[type=file]').setInputFiles(
     names.map((name) => ({
       name,
       mimeType: 'application/pdf',
@@ -71,6 +72,16 @@ try {
   const writer = await browser.newContext();
   for (const data of notes)
     await writer.request.post('http://127.0.0.1:4322/api/documents/17/notes/', { data });
+  const day = 86_400_000;
+  for (const [document, days] of [
+    [12, 7],
+    [17, -1],
+    [101, 0],
+  ] as const) {
+    const expiration = days ? new Date(Date.now() + days * day).toISOString() : null;
+    const data = { document, expiration, file_version: days ? 'archive' : 'original' };
+    await writer.request.post('http://127.0.0.1:4322/api/share_links/', { data });
+  }
   await writer.close();
   const shots = windows.flatMap((window) => [
     ...(['light', 'dark'] as const).map((scheme) => ({ window, scheme, locale: 'en-US', suffix: scheme })),
@@ -96,7 +107,9 @@ try {
       if (name === 'uploads') await upload(page);
       if (name === 'template') await tryTemplate(page);
       if (name === 'filters') {
-        await page.locator('main section button[aria-expanded]:not([aria-haspopup])').first().click();
+        const menus = page.locator('main section button[aria-expanded]:not([aria-haspopup])');
+        if (window.isMobile) await menus.first().click();
+        await menus.nth(window.isMobile ? 1 : 0).click();
         await page.locator('[role=dialog] [role=option]').first().waitFor();
       }
       if (name === 'table') await page.locator('main [role=radiogroup] [role=radio]').first().click();
@@ -105,7 +118,16 @@ try {
         const isVisible = (image: Element) => image.getBoundingClientRect().top < innerHeight;
         return [...document.images].filter(isVisible).every(({ complete }) => complete);
       });
-      await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
+      // Replacing an upload row cancels its transition, which rejects the finished promise.
+      await page.evaluate(async () => {
+        const moving = document
+          .getAnimations()
+          .filter(
+            ({ effect, playState }) =>
+              playState === 'running' && effect?.getComputedTiming().endTime !== Infinity,
+          );
+        await Promise.allSettled(moving.map(({ finished }) => finished));
+      });
       await page.screenshot({ path: join(folder, `${name}-${window.name}-${suffix}.png`) });
     }
     await context.close();

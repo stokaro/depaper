@@ -163,13 +163,25 @@ pub(crate) fn page_methods(method: &Method) -> Option<Response> {
     (!is_possible).then(|| only("GET, POST, HEAD, OPTIONS", method))
 }
 
+/// The parameters with which a share link leads here that does not work. A visitor
+/// reads the same words for both, and never learns the reason.
+const SHARE_LINK: [&str; 2] = ["sharelink_notfound", "sharelink_expired"];
+
 async fn show_form(state: &State, request: Request) -> Response {
     let headers = request.headers();
     let visit = state.visit(headers, request.extensions());
     let query = Query::parse(request.uri().query().unwrap_or_default());
     let to = Destination::read(state, &visit, query.get("next"));
     match authentication::session(state, headers).await {
-        Ok(Some(_)) => return go_to(&to),
+        // Nobody sees this page then, so the interface says it.
+        Ok(Some(_)) => {
+            let mut answer = go_to(&to);
+            if SHARE_LINK.iter().any(|name| query.get(name).is_some()) {
+                let cookie = state.cookies.notice("share-link-missing");
+                answer.headers_mut().append(SET_COOKIE, cookie);
+            }
+            return answer;
+        }
         Ok(None) => {}
         Err(failure) => return server_problem(state, headers, failure),
     }
@@ -178,8 +190,8 @@ async fn show_form(state: &State, request: Request) -> Response {
         ("loggedout", Text::SignedOut),
         (OVER, Text::SignInOver),
         (CONFIRMED, Text::AddressConfirmed),
-        ("sharelink_notfound", Text::ShareLinkMissing),
-        ("sharelink_expired", Text::ShareLinkExpired),
+        (SHARE_LINK[0], Text::ShareLinkMissing),
+        (SHARE_LINK[1], Text::ShareLinkMissing),
     ] {
         if query.get(parameter).is_some() {
             notes.push(note);
