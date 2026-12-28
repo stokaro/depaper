@@ -149,6 +149,8 @@ Depaper compares the SHA-256 checksum with the originals and archive files of al
 
 **With this setting, the only copy can be in the [trash](trash.md).** Then the new file is deleted, and the old one goes too when somebody empties the trash or after 30 days. The task names the deleted document only for people who can see it in their own trash. They see `duplicate_in_trash` set to `true`. A former recipient of a shared document sees only that a deleted document has the same file. Restoring it makes its name and number visible again to readers with access. Restore the document, or empty the trash and send the file again. If the document goes for good while the import runs, the file becomes a new document, and nothing is lost.
 
+The same rule applies when only the matching version is in the trash. A new task records which file matched. Readers still see the number of the document. If someone later removes the file for good or moves it to another document, people with shared access stop seeing the duplicate in the task. Older tasks and tasks from a takeover can lack the file number. For these tasks, Depaper shows the duplicate only to people who can see the document even in the trash.
+
 ### A new version of a document
 
 `POST /api/documents/{id}/update_version/` takes a file and a `version_label`, and answers with a task like the upload of a new document. The import is the same up to the last transaction. This one locks the document, gives the version the next number, and makes it the newest one. The older files stay where they are, and nobody writes to them. The name of the new file ends with `_v2`, `_v3` and so on. [documents.md](documents.md#versions) says which parts of the document change then.

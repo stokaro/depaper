@@ -211,6 +211,36 @@ on_every_system! {
         }
     }
 
+    async fn trash_details_of_an_import_stay_with_the_sender(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let mut anna = reader(&test, "anna", SEE).await;
+        let mut ben = reader(&test, "ben", SEE).await;
+        let mut carl = reader(&test, "carl", SEE).await;
+        let mut root = superuser(&test).await;
+        let invited = audience(Some(ben.user), &[carl.user], &[]);
+        let unowned = audience(None, &[], &[]);
+        for (detail, expected, simple) in [
+            ("document_already_exists_in_trash", ImportStep::DocumentAlreadyExistsInTrash, ImportStep::DocumentAlreadyExists),
+            ("asn_already_exists_in_trash", ImportStep::AsnAlreadyExistsInTrash, ImportStep::AsnAlreadyExists),
+        ] {
+            let mut event = progress(detail, None, &invited);
+            event["sender"] = json!(anna.user);
+            tell(&test, event).await;
+            for (browser, step) in [(&mut anna, expected), (&mut root, expected), (&mut ben, simple), (&mut carl, simple)] {
+                let heard = browser.heard(&test).await;
+                let [LiveMessage::Import(import)] = heard.as_slice() else { panic!("{heard:?}") };
+                assert_eq!(import.step, step);
+            }
+            // A folder without an owner already checked the rights of an ordinary reader.
+            tell(&test, progress(detail, None, &unowned)).await;
+            for browser in [&mut anna, &mut root, &mut ben, &mut carl] {
+                let heard = browser.heard(&test).await;
+                let [LiveMessage::Import(import)] = heard.as_slice() else { panic!("{heard:?}") };
+                assert_eq!(import.step, expected);
+            }
+        }
+    }
+
     async fn the_end_of_an_import_follows_the_rights_of_the_document(test: TestDatabase) {
         let test = Test::new(test).await;
         let mut anna = reader(&test, "anna", SEE).await;
