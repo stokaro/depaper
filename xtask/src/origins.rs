@@ -69,8 +69,9 @@ const PROGRAMS: [&str; 29] = [
 
 /// The places that somebody read: the package, and a part of the line. A new
 /// version of the package passes as long as the line stays.
-const READ: [(&str, &str); 18] = [
+const READ: [(&str, &str); 19] = [
     ("arcforge-core", "wimlib"),
+    ("arcforge-core", "when an image is based on it. A WIM of"),
     ("craft-cms", "`.gpl`"),
     (
         "craft-odf",
@@ -285,6 +286,16 @@ mod tests {
                        // The answers are the same as those of FFmpeg.\n\
                        //! This file is under the LGPL-2.1.\n";
         assert_eq!(numbers(content), [2, 6]);
+    }
+
+    #[test]
+    fn only_the_reviewed_base_image_line_passes() {
+        let line = "/// A file is selected when an image is based on it. A WIM of";
+        let comment = format!("{line}\n/// wimlib-imagex capture --delta-from.");
+        assert_eq!(numbers(&comment), [1]);
+        assert!(was_read("arcforge-core", line));
+        assert!(!was_read("another", line));
+        assert!(!was_read("arcforge-core", "/// The decoder is based on"));
     }
 
     #[test]

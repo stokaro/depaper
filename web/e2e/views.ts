@@ -111,6 +111,15 @@ export async function openList(page: Page, settings: object = {}): Promise<void>
   await expect(page.locator('[data-document]')).toHaveCount(shown.documentListSize);
 }
 
+async function openFilter(page: Page, name: RegExp) {
+  const filters = page.getByRole('region', { name: 'Filters' });
+  const button = filters.getByRole('button', { name });
+  const more = filters.getByRole('button', { name: /^(More filters|Filters)/ });
+  await expect(button.or(more).first()).toBeVisible();
+  if (!(await button.isVisible())) await more.click();
+  await button.click();
+}
+
 /** Opens a page and waits for what it shows. */
 export async function openPage(page: Page, address: string): Promise<void> {
   if (address === 'documents') return openList(page);
@@ -397,14 +406,7 @@ const documentViews: View[] = [
     accepted: behindOpenChoices,
     prepare: async (page) => {
       await openList(page);
-      const tags = page.getByRole('button', { name: /^Tags/ });
-      const more = page
-        .getByRole('region', { name: 'Filters' })
-        .getByRole('button', { name: /^(More filters|Filters)/ });
-      await expect(tags.or(more)).toBeVisible();
-      // A phone shows the menu only on request.
-      if (await more.isVisible()) await more.click();
-      await tags.click();
+      await openFilter(page, /^Tags/);
       await expect(page.getByRole('option').first()).toBeVisible();
     },
   },
@@ -416,7 +418,7 @@ const documentViews: View[] = [
       const both =
         'query=created:"previous quarter"&created__date__gte=2026-02-01&created__date__lte=2026-01-01';
       await page.goto(`documents?${encodeURI(both)}`);
-      await page.getByRole('button', { name: /^Dates/ }).click();
+      await openFilter(page, /^Dates/);
       await expect(page.getByText('The period and the days below count together.')).toBeVisible();
       await expect(page.getByText(/The server counts the days in the time zone/)).toBeVisible();
     },
@@ -425,7 +427,7 @@ const documentViews: View[] = [
     name: 'the open menu for the owner',
     prepare: async (page) => {
       await page.goto(`documents?owner__id__in=2,3&id__in=${await differentTitles(page)}`);
-      await page.getByRole('button', { name: /^Owner/ }).click();
+      await openFilter(page, /^Owner/);
       await expect(page.getByRole('radio', { name: /^Owner: / })).toBeChecked();
     },
   },
