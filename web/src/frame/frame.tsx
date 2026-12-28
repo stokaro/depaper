@@ -104,7 +104,10 @@ export function Frame() {
     { key: '?', meaning: text('key-list-meaning'), run: () => setIsKeyboardOpen(true) },
   ]);
   const isLoading = useNavigation().state !== 'idle';
-  const needsHost = useSyncExternalStore(subscribeToOpen, () => hasOpen() || !!askedToClose());
+  const closing = useSyncExternalStore(subscribeToOpen, askedToClose);
+  const hasDocuments = useSyncExternalStore(subscribeToOpen, hasOpen);
+  const needsHost = hasDocuments || !!closing;
+  if (isMenuOpen && closing) setIsMenuOpen(false);
   /** What the user has open belongs to the user, and goes before the session does. */
   const signOut = () => {
     forgetUnsaved();

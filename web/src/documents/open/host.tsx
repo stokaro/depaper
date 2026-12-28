@@ -100,15 +100,19 @@ function CloseQuestion({ asked, onYes }: { asked: Closing | undefined; onYes: (c
     if (isSaved) onYes(closing);
     else stay();
   };
-  const title = () => {
-    if (isSignOut && !changed.length) return text('unsaved-title');
-    if (only) return text('open-ask', { title: only.title || text('untitled', { id: String(only.id) }) });
-    return text(isSignOut ? 'open-ask-sign-out' : 'open-ask-all');
-  };
+  const title = only && (only.title || text('untitled', { id: String(only.id) }));
   return (
     <Dialog
       isAlert
-      title={title()}
+      title={
+        title
+          ? text('open-ask', { title })
+          : !isSignOut
+            ? text('open-ask-all')
+            : changed.length
+              ? text('open-ask-sign-out')
+              : text('unsaved-title')
+      }
       isOpen={asked !== undefined}
       onClose={isSaving ? undefined : stay}
       actions={
