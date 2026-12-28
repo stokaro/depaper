@@ -28,6 +28,7 @@ import { useSaveOnTheSide } from '../preferences/save.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
+import { TurnedOff } from '../workflows/turned-off.tsx';
 import {
   type LabelOrder,
   type LabelOrderField,
@@ -515,6 +516,7 @@ function Asking({
       </p>
       {lower > 0 && <p>{text('labels-ask-below', { count: lower })}</p>}
       <p>{text(kind === 'storage_paths' ? 'paths-ask-documents' : 'labels-ask-documents')}</p>
+      {props.isOpen && <TurnedOff kind={kind} ids={[...rows.map(({ id }) => id), ...alsoGone(rows)]} />}
     </RemovalQuestion>
   );
 }

@@ -1,0 +1,217 @@
+.note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.part > summary,
+.entry > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  min-height: var(--control);
+  padding-block: var(--space-2);
+  cursor: pointer;
+}
+
+/* The sign of the browser goes away with the flex box, so this one takes its place. */
+.part > summary::before,
+.entry > summary::before {
+  content: "▸" / "";
+  width: 0.75rem;
+}
+
+.part > summary::before,
+.entry > summary::before {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.part[open] > summary::before,
+.entry[open] > summary::before {
+  content: "▾" / "";
+}
+
+[dir="rtl"] .part:not([open]) > summary::before,
+[dir="rtl"] .entry:not([open]) > summary::before {
+  content: "◂" / "";
+}
+
+.part h3,
+.part h4,
+.conditions h4 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+/* The browser puts everything below the first line into one box, where the grid does not count. */
+.part[open] > :not(summary) {
+  margin-block-end: var(--space-3);
+}
+
+.part > .note {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+
+.kind,
+.within {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* What belongs to a choice stands a little to the side. */
+.within {
+  padding-inline-start: var(--space-4);
+}
+
+.entry {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.entry > summary {
+  padding-inline: var(--space-3);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-3);
+}
+
+.id {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.waiting {
+  color: var(--alarm);
+  font-size: var(--text-small);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.boxes,
+.values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.values {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.boxes legend,
+.values legend {
+  padding: 0;
+  font-weight: var(--weight-strong);
+}
+
+.boxes legend {
+  margin-block-end: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.conditions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  justify-items: start;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.conditions ul,
+.pairs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conditions ul:empty {
+  display: none;
+}
+
+.conditions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.pairs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control);
+  gap: var(--space-2);
+  align-items: end;
+}
+
+@media (width < 30rem) {
+  .pairs li {
+    grid-template-columns: minmax(0, 1fr) var(--control);
+  }
+
+  .pairs li > :nth-child(2) {
+    grid-column: 1;
+  }
+}
+
+.template {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.template a {
+  justify-self: start;
+  font-size: var(--text-small);
+}
+
+/* In the list */
+.types {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.state {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.warning {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1);
+  align-items: start;
+  color: var(--alarm);
+  font-size: var(--text-small);
+  font-weight: 400;
+  white-space: normal;
+}

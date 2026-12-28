@@ -157,9 +157,9 @@ pub use trash::{FilePlace, OldFiles, Trash, TrashOrder, TrashSelection};
 pub use user::{NewPassword, User, UserInput, is_username};
 pub use work::Works;
 pub use workflow::{
-    ActionSecrets, InputSecret, ReferenceField, ReferenceInput, References, Workflow,
-    WorkflowAction, WorkflowActionInput, WorkflowEmail, WorkflowEmailInput, WorkflowInput,
-    WorkflowTrigger, WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
+    ActionSecrets, InputSecret, RUNNING_PARTS, ReferenceField, ReferenceInput, References,
+    RunningParts, Workflow, WorkflowAction, WorkflowActionInput, WorkflowEmail, WorkflowEmailInput,
+    WorkflowInput, WorkflowTrigger, WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
     run::WorkflowRuns,
 };
 

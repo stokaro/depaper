@@ -28,6 +28,11 @@ export const DownIcon = () => (
     <path d="M4 6l4 4 4-4" />
   </Icon>
 );
+export const CopyIcon = () => (
+  <Icon>
+    <path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
+  </Icon>
+);
 export const CrossIcon = () => (
   <Icon>
     <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />

@@ -1,0 +1,278 @@
+import { describe, expect, it } from 'vitest';
+import { runningOf, trashNotice } from './parts.ts';
+import {
+  type Action,
+  actions,
+  atAddress,
+  copyOf,
+  newAction,
+  newTrigger,
+  nextKey,
+  problemsOfAction,
+  problemsOfTrigger,
+  sentOf,
+  trashesAll,
+  triggers,
+  type Workflow,
+  withCustomFields,
+  workflowFieldsOf,
+  workflowsWith,
+  wrongPairs,
+} from './workflow.ts';
+
+const { key: _key, ...trigger } = newTrigger(0);
+const { key: _other, email: _email, webhook: _webhook, passwords: _passwords, ...action } = newAction(0);
+const stored: Workflow = {
+  id: 7,
+  name: 'Bank',
+  order: 2,
+  enabled: true,
+  triggers: [
+    {
+      ...trigger,
+      id: 11,
+      type: triggers.added,
+      sources: [1, 2],
+      schedule_offset_days: 0,
+      schedule_recurring_interval_days: 1,
+      filter_has_tags: [3, 900],
+      filter_filename: null,
+      filter_path: null,
+      filter_custom_field_query: null,
+    },
+  ],
+  actions: [
+    {
+      ...action,
+      id: 21,
+      assign_title: null,
+      assign_tags: [5],
+      ai_suggestion_fields: null,
+      email: null,
+      webhook: null,
+      passwords: null,
+    },
+    {
+      ...action,
+      id: 22,
+      type: actions.webhook,
+      assign_title: null,
+      ai_suggestion_fields: null,
+      email: null,
+      passwords: null,
+      webhook: {
+        id: 31,
+        url: 'https://example.org/hook',
+        use_params: true,
+        as_json: true,
+        params: { count: 5, enabled: true, title: '{{ doc_title }}' },
+        body: null,
+        headers: { Authorization: 'Bearer x' },
+        include_document: false,
+      },
+    },
+  ],
+};
+const fields = workflowFieldsOf(stored);
+const changedAction = (index: number, change: Partial<Action>) => ({
+  entries: fields.actions.entries.map((one, place) => (place === index ? { ...one, ...change } : one)),
+});
+
+describe('sentOf', () => {
+  it('sends the switch alone, so no trigger and no action changes', () => {
+    expect(sentOf({ enabled: false }, stored)).toEqual({ enabled: false });
+  });
+
+  it('keeps the entries that nobody has touched, with their IDs and nothing else', () => {
+    expect(sentOf({ actions: fields.actions }, stored)).toEqual({
+      actions: [
+        { id: 21, type: 1 },
+        { id: 22, type: 4 },
+      ],
+    });
+  });
+
+  it('sends only the new values of an entry, in the order of the list', () => {
+    const { entries } = changedAction(0, { assign_title: ' {{ created_year }} ', assign_tags: [5, 6] });
+    expect(sentOf({ actions: { entries: entries.toReversed() } }, stored).actions).toEqual([
+      { id: 22, type: 4 },
+      { id: 21, type: 1, assign_title: '{{ created_year }}', assign_tags: [5, 6] },
+    ]);
+  });
+
+  it('sends a webhook as a whole, and a number stays a number', () => {
+    const [, hook] = fields.actions.entries;
+    const webhook = { ...(hook as Action).webhook, as_json: false };
+    expect(sentOf({ actions: changedAction(1, { webhook }) }, stored).actions?.[1]).toEqual({
+      id: 22,
+      type: 4,
+      webhook: {
+        url: 'https://example.org/hook',
+        use_params: true,
+        as_json: false,
+        params: { count: 5, enabled: true, title: '{{ doc_title }}' },
+        body: null,
+        headers: { Authorization: 'Bearer x' },
+        include_document: false,
+      },
+    });
+  });
+
+  it('sends only the fields of the type', () => {
+    const [sent] = sentOf({ triggers: { entries: [{ ...newTrigger(-1), filter_filename: '*.pdf' }] } })
+      .triggers as object[];
+    expect(sent).toEqual({ type: 1, sources: [1, 2, 3, 4], filter_filename: '*.pdf', filter_path: null });
+    const { entries } = changedAction(0, { type: actions.passwords, passwords: 'one\n two \n' });
+    expect(sentOf({ actions: { entries } }, stored).actions?.[0]).toEqual({
+      id: 21,
+      type: 5,
+      passwords: ['one', ' two '],
+    });
+  });
+});
+
+describe('copyOf', () => {
+  it('has the same values, and nothing that points to the original', () => {
+    const copy = copyOf(stored, 'Copy of Bank');
+    const sent = sentOf(copy);
+    expect(sent.actions?.[1]?.webhook?.params).toEqual({ count: 5, enabled: true, title: '{{ doc_title }}' });
+    expect(sent.name).toBe('Copy of Bank');
+    expect(sent.triggers?.[0]).toMatchObject({ type: 2, filter_has_tags: [3, 900] });
+    expect(JSON.stringify(sent)).not.toMatch(/"id"/);
+    expect(nextKey(copy.actions.entries)).toBe(-3);
+  });
+});
+
+describe('problems', () => {
+  it('requires new header values for a changed address, also in a copy', () => {
+    for (const draft of [fields, copyOf(stored, 'Copy')]) {
+      const hook = draft.actions.entries[1] as Action;
+      const webhook = atAddress(hook.webhook, 'https://example.org/changed');
+      expect(webhook.headers.map(({ value }) => value)).toEqual(['']);
+      expect(problemsOfAction({ ...hook, webhook })).toEqual({ headers: 'missing' });
+      expect(problemsOfAction({ ...hook, webhook: { ...webhook, headers: [] } })).toEqual({});
+      const headers = webhook.headers.map((header) => ({ ...header, value: 'new test value' }));
+      expect(problemsOfAction({ ...hook, webhook: { ...webhook, headers } })).toEqual({});
+    }
+  });
+
+  it('clears only the custom values removed from the selection', () => {
+    const one = {
+      ...newAction(-1),
+      assign_custom_fields: [1, 2],
+      assign_custom_fields_values: { 1: 'incomplete', 2: 'kept', 3: 'hidden' },
+    };
+    expect(withCustomFields(one, [2])).toEqual({
+      assign_custom_fields: [2],
+      assign_custom_fields_values: { 2: 'kept', 3: 'hidden' },
+    });
+  });
+
+  it('has a trigger for the beginning of an import without a filter', () => {
+    expect(problemsOfTrigger(newTrigger(-1))).toEqual({ filter_filename: 'filter' });
+    expect(problemsOfTrigger({ ...newTrigger(-1), filter_mailrule: 3 })).toEqual({});
+    expect(problemsOfTrigger({ ...newTrigger(-1), type: triggers.manual })).toEqual({});
+  });
+
+  it('has a trigger with a rule or a date that is not complete', () => {
+    const one = { ...newTrigger(-1), type: triggers.scheduled, matching_algorithm: 3 };
+    expect(problemsOfTrigger(one)).toEqual({ match: 'missing' });
+    expect(
+      problemsOfTrigger({
+        ...one,
+        match: 'x',
+        schedule_is_recurring: true,
+        schedule_recurring_interval_days: 0,
+        schedule_date_field: 'custom_field',
+      }),
+    ).toEqual({ schedule_recurring_interval_days: 'missing', schedule_date_custom_field: 'missing' });
+  });
+
+  it('has an action without what its type needs', () => {
+    const of = (type: Action['type']) => Object.keys(problemsOfAction({ ...newAction(-1), type }));
+    expect(of(actions.assign)).toEqual([]);
+    expect(of(actions.mail)).toEqual(['to', 'subject', 'body']);
+    expect(of(actions.webhook)).toEqual(['url']);
+    expect(of(actions.passwords)).toEqual(['passwords']);
+    expect(of(actions.suggestions)).toEqual(['ai_suggestion_fields']);
+  });
+
+  it('has a line without a name, and the second one with the same name', () => {
+    const pairs = [
+      { name: 'X-Key', value: '1' },
+      { name: 'x-key ', value: '2' },
+      { name: '', value: '3' },
+      { name: '', value: '' },
+    ];
+    expect([...wrongPairs(pairs, true)]).toEqual([
+      [1, 'double'],
+      [2, 'missing'],
+    ]);
+    expect([...wrongPairs(pairs, false)]).toEqual([[2, 'missing']]);
+  });
+});
+
+describe('trash notices', () => {
+  const settings = { workflow_parts: { triggers: [1, 2, 3], actions: [1, 2, 6] } };
+  const rule = (...types: number[]) => ({
+    triggers: types.map((type) => ({ type })),
+    actions: [{ type: actions.trash }],
+  });
+
+  it('does not throw away the incoming file before import', () => {
+    const start = rule(triggers.started);
+    expect(runningOf(settings, start)).toBe('none');
+    expect(trashNotice(settings, start)).toBe('workflow-trash-at-start');
+    const both = rule(triggers.started, triggers.added);
+    expect(runningOf(settings, both)).toBe('some');
+    expect(trashNotice(settings, both)).toBe('workflow-trash-at-start');
+  });
+
+  it('distinguishes a missing action from a missing trigger', () => {
+    const mixed = rule(triggers.added, triggers.scheduled);
+    expect(runningOf(settings, mixed)).toBe('some');
+    expect(trashNotice(settings, mixed)).toBeUndefined();
+    const blocked = { ...mixed, actions: [...mixed.actions, { type: actions.mail }] };
+    expect(runningOf(settings, blocked)).toBe('none');
+    expect(trashNotice(settings, blocked)).toBe('workflow-trash-waits');
+  });
+});
+
+describe('workflowsWith', () => {
+  it('finds the enabled ones with the object in a filter, also in one that leaves it out', () => {
+    const [first] = stored.triggers;
+    if (!first) throw new Error('the workflow has a trigger');
+    const without = { ...stored, triggers: [{ ...first, filter_has_tags: [], filter_has_not_tags: [3] }] };
+    expect(workflowsWith([stored, without], 'tags', [3])).toEqual([stored, without]);
+    expect(workflowsWith([stored, without], 'tags', [900])).toEqual([stored]);
+    expect(workflowsWith([{ ...stored, enabled: false }], 'tags', [3])).toEqual([]);
+    // The tag of an action has the same number, and is no filter.
+    expect(workflowsWith([stored], 'tags', [5])).toEqual([]);
+    expect(workflowsWith([stored], 'correspondents', [3])).toEqual([]);
+  });
+});
+
+describe('trashesAll', () => {
+  const trash = { ...newAction(-1), type: actions.trash };
+  const added = { ...newTrigger(-1), type: triggers.added };
+
+  it('is a workflow with "move to trash" and a trigger without any filter', () => {
+    const blank = { ...added, filter_custom_field_query: '  ' };
+    expect(trashesAll({ triggers: [blank], actions: [trash] })).toBe(true);
+    expect(trashesAll({ triggers: [added], actions: [newAction(-2), trash] })).toBe(true);
+    expect(trashesAll({ triggers: [added], actions: [newAction(-2)] })).toBe(false);
+    const filters = [
+      { filter_filename: '*.pdf' },
+      { matching_algorithm: 1 },
+      { filter_has_not_tags: [3] },
+      { filter_has_correspondent: 4 },
+      { filter_custom_field_query: '["AND", []]' },
+    ];
+    for (const filter of filters)
+      expect(trashesAll({ triggers: [{ ...added, ...filter }], actions: [trash] })).toBe(false);
+    // One trigger without a filter is enough. At the beginning of an import, nothing goes to the trash.
+    const narrow = { ...added, filter_has_tags: [3] };
+    expect(trashesAll({ triggers: [narrow, added], actions: [trash] })).toBe(true);
+    expect(trashesAll({ triggers: [newTrigger(-1)], actions: [trash] })).toBe(false);
+  });
+});

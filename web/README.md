@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of labels, custom fields and share links, the trash, the background tasks, the users and groups, the mail accounts with their rules, the log files, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of labels, custom fields and share links, the trash, the background tasks, the users and groups, the mail accounts with their rules, the workflows, the log files, and the settings of a user.
 
 ## Work on it
 
@@ -369,6 +369,19 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **`copyLater()` gives the clipboard a promise,** because Safari lets a page copy only while it handles the press.
 - **The recovery codes come once.** If the answer gets lost, the dialog looks whether the second step is on, and says how to get new codes.
 - A new password ends the session. The dialog says it for two seconds, and then the page for the sign-in opens.
+
+### Workflows
+
+`src/workflows/` has the page and the editor. `workflow.ts` knows without a page which fields belong to each type, what goes to the server, and what is missing.
+
+- **The server says which types run,** with `workflow_parts` in the answer of `/api/ui_settings/`. `parts.ts` reads it. The list and the editor have a sign for everything else, because a workflow from an old installation can have an action that nobody carries out. There is no second list here.
+- **A request has only what is new.** An entry that nobody has touched goes along with its ID and its type. So a filter with the ID of an object that this user may not see stays, and so does an entry of somebody else. The switch in the list sends only `enabled`.
+- **A copy has no IDs.** Otherwise the original would lose its triggers and actions.
+- **The triggers and the actions each stand in an object,** `{ entries: [...] }`. `draft.ts` merges plain lists, but the order of the actions counts, and nobody can merge two versions of an action. If two people change them, the dialog asks.
+- **A refusal has positions.** `reasonsAt()` takes the reasons for one entry out of the answer. The entry opens, and the words go away when its value changes.
+- **Tags for a filter use `PlainTags` and not `TagsField`.** A tag of a document comes with the ones above it. In a filter, they would mean other documents.
+- `TurnedOff` stands in the question before a label, a mail rule or a custom field goes away. The server turns off the workflows that filter by it.
+- The builder for queries about custom fields comes with [#218](https://github.com/stokaro/depaper/issues/218), here and for the list of documents. Until then, the condition is a text.
 
 ### Tags, correspondents and document types
 

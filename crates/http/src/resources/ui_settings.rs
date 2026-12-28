@@ -4,7 +4,7 @@
 
 use axum::Json;
 use depaper_config::Proxy;
-use depaper_core::Kind;
+use depaper_core::{Kind, RUNNING_PARTS};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -129,6 +129,8 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "time_zone": own.time_zone.iana_name(),
         "auditlog_enabled": own.keeps_history,
         "email_enabled": own.mail.is_configured(),
+        // Workflows can have more, and a client has to say that it does not run.
+        "workflow_parts": { "triggers": RUNNING_PARTS.triggers, "actions": RUNNING_PARTS.actions },
         // For the addresses that users give to others. The one in the browser of a
         // user can be good only at home.
         "public_address": public_address(&own.proxy),

@@ -3247,3 +3247,215 @@ bundles-none-help = Select documents in the list, and choose "Share as one link"
 bundle-why = Why there is no ZIP file
 bundle-why-time = Time
 bundle-why-words = Message of the server
+
+## Workflows
+
+new-workflow = New workflow
+edit-workflow = Edit workflow
+workflows-help = A workflow changes documents by itself. Workflows act on the documents of all users.
+workflows-none = There are no workflows yet.
+workflows-none-help = Choose when a workflow runs, which documents it affects and what it does.
+workflow-state = State
+workflow-on = On
+workflow-off = Off
+# No answer came after a press on the box.
+workflow-unknown = Depaper could not confirm whether this workflow is on. Reloading the list.
+# A note beside "Save", and in the question before such a workflow is turned on.
+workflow-trashes-all = Without a filter, this workflow moves every document to the trash.
+workflow-turn-on-ask = Turn this workflow on?
+workflow-turn-on-name = This is the workflow "{ $name }".
+workflow-no-trigger = Never
+workflow-ask = Do you want to delete the workflow "{ $name }"?
+workflow-ask-documents = The documents stay as they are.
+# Signs in the list, for workflows with a part that Depaper cannot run yet. The next text follows with the names.
+workflow-runs-partly = Only a part of this workflow runs.
+workflow-runs-not = This workflow does not run yet.
+workflow-parts-missing = Depaper does not have this yet: { $names }.
+workflow-trash-waits = "Move to trash" waits for the other actions.
+workflow-trash-at-start = "Move to trash" skips the start of an import. It can run after a document is added or changed.
+workflow-changed = The workflow changed. Review it before turning it on.
+workflow-header-again = Enter a value for the new address or remove this header.
+# In the question before a label, a mail rule or a custom field goes away.
+workflows-can-turn-off = If a workflow uses this as a filter, it is turned off.
+workflows-turn-off =
+    { $count ->
+        [one] This workflow uses it as a filter, and is turned off: { $names }
+       *[other] These workflows use it as a filter, and are turned off: { $names }
+    }
+workflow-enabled = This workflow is on
+workflow-order-hint = The workflow with the smallest number runs first. Each one sees what the ones before it have changed.
+workflow-lists-missing = These lists did not load: { $names }. Everything else can be changed and saved.
+# Somebody else has changed the triggers or the actions.
+workflow-other-entries =
+    { $count ->
+        [one] { $count } entry of somebody else
+       *[other] { $count } entries of somebody else
+    }
+workflow-triggers = Triggers
+workflow-actions = Actions
+workflow-triggers-count = When it runs ({ $count })
+workflow-actions-count = What it does ({ $count })
+workflow-triggers-hint = One of these is enough. Without any, the workflow never runs.
+workflow-actions-hint = They run from top to bottom.
+# The heading of a trigger or an action. $name is its type.
+workflow-entry = { $number }. { $name }
+workflow-id = ID { $id }
+workflow-waits = Does not run yet
+workflow-trigger-waits = Depaper stores this trigger, but nothing starts it yet.
+workflow-action-waits = Depaper stores this action, but does not carry it out yet. The other actions run, except for "Move to trash".
+workflow-add-trigger = Add a trigger
+workflow-add-action = Add an action
+workflow-entry-remove = Remove
+workflow-trigger-remove = Remove this trigger
+workflow-action-remove = Remove this action
+# For screen readers. $action is one of the two texts above, and $name the heading of the entry.
+workflow-entry-remove-of = { $action }: { $name }
+workflow-trigger-ask = Remove this trigger with all its filters?
+workflow-action-ask = Remove this action with all its entries?
+# A button that turns the actions into a list for a new order, and the one for the way back.
+workflow-sort = Change the order
+workflow-sorted = The order is right
+workflow-order = Order of the actions
+
+## Triggers of a workflow
+
+workflow-trigger-type = When
+workflow-started = Import started
+workflow-started-help = A file begins its import. Its text is not read yet, so only the file counts.
+workflow-added = Document added
+workflow-added-help = A new document has its text, its date and its labels. Nobody sees it before the workflow has run.
+workflow-updated = Document changed
+workflow-updated-help = Somebody has changed a document. A change by a workflow does not count.
+workflow-scheduled = On a schedule
+workflow-scheduled-help = Some days before or after a date of the document.
+workflow-manual = By hand
+workflow-manual-help = Somebody runs it for selected documents.
+workflow-started-filters = Fill in at least one of these: the name, the path or the mail rule. A file must fit all of them.
+workflow-filename = Name of the file
+workflow-filename-hint = The whole name counts. *invoice* finds every name with this word, and *.pdf every PDF file.
+workflow-path = Path in the consumption folder
+workflow-path-hint = For example */Bank/*. Small and large letters are different here.
+workflow-mail-rule = Mail rule
+workflow-sources = Files from
+workflow-source-folder = The consumption folder
+workflow-source-api = Other programs
+workflow-source-mail = Mails
+workflow-source-page = This web interface
+# The text of a document, for a trigger. Without a rule, each text fits.
+workflow-text = Text of the document
+workflow-any-text = Any text
+workflow-date = Date
+workflow-date-added = When it was added
+workflow-date-created = The date of the document
+workflow-date-modified = When it was changed
+workflow-date-field = A custom field
+workflow-date-custom = Field with the date
+workflow-offset = Days
+workflow-direction = Before or after
+workflow-after = After the date
+workflow-before = Before the date
+workflow-repeat = Repeat
+workflow-repeat-hint = Otherwise it runs once for each document.
+workflow-interval = Days until it runs again
+workflow-filter-missing = Enter a name or a path, or choose a mail rule. Otherwise the workflow is for every file.
+workflow-match-missing = Enter a pattern, or choose "None". Without a pattern, no document fits.
+workflow-days-missing = Enter a number of days.
+workflow-field-missing = Choose a field.
+# Conditions for the documents of a trigger
+conditions = Conditions
+conditions-none = Without a condition, it runs for every document.
+conditions-help = A document must fit all of them.
+condition-add = Add a condition
+condition-remove = Remove the condition: { $name }
+condition-tags-any = Has one of these tags
+condition-tags-all = Has all these tags
+condition-tags-none = Has none of these tags
+condition-correspondent = The correspondent is
+condition-correspondents-any = The correspondent is one of
+condition-correspondents-none = The correspondent is none of
+condition-type = The document type is
+condition-types-any = The document type is one of
+condition-types-none = The document type is none of
+condition-path = The storage path is
+condition-paths-any = The storage path is one of
+condition-paths-none = The storage path is none of
+condition-fields = Custom fields
+condition-fields-hint = A query in the form of the API, for example { $example }. An editor for it is planned.
+# Below a list of names without an entry, and in the place of names that the user may not see.
+nothing-chosen = Nothing chosen
+private-names =
+    { $count ->
+        [one] { $count } private entry
+       *[other] { $count } private entries
+    }
+
+## Actions of a workflow
+
+workflow-action-type = What
+workflow-assign = Assign
+workflow-assign-help = The document gets these values. An empty field changes nothing.
+workflow-remove = Remove
+workflow-remove-help = The document loses these values.
+workflow-mail = Send a mail
+workflow-mail-help = To the same addresses for each document.
+workflow-webhook = Send a webhook
+workflow-webhook-help = A request to another program.
+workflow-passwords = Remove a password
+workflow-passwords-help = A protected PDF file gets a version without its password.
+workflow-trash = Move to trash
+workflow-trash-help = Always the last step, wherever it is in the list. No later workflow runs for the document.
+workflow-ocr = Read the text with a service
+workflow-ocr-help = Another computer reads the text of the file.
+workflow-suggestions = Use suggestions
+workflow-suggestions-help = A language model fills in fields of the document.
+workflow-title-hint = For example { $example }. An empty field keeps the title.
+workflow-placeholders = All placeholders
+workflow-values = Values of these fields
+workflow-values-hint = A field without a value here keeps the one that the document has.
+workflow-people = Owner and access
+workflow-owner-hint = Without an entry, the owner stays.
+workflow-view-users = Users who may see it
+workflow-view-groups = Groups that may see it
+workflow-change-users = Users who may change it
+workflow-change-groups = Groups that may change it
+# What happens to the tags, the correspondent and so on of a document.
+workflow-keep = Keep
+workflow-remove-some = Remove some
+workflow-remove-all = Remove all
+# The field below "Remove some". $kind is for example "Tags".
+workflow-chosen = { $kind } to remove
+workflow-access = Access of users and groups
+workflow-owners = Owners
+workflow-remove-tags-hint = The tags below them go too.
+workflow-remove-owner-warning = Without an owner, everybody with the right to view documents sees the document.
+workflow-all-permissions-hint = The owner stays.
+workflow-mail-to = Recipients
+workflow-mail-to-hint = Put commas between several addresses.
+workflow-mail-body = Text
+workflow-attach = Attach the document
+workflow-url = Address
+workflow-url-hint = Everybody who sees this workflow can read the address. Put a secret into a header.
+workflow-use-params = Send parameters, and no text of your own
+workflow-params = Parameters
+workflow-params-hint = The values can have placeholders. Everybody who sees this workflow can read them.
+workflow-hook-body = Text
+workflow-as-json = Send it as JSON
+workflow-headers = Headers
+workflow-headers-hint = Only users who may change workflows can read the values. Enter them again if you change the address.
+pair-name = Name { $number }
+pair-value = Value { $number }
+pair-remove = Remove line { $number }
+pair-double = This name is already above. Only one of them would count.
+pair-missing = This value has no name.
+workflow-password-list = Passwords
+workflow-password-list-hint = One in each line. Depaper tries them from top to bottom.
+workflow-passwords-note = Everybody who may change workflows can read these passwords.
+workflow-suggested = Fields to fill in
+workflow-create-missing = Create names that do not exist yet
+workflow-overwrite = Replace the values that a document has already
+workflow-to-missing = Enter at least one address.
+workflow-text-missing = This field cannot be empty.
+workflow-url-missing = Enter an address.
+workflow-pairs-wrong = Repair the marked lines.
+workflow-passwords-missing = Enter at least one password.
+workflow-suggested-missing = Choose at least one field.

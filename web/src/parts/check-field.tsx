@@ -85,13 +85,21 @@ export const LooseCheck = ({
   value,
   onChange,
   isDisabled = false,
+  isReadOnly = false,
 }: {
   label: string;
   value: boolean;
   onChange: (value: boolean) => void;
   isDisabled?: boolean;
+  isReadOnly?: boolean;
 }) => (
-  <CheckboxField aria-label={label} isSelected={value} onChange={onChange} isDisabled={isDisabled}>
+  <CheckboxField
+    aria-label={label}
+    isSelected={value}
+    onChange={onChange}
+    isDisabled={isDisabled}
+    isReadOnly={isReadOnly}
+  >
     <RowBox />
   </CheckboxField>
 );

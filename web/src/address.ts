@@ -64,5 +64,8 @@ export function configurationHelp(name: string): string {
   return help + 'text-recognition';
 }
 
+/** What a text of a workflow can use. */
+export const placeholderHelp = 'https://github.com/stokaro/depaper/blob/main/docs/workflows.md#placeholders';
+
 /** The task that builds a planned function. */
 export const issueAddress = (number: number) => `https://github.com/stokaro/depaper/issues/${number}`;

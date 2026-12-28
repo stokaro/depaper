@@ -2,6 +2,7 @@
 
 import { type Archive, completeDocument } from './archive.ts';
 import { accessOf, type Document } from './changes.ts';
+import { workflowParts } from './workflows.ts';
 
 const hour = 60 * 60 * 1000;
 
@@ -20,6 +21,7 @@ export const serverSettings = {
   app_title: null,
   app_logo: null,
   time_zone: 'UTC',
+  workflow_parts: workflowParts,
   depaper_version: '0.1.0',
 };
 
