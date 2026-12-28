@@ -122,6 +122,30 @@ impl Saved {
             Some(_) => unknown("image_dpi", &format!("a whole number from 1 to {MOST_DPI}")),
             None => {}
         }
+        let codes = &mut settings.barcodes;
+        if let Some(value) = self.boolean("barcode_store_values") {
+            codes.store_values = value;
+        }
+        if let Some(value) = self.boolean("barcode_enable_tiff_support") {
+            codes.tiff = value;
+        }
+        match self.number("barcode_dpi") {
+            Some(dpi) if (1.0..=f64::from(u32::MAX)).contains(&dpi) => codes.dpi = dpi as u32,
+            Some(_) => unknown("barcode_dpi", "a positive whole number"),
+            None => {}
+        }
+        match self.number("barcode_max_pages") {
+            Some(count) if (0.0..=f64::from(u32::MAX)).contains(&count) => {
+                codes.max_pages = count as u32
+            }
+            Some(_) => unknown("barcode_max_pages", "a whole number from 0"),
+            None => {}
+        }
+        match self.number("barcode_upscale") {
+            Some(value) if value.is_finite() && value >= 1.0 => codes.upscale = value,
+            Some(_) => unknown("barcode_upscale", "a number from 1"),
+            None => {}
+        }
         let mut pixels_from = None;
         match self.number("max_image_pixels") {
             Some(pixels) if pixels > 0.0 => {

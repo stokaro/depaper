@@ -200,6 +200,7 @@ impl Renewals {
             document: reading.version.document_id,
             version: reading.version.id,
             text: reading.text.clone(),
+            barcodes: reading.barcodes.clone(),
             old_text: reading.old_text.clone(),
             page_count: reading.page_count,
             archive: prepared.archive,

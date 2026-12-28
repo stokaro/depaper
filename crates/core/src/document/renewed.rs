@@ -27,6 +27,7 @@ pub(crate) struct Renewed {
     pub version: i64,
     /// Nothing if nobody has read the text.
     pub text: Option<String>,
+    pub barcodes: Option<Vec<depaper_processing::PageCode>>,
     /// The one of the document when the reading began, if it was read.
     pub old_text: Option<String>,
     /// Nothing if nobody can tell.
@@ -160,6 +161,14 @@ impl Renewed {
                 changes.insert("archive_checksum".into(), pair(old, &new.checksum));
             }
         }
+        if let Some(codes) = &self.barcodes {
+            let delete = Query::delete()
+                .from_table(Alias::new("depaper_document_barcodes"))
+                .and_where(Expr::col(Alias::new("file_id")).eq(version))
+                .take();
+            change.connection.execute(&delete).await?;
+            super::creation::write_barcodes(change.connection, version, codes).await?;
+        }
         if let Some(count) = self.page_count {
             let update = Query::update()
                 .table(Alias::new(FILES))
@@ -171,9 +180,9 @@ impl Renewed {
         if !changes.is_empty() {
             history::record(change, UPDATE, document, version, &changes.into()).await?;
         }
-        // The index has the text and the number of pages.
+        // The index also holds the barcodes of the current file.
         let has_new_count = self.page_count.is_some() && self.page_count != row_page_count;
-        if has_new_text || has_new_count {
+        if has_new_text || has_new_count || self.barcodes.is_some() {
             let this = these(change.connection.system(), &[document]);
             search::update_later(change.connection, this).await?;
         }

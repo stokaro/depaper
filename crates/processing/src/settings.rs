@@ -9,6 +9,7 @@ use crate::error::SettingsError;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
+    pub barcodes: crate::BarcodeSettings,
     pub mode: Mode,
     pub languages: Languages,
     pub archive_files: ArchiveFiles,
@@ -41,6 +42,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            barcodes: crate::BarcodeSettings::default(),
             mode: Mode::Auto,
             languages: Languages::default(),
             archive_files: ArchiveFiles::Auto,

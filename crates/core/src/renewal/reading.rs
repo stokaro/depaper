@@ -22,6 +22,7 @@ pub(super) struct Reading {
     pub identity: Identity,
     pub checksum: String,
     pub text: Option<String>,
+    pub barcodes: Option<Vec<depaper_processing::PageCode>>,
     /// The one of the document before that.
     pub old_text: Option<String>,
     pub page_count: Option<i32>,
@@ -57,6 +58,7 @@ impl Renewals {
             identity: copy.identity.clone(),
             checksum: copy.file.checksum(),
             text: None,
+            barcodes: None,
             old_text: None,
             page_count: None,
             archive: None,
@@ -73,7 +75,7 @@ impl Renewals {
         } else if matches!(processor, Processor::Office | Processor::Mail) {
             // Nobody can read its archive file, and nothing else has a picture.
             let processed = self.process(caller, &copy, processor, &reading.version);
-            pages = processed.await?.archive;
+            pages = processed.await?.0.archive;
         }
         let drawn = self
             .draw(caller, &copy, processor, &mut reading, pages.as_ref())
@@ -266,9 +268,10 @@ impl Renewals {
         processor: Processor,
         reading: &mut Reading,
     ) -> Result<(), Trouble> {
-        let processed = self
+        let (processed, barcodes) = self
             .process(caller, copy, processor, &reading.version)
             .await?;
+        reading.barcodes = barcodes;
         let pages = processed.page_count;
         reading.page_count = pages.and_then(|count| i32::try_from(count).ok());
         reading.text = Some(processed.text);
@@ -284,7 +287,7 @@ impl Renewals {
         copy: &Copy,
         processor: Processor,
         version: &StoredVersion,
-    ) -> Result<Processed, Trouble> {
+    ) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), Trouble> {
         let document = version.document_id;
         let archive = self.imports.archive();
         // An administrator can change the settings while a server works.
@@ -306,7 +309,7 @@ impl Renewals {
                     Some(message) => Trouble::of_document(message),
                     None => Trouble::of_processing(&error),
                 })?;
-        tell_log(&format!("the document {document}"), &processed);
+        tell_log(&format!("the document {document}"), &processed.0);
         Ok(processed)
     }
 

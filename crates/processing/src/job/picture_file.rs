@@ -438,7 +438,7 @@ impl Rules {
         self.pixels.unwrap_or(u64::MAX).saturating_mul(2)
     }
 
-    fn check(&self, width: u32, height: u32) -> Result<Vec<String>> {
+    pub(super) fn check(&self, width: u32, height: u32) -> Result<Vec<String>> {
         let pixels = u64::from(width) * u64::from(height);
         if pixels == 0 {
             return Err(unreadable("it has no pixels"));

@@ -56,6 +56,14 @@ pub fn settings(
         format!("{option} in PAPERLESS_OCR_USER_ARGS has no effect: {reason}")
     }));
     let settings = Settings {
+        barcodes: depaper_processing::BarcodeSettings {
+            store_values: ocr.store_barcodes,
+            tiff: ocr.barcode_tiff,
+            dpi: ocr.barcode_dpi,
+            max_pages: ocr.barcode_max_pages,
+            upscale: ocr.barcode_upscale,
+            pixels: None,
+        },
         mode: match ocr.mode {
             OcrMode::Auto => Mode::Auto,
             OcrMode::Redo => Mode::Redo,
@@ -155,6 +163,24 @@ mod tests {
         let settings = depaper_config::load(variables).settings.unwrap();
         let (settings, arguments, warnings) = super::settings(&settings)?;
         Ok((arguments.apply(&settings), warnings))
+    }
+
+    #[test]
+    fn barcode_values_do_not_need_splitting_or_ocr() {
+        let (settings, warnings) = read(&[
+            ("PAPERLESS_CONSUMER_STORE_BARCODE_VALUES", "true"),
+            ("PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT", "true"),
+            ("PAPERLESS_CONSUMER_BARCODE_DPI", "200"),
+            ("PAPERLESS_CONSUMER_BARCODE_UPSCALE", "1.5"),
+            ("PAPERLESS_CONSUMER_BARCODE_MAX_PAGES", "3"),
+        ])
+        .unwrap();
+        assert!(warnings.is_empty());
+        assert!(settings.barcodes.store_values);
+        assert!(settings.barcodes.tiff);
+        assert_eq!(settings.barcodes.dpi, 200);
+        assert_eq!(settings.barcodes.upscale, 1.5);
+        assert_eq!(settings.barcodes.max_pages, 3);
     }
 
     #[test]

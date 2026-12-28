@@ -265,3 +265,5 @@ PAPERLESS_CONSUMER_STORE_BARCODE_VALUES=1
 Use a disposable archive. After splitting, downloads of the resulting documents returned only the parts. With `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES=1`, the reference kept pages 1–2 and 3–4 of `keep.pdf` in two documents. Each had a QR code on its first page. It stored `card.pdf` intact.
 
 We made the patterns in [labels.rs](src/barcodes/labels.rs) with the ZXing-C++ 2.3.0 command `ZXingWriter -size 0x0 -noqz Code39 PATCHT cut.svg` and the other formats and texts above. Each `#` marks a black module. Leave off the blank rows above and below the code and use one row for a linear code. The generator draws the bars and the page labels at 216 dpi. It needs no external program. The test checks the bytes of all seven files and the list.
+
+The metadata tests also draw two QR codes (`ASN5` and `hello`) on separate pages and one sheet with Code 128, EAN-13 (`2000000000015`) and Data Matrix. Use the same command with `QRCode` or `EAN13`. These two files are outside the sample archive.

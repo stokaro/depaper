@@ -57,7 +57,8 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | --- | --- |
 | `app_title`, `app_logo` | work |
 | `output_type`, `pages`, `language`, `mode`, `archive_file_generation`, `image_dpi`, `unpaper_clean`, `deskew`, `rotate_pages`, `rotate_pages_threshold`, `max_image_pixels`, `color_conversion_strategy`, `user_args` | work, for the text recognition and the archive file |
-| `barcode_…`, `barcodes_enabled` | are saved, and have no effect yet ([#193](https://github.com/stokaro/depaper/issues/193)) |
+| `barcode_store_values`, `barcode_enable_tiff_support`, `barcode_upscale`, `barcode_dpi`, `barcode_max_pages` | [Read and store labels](#barcodes). |
+| `barcodes_enabled` and the remaining `barcode_…` settings | Saved for splitting stacks, tags and serial numbers. These features are planned. |
 | `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
 | `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
 
@@ -126,23 +127,28 @@ Depaper stores these values for [external OCR](https://github.com/stokaro/depape
 
 ### Barcodes
 
-Depaper stores these settings for [barcode recognition](https://github.com/stokaro/depaper/issues/193). They have no effect on imports yet.
+To store barcodes with each document, turn on `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES`. Depaper reads the original PDF, including pages that already have text. Turn on TIFF support to read each frame of a TIFF file as a page. See [barcode metadata](imports.md#barcode-metadata) for reprocessing.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | `false` | Store the page, value and format with each file version. |
+| `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | `false` | Read TIFF files too. |
+| `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | `0.0` | A factor above 1 enlarges the page image for recognition. |
+| `PAPERLESS_CONSUMER_BARCODE_DPI` | `300` | Resolution for drawing a PDF page. |
+| `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | `0` | Read this many pages from the start. Zero reads all pages. |
+
+The following settings are saved for [splitting stacks](https://github.com/stokaro/depaper/issues/193), [serial numbers](https://github.com/stokaro/depaper/issues/194) and [tags](https://github.com/stokaro/depaper/issues/195). They have no effect yet.
 
 | Variable | Purpose |
 | --- | --- |
-| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | Look for barcodes when importing a document. |
+| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | Split a stack at separator sheets. |
 | `PAPERLESS_CONSUMER_BARCODE_STRING` | Recognize a separator sheet by this text. |
 | `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | Keep separator sheets in the resulting files. |
-| `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | Read barcodes in TIFF files. |
-| `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | Enlarge a page for recognition. |
-| `PAPERLESS_CONSUMER_BARCODE_DPI` | Resolution for reading barcodes. |
-| `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | Limit the number of pages to search. |
 | `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | Read archive serial numbers from barcodes. |
 | `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | Text before an archive serial number. |
 | `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | Assign tags from barcodes. |
 | `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | Associate barcode patterns with tag names. |
 | `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | Split a document at a tag barcode. |
-| `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | Save the text of the barcodes. |
 
 ### AI
 

@@ -226,7 +226,6 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
     {
       title: 'config-barcode-search',
       settings: ['barcode_enable_tiff_support', 'barcode_upscale', 'barcode_dpi', 'barcode_max_pages'],
-      planned: [193],
     },
     { title: 'config-asn-group', settings: ['barcode_enable_asn', 'barcode_asn_prefix'], planned: [194] },
     {
@@ -234,7 +233,7 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
       settings: ['barcode_enable_tag', 'barcode_tag_mapping', 'barcode_tag_split'],
       planned: [195],
     },
-    { title: 'config-barcode-contents', settings: ['barcode_store_values'], planned: [196] },
+    { title: 'config-barcode-contents', settings: ['barcode_store_values'] },
   ],
   ai: [
     {

@@ -4,6 +4,7 @@
 
 mod access;
 mod archive;
+mod barcodes;
 mod common;
 mod corpus;
 mod damage;

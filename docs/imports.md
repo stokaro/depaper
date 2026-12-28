@@ -116,6 +116,14 @@ A value from the source wins over a value that the import finds itself.
 
 The server checks the values when the source gives them, and refuses a wrong one at once. A tag or another object can be deleted while the file waits. The document is more important, so it comes without this value, and the log has a warning. If another document got the archive serial number in the meantime, the import fails and names the number. If the user is deleted, a superuser gets the task and the document.
 
+### Barcode metadata
+
+Enable [barcode storage](settings.md#barcodes) to read labels independently of OCR. The worker draws one page at a time and passes a private grayscale image to `ZXingReader`. The original stays unchanged. A page limit affects only which pages are scanned for labels.
+
+Each file version keeps its own list in page order. Read `barcodes` in [document metadata](documents.md) to see each `page` (starting at 1), `value` and `format`. Search for `barcodes:ASN00123` or `barcodes.format:Code128` to find documents by their current version.
+
+To add barcodes to existing documents, select them and run reprocessing. A complete reading replaces the previous list, including when it finds no codes. If the setting is off, the file type is outside the selection or the reader fails, the previous list stays. Check the log for reader errors. Rebuilding only the thumbnail leaves the list alone.
+
 ### OCR templates
 
 For a form with a fixed layout, an OCR template says which parts of a page hold the title, date, archive serial number or values of custom fields. Depaper reads the archive PDF if there is one, otherwise the original PDF or picture. A text zone needs its languages in Tesseract. A barcode zone needs `ZXingReader`.

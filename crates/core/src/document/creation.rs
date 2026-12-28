@@ -160,6 +160,7 @@ pub(crate) struct NewFile {
     /// After a way back, they show whether paperless-ngx has put other files
     /// there.
     pub notes: FileNotes,
+    pub barcodes: Vec<depaper_processing::PageCode>,
     pub text: String,
 }
 
@@ -354,7 +355,27 @@ pub(super) async fn insert_file(
         ),
     ];
     insert(connection, "depaper_file_identities", identities).await?;
+    write_barcodes(connection, id, &file.barcodes).await?;
     write_text(connection, id, false, &file.text).await
+}
+
+/// The caller holds the file in the same transaction as its text.
+pub(super) async fn write_barcodes(
+    connection: &mut Connection,
+    file: i64,
+    codes: &[depaper_processing::PageCode],
+) -> Result<(), Error> {
+    for (position, code) in (0_i32..).zip(codes) {
+        let row = [
+            ("file_id", file.into()),
+            ("position", position.into()),
+            ("page", code.page.into()),
+            ("value", code.value.as_str().into()),
+            ("format", code.format.as_str().into()),
+        ];
+        insert(connection, "depaper_document_barcodes", row).await?;
+    }
+    Ok(())
 }
 
 async fn insert(

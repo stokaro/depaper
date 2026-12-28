@@ -312,6 +312,11 @@ pub struct Consumption {
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
+    pub store_barcodes: bool,
+    pub barcode_tiff: bool,
+    pub barcode_dpi: u32,
+    pub barcode_max_pages: u32,
+    pub barcode_upscale: f64,
     pub mode: OcrMode,
     /// Tesseract codes, joined with `+`.
     pub language: String,
@@ -917,6 +922,33 @@ impl Ocr {
                 |pixels: f64| (pixels >= 0.0).then_some(pixels),
             ),
             pages: values.get("PAPERLESS_OCR_PAGES").unwrap_or(0),
+            store_barcodes: values
+                .get("PAPERLESS_CONSUMER_STORE_BARCODE_VALUES")
+                .unwrap_or(false),
+            barcode_tiff: values
+                .get("PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT")
+                .unwrap_or(false),
+            barcode_dpi: values
+                .get_usable(
+                    "PAPERLESS_CONSUMER_BARCODE_DPI",
+                    "a positive whole number",
+                    |dpi: i64| u32::try_from(dpi).ok().filter(|n| *n > 0),
+                )
+                .unwrap_or(300),
+            barcode_max_pages: values
+                .get_usable(
+                    "PAPERLESS_CONSUMER_BARCODE_MAX_PAGES",
+                    "a whole number from 0",
+                    |pages: i64| u32::try_from(pages).ok(),
+                )
+                .unwrap_or(0),
+            barcode_upscale: values
+                .get_usable(
+                    "PAPERLESS_CONSUMER_BARCODE_UPSCALE",
+                    "a number from 0",
+                    |scale: f64| (scale.is_finite() && scale >= 0.0).then_some(scale),
+                )
+                .unwrap_or(0.0),
             cleaning: values.get("PAPERLESS_OCR_CLEAN").unwrap_or(Cleaning::Clean),
             deskew: values.get("PAPERLESS_OCR_DESKEW").unwrap_or(true),
             rotate: values.get("PAPERLESS_OCR_ROTATE_PAGES").unwrap_or(true),

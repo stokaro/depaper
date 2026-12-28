@@ -5,7 +5,7 @@ mod labels;
 use serde::Serialize;
 
 use super::{Compression, File, Picture, Sheet, Typeface, tiff};
-use labels::{CUT, INVOICE, LOWER, METER, NEXT, QRCUT, SERIAL};
+use labels::{CUT, EAN, HELLO, INVOICE, LOWER, METER, NEXT, QRCUT, SERIAL, SMALL};
 
 #[derive(Serialize)]
 pub struct Stack {
@@ -32,7 +32,12 @@ pub struct Code {
 fn scan(page: &Page) -> Picture {
     let mut sheet = Sheet::blank((360.0, 432.0));
     sheet.add(Typeface::Sans, 18.0, 32.0, 54.0, &page.label);
-    for (top, code) in [106.0, 260.0].into_iter().zip(page.codes) {
+    let positions: &[f32] = if page.codes.len() == 3 {
+        &[82.0, 192.0, 302.0]
+    } else {
+        &[106.0, 260.0]
+    };
+    for (&top, code) in positions.iter().zip(page.codes) {
         let (width, height) = if code.rows.len() == 1 {
             (2.0, 72.0)
         } else {
@@ -96,5 +101,14 @@ pub fn samples() -> [Stack; 7] {
         stack("labels.pdf", "Beech", &[&[SERIAL, INVOICE], &[METER]]),
         stack("stock.pdf", "Pine", &[&[NEXT]]),
         stack("card.pdf", "Hazel", &[&[QRCUT]]),
+    ]
+}
+
+/// Two additional files for metadata tests, outside the sample archive.
+#[must_use]
+pub fn readings() -> [Stack; 2] {
+    [
+        stack("pair.pdf", "Birch", &[&[SMALL], &[HELLO]]),
+        stack("mixed.pdf", "Ash", &[&[SERIAL, EAN, METER]]),
     ]
 }
