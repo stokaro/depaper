@@ -8,6 +8,7 @@ use std::time::Duration;
 use std::{fs, io};
 
 use common::{TestDatabase, layout, prepare, ptah, ptah_program, run_ptah};
+use depaper_database::sea_query::{Alias, Order, Query};
 use depaper_database::{
     Database, DatabaseSettings, Encryption, Error, Outcome, Ptah, ServerSettings, SetupLock,
     System, installation,
@@ -36,6 +37,55 @@ fn model_with_one_more(target: &Path, system: System, sql: &str) {
 }
 
 on_every_system! {
+    async fn an_upgrade_leaves_old_snapshots_unverified_until_startup(test: TestDatabase) {
+        let directory = layout("layout", test.settings.system());
+        // Use the application's role for both migrations and reads. The
+        // command helper for maintenance tests logs in as the database admin.
+        let ptah = ptah().await;
+        let steps = tempfile::tempdir().unwrap();
+        let migrate_to = async |last: u64| {
+            let entries = fs::read_dir(&directory).unwrap();
+            for entry in entries {
+                let entry = entry.unwrap();
+                let name = entry.file_name();
+                let number = name.to_str().unwrap().split('_').next().unwrap();
+                if number.parse::<u64>().is_ok_and(|version| version <= last) {
+                    fs::copy(entry.path(), steps.path().join(name)).unwrap();
+                }
+            }
+            let output = run_ptah(None, &[
+                "migrations", "hash", "--dir", steps.path().to_str().unwrap(),
+            ]);
+            assert!(output.status.success(), "{output:?}");
+            ptah.migrate(&test.settings, steps.path()).await.unwrap();
+        };
+        migrate_to(19).await;
+        test.run_sql("
+            INSERT INTO depaper_documents (id, title, title_fold, title_sort, created, added_at,
+                modified_at, current_file_id, last_version_number, deleted_at) VALUES
+                (1, 'a', 'a', 'a', '2020-01-01', 0, 0, 1, 0, 1),
+                (2, 'b', 'b', 'b', '2020-01-01', 0, 0, 2, 0, NULL),
+                (3, 'c', 'c', 'c', '2020-01-01', 0, 0, 3, 1, NULL);
+            INSERT INTO depaper_document_files (id, document_id, version_number, added_at,
+                mime_type, checksum, deleted_at) VALUES
+                (1, 1, 0, 0, 'a', 'a', NULL), (2, 2, 0, 0, 'a', 'b', NULL),
+                (3, 3, 0, 0, 'a', 'c', NULL), (4, 3, 1, 0, 'a', 'd', 1);
+            INSERT INTO depaper_share_link_bundles (id, slug, file_version, created_at, status) VALUES
+                (1, 'a', 'archive', 1, 'ready'), (2, 'b', 'archive', 1, 'ready'),
+                (3, 'c', 'archive', 1, 'ready');
+            INSERT INTO depaper_share_link_bundle_documents (bundle_id, document_id, position) VALUES
+                (1, 1, 0), (1, 2, 1), (2, 2, 0), (3, 3, 0);
+        ").await;
+        migrate_to(20).await;
+        let database = Database::connect(&test.settings).await.unwrap();
+        let states = Query::select().columns(["status", "packing", "file_checksum"].map(Alias::new))
+            .from(Alias::new("depaper_share_link_bundles"))
+            .order_by(Alias::new("id"), Order::Asc).take();
+        let mut connection = database.connection().await.unwrap();
+        let result: Vec<(String, i64, Option<String>)> = connection.fetch_all(&states).await.unwrap();
+        assert_eq!(result, vec![("ready".into(), 0, None); 3]);
+    }
+
     async fn a_second_start_keeps_the_installation(test: TestDatabase) {
         let database = prepare(&test.settings, &ptah().await, "1.0.0").await.unwrap();
         let first = installation(&database).await.unwrap().unwrap();

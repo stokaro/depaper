@@ -173,7 +173,7 @@ on_every_system! {
                 ("id", bundle.into()),
                 ("slug", format!("bundle {bundle}").into()),
                 ("file_version", "original".into()),
-                ("status", "pending".into()),
+                ("status", if bundle == 1 { "processing" } else { "ready" }.into()),
                 ("created_at", 1.into()),
             ]).await;
         }
@@ -205,6 +205,19 @@ on_every_system! {
         let mut connection = test.database.connection().await.unwrap();
         let bundled: Vec<(i64, i64, Option<i64>)> = connection.fetch_all(&bundled).await.unwrap();
         assert_eq!(bundled, [(1, root, Some(version)), (1, root, Some(other)), (2, root, Some(version))]);
+        // A running task could have read the former document IDs but not
+        // their files yet. Its ZIP must never become public. A ready ZIP stays.
+        let states = Query::select()
+            .columns(["status", "packing"].map(Alias::new))
+            .from(Alias::new("depaper_share_link_bundles"))
+            .order_by(Alias::new("id"), Order::Asc)
+            .take();
+        let states: Vec<(String, i64)> = connection.fetch_all(&states).await.unwrap();
+        // The queue can already have refused the replacement because this
+        // synthetic bundle has no owner. Either way, its old worker has lost.
+        assert_eq!(states[0].1, 1);
+        assert!(matches!(states[0].0.as_str(), "pending" | "processing" | "failed"));
+        assert_eq!(states[1], ("ready".into(), 0));
     }
 
     async fn the_history_stays_at_its_address(test: TestDatabase) {

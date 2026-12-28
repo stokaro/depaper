@@ -110,6 +110,7 @@ struct Bundle {
     size_bytes: Option<i64>,
     last_error: Option<String>,
     file_path: Option<String>,
+    file_checksum: Option<String>,
     built_at: Option<i64>,
     owner_id: Option<i64>,
 }
@@ -307,7 +308,7 @@ impl Records<'_> {
                 "slug": bundle.slug.as_str(),
                 "owner": bundle.owner_id,
                 "file_version": bundle.file_version,
-                "status": bundle.status,
+                "status": bundle.status.as_str(),
                 "size_bytes": bundle.size_bytes,
             });
             fields.push(("last_error", Field::stored(bundle.last_error)));
@@ -317,7 +318,9 @@ impl Records<'_> {
                 "documents": documents.remove(&bundle.id).unwrap_or_default(),
             });
             let mut record = Record::new("documents.sharelinkbundle", bundle.id, fields);
-            if let Some(path) = bundle.file_path.filter(|_| !out.choices.data_only) {
+            if let Some(path) = bundle.file_path.filter(|_| {
+                !out.choices.data_only && bundle.file_checksum.is_some() && bundle.status == "ready"
+            }) {
                 if out.has_file(Folder::ShareLinkBundles, &path) {
                     let name = Names::bundle(&bundle.slug);
                     record
@@ -328,7 +331,7 @@ impl Records<'_> {
                         folder: Folder::ShareLinkBundles,
                         path: Some(path),
                         name,
-                        checksum: None,
+                        checksum: bundle.file_checksum,
                         owner: bundle.id.to_string(),
                     })?;
                 } else {

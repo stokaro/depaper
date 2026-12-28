@@ -456,6 +456,10 @@ downloads-busy = Im Moment laufen zu viele Downloads mit vielen Dokumenten. Vers
 download-failed = Der Server konnte die ZIP-Datei nicht erstellen. Der Grund steht in seinem Protokoll.
 missing-files = Der Server konnte diese Dateien nicht lesen, deshalb fehlen sie in dieser ZIP-Datei. Die Gründe stehen in seinem Protokoll.
 missing-file = Dokument { $document }: { $name }
+document-twice = Das Dokument { $id } steht zweimal in der Liste.
+bundle-in-work = Der Server packt diese Dokumente gerade. Warten Sie, bis er fertig ist.
+shared-file-not-ready = Der Server packt die Dateien dieses Freigabelinks noch. Versuchen Sie es in einigen Minuten erneut.
+no-shared-file = Die Dateien dieses Freigabelinks sind im Moment nicht da. Bitten Sie den Absender um einen neuen Link.
 file-part-outside =
     { $bytes ->
         [one] Die Datei hat nur { $bytes } Byte.

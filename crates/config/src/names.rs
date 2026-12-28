@@ -254,7 +254,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON", 206).checked::<Schedule>(),
     used("PAPERLESS_SANITY_TASK_CRON"),
     used("PAPERLESS_EMPTY_TRASH_TASK_CRON"),
-    planned("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON", 188).checked::<Schedule>(),
+    used("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON"),
     planned("PAPERLESS_LLM_INDEX_TASK_CRON", 211).checked::<Schedule>(),
     // The search index of Depaper needs no regular care.
     not_needed("PAPERLESS_INDEX_TASK_CRON"),

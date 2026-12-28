@@ -2629,6 +2629,17 @@
   depaper: "inline; filename=\"2019-04-18 Electricity April 2019.pdf\"; filename*=utf-8''2019-04-18%20Electricity%20April%202019.pdf"
   issue: 96
   reason: The name of a correspondent that the creator of the link cannot see is not in the file name.
+- case: sharing/bundle
+  field: headers.cache-control
+  depaper: no-store
+  issue: 188
+  reason: No proxy and no shared computer keeps a file that somebody has shared with one person.
+- case: sharing/bundle
+  field: headers.content-disposition
+  reference: "attachment; filename='paperless-share-<random>.zip'"
+  depaper: "attachment; filename=\"paperless-share-<random>.zip\""
+  issue: 188
+  reason: The name stands in double quotes, as the standard for this header says. With single ones, some programs save the file with the quotes in its name.
 - case: "documents-change/history: GET /api/documents/{document.tax}/history/"
   field: 'body["[0].changes"][0]["Share Link Added"]'
   depaper: ["None", 3]

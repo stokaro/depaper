@@ -6,6 +6,14 @@ Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the recor
 
 The takeover from PostgreSQL (#19), SQLite (#20) and MariaDB (#67) is built, in the crate `depaper-takeover`.
 
+## Public ZIP files
+
+On 2026-12-28 the owner chose quarantine and manual recovery for suspect ZIP files.
+
+In v3.6.3, a ready ZIP can outlive permanent deletion of every member. A membership count cannot prove that the bytes still belong to those documents. Before serving the old address, Depaper matches each file in a private copy to a distinct remaining member by checksum. A member can be in the trash. A pinned version must match that version. A document can match an earlier version because a ZIP is a snapshot. A rebuild while some members were in the trash can account for a subset.
+
+When verification fails, the address stays blocked. Keep a readable ZIP in private storage and leave the old installation intact. An administrator can [review and explicitly rebuild](../migration.md#share-links) the bundle. Automatic rebuilding during takeover could publish documents or versions that nobody chose to share. See [#673](https://github.com/stokaro/depaper/issues/673).
+
 ## Decision
 
 At the first start on an existing installation, Depaper reads the old database and writes its own tables next to it (option C). The old tables are only read. The files of the documents stay where they are.
@@ -127,7 +135,7 @@ After a way back, a user can return to Depaper. Then the two programs have two l
 | Interrupted imports | It can use a name that a killed import of Depaper wanted. | A note says which file belongs to the import, and not only its name. Depaper deletes no other file, and none that the old database names. |
 | Trash | When v3.6.3 empties it, the files of its own documents go. It can give their names to documents that it still has. | A document that was deleted there is still in Depaper, without its files, or with them if Depaper has given them [other names](#new-names-for-files). When Depaper empties its own trash, it keeps each file that the old database names, see [removed documents](#removed-documents). |
 | Logo | It takes another name if a file with this name is there. A new logo deletes its last one. | A new logo never replaces a file. Depaper deletes only a logo that it stored itself, and only if the file is still the one that it noted. The logo of the takeover stays, also if nobody uses it anymore. |
-| Share links and packed files | The name of a ZIP file is the random address of its link, so no other link gets it. The administrator can delete a link or its file there. | A [link](../share-links.md) that was deleted there still works in Depaper, for everybody who knows its address. Delete it in both. The ZIP files are not built yet ([#188](https://github.com/stokaro/depaper/issues/188)). |
+| Share links and packed files | The name of a ZIP file is the random address of its link, so no other link gets it. The administrator can delete a link or its file there. | A [link](../share-links.md) that was deleted there still works in Depaper, for everybody who knows its address. Delete it in both. The same holds for a bundle. Depaper gives the new ZIP file of an old bundle another name. Permanent deletion blocks the old download in Depaper. The old installation keeps its file and could still publish it after a rollback. |
 | Search index | `index` in the data directory | `depaper-search` in the data directory. Each program finds only its own documents. |
 | Waiting uploads | It does not know `depaper-imports` in the data directory. | The imports go on after the return. A second takeover removes the imports from the database. Their files stay in the folder, and the log of each start has their number and their size. [Imports](../imports.md#the-file-after-a-failure) says how to upload them again. |
 | Marks | It does not know `.depaper-archive`, which Depaper puts into `documents`, into `originals`, `archive`, `thumbnails`, `depaper-thumbnails` and `share_link_bundles` there, and into `logo`. Nobody has tried what the check of the files in v3.6.3 says about it. | Each start writes the files that are missing. They keep a [consumption folder](../imports.md#where-the-folder-can-be) from leading there. |

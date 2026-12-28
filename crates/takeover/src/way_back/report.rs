@@ -6,7 +6,7 @@ use depaper_database::{DatabaseSettings, Snapshot, System, counted, escaped};
 
 use super::LastLook;
 use super::hints::OldDocuments;
-use super::removed::{old_names, only_in_depaper, waiting_files};
+use super::removed::{old_names, only_in_depaper, waiting_bundles, waiting_files};
 use super::versions::{FILES, IDENTITIES, IN_ORDER, IS_LOST, Part, Version};
 use crate::check::{OldDatabase, place};
 use crate::{Error, Places};
@@ -120,6 +120,7 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
     for part in [
         waiting_files(&places.database, &places.media_directory).await?,
         old_names(&places.database, &places.media_directory).await?,
+        waiting_bundles(&places.database).await?,
     ] {
         text.push_str(&part);
     }

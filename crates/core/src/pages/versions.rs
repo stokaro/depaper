@@ -166,6 +166,7 @@ async fn join(
         .and_where(system.id_in_set(column("document_id"), others))
         .take();
     connection.execute(&notes).await?;
+    crate::bundle::before_join(connection, &joining.documents()).await?;
     keep_shared_files(connection, &joining.documents()).await?;
     for links in [SHARE_LINKS, BUNDLED] {
         let update = Query::update()

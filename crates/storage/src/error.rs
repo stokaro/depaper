@@ -184,6 +184,26 @@ const OF_THE_DISK: [Errno; 19] = [
 ];
 
 impl Error {
+    /// Whether the disk, or the part of it that Depaper may use, has no space left.
+    pub fn is_full(&self) -> bool {
+        let Self::Io { source, .. } = self else {
+            return false;
+        };
+        let full = [io::ErrorKind::StorageFull, io::ErrorKind::QuotaExceeded];
+        full.contains(&source.kind())
+    }
+
+    /// The reason for the log, for a file whose name nobody may read there.
+    pub fn without_path(&self) -> String {
+        match self {
+            Self::Io { source, .. } | Self::Lock { source, .. } => source.to_string(),
+            Self::Missing { .. } => "the file is missing".into(),
+            Self::AlreadyExists { .. } => "another file has this name".into(),
+            Self::LockTimeout { .. } => "another process has the media folder".into(),
+            _ => "its name does not lead to a file".into(),
+        }
+    }
+
     /// The same error again if the disk is the reason, and not this file or its
     /// name. A disk with a bad place gives such an error for one file only, so
     /// the caller has to look whether others work.

@@ -516,31 +516,55 @@ on_every_system! {
         assert_eq!(history.last().unwrap().action, "update");
     }
 
-    async fn a_bundle_with_a_removed_document_is_packed_again(test: TestDatabase) {
+    async fn permanent_removal_retires_each_affected_snapshot(test: TestDatabase) {
         let archive = Archive::new(test).await;
         let gone = archive.insert(NewDocument::default()).await;
         let there = archive.insert(NewDocument::default()).await;
-        for (id, slug, document) in [(1, "one", gone), (2, "two", there)] {
+        let with_version = archive.insert(NewDocument::default()).await;
+        let version = NewFile::default().insert_version(&archive.test.database, with_version).await;
+        // The third one can have the version that goes. So can the last one, because joining
+        // documents writes the newest version into its row, and leaves the ZIP file as it is.
+        for (id, document, file) in [
+            (1, gone, None),
+            (2, there, None),
+            (3, with_version, None),
+            (4, with_version, Some(version)),
+            (5, with_version, Some(with_version)),
+        ] {
             archive.add("depaper_share_link_bundles", vec![
                 ("id", id.into()),
-                ("slug", slug.into()),
+                ("slug", format!("bundle {id}").into()),
                 ("file_version", "archive".into()),
                 ("created_at", 1.into()),
                 ("status", "ready".into()),
                 ("built_at", 1.into()),
+                ("file_path", format!("{id}.zip").into()),
+                ("file_checksum", "checked".into()),
+                ("packing", 1_i64.into()),
             ]).await;
             archive.add("depaper_share_link_bundle_documents", vec![
                 ("bundle_id", id.into()),
                 ("position", 0.into()),
                 ("document_id", document.into()),
+                ("file_id", file.into()),
             ]).await;
         }
         archive.delete(gone).await;
+        archive.delete_version(with_version, version).await;
+        assert_eq!(archive.count("depaper_share_link_bundles WHERE status = 'ready'").await, 5);
+        assert_eq!(archive.count("depaper_tasks WHERE kind = 'build_share_link'").await, 0);
         archive.trash.empty(&archive.test.system, None).await.unwrap();
-        let ready = "depaper_share_link_bundles WHERE status = 'ready' AND id = 2";
-        assert_eq!(archive.count(ready).await, 1);
-        let pending = "depaper_share_link_bundles WHERE status = 'pending' AND id = 1";
-        assert_eq!(archive.count(pending).await, 1);
+        for (status, ids) in [("ready", "2"), ("pending", "1, 3, 4, 5")] {
+            let rows = format!("depaper_share_link_bundles WHERE status = '{status}'");
+            let these = format!("{rows} AND id IN ({ids})");
+            assert_eq!(archive.count(&rows).await, archive.count(&these).await);
+        }
+        let without_file = "depaper_share_link_bundles WHERE file_path IS NULL AND packing = 2";
+        assert_eq!(archive.count(without_file).await, 4);
+        assert_eq!(archive.count("depaper_tasks WHERE kind = 'build_share_link'").await, 4);
+        // The media folder of this test has no original, as if it were not mounted. So
+        // nobody knows whether the ZIP files are gone.
+        assert_eq!(archive.count("depaper_unfinished_bundle_files").await, 4);
     }
 
     async fn old_entries_go_by_themselves(test: TestDatabase) {

@@ -37,7 +37,7 @@ async fn visited(test: &Test, link: &ShareLink) -> Option<SharedFile> {
     match test.archive.visit_share_link(&link.slug).await.unwrap() {
         Visited::File(shared) => Some(*shared),
         Visited::Nothing => None,
-        Visited::Expired => panic!("the link has ended"),
+        other => panic!("the link leads to {other:?}"),
     }
 }
 

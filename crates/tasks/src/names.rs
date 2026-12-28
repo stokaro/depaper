@@ -78,10 +78,15 @@ names! {
 
 impl Kind {
     /// Whether the work reads a file of a user. The file can end the whole server, so
-    /// this work starts again some times, and alone. Any other work happens at most
-    /// once.
+    /// a second attempt works alone.
     pub fn reads_file(self) -> bool {
         matches!(self, Self::ConsumeFile | Self::ReprocessDocument)
+    }
+
+    /// Whether the work starts again, some times, after the server ended in the middle
+    /// of it. Any other work happens at most once.
+    pub fn starts_again(self) -> bool {
+        self.reads_file() || self == Self::BuildShareLink
     }
 
     /// How many places of its own the work has beside the usual ones, if it has any. No
@@ -93,14 +98,19 @@ impl Kind {
             // It needs the network and only a little of the computer. The second one can say
             // that the first one works already.
             Self::MailFetch => Some(2),
+            // A ZIP file with many documents takes minutes too.
+            Self::BuildShareLink => Some(1),
             _ => None,
         }
     }
 
     /// Whether the work can take as long as it needs. A mail server can be slow, and there
-    /// can be many accounts. And every file of a large archive can need hours.
+    /// can be many accounts. Checking an archive or packing a bundle can take hours.
     pub fn has_no_time_limit(self) -> bool {
-        matches!(self, Self::MailFetch | Self::SanityCheck)
+        matches!(
+            self,
+            Self::MailFetch | Self::SanityCheck | Self::BuildShareLink
+        )
     }
 
     /// Whether the work reads every file of the archive. Then one runs at a time on all

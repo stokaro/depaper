@@ -12,12 +12,18 @@ use crate::{learning, sanity};
 pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash, sanity: Sanity) -> Jobs {
     let sessions = archive.clone();
     let (planner, learner) = (archive.clone(), archive.clone());
+    let (bundles, files) = (archive.clone(), trash.clone());
     let (trash, days) = (trash.clone(), settings.trash_delay);
     Jobs::new(settings.time_zone.clone())
         .with_silent(
             "session_cleanup",
             settings.sign_in.session_cleanup,
             move || clean_sessions(sessions.clone()),
+        )
+        .with_silent(
+            "share_link_bundle_cleanup",
+            settings.bundle_schedule,
+            move || clean_bundles(bundles.clone(), files.clone()),
         )
         .with(TaskKind::EmptyTrash, settings.trash_schedule, move |_| {
             empty_trash(trash.clone(), days)
@@ -74,6 +80,18 @@ async fn empty_trash(trash: Trash, days: i64) -> Result<Outcome, Failure> {
             ))
         }
     }
+}
+
+/// The links have ended already, so this only frees the disk.
+async fn clean_bundles(archive: Archive, trash: Trash) {
+    match archive.remove_expired_bundles().await {
+        Ok(0) => {}
+        Ok(count) => tracing::info!(count, "removed the bundles whose share links have ended"),
+        // The next run removes them too.
+        Err(error) => tracing::warn!("cannot remove old bundles: {}", reasons(&error)),
+    }
+    // Also those that an earlier run has left.
+    trash.remove_bundle_files().await;
 }
 
 /// The server does not accept a session that is over in any case, so a run that

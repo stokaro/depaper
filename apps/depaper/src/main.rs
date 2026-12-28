@@ -470,6 +470,7 @@ async fn run(
             let archive = imports.archive().clone();
             let live = archive.clone();
             let texts = archive.clone();
+            let bundles = archive.clone();
             // No regular job: each run of one writes to the disk, also when there is
             // nothing to forget.
             let forgetting = tokio::spawn(async move { live.forget_live_events().await });
@@ -499,6 +500,13 @@ async fn run(
                 }
                 renewals.finish().await;
                 last_trash.finish().await;
+                if let Err(error) = bundles.order_waiting_bundles().await {
+                    tracing::error!(
+                        "cannot look for bundles that wait for their files, and the next start \
+                         does it: {}",
+                        reasons(&error)
+                    );
+                }
                 renewals.run().await;
             });
             let moving = tokio::spawn(async move { moves.run().await });

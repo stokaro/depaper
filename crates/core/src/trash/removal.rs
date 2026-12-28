@@ -12,7 +12,6 @@ use crate::object::Change;
 use crate::{Error, Kind, moves, search, sharing};
 
 const HISTORY: &str = "depaper_history_entries";
-const BUNDLES: &str = "depaper_share_link_bundles";
 
 /// What is gone from the database.
 #[derive(Clone, Debug, Default)]
@@ -63,7 +62,6 @@ pub(super) async fn remove(
     let links = share_links_of(connection, &documents, &versions).await?;
     sharing::remove_all(connection, "document", &versions).await?;
     sharing::remove_all(connection, "share_link", &links).await?;
-    pack_bundles_again(connection, &documents, &versions).await?;
 
     forget_missing_words(connection, &versions).await?;
 
@@ -87,7 +85,10 @@ pub(super) async fn remove(
         .and_where(system.id_in_set(column("id"), &versions))
         .take();
     search::update_later(connection, of_versions).await?;
-    // Texts, tags, values, notes, share links and versions go with them.
+    // Block the old ZIP in the same commit, before the foreign keys erase
+    // membership. A snapshot can still hold an older version of a document.
+    let affected: Vec<_> = entries.iter().map(|entry| entry.document_id).collect();
+    crate::bundle::order_with(connection, &affected, &versions).await?;
     for (table, ids) in [(Kind::Document.place().table, &documents), (FILES, &alone)] {
         if ids.is_empty() {
             continue;
@@ -157,29 +158,6 @@ async fn share_links_of(
         .and_where(names_one(connection, documents, versions))
         .take();
     ids(connection, &links).await
-}
-
-/// The packed file of a bundle still has the document, and the row that says so
-/// goes. So the bundle has to be packed again before somebody gets it.
-async fn pack_bundles_again(
-    connection: &mut Connection,
-    documents: &[i64],
-    versions: &[i64],
-) -> Result<(), Error> {
-    let bundles = Query::select()
-        .column(Alias::new("bundle_id"))
-        .from(Alias::new("depaper_share_link_bundle_documents"))
-        .and_where(names_one(connection, documents, versions))
-        .take();
-    let update = Query::update()
-        .table(Alias::new(BUNDLES))
-        .value(Alias::new("status"), "pending")
-        .value(Alias::new("built_at"), Option::<i64>::None)
-        .value(Alias::new("size_bytes"), Option::<i64>::None)
-        .and_where(Expr::col(Alias::new("id")).in_subquery(bundles))
-        .take();
-    connection.execute(&update).await?;
-    Ok(())
 }
 
 /// The condition for a row about one of these documents or versions.

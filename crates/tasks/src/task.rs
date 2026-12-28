@@ -240,7 +240,7 @@ impl Task {
     /// Whether the work starts again under a new record when something
     /// interrupts this task.
     pub fn starts_again(&self) -> bool {
-        self.kind.reads_file() && self.attempt < ATTEMPTS
+        self.kind.starts_again() && self.attempt < ATTEMPTS
     }
 
     /// Adds the same work under a new record, and gives it the key of the

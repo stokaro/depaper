@@ -17,6 +17,11 @@ use crate::api::{
 /// An addition of Depaper, see `docs/api-resources.md`.
 const DETAILS: &str = "link_details";
 
+pub(super) const FILE_VERSIONS: [(&str, LinkedFile); 2] = [
+    ("archive", LinkedFile::Archive),
+    ("original", LinkedFile::Original),
+];
+
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "ShareLink")]
 pub(crate) struct ShareLinkJson {
@@ -42,10 +47,11 @@ pub(crate) struct ShareLinkJson {
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "ShareLinkDetails")]
-struct DetailsJson {
-    /// `works`, `expired`, `creator_without_right` or `file_missing`. With the third
-    /// one, the account of the creator is gone or inactive, or it cannot open the
-    /// document anymore.
+pub(super) struct DetailsJson {
+    /// `works`, `expired`, `creator_without_right`, or `file_missing` for one document,
+    /// and `waiting` or `failed` for the ZIP file of a bundle. With
+    /// `creator_without_right`, the account of the creator is gone or inactive, or it
+    /// cannot open a document anymore.
     state: &'static str,
     /// Null if the account is gone, or if you may not see it
     creator: Option<CreatorJson>,
@@ -61,7 +67,7 @@ struct CreatorJson {
 }
 
 impl DetailsJson {
-    fn new(details: LinkDetails) -> Self {
+    pub fn new(details: LinkDetails) -> Self {
         let creator = details.creator;
         Self {
             state: match details.state {
@@ -69,6 +75,8 @@ impl DetailsJson {
                 LinkState::Expired => "expired",
                 LinkState::CreatorWithoutRight => "creator_without_right",
                 LinkState::FileMissing => "file_missing",
+                LinkState::Waiting => "waiting",
+                LinkState::Failed => "failed",
             },
             creator: creator.map(|(id, username)| CreatorJson { id, username }),
             can_be_deleted: details.can_be_deleted,
@@ -172,16 +180,12 @@ impl Input for ShareLinkInput {
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
-        let words = [
-            ("archive", LinkedFile::Archive),
-            ("original", LinkedFile::Original),
-        ];
         let file = fields
             .field("document")
             .required()
             .about("The ID of a document, or of a version that the link always sends")
             .id();
-        let linked = fields.field("file_version").word(&words);
+        let linked = fields.field("file_version").word(&FILE_VERSIONS);
         let end = fields.field("expiration").time_or_null();
         Self {
             file: file.unwrap_or_default(),

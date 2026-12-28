@@ -57,6 +57,7 @@ impl Work for Script {
             Kind::ConsumeFile,
             Kind::BulkUpdate,
             Kind::SanityCheck,
+            Kind::BuildShareLink,
         ]
     }
 
@@ -438,6 +439,24 @@ on_every_system! {
         other.bell.ring();
         test.wait_for(&["failure", "started", "failure", "success", "success"]).await;
         other.stop().await;
+    }
+
+    async fn a_zip_file_and_an_upload_do_not_wait_for_each_other(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        for name in ["zip 1", "zip 2"] {
+            test.add_kind(Kind::BuildShareLink, name, json!({"do": "sleep", "ms": 3000})).await;
+        }
+        for name in ["a", "b"] {
+            test.add(name, json!({})).await;
+        }
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        let journal = script.journal_with(8).await;
+        let place = |line: &str| journal.iter().position(|known| known == line).unwrap();
+        assert!(place("start zip 1 1") < place("start a 1"));
+        assert!(place("end b") < place("end zip 1"), "{journal:?}");
+        assert!(place("end zip 1") < place("start zip 2 1"), "{journal:?}");
+        server.stop().await;
     }
 
     async fn a_task_that_waits_is_not_interrupted(raw: TestDatabase) {

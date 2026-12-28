@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "c9c9daf9e73ed0cc81d7c684bf4a261da003892f" }
 depaper-database = { path = "../database" }
+sha2 = "0.11.3"
 
 [dev-dependencies]
 tempfile = "3.23.0"

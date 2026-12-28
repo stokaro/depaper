@@ -10,6 +10,15 @@ const STEPS: &str = "All steps: https://github.com/stokaro/depaper/blob/main/doc
 /// user can do. No text contains a value from the old database.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(
+        "cannot preserve the private copy of share link bundle {id}. Check the data directory and free space, then start Depaper again"
+    )]
+    Quarantine {
+        id: i64,
+        #[source]
+        source: std::io::Error,
+    },
+
     #[error(transparent)]
     Database(#[from] depaper_database::Error),
 

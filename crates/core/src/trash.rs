@@ -6,6 +6,7 @@
 //! original goes for good. In short: first the database is final, and then the
 //! files go.
 
+mod bundles;
 mod entries;
 mod files;
 mod notes;
@@ -34,6 +35,7 @@ use crate::live::Event;
 use crate::object::repeated;
 use crate::workflow::run::start_later;
 use crate::{Action, Actor, Archive, Error, Kind, Moves, Right, moves, now, reasons, search};
+pub(crate) use bundles::remove_bundle_files;
 use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
 use files::Run;
@@ -268,6 +270,7 @@ impl Trash {
         let files = tokio::spawn(async move {
             trash.name_lost(lost).await;
             trash.remove_files(Some(&versions)).await;
+            trash.remove_bundle_files().await;
         });
         if timeout(LONGEST_WAIT, files).await.is_err() {
             tracing::info!("the files of removed documents go as soon as the media folder is free");
@@ -325,6 +328,7 @@ impl Trash {
     /// the middle of it.
     pub async fn finish(&self) {
         self.remove_files(None).await;
+        self.remove_bundle_files().await;
     }
 
     /// Adds what is gone to `removed`, also if an error follows.
@@ -348,6 +352,7 @@ impl Trash {
             });
             removed.extend(done.await?);
             archive.ring();
+            archive.task_bell().ring();
         }
         Ok(())
     }

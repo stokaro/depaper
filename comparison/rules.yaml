@@ -87,6 +87,10 @@ shapes:
     like: "attachment; filename='paperless-share-[A-Za-z0-9]{12}\\.zip'; filename\\*=utf-8''paperless-share-[A-Za-z0-9]{12}\\.zip"
     write: "attachment; filename='paperless-share-<random>.zip'"
     sample: "attachment; filename='paperless-share-ABCDEFabcdef.zip'; filename*=utf-8''paperless-share-ABCDEFabcdef.zip"
+  file of a bundle from Depaper:
+    like: "attachment; filename=\"paperless-share-[A-Za-z0-9]{12}\\.zip\"; filename\\*=utf-8''paperless-share-[A-Za-z0-9]{12}\\.zip"
+    write: "attachment; filename=\"paperless-share-<random>.zip\""
+    sample: "attachment; filename=\"paperless-share-ABCDEFabcdef.zip\"; filename*=utf-8''paperless-share-ABCDEFabcdef.zip"
   file of a thumbnail:
     like: 'inline; filename="\d{7}\.webp"'
     write: 'inline; filename="<number with seven digits>.webp"'
@@ -428,6 +432,9 @@ fields:
 
   # Files.
   - {field: headers.content-disposition, is: file of a bundle}
+  - {field: headers.content-disposition, is: file of a bundle from Depaper}
+  # Each program for ZIP files packs a little differently.
+  - {on: /api/share_link_bundles/, field: "**.size_bytes", is: whole number}
   - {field: headers.content-disposition, is: file of a thumbnail}
   - {on: files media/documents, field: $, keys: document}
   - {on: "GET /api/documents/{id}/metadata/", field: "original_metadata[].value", is: set in the notation of Python}

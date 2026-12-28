@@ -1,7 +1,7 @@
 //! Write one file at a time to an open, empty temporary file.
 
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::time::SystemTime;
 
 use arcforge_sdk::{EntryOptions, ErrorCode, Job, ZipMethod, ZipOptions, ZipWriter};
@@ -21,8 +21,8 @@ pub struct FileToPack {
 }
 
 /// A ZIP file that grows. Only the owner of the finished file can read it.
-pub struct Zip {
-    writer: ZipWriter<File>,
+pub struct Zip<W: Write = File> {
+    writer: ZipWriter<W>,
     options: EntryOptions,
     report: String,
     names: Names,
@@ -53,6 +53,20 @@ impl Zip {
             names,
         })
     }
+}
+
+impl<W: Write> Zip<W> {
+    /// A bundle supplies a draft with its own disk reserve. If any member
+    /// fails the entire bundle fails, so it never needs a report.
+    pub fn bundle(target: W, job: &Job) -> Result<Self, ErrorCode> {
+        let writer = ZipWriter::stream(target, &ZipOptions::default(), job);
+        Ok(Self {
+            writer: writer.map_err(|error| error.code())?,
+            options: EntryOptions::default().with_method(ZipMethod::Deflate),
+            report: String::new(),
+            names: Names::default(),
+        })
+    }
 
     /// Rejects a file that became shorter while we read it.
     pub fn add(&mut self, file: FileToPack) -> Result<(), ErrorCode> {
@@ -80,6 +94,9 @@ impl Zip {
 
     /// The list of files the server could not read.
     pub fn add_report(&mut self, text: &str) -> Result<(), ErrorCode> {
+        if self.report.is_empty() {
+            return Err(ErrorCode::InvalidName);
+        }
         let options = self.options.clone().with_modified(SystemTime::now());
         let added = self.writer.add(&self.report, text.as_bytes(), &options);
         added.map_err(|error| error.code())?;
@@ -87,7 +104,7 @@ impl Zip {
     }
 
     /// The finished file and its size in bytes.
-    pub fn finish(self) -> Result<(File, u64), ErrorCode> {
+    pub fn finish(self) -> Result<(W, u64), ErrorCode> {
         let (file, summary) = self.writer.finish().map_err(|error| error.code())?;
         Ok((file, summary.bytes_written))
     }

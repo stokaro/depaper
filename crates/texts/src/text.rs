@@ -359,6 +359,10 @@ texts! {
     "download-failed" => DownloadFailed,
     "missing-files" => MissingFiles,
     "missing-file" => MissingFile { document: i64, name: String },
+    "document-twice" => DocumentTwice { id: i64 },
+    "bundle-in-work" => BundleInWork,
+    "shared-file-not-ready" => SharedFileNotReady,
+    "no-shared-file" => NoSharedFile,
     "file-part-outside" => FilePartOutside { bytes: u64 },
 
     // Documents in a mail.

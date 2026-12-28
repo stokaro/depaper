@@ -191,8 +191,21 @@ impl Copy<'_, '_> {
             Ok(())
         })
         .await?;
+        // Keep evidence of dangling references until the ZIP has been checked.
+        // Foreign keys in Depaper cannot preserve those references.
+        let members = self.all::<BundleDocument>("ORDER BY id").await?;
+        let missing: HashSet<_> = members
+            .iter()
+            .filter(|member| !self.known.files.contains_key(&member.document_id))
+            .map(|member| member.bundle_id)
+            .collect();
         self.each("ORDER BY id", |known, portion, bundle: Bundle| {
             known.add("share_link_bundle", bundle.id);
+            let last_error = if missing.contains(&bundle.id) && bundle.status == "ready" {
+                Some(crate::bundles::MISSING.to_owned())
+            } else {
+                bundle.last_error
+            };
             portion.add(
                 "depaper_share_link_bundles",
                 row! {
@@ -203,7 +216,7 @@ impl Copy<'_, '_> {
                     expires_at: bundle.expiration,
                     status: bundle.status,
                     size_bytes: bundle.size_bytes,
-                    last_error: bundle.last_error,
+                    last_error: last_error,
                     file_path: Some(bundle.file_path).filter(|path| !path.is_empty()),
                     built_at: bundle.built_at,
                     owner_id: known.owner_or_superuser(bundle.owner_id),

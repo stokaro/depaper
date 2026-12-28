@@ -48,6 +48,7 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 mimalloc = { version = "0.1.52", features = ["override", "v2"] }
 
 [dev-dependencies]
+arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "c9c9daf9e73ed0cc81d7c684bf4a261da003892f" }
 axum = { version = "0.8.9", default-features = false, features = ["tokio"] }
 base64 = "0.22.1"
 depaper-test-documents = { path = "../../crates/test-documents" }

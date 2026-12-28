@@ -1,6 +1,6 @@
 use std::collections::HashSet;
-use std::ffi::OsStr;
-use std::fs::{File, Metadata};
+use std::ffi::{CStr, OsStr};
+use std::fs::{File, Metadata, TryLockError};
 use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -226,7 +226,8 @@ impl MediaLock {
     }
 
     /// Removes the unfinished files of interrupted processes. Nobody writes such
-    /// a file now, because this process has the lock.
+    /// a file now, because this process has the lock. Only a [`Draft`](crate::Draft)
+    /// of another process can be there, and it stays.
     pub fn remove_leftovers(&self) -> Leftovers {
         let mut leftovers = Leftovers::default();
         for folder in Folder::ALL {
@@ -301,13 +302,7 @@ impl PreparedFile {
         let file = openat(&folder, &temporary, flags, Mode::from(0o666))
             .map_err(|errno| failed(errno.into()))?;
         let mut file = File::from(file);
-        let entry = Entry {
-            root: place.root.into(),
-            name: place.name.into(),
-            folder,
-            current: temporary,
-            is_kept: false,
-        };
+        let entry = Entry::new(place, folder, temporary);
         let stored = copy(source, &mut file).map_err(|error| match error {
             CopyError::Read(source) => Error::ReadSource(source),
             CopyError::Write(source) => failed(source),
@@ -375,22 +370,33 @@ impl PreparedFile {
 
 /// The name of a new file, which disappears unless it becomes the final one.
 #[derive(Debug)]
-struct Entry {
-    root: PathBuf,
+pub(crate) struct Entry {
+    pub root: PathBuf,
     /// The final name below the root.
-    name: String,
+    pub name: String,
     folder: File,
     /// The name in the folder now.
-    current: String,
+    pub current: String,
     is_kept: bool,
 }
 
 impl Entry {
-    fn path(&self) -> PathBuf {
+    /// For a file with a temporary name in the folder.
+    pub fn new(place: &Place, folder: File, temporary: String) -> Self {
+        Self {
+            root: place.root.into(),
+            name: place.name.into(),
+            folder,
+            current: temporary,
+            is_kept: false,
+        }
+    }
+
+    pub fn path(&self) -> PathBuf {
         self.root.join(&self.name)
     }
 
-    fn finish(&mut self) -> Result<(), Error> {
+    pub fn finish(&mut self) -> Result<(), Error> {
         let name = Place::new(&self.root, &self.name)?.file.to_owned();
         rename_new(&self.folder, &self.current, &self.folder, &name)
             .map_err(|errno| Error::at(self.path(), errno))?;
@@ -535,6 +541,14 @@ pub(crate) fn has_entry(folder: &File, name: &str) -> Result<bool, Errno> {
     Ok(false)
 }
 
+/// Whether another process still writes this [`Draft`](crate::Draft).
+fn is_in_work(folder: &File, name: &CStr) -> bool {
+    // A file server can lock only a file that is open for writing.
+    let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = openat(folder, name, flags, Mode::empty()).map(File::from);
+    file.is_ok_and(|file| matches!(file.try_lock(), Err(TryLockError::WouldBlock)))
+}
+
 /// Deletes the unfinished files in one folder, and not those below it.
 pub(crate) fn remove_leftovers_in(path: &Path) -> Result<u64, Error> {
     let failed = |errno| Error::at(path, errno);
@@ -588,6 +602,9 @@ impl Leftovers {
         };
         match kind {
             FileType::RegularFile if name.to_str().is_ok_and(is_temporary_name) => {
+                if is_in_work(folder, name) {
+                    return Ok(());
+                }
                 unlinkat(folder, name, AtFlags::empty())?;
                 self.removed += 1;
             }

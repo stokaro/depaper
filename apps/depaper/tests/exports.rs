@@ -299,6 +299,57 @@ const DIFFERENCES: [&str; 13] = [
     "documents.sharelink.transaction_id",
 ];
 
+/// Another file that has taken the place of a ZIP does not belong in a backup.
+#[tokio::test]
+async fn the_export_leaves_a_replaced_zip_alone() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let DatabaseSettings::Sqlite { file, .. } = &backup.old.places.database else {
+        panic!()
+    };
+    let folder = Folder::ShareLinkBundles;
+    let media = MediaStore::open(&backup.old.places.media_directory).unwrap();
+    fs::create_dir_all(media.folder(folder)).unwrap();
+    let path = media.folder(folder).join("test.zip");
+    fs::write(&path, "original").unwrap();
+    let sum = media.checksum(folder, "test.zip").unwrap().sha256;
+    let mut connection = common::open_sqlite(file).await;
+    sqlx::query("UPDATE depaper_share_link_bundles SET status = 'ready', file_path = 'test.zip', file_checksum = ?")
+        .bind(sum).execute(&mut connection).await.unwrap();
+    fs::write(&path, "replaced").unwrap();
+    let log = backup.run_well(&[]);
+    assert!(
+        log.contains("the file of the share link bundle 1 is not in the export"),
+        "{log}"
+    );
+    assert!(
+        names(backup.target.path())
+            .iter()
+            .all(|name| !name.ends_with(".zip"))
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "replaced");
+
+    // A previous export at the same address may still contain another member.
+    fs::write(&path, "original").unwrap();
+    backup.run_well(&[]);
+    let zip = names(backup.target.path())
+        .into_iter()
+        .find(|name| name.ends_with(".zip"))
+        .unwrap();
+    let exported = backup.target.path().join(zip);
+    assert_eq!(fs::read_to_string(&exported).unwrap(), "original");
+    fs::write(&path, "next set").unwrap();
+    let next = media.checksum(folder, "test.zip").unwrap().sha256;
+    sqlx::query("UPDATE depaper_share_link_bundles SET packing = packing + 1, file_checksum = ?")
+        .bind(next)
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    fs::write(&path, "replaced").unwrap();
+    backup.run_well(&["--delete"]);
+    assert!(!exported.exists());
+    assert_eq!(fs::read_to_string(path).unwrap(), "replaced");
+}
+
 /// Each field of each record is the one of the old database, apart from what
 /// `docs/export.md` names.
 #[tokio::test]
@@ -446,13 +497,34 @@ async fn the_records_are_those_of_the_old_database() {
                 .push(format!("{left:?}"));
         }
     }
+    // The fixture lacks the ZIP. No path or build information may go out.
+    for (field, change) in [
+        ("status", r#"1: "ready" -> "failed""#),
+        ("built_at", r#"1: "2026-12-22 23:12:03.060837" -> null"#),
+        (
+            "file_path",
+            r#"1: "uPAI2WN2cw3V3pvrOETm8AE4gvLpheXrIZYhiIYfDCRMyGsW08.zip" -> """#,
+        ),
+        ("size_bytes", "1: 35141 -> null"),
+        (
+            "last_error",
+            r#"1: null -> {"exception_type":"QuarantinedBundle"}"#,
+        ),
+    ] {
+        let name = format!("documents.sharelinkbundle.{field}");
+        assert_eq!(
+            differences.remove(&name),
+            Some(vec![change.to_owned()]),
+            "{name}"
+        );
+    }
     let found: Vec<_> = differences.keys().map(String::as_str).collect();
     assert_eq!(found, DIFFERENCES, "{differences:#?}");
 }
 
 /// Tables that are not in an export. `docs/export.md` names the ones that a user can miss, and
 /// the others are for the work of the server.
-const OTHER_TABLES: [&str; 19] = [
+const OTHER_TABLES: [&str; 20] = [
     "depaper_api_tokens",
     "depaper_file_identities",
     "depaper_folder_files",
@@ -465,6 +537,7 @@ const OTHER_TABLES: [&str; 19] = [
     "depaper_search_stamps",
     "depaper_sessions",
     "depaper_tasks",
+    "depaper_unfinished_bundle_files",
     "depaper_unfinished_imports",
     "depaper_unfinished_moves",
     "depaper_unfinished_removals",
@@ -516,6 +589,10 @@ const OTHER_COLUMNS: &[(&str, &[&str])] = &[
     ("depaper_saved_view_rules", &["position"]),
     ("depaper_saved_views", &["name_copy"]),
     ("depaper_share_link_bundle_documents", &["position"]),
+    (
+        "depaper_share_link_bundles",
+        &["file_checksum", "packed_files", "packing"],
+    ),
     // The role says it.
     ("depaper_workflow_action_objects", &["object_kind"]),
     ("depaper_workflow_trigger_objects", &["object_kind"]),

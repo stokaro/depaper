@@ -301,10 +301,18 @@ A script that expects a name in each entry can use the account of a superuser.
 
 ## Share links
 
-The links of paperless-ngx keep their addresses and go on working, with two differences:
+Single-document links keep their addresses. Two rules can affect downloads.
 
 - **A link works only as long as its creator can open the document.** It stops when the account is deactivated or deleted, or loses the right to see the document. The log of the takeover says how many links this is about. `GET /api/share_links/?link_details=true` as a superuser lists them with the state `creator_without_right`. Give the account the right again, or make a new link.
 - **A link for the original shows the newest version** of the document, and not its first file.
+
+**Check public ZIP files after migration.** In paperless-ngx v3.6.3 a public ZIP can still contain a document after permanent deletion, even when the list of documents is empty. Depaper checks each ready [bundle](share-links.md#bundles) before it serves the first request. The same check runs on an upgrade from a Depaper database without ZIP checksums. Allow space in the data directory for a temporary copy of the largest ZIP and for any files that need quarantine.
+
+A verified ZIP keeps its original address and bytes. Moving documents to the trash or changing permissions does not revoke a finished ZIP. To end access, delete the bundle.
+
+1. As a superuser, request `GET /api/share_link_bundles/?bundle_details=true`. Look for a failed bundle with `last_error.exception_type` set to `QuarantinedBundle`. The start log gives its ID. The original URL returns 503 while blocked.
+2. Check its current documents. A file can be missing, unreadable or impossible to match to the remaining documents and versions. Depaper keeps a readable suspect ZIP in a private file named `depaper-quarantine-bundle-<id>-*` in the data directory. Keep this directory private. Exports exclude that copy. The old installation keeps its original file, so restarting it can expose the deleted document again.
+3. To publish the current documents, request `POST /api/share_link_bundles/<id>/rebuild/`. This can publish newer versions. The creator must still have access. Wait for `ready` before using the same address. You can also leave the bundle blocked or delete it. Depaper never republishes a quarantined ZIP automatically.
 
 [Share links](share-links.md) has all rules.
 

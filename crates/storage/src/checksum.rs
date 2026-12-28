@@ -12,6 +12,15 @@ pub struct StoredFile {
     pub size: u64,
 }
 
+impl StoredFile {
+    /// Hash the same bytes as the private copy, even if the source changes.
+    pub fn copy_from(source: &mut impl Read, target: &mut impl Write) -> io::Result<Self> {
+        copy(source, target).map_err(|error| match error {
+            CopyError::Read(error) | CopyError::Write(error) => error,
+        })
+    }
+}
+
 pub(crate) enum CopyError {
     Read(io::Error),
     Write(io::Error),

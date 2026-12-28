@@ -4070,6 +4070,43 @@
         ],
         "type": "object"
       },
+      "PaginatedShareLinkBundleList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ShareLinkBundle"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedShareLinkList": {
         "properties": {
           "all": {
@@ -7433,6 +7470,153 @@
         ],
         "type": "object"
       },
+      "ShareLinkBundle": {
+        "properties": {
+          "built_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "bundle_details": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShareLinkDetails"
+              }
+            ],
+            "description": "Only with the parameter `bundle_details`. Only Depaper has it."
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "document_count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "documents": {
+            "description": "The IDs of the documents, or of the versions that the bundle always has. Those in\nthe trash are not in the list.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "expiration": {
+            "description": "Null for a link without an end",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "file_version": {
+            "description": "`archive` or `original`",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShareLinkBundleError"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "Why there is no ZIP file"
+          },
+          "size_bytes": {
+            "description": "Null until the ZIP file is there",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "slug": {
+            "description": "The last part of the public address, which is `/share/<slug>`",
+            "type": "string"
+          },
+          "status": {
+            "description": "`pending`, `processing`, `ready` or `failed`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "expiration",
+          "slug",
+          "file_version",
+          "status",
+          "size_bytes",
+          "built_at",
+          "last_error",
+          "documents",
+          "document_count"
+        ],
+        "type": "object"
+      },
+      "ShareLinkBundleCreateRequest": {
+        "properties": {
+          "document_ids": {
+            "description": "The IDs of documents, or of versions that the bundle always has",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "expiration_days": {
+            "description": "The link ends after these days. Without it, it has no end.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "file_version": {
+            "enum": [
+              "archive",
+              "original"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_ids"
+        ],
+        "type": "object"
+      },
+      "ShareLinkBundleError": {
+        "properties": {
+          "bundle_id": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "exception_type": {
+            "description": "`FileMissing`, `Interrupted`, `NoDocuments`, `PackingError`, `PermissionDenied`,\n`StorageError`, `StorageFull` or `DatabaseError`. A bundle of an old installation\ncan have another one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "description": "In English",
+            "nullable": true,
+            "type": "string"
+          },
+          "timestamp": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "bundle_id",
+          "exception_type",
+          "message",
+          "timestamp"
+        ],
+        "type": "object"
+      },
       "ShareLinkCreateRequest": {
         "properties": {
           "document": {
@@ -7494,7 +7678,7 @@
             "description": "Null if the account is gone, or if you may not see it"
           },
           "state": {
-            "description": "`works`, `expired`, `creator_without_right` or `file_missing`. With the third\none, the account of the creator is gone or inactive, or it cannot open the\ndocument anymore.",
+            "description": "`works`, `expired`, `creator_without_right`, or `file_missing` for one document,\nand `waiting` or `failed` for the ZIP file of a bundle. With\n`creator_without_right`, the account of the creator is gone or inactive, or it\ncannot open a document anymore.",
             "type": "string"
           }
         },
@@ -18921,6 +19105,578 @@
         ],
         "tags": [
           "search"
+        ]
+      }
+    },
+    "/api/share_link_bundles/": {
+      "get": {
+        "operationId": "share_link_bundles_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of created, expiration, status, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Adds `bundle_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it.",
+            "in": "query",
+            "name": "bundle_details",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The year of the creation",
+            "in": "query",
+            "name": "created__year",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The month of the creation",
+            "in": "query",
+            "name": "created__month",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The day of the month of the creation",
+            "in": "query",
+            "name": "created__day",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "After this point in time",
+            "in": "query",
+            "name": "created__gt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or after this point in time",
+            "in": "query",
+            "name": "created__gte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this point in time",
+            "in": "query",
+            "name": "created__lt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or before this point in time",
+            "in": "query",
+            "name": "created__lte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "created__date__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "created__date__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "created__date__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "created__date__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The year of the end",
+            "in": "query",
+            "name": "expiration__year",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The month of the end",
+            "in": "query",
+            "name": "expiration__month",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The day of the month of the end",
+            "in": "query",
+            "name": "expiration__day",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "After this point in time",
+            "in": "query",
+            "name": "expiration__gt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or after this point in time",
+            "in": "query",
+            "name": "expiration__gte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this point in time",
+            "in": "query",
+            "name": "expiration__lt",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At or before this point in time",
+            "in": "query",
+            "name": "expiration__lte",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this day",
+            "in": "query",
+            "name": "expiration__date__gt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or after this day",
+            "in": "query",
+            "name": "expiration__date__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Before this day",
+            "in": "query",
+            "name": "expiration__date__lt",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "On or before this day",
+            "in": "query",
+            "name": "expiration__date__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "What the server has done for the ZIP file",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "failed",
+                  "pending",
+                  "processing",
+                  "ready"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Bundles with one of these documents, with commas",
+            "in": "query",
+            "name": "documents",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedShareLinkBundleList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_link_bundles"
+        ]
+      },
+      "post": {
+        "operationId": "share_link_bundles_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkBundleCreateRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkBundleCreateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkBundleCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkBundle"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_link_bundles"
+        ]
+      }
+    },
+    "/api/share_link_bundles/{id}/": {
+      "delete": {
+        "operationId": "share_link_bundles_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_link_bundles"
+        ]
+      },
+      "get": {
+        "operationId": "share_link_bundles_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Adds `bundle_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it.",
+            "in": "query",
+            "name": "bundle_details",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkBundle"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_link_bundles"
+        ]
+      }
+    },
+    "/api/share_link_bundles/{id}/rebuild/": {
+      "post": {
+        "operationId": "share_link_bundles_rebuild_rebuild_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkBundle"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "share_link_bundles"
         ]
       }
     },

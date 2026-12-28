@@ -43,7 +43,7 @@
               "file_version": "archive",
               "id": "{share_link_bundle.editor}",
               "last_error": null,
-              "size_bytes": 689,
+              "size_bytes": "<whole number>",
               "slug": "<random name of an address>",
               "status": "ready"
             }
@@ -98,7 +98,7 @@
               "file_version": "original",
               "id": "{share_link_bundle.open}",
               "last_error": null,
-              "size_bytes": 878,
+              "size_bytes": "<whole number>",
               "slug": "<random name of an address>",
               "status": "ready"
             }

@@ -587,6 +587,13 @@ tables:
       expires_at: { type: BIGINT }
       # pending, processing, ready or failed
       status: { type: VARCHAR(50), not_null: true }
+      # Goes up with each order to pack the bundle. A task whose number is another
+      # one has been overtaken, and its file is of no use.
+      packing: { type: BIGINT, not_null: true, default: "0" }
+      # SHA-256 of the completed ZIP. Older installations recorded only its size.
+      file_checksum: { type: VARCHAR(64) }
+      # IDs of the file versions in this snapshot. The current versions can differ.
+      packed_files: { type: TEXT }
       size_bytes: { type: BIGINT }
       # A JSON object with the reason of a failure.
       last_error: { type: TEXT }
@@ -614,6 +621,17 @@ tables:
       depaper_share_link_bundle_documents_once: { fields: [bundle_id, document_id, file_key], unique: true }
       depaper_share_link_bundle_documents_document: { fields: [document_id] }
       depaper_share_link_bundle_documents_file: { fields: [file_id] }
+
+  # ZIP files that no bundle has anymore, or not yet, and that are perhaps still in
+  # the media folder. The row comes before a new file gets its name, and in the
+  # transaction that takes a file from its bundle. It goes when the file belongs to
+  # its bundle, or when it is gone. The program can end at any moment in between.
+  depaper_unfinished_bundle_files:
+    platform: *table
+    columns:
+      # The name of the ZIP file below share_link_bundles.
+      path: { type: VARCHAR(512), primary: true, not_null: true }
+      file_checksum: { type: VARCHAR(64), not_null: true }
 
   # Filters of the document list with a name.
   depaper_saved_views:

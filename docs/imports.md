@@ -499,7 +499,7 @@ A step that changes values during the import, such as the [rules of tags](matchi
 
 ## Another kind of background work
 
-`depaper-tasks` runs every kind of task. An import starts again after an interruption. All other kinds only get the status `failure`, and the next scheduled time or a user starts them again. When the queue itself ends a task, for example at the time limit, it calls [`Work::failed`](../crates/tasks/src/queue.rs) in the same transaction. There a kind can write what belongs to its end.
+`depaper-tasks` runs every kind of task. An import starts again after an interruption, and so do a new reading of a document and the ZIP file of a [bundle](share-links.md#bundles). All other kinds only get the status `failure`, and the next scheduled time or a user starts them again. When the queue itself ends a task, for example at the time limit, it calls [`Work::failed`](../crates/tasks/src/queue.rs) in the same transaction. There a kind can write what belongs to its end.
 
 A task that nobody can do now ends its work with [`Unfinished::Waits`](../crates/tasks/src/outcome.rs), and not with a failure. It goes back into the queue with the same number of its attempt. `Work::waiting` has to name it until it can start again. Otherwise the queue starts it again at once.
 

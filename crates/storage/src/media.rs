@@ -1,5 +1,5 @@
 use std::fs::{self, File, Metadata};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Seek};
 use std::path::{Path, PathBuf};
 
 use crate::checksum::{CopyError, copy};
@@ -152,6 +152,27 @@ impl MediaStore {
         let content = copy(&mut file, &mut io::sink());
         let content = content.map_err(|(CopyError::Read(e) | CopyError::Write(e))| failed(e))?;
         Ok((identity, content.sha256))
+    }
+
+    /// Checks the content of a large file and returns the same open handle for streaming.
+    pub fn open_verified(&self, folder: Folder, name: &str, expected: &str) -> Result<File, Error> {
+        let failed = |source| Error::at(self.folder(folder).join(name), source);
+        let mut file = self.open_file(folder, name)?;
+        let identity = Identity::of(&file.metadata().map_err(failed)?);
+        let read = copy(&mut file, &mut io::sink());
+        let content = read.map_err(|(CopyError::Read(e) | CopyError::Write(e))| failed(e))?;
+        if Identity::of(&file.metadata().map_err(failed)?) != identity {
+            return Err(self.changed(folder, name));
+        }
+        if content.sha256 != expected {
+            return Err(Error::ChecksumMismatch {
+                path: self.folder(folder).join(name),
+                expected: expected.into(),
+                found: content.sha256,
+            });
+        }
+        file.rewind().map_err(failed)?;
+        Ok(file)
     }
 
     /// Reads a small file into the memory. Another program can write over it
