@@ -86,6 +86,28 @@ fn state(bundle: &ShareLinkBundle) -> LinkState {
 }
 
 on_every_system! {
+    async fn an_unverified_snapshot_cannot_be_published_by_emptying_the_trash(test: TestDatabase) {
+        let test = &Test::new(test).await;
+        let files = Files::new();
+        let (anna, _) = test.user("anna", &SHARES).await;
+        let actor = test.actor(anna).await;
+        let one = NewDocument::default().insert(&test.database).await;
+        let two = NewDocument::default().insert(&test.database).await;
+        files.give(&test.database, one, "one.pdf").await;
+        files.give(&test.database, two, "two.pdf").await;
+        let link = bundle(test, &actor, &[one, two], None).await;
+        let name = pack(test, &files, &link).await;
+        test.sql("DELETE FROM depaper_tasks").await;
+        test.sql(&format!("UPDATE {BUNDLES} SET packing = 0, file_checksum = NULL")).await;
+        test.archive.move_to_trash(&test.system, one).await.unwrap();
+        files.trash(&test.archive).empty(&test.system, Some(&[one])).await.unwrap();
+        test.archive.order_waiting_bundles().await.unwrap();
+        test.wait_for(1, &format!("{BUNDLES} WHERE packing = 0 AND file_path IS NOT NULL")).await;
+        test.wait_for(0, "depaper_tasks WHERE kind = 'build_share_link'").await;
+        assert!(files.path(FOLDER, &name).exists());
+        assert!(!matches!(visit(test, &link).await, Visited::Packed(_)));
+    }
+
     async fn ready_files_remain_shared_when_the_creator_loses_access(test: TestDatabase) {
         let test = &Test::new(test).await;
         let files = Files::new();

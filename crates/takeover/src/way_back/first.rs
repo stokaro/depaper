@@ -36,9 +36,8 @@ pub async fn note_files(places: &Places, writer: &mut Writer<'_>, seen: &str) ->
     let mut progress = Progress::new(files);
     for step in versions.chunks(STEP) {
         let ids: Vec<_> = step.iter().map(|version| version.id).collect();
-        let mut transaction = writer.begin().await?;
-        let stored = Stored::read(&mut transaction, &ids).await?;
-        transaction.commit().await?;
+        let stored = writer.change(async |transaction, _| Stored::read(transaction, &ids).await);
+        let stored = stored.await?;
         let media = Arc::clone(&media);
         let (portion, rest);
         (portion, rest, progress) = blocking(move || {
@@ -53,14 +52,16 @@ pub async fn note_files(places: &Places, writer: &mut Writer<'_>, seen: &str) ->
         writer.write(portion).await?;
         write_rest(writer, rest).await?;
     }
-    let mut transaction = writer.begin().await?;
     let seen = Query::update()
         .table(Alias::new(INSTALLATION))
         .value(Alias::new("old_installation_seen"), seen)
         .take();
-    transaction.execute(&seen).await?;
-    transaction.commit().await?;
-    Ok(())
+    writer
+        .change(async |transaction, _| {
+            transaction.execute(&seen).await?;
+            Ok(())
+        })
+        .await
 }
 
 fn look(
@@ -115,7 +116,6 @@ async fn write_rest(writer: &mut Writer<'_>, rest: Rest) -> Result<(), Error> {
     if rest.checksums.is_empty() && rest.lost.is_empty() {
         return Ok(());
     }
-    let mut transaction = writer.begin().await?;
     let checksums = rest.checksums.into_iter().map(|(id, checksum)| {
         let mut change = Query::update();
         change.value(Alias::new("archive_checksum"), checksum);
@@ -128,12 +128,15 @@ async fn write_rest(writer: &mut Writer<'_>, rest: Rest) -> Result<(), Error> {
             .value(Alias::new("loss_is_known"), true);
         (id, change)
     });
-    for (id, mut change) in checksums.chain(lost) {
-        change
-            .table(Alias::new(FILES))
-            .and_where(Expr::col(Alias::new("id")).eq(id));
-        transaction.execute(&change).await?;
-    }
-    transaction.commit().await?;
-    Ok(())
+    writer
+        .change(async |transaction, _| {
+            for (id, mut change) in checksums.chain(lost) {
+                change
+                    .table(Alias::new(FILES))
+                    .and_where(Expr::col(Alias::new("id")).eq(id));
+                transaction.execute(&change).await?;
+            }
+            Ok(())
+        })
+        .await
 }

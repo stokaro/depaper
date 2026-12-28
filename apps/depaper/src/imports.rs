@@ -3,7 +3,10 @@
 use std::path::Path;
 
 use anyhow::Context;
-use depaper_core::{Archive, FileNames, ImportSettings, Imports, OldFiles, PrintedDates, escaped};
+use depaper_core::{
+    Archive, FileNames, ImportSettings, Imports, InterruptedRestores, OldFiles, PrintedDates,
+    escaped, reasons,
+};
 use depaper_dates::{DateSearch, Rules};
 use depaper_file_names::{Error as TemplateError, Runner};
 use depaper_processing::{MissingProgram, Processing, Programs, Stop, remove_leftovers};
@@ -210,8 +213,19 @@ impl Engines {
         old_files: OldFiles,
     ) -> anyhow::Result<Imports> {
         let scratch = settings.directories.scratch.clone();
-        let imports = self.open(archive, settings, old_files).await?;
+        let imports = self
+            .open(archive.clone(), settings, old_files.clone())
+            .await?;
         let media = imports.media().clone();
+        let restores = InterruptedRestores::new(&archive, media.clone(), old_files);
+        tokio::spawn(async move {
+            if let Err(error) = restores.remove().await {
+                tracing::warn!(
+                    "cannot remove the files of an interrupted import of an export now: {}",
+                    reasons(&error)
+                );
+            }
+        });
         spawn_blocking(move || remove_unfinished_files(&media));
         spawn_blocking(move || remove_unfinished_work(&scratch));
         Ok(imports)

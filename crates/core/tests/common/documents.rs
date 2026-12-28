@@ -117,7 +117,13 @@ impl NewFile {
     /// Adds the file as the newest version of a document, and returns its ID.
     pub async fn insert_version(&self, database: &Database, document: i64) -> i64 {
         let mut transaction = database.begin().await.unwrap();
-        let connection = &mut *transaction;
+        let id = self.write_version(&mut transaction, document).await;
+        transaction.commit().await.unwrap();
+        id
+    }
+
+    /// Like `insert_version`, in the transaction of the caller.
+    pub async fn write_version(&self, connection: &mut Connection, document: i64) -> i64 {
         let id = next_id(connection).await;
         let is_document = || Expr::col(Alias::new("id")).eq(document);
         let update = Query::update()
@@ -140,7 +146,6 @@ impl NewFile {
         self.insert(connection, document, id, number, added_at)
             .await;
         mark(connection, document).await;
-        transaction.commit().await.unwrap();
         id
     }
 

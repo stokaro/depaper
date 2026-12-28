@@ -30,6 +30,7 @@ use crate::consumption::Consumer;
 use crate::conversion::ConvertUuids;
 use crate::export::Exporter;
 use crate::history::PruneHistory;
+use crate::importer::Importer;
 use crate::imports::Engines;
 use crate::learning::LearnCommand;
 use crate::mail::MailFetcher;
@@ -52,7 +53,7 @@ const COMMANDS: [Entry; 19] = [
     here::<LearnCommand>(),
     here::<Exporter>(),
     here::<crate::fuzzy::Fuzzy>(),
-    missing("document_importer", 144),
+    here::<Importer>(),
     missing("document_llmindex", 211),
     missing("document_retagger", 192),
     here::<SanityChecker>(),
@@ -69,6 +70,11 @@ pub trait Maintenance: Args + 'static {
     /// Options with one dash and more than one letter, each with the long name that `clap`
     /// knows. For `clap`, `-cj` would be the two options `-c` and `-j`.
     const SHORT: &'static [(&'static str, &'static str)] = &[];
+
+    /// A records-only restore expects to find media without records.
+    fn restores_data_only(&self) -> bool {
+        false
+    }
 
     async fn run(self, work: Work<'_>) -> anyhow::Result<()>;
 }
@@ -136,6 +142,8 @@ const fn missing(name: &'static str, issue: u16) -> Entry {
 
 /// `Maintenance` for a list of different commands.
 pub trait Run {
+    fn restores_data_only(&self) -> bool;
+
     fn run<'a>(
         self: Box<Self>,
         work: Work<'a>,
@@ -143,6 +151,10 @@ pub trait Run {
 }
 
 impl<T: Maintenance> Run for T {
+    fn restores_data_only(&self) -> bool {
+        Maintenance::restores_data_only(self)
+    }
+
     fn run<'a>(
         self: Box<Self>,
         work: Work<'a>,

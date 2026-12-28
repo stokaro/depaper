@@ -60,6 +60,8 @@ pub const NAMED: usize = 10;
 /// A database of paperless-ngx.
 pub struct OldDatabase {
     pub snapshot: Snapshot,
+    /// Whether these are the records of an export of Depaper.
+    pub is_own: bool,
     columns: HashSet<(String, String)>,
 }
 
@@ -143,9 +145,22 @@ impl OldDatabase {
         }
         let mut snapshot = Snapshot::open(&settings).await?;
         let columns = snapshot.columns().await?.into_iter().collect();
-        let old = Self { snapshot, columns };
+        let old = Self {
+            snapshot,
+            is_own: false,
+            columns,
+        };
         let found = old.has("documents_document", "id") && old.has("django_migrations", "name");
         Ok(found.then_some(old))
+    }
+
+    /// The records of an export. They have been checked one by one.
+    pub fn of_export(snapshot: Snapshot, is_own: bool) -> Self {
+        Self {
+            snapshot,
+            is_own,
+            columns: HashSet::new(),
+        }
     }
 
     fn has(&self, table: &str, column: &str) -> bool {
@@ -174,7 +189,7 @@ impl OldDatabase {
     fn missing_column(&self) -> Option<(String, String)> {
         let typed = TABLES.iter().chain([&CONFIGURATION]).flat_map(|table| {
             let columns = table.columns.iter();
-            columns.map(|(column, _)| (table.name.to_owned(), *column))
+            columns.map(|column| (table.name.to_owned(), column.name))
         });
         let others = OTHER_TABLES.iter().flat_map(|(table, columns)| {
             let columns = columns.iter();
@@ -324,8 +339,8 @@ impl OldDatabase {
         let mut times: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         for table in TABLES {
             let columns = table.columns.iter();
-            let columns = columns.filter(|(_, kind)| matches!(kind, Kind::Time | Kind::Date));
-            let columns = columns.map(|(column, _)| *column);
+            let columns = columns.filter(|it| matches!(it.kind, Kind::Time | Kind::Date));
+            let columns = columns.map(|column| column.name);
             times.entry(table.name).or_default().extend(columns);
         }
         // A query of its own reads this table.

@@ -196,6 +196,29 @@ impl Server {
         Ok(())
     }
 
+    /// An export leaves out API tokens. Request new ones with the imported
+    /// accounts. No other setup step may change the restored data.
+    pub fn renew_tokens(&mut self, suite: &Suite) -> Result<()> {
+        for case in &suite.data {
+            let [step] = case.steps.as_slice() else {
+                continue;
+            };
+            if step.request.as_deref() != Some("POST /api/token/") {
+                continue;
+            }
+            for variant in case.variants() {
+                let outcomes = self.run_variant(suite, case, &variant, true);
+                for outcome in outcomes {
+                    ensure!(
+                        outcome.answer.is_ok_and(|answer| answer.status == 200),
+                        "could not renew the token for {variant}"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Runs first the cases that only read, so that all of them see the
     /// synthetic data as it was created.
     pub fn run(

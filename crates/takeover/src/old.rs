@@ -77,7 +77,29 @@ pub fn quoted(system: System, name: &str) -> String {
 /// A table of the old database.
 pub struct Table {
     pub name: &'static str,
-    pub columns: &'static [(&'static str, Kind)],
+    pub columns: &'static [Column],
+}
+
+pub struct Column {
+    pub name: &'static str,
+    pub kind: Kind,
+    /// Whether a row can have no value here.
+    pub can_be_empty: bool,
+}
+
+impl Column {
+    pub const fn new(name: &'static str, kind: Kind) -> Self {
+        Self {
+            name,
+            kind,
+            can_be_empty: false,
+        }
+    }
+
+    pub const fn or_empty(mut self) -> Self {
+        self.can_be_empty = true;
+        self
+    }
 }
 
 /// One row of a table of the old database.
@@ -89,9 +111,9 @@ pub trait Row: depaper_database::Record + 'static {
         let columns: Vec<_> = Self::TABLE
             .columns
             .iter()
-            .map(|(column, kind)| {
-                let expression = expression(system, column, *kind);
-                format!("{expression} AS {}", quoted(system, column))
+            .map(|column| {
+                let expression = expression(system, column.name, column.kind);
+                format!("{expression} AS {}", quoted(system, column.name))
             })
             .collect();
         let table = quoted(system, Self::TABLE.name);
@@ -158,7 +180,9 @@ macro_rules! tables {
             impl Row for $row {
                 const TABLE: Table = Table {
                     name: $table,
-                    columns: &[$((tables!(@name $name $($column)?), kind!($kind)),)*],
+                    columns: &[$(
+                        tables!(@column tables!(@name $name $($column)?), kind!($kind), $($null)?),
+                    )*],
                 };
             }
         )*
@@ -168,6 +192,8 @@ macro_rules! tables {
     };
     (@name $name:ident) => { stringify!($name) };
     (@name $name:ident $column:literal) => { $column };
+    (@column $name:expr, $kind:expr,) => { Column::new($name, $kind) };
+    (@column $name:expr, $kind:expr, null) => { Column::new($name, $kind).or_empty() };
 }
 
 tables! {
@@ -412,56 +438,60 @@ pub const ACTION_OBJECTS: &[Link] = &[
     action("remove_change_groups", "group", "group_id"),
 ];
 
+const fn setting(name: &'static str, kind: Kind) -> Column {
+    Column::new(name, kind).or_empty()
+}
+
 /// The settings that an administrator saved in the web interface. The names of
 /// the columns are the names of the API.
 pub const CONFIGURATION: Table = Table {
     name: "paperless_applicationconfiguration",
     columns: &[
-        ("output_type", Kind::Text),
-        ("pages", Kind::Int),
-        ("language", Kind::Text),
-        ("mode", Kind::Text),
-        ("archive_file_generation", Kind::Text),
-        ("image_dpi", Kind::Int),
-        ("unpaper_clean", Kind::Text),
-        ("deskew", Kind::Bool),
-        ("rotate_pages", Kind::Bool),
-        ("rotate_pages_threshold", Kind::Float),
-        ("max_image_pixels", Kind::Float),
-        ("color_conversion_strategy", Kind::Text),
-        ("user_args", Kind::Json),
-        ("app_title", Kind::Text),
-        ("app_logo", Kind::Text),
-        ("barcodes_enabled", Kind::Bool),
-        ("barcode_enable_tiff_support", Kind::Bool),
-        ("barcode_string", Kind::Text),
-        ("barcode_retain_split_pages", Kind::Bool),
-        ("barcode_enable_asn", Kind::Bool),
-        ("barcode_asn_prefix", Kind::Text),
-        ("barcode_upscale", Kind::Float),
-        ("barcode_dpi", Kind::Int),
-        ("barcode_max_pages", Kind::Int),
-        ("barcode_enable_tag", Kind::Bool),
-        ("barcode_tag_mapping", Kind::Json),
-        ("barcode_tag_split", Kind::Bool),
-        ("barcode_store_values", Kind::Bool),
-        ("ai_enabled", Kind::Bool),
-        ("llm_backend", Kind::Text),
-        ("llm_model", Kind::Text),
-        ("llm_api_key", Kind::Text),
-        ("llm_endpoint", Kind::Text),
-        ("llm_context_size", Kind::Int),
-        ("llm_output_language", Kind::Text),
-        ("llm_request_timeout", Kind::Int),
-        ("llm_embedding_backend", Kind::Text),
-        ("llm_embedding_model", Kind::Text),
-        ("llm_embedding_endpoint", Kind::Text),
-        ("llm_embedding_api_key", Kind::Text),
-        ("llm_embedding_chunk_size", Kind::Int),
-        ("remote_ocr_engine", Kind::Text),
-        ("remote_ocr_mode", Kind::Text),
-        ("remote_ocr_endpoint", Kind::Text),
-        ("remote_ocr_api_key", Kind::Text),
+        setting("output_type", Kind::Text),
+        setting("pages", Kind::Int),
+        setting("language", Kind::Text),
+        setting("mode", Kind::Text),
+        setting("archive_file_generation", Kind::Text),
+        setting("image_dpi", Kind::Int),
+        setting("unpaper_clean", Kind::Text),
+        setting("deskew", Kind::Bool),
+        setting("rotate_pages", Kind::Bool),
+        setting("rotate_pages_threshold", Kind::Float),
+        setting("max_image_pixels", Kind::Float),
+        setting("color_conversion_strategy", Kind::Text),
+        setting("user_args", Kind::Json),
+        setting("app_title", Kind::Text),
+        setting("app_logo", Kind::Text),
+        setting("barcodes_enabled", Kind::Bool),
+        setting("barcode_enable_tiff_support", Kind::Bool),
+        setting("barcode_string", Kind::Text),
+        setting("barcode_retain_split_pages", Kind::Bool),
+        setting("barcode_enable_asn", Kind::Bool),
+        setting("barcode_asn_prefix", Kind::Text),
+        setting("barcode_upscale", Kind::Float),
+        setting("barcode_dpi", Kind::Int),
+        setting("barcode_max_pages", Kind::Int),
+        setting("barcode_enable_tag", Kind::Bool),
+        setting("barcode_tag_mapping", Kind::Json),
+        setting("barcode_tag_split", Kind::Bool),
+        setting("barcode_store_values", Kind::Bool),
+        setting("ai_enabled", Kind::Bool),
+        setting("llm_backend", Kind::Text),
+        setting("llm_model", Kind::Text),
+        setting("llm_api_key", Kind::Text),
+        setting("llm_endpoint", Kind::Text),
+        setting("llm_context_size", Kind::Int),
+        setting("llm_output_language", Kind::Text),
+        setting("llm_request_timeout", Kind::Int),
+        setting("llm_embedding_backend", Kind::Text),
+        setting("llm_embedding_model", Kind::Text),
+        setting("llm_embedding_endpoint", Kind::Text),
+        setting("llm_embedding_api_key", Kind::Text),
+        setting("llm_embedding_chunk_size", Kind::Int),
+        setting("remote_ocr_engine", Kind::Text),
+        setting("remote_ocr_mode", Kind::Text),
+        setting("remote_ocr_endpoint", Kind::Text),
+        setting("remote_ocr_api_key", Kind::Text),
     ],
 };
 

@@ -459,6 +459,29 @@ impl Archive {
         let Some(account) = account.into_iter().next() else {
             return Ok(false);
         };
+        let changed = Self::protect_account(&mut transaction, seal, account).await?;
+        transaction.commit().await?;
+        Ok(changed)
+    }
+
+    pub(crate) async fn seal_restored_accounts(
+        &self,
+        transaction: &mut Connection,
+    ) -> Result<(), Error> {
+        for account in Stored::read(transaction, None, true).await? {
+            if account.secrets().any(|(_, stored)| !is_sealed(stored)) {
+                Self::protect_account(transaction, self.seal()?, account).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn protect_account(
+        transaction: &mut Connection,
+        seal: &Seal,
+        account: Stored,
+    ) -> Result<bool, Error> {
+        let id = account.id;
         let sealed = account.to_seal(seal)?;
         if sealed.is_empty() {
             return Ok(false);
@@ -473,7 +496,6 @@ impl Archive {
             .and_where(Expr::col(Alias::new("id")).eq(id))
             .take();
         transaction.execute(&update).await?;
-        transaction.commit().await?;
         Ok(true)
     }
 }

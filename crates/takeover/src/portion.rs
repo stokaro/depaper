@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use depaper_database::sea_query::{Alias, Query, Value};
-use depaper_database::{Attempt, Database, SetupLock, Transaction};
+use depaper_database::{Attempt, Database, SetupLock, Snapshot, Transaction};
 
 use crate::Error;
+use crate::replace::{self, Others};
 
 /// The size of one transaction. Small devices have only 1 GB of memory, and a
 /// text can have several megabytes.
@@ -29,10 +30,10 @@ pub struct Portion {
     bytes: usize,
 }
 
-struct Insert {
-    table: &'static str,
-    columns: Vec<&'static str>,
-    rows: Vec<Vec<Value>>,
+pub struct Insert {
+    pub table: &'static str,
+    pub columns: Vec<&'static str>,
+    pub rows: Vec<Vec<Value>>,
 }
 
 impl Portion {
@@ -88,53 +89,104 @@ fn statements(rows: Vec<Vec<Value>>, most: usize) -> impl Iterator<Item = Vec<Ve
     })
 }
 
-/// Writes portions as long as this process is the only one that does it.
+/// Writes portions into the tables of Depaper.
 pub struct Writer<'a> {
     database: &'a Database,
-    lock: SetupLock,
-    attempt: Attempt,
+    way: Way,
+    replace_documents: bool,
+    /// The rows that an import does not touch.
+    pub others: Others,
     /// The number of new rows of each table.
     rows: BTreeMap<&'static str, usize>,
+}
+
+enum Way {
+    /// A takeover: the tables are empty, and each portion is a transaction. This process is the
+    /// only one that does it. After a crash, the next start begins again.
+    Portions { lock: SetupLock, attempt: Attempt },
+    /// An import: all of it or nothing, and over what is there.
+    Together(Box<Transaction>),
 }
 
 impl<'a> Writer<'a> {
     pub fn new(database: &'a Database, lock: SetupLock, attempt: Attempt) -> Self {
         Self {
             database,
-            lock,
-            attempt,
+            way: Way::Portions { lock, attempt },
+            replace_documents: false,
+            others: Others::default(),
             rows: BTreeMap::new(),
         }
     }
 
-    /// Begins a transaction. Until its end, no other attempt can begin.
-    pub async fn begin(&mut self) -> Result<Transaction, Error> {
-        self.lock.check().await?;
-        let mut transaction = self.database.begin().await?;
-        self.attempt.hold(&mut transaction).await?;
-        Ok(transaction)
+    /// For an import. Nobody else sees a row before [`Self::finish`].
+    pub async fn together(
+        database: &'a Database,
+        records: &mut Snapshot,
+        data_only: bool,
+    ) -> Result<Self, Error> {
+        let mut transaction = database.begin().await?;
+        transaction.expect_growing_tables().await?;
+        let others = replace::make_room(records, &mut transaction, data_only).await?;
+        Ok(Self {
+            database,
+            way: Way::Together(Box::new(transaction)),
+            replace_documents: data_only,
+            others,
+            rows: BTreeMap::new(),
+        })
+    }
+
+    /// Does something in the transaction of an import, or in one of its own.
+    pub async fn change<T>(
+        &mut self,
+        work: impl AsyncFnOnce(&mut Transaction, bool) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        match &mut self.way {
+            Way::Together(transaction) => work(transaction, true).await,
+            Way::Portions { lock, attempt } => {
+                lock.check().await?;
+                let mut transaction = self.database.begin().await?;
+                // Until its end, no other attempt can begin.
+                attempt.hold(&mut transaction).await?;
+                let done = work(&mut transaction, false).await?;
+                transaction.commit().await?;
+                Ok(done)
+            }
+        }
     }
 
     pub async fn write(&mut self, portion: Portion) -> Result<(), Error> {
         if portion.inserts.is_empty() {
             return Ok(());
         }
-        let mut transaction = self.begin().await?;
-        for insert in portion.inserts {
+        for insert in &portion.inserts {
             *self.rows.entry(insert.table).or_default() += insert.rows.len();
-            for rows in statements(insert.rows, VALUES / insert.columns.len()) {
-                let mut statement = Query::insert();
-                statement
-                    .into_table(Alias::new(insert.table))
-                    .columns(insert.columns.iter().copied().map(Alias::new));
-                for row in rows {
-                    statement.values_panic(row.into_iter().map(Into::into));
-                }
-                transaction.execute(&statement).await?;
-            }
         }
-        transaction.commit().await?;
-        Ok(())
+        let replace_documents = self.replace_documents;
+        self.change(async |transaction, is_over_others| {
+            for mut insert in portion.inserts {
+                // A concurrent upload can finish after the empty archive check.
+                // Let the primary key reject a collision and roll back the restore.
+                let document =
+                    matches!(insert.table, "depaper_documents" | "depaper_document_files");
+                if is_over_others && (replace_documents || !document) {
+                    replace::replace(transaction, &mut insert).await?;
+                }
+                for rows in statements(insert.rows, VALUES / insert.columns.len()) {
+                    let mut statement = Query::insert();
+                    statement
+                        .into_table(Alias::new(insert.table))
+                        .columns(insert.columns.iter().copied().map(Alias::new));
+                    for row in rows {
+                        statement.values_panic(row.into_iter().map(Into::into));
+                    }
+                    transaction.execute(&statement).await?;
+                }
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// The number of rows of each table, for the log.
@@ -147,11 +199,23 @@ impl<'a> Writer<'a> {
     }
 
     /// Writes the mark "takeover finished".
-    pub async fn finish(mut self) -> Result<(), Error> {
-        self.lock.check().await?;
+    pub async fn finish(self) -> Result<(), Error> {
+        let Way::Portions { mut lock, attempt } = self.way else {
+            unreachable!("an import ends with its transaction")
+        };
+        lock.check().await?;
         let mut connection = self.database.writer().await?;
-        self.attempt.finish(&mut connection).await?;
+        attempt.finish(&mut connection).await?;
         Ok(())
+    }
+
+    /// The transaction of an import, which nobody has ended yet.
+    pub async fn settle(self) -> Result<Transaction, Error> {
+        let Way::Together(mut transaction) = self.way else {
+            unreachable!("a takeover has no transaction for everything")
+        };
+        replace::settle(&mut transaction).await?;
+        Ok(*transaction)
     }
 }
 

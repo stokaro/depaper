@@ -30,8 +30,14 @@ struct Place {
 
 impl Copy<'_, '_> {
     pub async fn documents(&mut self) -> Result<(), Error> {
-        let rows = self.all::<Version>("ORDER BY id").await?;
-        let (documents, places) = arrange(&mut self.known, rows);
+        let mut rows = self.all::<Version>("ORDER BY id").await?;
+        self.find_deleted_alone(&mut rows).await?;
+        let (mut documents, places) = arrange(&mut self.known, rows);
+        for (document, last) in self.last_versions().await? {
+            if let Some(versions) = documents.get_mut(&document) {
+                versions.last_number = versions.last_number.max(last);
+            }
+        }
 
         // The numbers and dates of all documents come first, because the files
         // refer to them.
@@ -211,6 +217,9 @@ impl Copy<'_, '_> {
                 row! {
                     id: bundle.id,
                     slug: bundle.slug,
+                    packing: 0_i64,
+                    file_checksum: Option::<String>::None,
+                    packed_files: Option::<String>::None,
                     file_version: bundle.file_version,
                     created_at: bundle.created,
                     expires_at: bundle.expiration,

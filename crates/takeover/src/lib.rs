@@ -4,13 +4,19 @@
 //! docs/decisions/takeover.md has the rules, and docs/database-tables.md
 //! explains where the data goes.
 
+// The helpers of the tests know this crate by its name.
+#[cfg(test)]
+extern crate self as depaper_takeover;
+
 mod bundles;
 mod check;
 mod copy;
 mod error;
+mod exported;
 mod files;
 mod old;
 mod portion;
+mod replace;
 mod versions;
 mod way_back;
 
@@ -21,9 +27,11 @@ use depaper_database::{
     is_migrated, migrate, register, settle_encryption,
 };
 
+pub use bundles::verify_restored_bundles;
 use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
 use error::{EMPTY_FILE, EMPTY_TABLES, HAS_DATA, IGNORE, TAKE_OVER, reasons};
+pub use exported::{ExportedFile, ExportedVersion, Mistake, Named, Records};
 use portion::Writer;
 pub use way_back::named_files;
 
@@ -61,7 +69,7 @@ pub async fn check(places: &Places) -> Result<(), Error> {
         // Another start of Depaper can take the old data over at this moment.
         let lock = SetupLock::acquire_existing(&places.database).await?;
         let state = State::read(&places.database).await?;
-        match find_archives(places, &state).await {
+        match find_archives(places, &state, false).await {
             // It has begun after the look for its lock.
             Err(Error::InUse { .. }) if lock.is_none() && SetupLock::exists(&places.database) => {}
             Ok(Archives::Old(old)) => return old.check(places).await.map(drop),
@@ -98,6 +106,25 @@ pub struct Prepared {
 /// installation, this takes the data over. The server may accept requests and
 /// start jobs only after it.
 pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prepared, Error> {
+    prepare_archive(places, ptah, version, false).await
+}
+
+/// A records-only import can start with the media files already in place.
+/// The next ordinary start still checks them before it serves any files.
+pub async fn prepare_for_data_only(
+    places: &Places,
+    ptah: &Ptah,
+    version: &str,
+) -> Result<Prepared, Error> {
+    prepare_archive(places, ptah, version, true).await
+}
+
+async fn prepare_archive(
+    places: &Places,
+    ptah: &Ptah,
+    version: &str,
+    data_only: bool,
+) -> Result<Prepared, Error> {
     // Without this folder, a first start would leave an empty archive, and the
     // next one would find the documents.
     if !files::is_directory(&places.media_directory).await? {
@@ -110,7 +137,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prep
     let mut lock = SetupLock::acquire(&places.database).await?;
     let state = State::read(&places.database).await?;
     let mut is_beside_old_data = state.mark == Some(Takeover::Declined);
-    let old = match find_archives(places, &state).await? {
+    let old = match find_archives(places, &state, data_only).await? {
         Archives::Old(old) => Some(old.check(places).await?),
         Archives::Both => {
             tracing::warn!(
@@ -130,8 +157,10 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prep
     let Some(mut old) = old else {
         register(&mut database.writer().await?, version).await?;
         let is_taken_over = state.mark == Some(Takeover::Finished);
-        way_back::look(places, &database, is_taken_over, is_beside_old_data).await?;
-        bundles::check(places, &database, None).await?;
+        if !data_only {
+            way_back::look(places, &database, is_taken_over, is_beside_old_data).await?;
+            bundles::check(places, &database, None).await?;
+        }
         return Ok(Prepared {
             database,
             has_adopted: false,
@@ -148,9 +177,9 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prep
     transaction.commit().await?;
 
     let mut writer = Writer::new(&database, lock, attempt);
-    let mut transaction = writer.begin().await?;
-    transaction.empty_all_tables().await?;
-    transaction.commit().await?;
+    writer
+        .change(async |transaction, _| Ok(transaction.empty_all_tables().await?))
+        .await?;
     // If paperless-ngx runs from now on, the next start sees it.
     let seen = way_back::seen(places, &mut old).await?;
     copy::copy(old, &mut writer).await?;
@@ -177,13 +206,13 @@ enum Archives {
 
 /// Looks at the marks of an earlier start and at the old database. The table in
 /// docs/decisions/takeover.md has all cases.
-async fn find_archives(places: &Places, state: &State) -> Result<Archives, Error> {
+async fn find_archives(places: &Places, state: &State, data_only: bool) -> Result<Archives, Error> {
     match state.mark {
         Some(Takeover::Finished | Takeover::Declined) => Ok(Archives::Own),
         None => {
             wait_until_unused(places).await?;
             let old = OldDatabase::find(places).await?;
-            if old.is_none() && files::has_documents(&places.media_directory).await? {
+            if !data_only && old.is_none() && files::has_documents(&places.media_directory).await? {
                 return Err(Error::DatabaseMissing {
                     place: place(places),
                     media: places.media_directory.clone(),
@@ -203,7 +232,9 @@ async fn find_archives(places: &Places, state: &State) -> Result<Archives, Error
         Some(Takeover::None) => {
             if OldDatabase::find(places).await?.is_none() {
                 // The files are not from Depaper if it never had a document.
-                if state.last_document == 0 && files::has_documents(&places.media_directory).await?
+                if !data_only
+                    && state.last_document == 0
+                    && files::has_documents(&places.media_directory).await?
                 {
                     return Err(Error::EmptyArchive {
                         place: place(places),

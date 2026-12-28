@@ -1,7 +1,7 @@
 //! Tags and everything else that a user gives to documents, saved views and
 //! templates.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use depaper_database::{folded, sort_key};
 
@@ -190,7 +190,7 @@ impl Copy<'_, '_> {
 
     pub async fn saved_views(&mut self) -> Result<(), Error> {
         // The old database allows several views with one name.
-        let mut names: HashMap<(String, Option<i64>), i64> = HashMap::new();
+        let mut names = std::mem::take(&mut self.writer.others.views);
         self.each("ORDER BY id", |known, portion, view: SavedView| {
             known.add("saved_view", view.id);
             let owner = known.reference("user", view.owner_id);

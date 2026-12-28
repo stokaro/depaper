@@ -58,7 +58,7 @@ pub use dates::PrintedDates;
 pub(crate) use dates::day_of;
 pub use folder::{FolderFiles, Known, Leftover, Offered};
 pub(crate) use made::{MAIL, Made, MadeFile, OfMail, values_like};
-pub(crate) use notes::{noted_places, write_unneeded};
+pub(crate) use notes::{ExportNote, OwnFile, delete as delete_note, noted_places, write_unneeded};
 pub use place::FolderFile;
 use place::Place;
 pub use places_by_id::PlacesById;

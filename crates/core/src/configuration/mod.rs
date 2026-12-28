@@ -67,8 +67,16 @@ impl Archive {
     /// Protect keys from a takeover or an older installation. Keep a key
     /// that cannot be opened, so restoring the server key still works.
     pub async fn seal_configuration(&self) -> Result<(), Error> {
-        let seal = self.seal()?;
         let mut transaction = self.database().begin().await?;
+        self.seal_configuration_in(&mut transaction).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    pub(crate) async fn seal_configuration_in(
+        &self,
+        transaction: &mut Connection,
+    ) -> Result<(), Error> {
         let keys = CONFIGURATION
             .iter()
             .filter_map(|(name, form)| (*form == Form::Secret).then_some(*name));
@@ -82,17 +90,16 @@ impl Archive {
         for (name, value) in stored {
             let place = key_place(&name);
             if is_sealed(&value) {
-                if seal.open(&value, &place).is_err() {
+                if self.seal()?.open(&value, &place).is_err() {
                     tracing::warn!(
                         "cannot read {name}. Restore PAPERLESS_SECRET_KEY or enter the API key again"
                     );
                 }
             } else if Form::Secret.shown(&value) != Value::Null {
-                let encrypted = seal.close(&Secret::new(value), &place)?;
-                write(&mut transaction, &name, Some(&encrypted)).await?;
+                let encrypted = self.seal()?.close(&Secret::new(value), &place)?;
+                write(transaction, &name, Some(&encrypted)).await?;
             }
         }
-        transaction.commit().await?;
         Ok(())
     }
 

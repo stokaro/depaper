@@ -7,8 +7,10 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, Database, FromRow};
+use depaper_database::sea_query::{
+    Alias, Expr, ExprTrait, Query, SelectStatement, UpdateStatement,
+};
+use depaper_database::{Connection, Database, FromRow, Transaction};
 use depaper_storage::{Folder, MediaStore, SourceFolder, StoredFile, free_space};
 use tempfile::Builder;
 
@@ -38,14 +40,72 @@ pub(super) async fn check(
     database: &Database,
     mut writer: Option<&mut Writer<'_>>,
 ) -> Result<(), Error> {
+    let query = snapshots();
+    let snapshots: Vec<Snapshot> = database.writer().await?.fetch_all(&query).await?;
+    for snapshot in snapshots {
+        let mut connection = database.writer().await?;
+        let known = members(&mut connection, &snapshot).await?;
+        drop(connection);
+        let update = verify(
+            snapshot,
+            known,
+            &places.media_directory,
+            &places.data_directory,
+        )
+        .await?;
+        if let Some(writer) = writer.as_deref_mut() {
+            writer
+                .change(async |transaction, _| {
+                    transaction.execute(&update).await?;
+                    Ok(())
+                })
+                .await?;
+        } else {
+            let mut transaction = database.begin().await?;
+            transaction.execute(&update).await?;
+            transaction.commit().await?;
+        }
+    }
+    Ok(())
+}
+
+/// Check only the bundles of this export, while the import transaction
+/// still owns the records and their members.
+pub async fn verify_restored_bundles(
+    transaction: &mut Transaction,
+    ids: &[i64],
+    directory: &Path,
+    data: &Path,
+) -> Result<(), Error> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut query = snapshots();
+    query.and_where(
+        transaction
+            .system()
+            .id_in_set(Expr::col(Alias::new("id")), ids),
+    );
+    let snapshots: Vec<Snapshot> = transaction.fetch_all(&query).await?;
+    for snapshot in snapshots {
+        let known = members(transaction, &snapshot).await?;
+        let update = verify(snapshot, known, directory, data).await?;
+        transaction.execute(&update).await?;
+    }
+    Ok(())
+}
+
+fn unverified() -> Expr {
     let col = |name| Expr::col(Alias::new(name));
-    let unverified = || {
-        col("status")
-            .is_in(["ready", "pending", "processing"])
-            .and(col("packing").eq(0))
-            .and(col("file_checksum").is_null())
-    };
-    let query = Query::select()
+
+    col("status")
+        .is_in(["ready", "pending", "processing"])
+        .and(col("packing").eq(0))
+        .and(col("file_checksum").is_null())
+}
+
+fn snapshots() -> SelectStatement {
+    Query::select()
         .columns(
             [
                 "id",
@@ -59,57 +119,54 @@ pub(super) async fn check(
         )
         .from(Alias::new(BUNDLES))
         .and_where(unverified())
-        .take();
-    let snapshots: Vec<Snapshot> = database.writer().await?.fetch_all(&query).await?;
-    for snapshot in snapshots {
-        let id = snapshot.id;
-        let mut connection = database.writer().await?;
-        let known = members(&mut connection, &snapshot).await?;
-        drop(connection);
-        let media = MediaStore::find(&places.media_directory)?;
-        let data = places.data_directory.clone();
-        let path = snapshot.file_path.clone();
-        let status = snapshot.status.clone();
-        let checked = tokio::task::spawn_blocking(move || snapshot.inspect(&media, &data, known))
-            .await
-            .expect("checking an archive does not panic")
-            .map_err(|source| Error::Quarantine { id, source })?;
-        let mut update = Query::update();
+        .take()
+}
+
+async fn verify(
+    snapshot: Snapshot,
+    known: Positions,
+    directory: &Path,
+    data: &Path,
+) -> Result<UpdateStatement, Error> {
+    let col = |name| Expr::col(Alias::new(name));
+    let id = snapshot.id;
+    let media = MediaStore::find(directory)?;
+    let data = data.to_owned();
+    let path = snapshot.file_path.clone();
+    let status = snapshot.status.clone();
+    let checked = tokio::task::spawn_blocking(move || snapshot.inspect(&media, &data, known))
+        .await
+        .expect("checking an archive does not panic")
+        .map_err(|source| Error::Quarantine { id, source })?;
+    let mut update = Query::update();
+    update
+        .table(Alias::new(BUNDLES))
+        .and_where(unverified())
+        .and_where(col("id").eq(id))
+        .and_where(col("status").eq(status))
+        .and_where(match path {
+            Some(path) => col("file_path").eq(path),
+            None => col("file_path").is_null(),
+        });
+    if let Some((verified, files)) = checked {
         update
-            .table(Alias::new(BUNDLES))
-            .and_where(unverified())
-            .and_where(col("id").eq(id))
-            .and_where(col("status").eq(status))
-            .and_where(match path {
-                Some(path) => col("file_path").eq(path),
-                None => col("file_path").is_null(),
-            });
-        if let Some((verified, files)) = checked {
-            update
-                .value(Alias::new("file_checksum"), verified.sha256)
-                .value(
-                    Alias::new("packed_files"),
-                    serde_json::json!(files).to_string(),
-                );
-        } else {
-            update
-                .value(Alias::new("status"), "failed")
-                .value(Alias::new("file_path"), Option::<String>::None)
-                .value(Alias::new("built_at"), Option::<i64>::None)
-                .value(Alias::new("size_bytes"), Option::<i64>::None)
-                .value(Alias::new("last_error"), QUARANTINED);
-            tracing::warn!(
-                "blocked share link bundle {id}: its ZIP was missing or could not be verified against the remaining documents. Review the documents and rebuild the bundle to reopen the address"
+            .value(Alias::new("file_checksum"), verified.sha256)
+            .value(
+                Alias::new("packed_files"),
+                serde_json::json!(files).to_string(),
             );
-        }
-        let mut transaction = match writer.as_deref_mut() {
-            Some(writer) => writer.begin().await?,
-            None => database.begin().await?,
-        };
-        transaction.execute(&update).await?;
-        transaction.commit().await?;
+    } else {
+        update
+            .value(Alias::new("status"), "failed")
+            .value(Alias::new("file_path"), Option::<String>::None)
+            .value(Alias::new("built_at"), Option::<i64>::None)
+            .value(Alias::new("size_bytes"), Option::<i64>::None)
+            .value(Alias::new("last_error"), QUARANTINED);
+        tracing::warn!(
+            "blocked share link bundle {id}: its ZIP was missing or could not be verified against the remaining documents. Review the documents and rebuild the bundle to reopen the address"
+        );
     }
-    Ok(())
+    Ok(update)
 }
 
 // The latest version can have changed since packing. An explicit version

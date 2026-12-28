@@ -101,6 +101,29 @@ impl Connection {
         Ok(())
     }
 
+    /// The same inside of a transaction that has added rows with their numbers, and in a table
+    /// that had rows before. The counter never gets lower.
+    pub async fn keep_counter_above(
+        &mut self,
+        table: &'static str,
+        last: i64,
+    ) -> Result<(), Error> {
+        // SQLite and MariaDB have raised their counters with the first row of a higher number.
+        if let Link::Postgres(held) = &mut self.0
+            && last > 0
+        {
+            sqlx::query(
+                "SELECT setval(name, GREATEST($2, COALESCE(pg_sequence_last_value(name), 0))) \
+                 FROM (SELECT pg_get_serial_sequence($1, 'id')::regclass AS name) AS counter",
+            )
+            .bind(table)
+            .bind(last)
+            .execute(held.raw())
+            .await?;
+        }
+        Ok(())
+    }
+
     /// The next document gets a number above `last`. A document has no counter
     /// of the database, because its first file has the same number.
     pub async fn raise_document_counter(&mut self, last: i64) -> Result<(), Error> {

@@ -6,6 +6,7 @@ mod documents;
 mod labels;
 mod mail;
 mod names;
+mod own;
 mod records;
 mod secrets;
 mod workflows;
@@ -27,6 +28,7 @@ const PROGRESS: Duration = Duration::from_secs(30);
 pub async fn copy(old: OldDatabase, writer: &mut Writer<'_>) -> Result<(), Error> {
     let mut copy = Copy {
         old: old.snapshot,
+        is_own: old.is_own,
         writer,
         known: Known::default(),
         last_message: Instant::now(),
@@ -41,6 +43,7 @@ pub async fn copy(old: OldDatabase, writer: &mut Writer<'_>) -> Result<(), Error
     copy.share_links().await?;
     copy.grants().await?;
     copy.records().await?;
+    copy.own_values().await?;
     copy.counters().await?;
     copy.report();
     Ok(())
@@ -48,6 +51,9 @@ pub async fn copy(old: OldDatabase, writer: &mut Writer<'_>) -> Result<(), Error
 
 struct Copy<'a, 'b> {
     old: Snapshot,
+    /// Whether the records are from an export of Depaper. Then they say more, and the history has
+    /// the form of Depaper already.
+    is_own: bool,
     writer: &'a mut Writer<'b>,
     known: Known,
     last_message: Instant,
@@ -94,18 +100,23 @@ impl Copy<'_, '_> {
     /// New rows get numbers above every number that the old database gave,
     /// also when the row is gone. Otherwise an old link could show a new object.
     async fn counters(&mut self) -> Result<(), Error> {
-        let mut transaction = self.writer.begin().await?;
+        let mut counters = std::mem::take(&mut self.known.last_numbers);
         for (old, new) in COUNTERS {
-            let last = last_number(&mut self.old, old).await?;
-            transaction.raise_counter(new, last).await?;
+            counters.push((new, last_number(&mut self.old, old).await?));
         }
-        for (table, last) in &self.known.last_numbers {
-            transaction.raise_counter(table, *last).await?;
-        }
-        let last = last_number(&mut self.old, "documents_document").await?;
-        transaction.raise_document_counter(last).await?;
-        transaction.commit().await?;
-        Ok(())
+        let last_document = last_number(&mut self.old, "documents_document").await?;
+        self.writer
+            .change(async |transaction, is_over_others| {
+                for (table, last) in counters {
+                    match is_over_others {
+                        true => transaction.keep_counter_above(table, last).await?,
+                        false => transaction.raise_counter(table, last).await?,
+                    }
+                }
+                transaction.raise_document_counter(last_document).await?;
+                Ok(())
+            })
+            .await
     }
 
     fn report(&self) {

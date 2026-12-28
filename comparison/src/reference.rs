@@ -359,9 +359,33 @@ impl Reference {
             files.extend(found.map(|(name, content)| (format!("data/{name}"), content)));
         }
         Ok(Old {
+            import: false,
             files,
             settings,
             names: server.names.clone(),
+            clock: server.clock,
+        })
+    }
+
+    /// Take only the files that the exporter writes. A new installation
+    /// has its own secret key and no access to the old database or media.
+    pub fn export(&self, server: &Server) -> Result<Old> {
+        let code = self
+            .project
+            .run("document_exporter ../export", &BTreeMap::new())?;
+        ensure!(code == 0, "document_exporter failed with exit code {code}");
+        let files = self.project.files("export")?;
+        ensure!(files.contains_key("manifest.json"), "no exported manifest");
+        let mut names = server.names.clone();
+        names.use_export_precision();
+        Ok(Old {
+            import: true,
+            files: files
+                .into_iter()
+                .map(|(name, bytes)| (format!("export/{name}"), bytes))
+                .collect(),
+            settings: vec![("PAPERLESS_SECRET_KEY", Uuid::new_v4().simple().to_string())],
+            names,
             clock: server.clock,
         })
     }

@@ -26,6 +26,25 @@ pub struct Names {
 }
 
 impl Names {
+    /// The reference API gives times down to microseconds. Its v3.6.3
+    /// exporter drops digits after milliseconds. Keep a filter boundary
+    /// on the same record, including the offset of its local time.
+    pub fn use_export_precision(&mut self) {
+        for kind in ["added", "modified", "created", "expiration"] {
+            if let Some(times) = self.kinds.get_mut(kind) {
+                for time in times.values_mut() {
+                    if let Some(dot) = time.find('.') {
+                        let start = dot + 1;
+                        let digits = time[start..].bytes().take_while(u8::is_ascii_digit).count();
+                        if digits > 3 {
+                            time.replace_range(start + 3..start + digits, "");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Gives the value a name of the form `kind.name`.
     pub fn insert(&mut self, name: &str, value: impl Into<String>) -> Result<()> {
         let Some((kind, name)) = name.split_once('.') else {
@@ -180,6 +199,29 @@ mod tests {
         assert_eq!(names.name_of("tag", "7"), "{tag.invoice}");
         assert_eq!(names.name_of("tag", "8"), "{tag.?}");
         assert!(names.fill("{tag.paid}").is_err());
+    }
+
+    #[test]
+    fn limits_after_an_import_use_the_precision_of_the_export() {
+        let mut names = Names::default();
+        let precise = "2026-12-22T18:30:00.123987+05:30";
+        names.insert("added.letter", precise).unwrap();
+        names.insert("created.bill", "2026-12-22").unwrap();
+        names
+            .insert("expiration.bundle", "2026-12-23T09:00:00.092Z")
+            .unwrap();
+        names.insert("content.receipt", precise).unwrap();
+        names.use_export_precision();
+        assert_eq!(
+            names.fill("{added.letter}").unwrap(),
+            "2026-12-22T18:30:00.123+05:30"
+        );
+        assert_eq!(names.fill("{created.bill}").unwrap(), "2026-12-22");
+        assert_eq!(
+            names.fill("{expiration.bundle}").unwrap(),
+            "2026-12-23T09:00:00.092Z"
+        );
+        assert_eq!(names.fill("{content.receipt}").unwrap(), precise);
     }
 
     #[test]
