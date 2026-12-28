@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use depaper_database::{Database, DatabaseSettings, Snapshot, escaped, folded_path};
+use depaper_database::{Database, DatabaseSettings, Snapshot, counted, escaped, folded_path};
 use depaper_storage::{
     Extra, Folder, LOCK_LIMIT, MediaStore, NameRemoved, default_name, extension, thumbnail_name,
 };
@@ -16,6 +16,9 @@ use super::versions::{FILES, MOVES, OldName, Part, REMOVALS, Stored, Version};
 use super::{STEP, blocking};
 use crate::check::OldDatabase;
 use crate::{Error, Places};
+
+/// The notes about the ZIP files that have to go.
+const BUNDLE_FILES: &str = "depaper_unfinished_bundle_files";
 
 /// The names of the folders in a note.
 const FOLDERS: [(&str, Folder); 4] = [
@@ -57,6 +60,17 @@ pub async fn named_files(
         let mut paths = old.rows::<(String,)>(sql);
         while let Some((path,)) = paths.try_next().await? {
             add(folder, &path);
+        }
+    }
+    // Few ask for them, and the other names are in one table.
+    if wanted
+        .iter()
+        .any(|(folder, _)| *folder == Folder::ShareLinkBundles)
+    {
+        let sql = "SELECT CAST(file_path AS TEXT) FROM documents_sharelinkbundle";
+        let mut paths = old.rows::<(String,)>(sql.into());
+        while let Some((path,)) = paths.try_next().await? {
+            add(Folder::ShareLinkBundles, &path);
         }
     }
     let sql = "SELECT CAST(id AS BIGINT), CAST(mime_type AS TEXT), \
@@ -123,6 +137,27 @@ pub async fn waiting_files(database: &DatabaseSettings, media: &Path) -> Result<
         );
     }
     Ok(text)
+}
+
+/// The part of the report about the ZIP files of share links. It has no names, because
+/// a name is the address of its link.
+pub async fn waiting_bundles(database: &DatabaseSettings) -> Result<String, Error> {
+    let mut snapshot = Snapshot::open(database).await?;
+    let mut columns = snapshot.columns().await?.into_iter();
+    if !columns.any(|(table, _)| table == BUNDLE_FILES) {
+        return Ok(String::new());
+    }
+    let sql = format!("SELECT COUNT(*) FROM {BUNDLE_FILES}");
+    let count: Vec<(i64,)> = snapshot.all(sql).await?;
+    Ok(match count.first() {
+        None | Some((0,)) => String::new(),
+        Some((count,)) => format!(
+            "Depaper has removed or replaced {} of share links, but the old database still names \
+             them. Nobody gets them from Depaper anymore, and it deletes them after the old data is \
+             gone.\n",
+            counted(*count, "ZIP file")
+        ),
+    })
 }
 
 /// The part of the report about files with two names.

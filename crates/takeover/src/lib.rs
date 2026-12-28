@@ -4,6 +4,7 @@
 //! docs/decisions/takeover.md has the rules, and docs/database-tables.md
 //! explains where the data goes.
 
+mod bundles;
 mod check;
 mod copy;
 mod error;
@@ -130,6 +131,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prep
         register(&mut database.writer().await?, version).await?;
         let is_taken_over = state.mark == Some(Takeover::Finished);
         way_back::look(places, &database, is_taken_over, is_beside_old_data).await?;
+        bundles::check(places, &database, None).await?;
         return Ok(Prepared {
             database,
             has_adopted: false,
@@ -153,6 +155,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prep
     let seen = way_back::seen(places, &mut old).await?;
     copy::copy(old, &mut writer).await?;
     way_back::note_files(places, &mut writer, &seen).await?;
+    bundles::check(places, &database, Some(&mut writer)).await?;
     writer.finish().await?;
     for news in &places.news {
         tracing::warn!("new with Depaper: {news}");

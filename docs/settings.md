@@ -268,6 +268,7 @@ A mistake in the template does not stop the start. The log names it, and files g
 | `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | Look for damaged and missing files, see [the check of the files](file-check.md) |
 | `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | Learn from the documents which labels new ones need, see [automatic-matching.md](automatic-matching.md) |
 | `PAPERLESS_EMAIL_TASK_CRON` | every ten minutes | [Fetch the mails](mail.md#when-the-mails-come) of all accounts. Without a value, each installation has minutes of its own, so that not all ask the mail providers in the same one |
+| `PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON` | `0 2 * * *` | Delete the [bundles](share-links.md#bundles) whose share links have ended, with their ZIP files |
 
 An expression has five fields: minute, hour, day of the month, month, and day of the week. A field is `*`, a number, a range such as `1-5`, a step such as `*/10`, or a list of these with commas. Months and days of the week also have English names, short or in full, such as `jan`, `january` and `sun`. `0 3 * * mon` is every Monday at 03:00. `disable` turns the job off.
 

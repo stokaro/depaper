@@ -61,6 +61,8 @@ pub struct Settings {
     pub mail_schedule: Option<Schedule>,
     /// When the server looks for damaged and missing files.
     pub sanity_schedule: Schedule,
+    /// When the server removes the bundles whose links have ended.
+    pub bundle_schedule: Schedule,
     pub ocr: Ocr,
     pub import: Import,
     pub dates: Dates,
@@ -373,6 +375,7 @@ impl Settings {
             trash_schedule: values.get_or("PAPERLESS_EMPTY_TRASH_TASK_CRON", "0 1 * * *"),
             mail_schedule: values.get("PAPERLESS_EMAIL_TASK_CRON"),
             sanity_schedule: values.get_or("PAPERLESS_SANITY_TASK_CRON", "30 0 * * sun"),
+            bundle_schedule: values.get_or("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON", "0 2 * * *"),
             search_language: values
                 .get_filled("PAPERLESS_SEARCH_LANGUAGE")
                 .or_else(|| Language::of_text_recognition(&ocr.language)),

@@ -6,6 +6,53 @@ mod common;
 use common::{Installation, Log, sorted};
 use depaper_database::System;
 
+/// A real ZIP, made entirely from synthetic files. The first document has
+/// an older version in the trash. The second is active.
+async fn legacy_zip(old: &Installation, contents: &[&str]) -> std::path::PathBuf {
+    use depaper_archive::{FileToPack, Job, Zip};
+    use std::fs::{self, File};
+    let root = old
+        .places
+        .media_directory
+        .join("documents/share_link_bundles");
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("snapshot.zip");
+    let mut zip = Zip::bundle(File::create(&path).unwrap(), &Job::new()).unwrap();
+    for (number, text) in contents.iter().enumerate() {
+        let input = old.places.data_directory.join("input");
+        fs::write(&input, text).unwrap();
+        zip.add(FileToPack {
+            name: format!("{number}.txt"),
+            plain_name: format!("{number}.txt"),
+            file: File::open(&input).unwrap(),
+            modified: None,
+            size: text.len() as u64,
+        })
+        .unwrap();
+    }
+    let (_, size) = zip.finish().unwrap();
+    old.run_old("UPDATE documents_document SET checksum = 'a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e' WHERE id = 1").await;
+    old.run_old("UPDATE documents_document SET checksum = '79f076abdd19a752db7267bfff2f9022161d120dea919fdaca2ffdfc24ca8c96' WHERE id = 2").await;
+    old.run_old(&format!(
+        "UPDATE documents_sharelinkbundle SET file_path = 'snapshot.zip', size_bytes = {size}"
+    ))
+    .await;
+    path
+}
+
+fn quarantined(old: &Installation) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(&old.places.data_directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("depaper-quarantine-bundle-1-")
+        })
+        .collect()
+}
+
 /// PostgreSQL refuses such numbers in the old database, and SQLite takes them.
 /// MariaDB takes some of them, see `mariadb.rs`.
 #[tokio::test]
@@ -465,13 +512,15 @@ on_every_old_system! {
     }
 
     async fn share_links_keep_their_addresses(old: Installation) {
+        let path = legacy_zip(&old, &["first", "kept"]).await;
+        let before = std::fs::read(&path).unwrap();
         old.start().await.unwrap();
         let new = "id, document_id, slug, file_version, owner_id";
         assert_eq!(
             old.rows(new, "depaper_share_links ORDER BY id").await,
             old.old_rows(new, "documents_sharelink ORDER BY id").await
         );
-        let bundle = "id, slug, file_version, status, size_bytes, last_error, file_path, owner_id";
+        let bundle = "id, slug, file_version, size_bytes, last_error, file_path, owner_id";
         assert_eq!(
             old.rows(bundle, "depaper_share_link_bundles").await,
             old.old_rows(bundle, "documents_sharelinkbundle").await
@@ -480,6 +529,68 @@ on_every_old_system! {
         assert_eq!(old.rows("bundle_id, document_id", documents).await, ["1|1", "1|2"]);
         let expired = old.rows("expires_at", "depaper_share_links ORDER BY id").await;
         assert_eq!(expired, ["-", "1893448800000000", "1577836800000000"]);
+        let table = "depaper_share_link_bundles";
+        assert_eq!(old.rows("status", table).await, ["ready"]);
+        assert_eq!(old.rows("file_checksum", table).await[0].len(), 64);
+        assert_eq!(before, std::fs::read(path).unwrap());
+        assert!(quarantined(&old).is_empty());
+    }
+
+    async fn stale_bytes_stay_private_even_when_the_count_matches(old: Installation) {
+        let path = legacy_zip(&old, &["deleted", "kept"]).await;
+        let before = std::fs::read(&path).unwrap();
+        old.start().await.unwrap().close().await;
+        let table = "depaper_share_link_bundles";
+        assert_eq!(old.rows("slug", table).await, old.old_rows("slug", "documents_sharelinkbundle").await);
+        assert_eq!(old.rows("status, file_path, file_checksum, size_bytes, built_at", table).await, ["failed|-|-|-|-"]);
+        assert!(old.rows("last_error", table).await[0].contains("QuarantinedBundle"));
+        assert_eq!(before, std::fs::read(path).unwrap());
+        // A restart after a crash between keeping the file and committing
+        // the database must reuse the private copy.
+        old.test.run_sql("UPDATE depaper_share_link_bundles SET status = 'ready', file_path = 'snapshot.zip', last_error = NULL;").await;
+        old.start().await.unwrap();
+        let held = quarantined(&old);
+        assert_eq!(held.len(), 1);
+        assert_eq!(before, std::fs::read(&held[0]).unwrap());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&held[0]).unwrap().permissions().mode() & 0o077, 0);
+        }
+    }
+
+    async fn an_upgrade_with_no_members_does_not_publish_a_stale_zip(old: Installation) {
+        legacy_zip(&old, &["kept"]).await;
+        old.start().await.unwrap().close().await;
+        old.test.run_sql("DELETE FROM depaper_share_link_bundle_documents; UPDATE depaper_share_link_bundles SET file_checksum = NULL;").await;
+        old.start().await.unwrap();
+        assert_eq!(old.rows("status, file_path", "depaper_share_link_bundles").await, ["failed|-"]);
+        assert_eq!(quarantined(&old).len(), 1);
+    }
+
+    async fn interrupted_legacy_rebuilds_are_not_publication_orders(old: Installation) {
+        legacy_zip(&old, &["kept"]).await;
+        old.run_old("UPDATE documents_sharelinkbundle SET status = 'processing'").await;
+        old.start().await.unwrap();
+        assert_eq!(old.rows("status, file_path", "depaper_share_link_bundles").await, ["failed|-"]);
+        assert_eq!(quarantined(&old).len(), 1);
+    }
+
+    async fn a_zip_with_an_unknown_member_must_be_rebuilt(old: Installation) {
+        legacy_zip(&old, &["kept"]).await;
+        old.drop_foreign_keys().await;
+        old.run_old("UPDATE documents_sharelinkbundle_documents SET document_id = 999 WHERE document_id = 1").await;
+        old.start().await.unwrap();
+        assert_eq!(old.rows("document_id", "depaper_share_link_bundle_documents").await, ["2"]);
+        assert_eq!(old.rows("status", "depaper_share_link_bundles").await, ["failed"]);
+        assert_eq!(quarantined(&old).len(), 1);
+    }
+
+    async fn a_zip_file_without_anything_from_the_trash_stays(old: Installation) {
+        legacy_zip(&old, &["kept"]).await;
+        old.run_old("DELETE FROM documents_sharelinkbundle_documents WHERE document_id = 1").await;
+        old.start().await.unwrap();
+        assert_eq!(old.rows("status", "depaper_share_link_bundles").await, ["ready"]);
     }
 
     /// The old API takes the number of a version in place of a document. A link

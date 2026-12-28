@@ -16,6 +16,7 @@ mod profile;
 mod saved_views;
 mod search;
 mod second_factor;
+mod share_link_bundles;
 mod share_links;
 mod statistics;
 pub(crate) mod status;
@@ -54,6 +55,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .chain(upload::endpoints())
         .chain(share_links::endpoints())
         .chain(logs::endpoints())
+        .chain(share_link_bundles::endpoints())
         .fold(Api::new(state), Api::endpoint)
         .endpoint(bulk_objects::endpoint())
         .endpoint(statistics::endpoint())

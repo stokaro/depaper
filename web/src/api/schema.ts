@@ -945,6 +945,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/share_link_bundles/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_link_bundles_list"];
+        put?: never;
+        post: operations["share_link_bundles_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/share_link_bundles/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_link_bundles_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["share_link_bundles_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/share_link_bundles/{id}/rebuild/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_link_bundles_rebuild_rebuild_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/share_links/": {
         parameters: {
             query?: never;
@@ -2777,6 +2825,16 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["SavedView"][];
         };
+        PaginatedShareLinkBundleList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["ShareLinkBundle"][];
+        };
         PaginatedShareLinkList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -3920,6 +3978,62 @@ export interface components {
             /** @description The last part of the public address, which is `/share/<slug>` */
             slug: string;
         };
+        ShareLinkBundle: {
+            /** Format: date-time */
+            built_at: string | null;
+            /** @description Only with the parameter `bundle_details`. Only Depaper has it. */
+            bundle_details?: components["schemas"]["ShareLinkDetails"];
+            /** Format: date-time */
+            created: string;
+            /** Format: uint */
+            document_count: number;
+            /**
+             * @description The IDs of the documents, or of the versions that the bundle always has. Those in
+             *     the trash are not in the list.
+             */
+            documents: number[];
+            /**
+             * Format: date-time
+             * @description Null for a link without an end
+             */
+            expiration: string | null;
+            /** @description `archive` or `original` */
+            file_version: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Why there is no ZIP file */
+            last_error: components["schemas"]["ShareLinkBundleError"] | (null);
+            /**
+             * Format: int64
+             * @description Null until the ZIP file is there
+             */
+            size_bytes: number | null;
+            /** @description The last part of the public address, which is `/share/<slug>` */
+            slug: string;
+            /** @description `pending`, `processing`, `ready` or `failed` */
+            status: string;
+        };
+        ShareLinkBundleCreateRequest: {
+            /** @description The IDs of documents, or of versions that the bundle always has */
+            document_ids: number[];
+            /** @description The link ends after these days. Without it, it has no end. */
+            expiration_days?: number | null;
+            /** @enum {string} */
+            file_version?: "archive" | "original";
+        };
+        ShareLinkBundleError: {
+            /** Format: int64 */
+            bundle_id: number | null;
+            /**
+             * @description `FileMissing`, `Interrupted`, `NoDocuments`, `PackingError`, `PermissionDenied`,
+             *     `StorageError`, `StorageFull` or `DatabaseError`. A bundle of an old installation
+             *     can have another one.
+             */
+            exception_type: string | null;
+            /** @description In English */
+            message: string | null;
+            timestamp: string | null;
+        };
         ShareLinkCreateRequest: {
             /** @description The ID of a document, or of a version that the link always sends */
             document: number;
@@ -3939,9 +4053,10 @@ export interface components {
             /** @description Null if the account is gone, or if you may not see it */
             creator: components["schemas"]["ShareLinkCreator"] | (null);
             /**
-             * @description `works`, `expired`, `creator_without_right` or `file_missing`. With the third
-             *     one, the account of the creator is gone or inactive, or it cannot open the
-             *     document anymore.
+             * @description `works`, `expired`, `creator_without_right`, or `file_missing` for one document,
+             *     and `waiting` or `failed` for the ZIP file of a bundle. With
+             *     `creator_without_right`, the account of the creator is gone or inactive, or it
+             *     cannot open a document anymore.
              */
             state: string;
         };
@@ -9694,6 +9809,272 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "text/plain": string;
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_link_bundles_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of created, expiration, status, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Adds `bundle_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it. */
+                bundle_details?: boolean;
+                /** @description The year of the creation */
+                created__year?: number;
+                /** @description The month of the creation */
+                created__month?: number;
+                /** @description The day of the month of the creation */
+                created__day?: number;
+                /** @description After this point in time */
+                created__gt?: string;
+                /** @description At or after this point in time */
+                created__gte?: string;
+                /** @description Before this point in time */
+                created__lt?: string;
+                /** @description At or before this point in time */
+                created__lte?: string;
+                /** @description After this day */
+                created__date__gt?: string;
+                /** @description On or after this day */
+                created__date__gte?: string;
+                /** @description Before this day */
+                created__date__lt?: string;
+                /** @description On or before this day */
+                created__date__lte?: string;
+                /** @description The year of the end */
+                expiration__year?: number;
+                /** @description The month of the end */
+                expiration__month?: number;
+                /** @description The day of the month of the end */
+                expiration__day?: number;
+                /** @description After this point in time */
+                expiration__gt?: string;
+                /** @description At or after this point in time */
+                expiration__gte?: string;
+                /** @description Before this point in time */
+                expiration__lt?: string;
+                /** @description At or before this point in time */
+                expiration__lte?: string;
+                /** @description After this day */
+                expiration__date__gt?: string;
+                /** @description On or after this day */
+                expiration__date__gte?: string;
+                /** @description Before this day */
+                expiration__date__lt?: string;
+                /** @description On or before this day */
+                expiration__date__lte?: string;
+                /** @description What the server has done for the ZIP file */
+                status?: ("failed" | "pending" | "processing" | "ready")[];
+                /** @description Bundles with one of these documents, with commas */
+                documents?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedShareLinkBundleList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_link_bundles_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ShareLinkBundleCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ShareLinkBundleCreateRequest"];
+                "multipart/form-data": components["schemas"]["ShareLinkBundleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkBundle"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_link_bundles_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Adds `bundle_details`: who made the link, whether it works now, and whether you may delete it. Only Depaper has it. */
+                bundle_details?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkBundle"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_link_bundles_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_link_bundles_rebuild_rebuild_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NothingRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["NothingRequest"];
+                "multipart/form-data": components["schemas"]["NothingRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLinkBundle"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description The request has no success */

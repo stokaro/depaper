@@ -44,8 +44,9 @@ The last column has the main issues that build on the table.
 | `depaper_history_entries` | Who changed what, see [documents.md](documents.md#history) | #89 |
 | `depaper_search_stamps` | The state of each changed document for the search index, see [search.md](search.md#how-the-index-follows-the-database) | #48 |
 | `depaper_share_links` | Public links to one document, see [share-links.md](share-links.md) | #96 |
-| `depaper_share_link_bundles` | Public links to a ZIP file with several documents | #188 |
+| `depaper_share_link_bundles` | Public links with the checksum and version IDs of the ZIP snapshot, see [share-links.md](share-links.md#bundles) | #188 |
 | `depaper_share_link_bundle_documents` | Documents of a bundle | #188 |
+| `depaper_unfinished_bundle_files` | ZIP files in the media folder that have to go | #188 |
 | `depaper_saved_views` | Filters of the document list with a name, see [saved-views.md](saved-views.md) | #101 |
 | `depaper_saved_view_rules` | The filter rules of a saved view | #102 |
 | `depaper_ocr_templates` | Templates that read zones of a page | #201 |
@@ -114,7 +115,7 @@ So the table has only files that wait, and those that failed or could not be del
 
 The price is space: the column is as large as the text itself.
 
-**A link, a bundle or a note can name one version.** The old API accepts the number of a version in place of a document. Such a link sends exactly this file, also when newer ones exist, and the user who made it meant this file. So these tables have a `file_id`. Without a value, a link or a bundle has the newest version (#96, #188). While the version is in the trash, its link is not valid and its note is hidden. When the version is deleted for good, the database deletes both.
+**A link, a bundle or a note can name one version.** The old API accepts the number of a version in place of a document. Such a link sends exactly this file, also when newer ones exist, and the user who made it meant this file. So these tables have a `file_id`. Without a value, a link points to the newest version. A bundle takes that version at packing time (#96, #188). While the version is in the trash, its link is not valid and its note is hidden. When the version is deleted for good, the database deletes both.
 
 **Rights are in two tables for all kinds of objects.** One rule, in one place, decides about documents, tags, mail accounts and all others, so there is one form of the condition to test. `object_kind` says which table `object_id` belongs to. The database cannot check this reference: who deletes an object also deletes its grants in the same transaction.
 

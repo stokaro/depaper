@@ -208,7 +208,11 @@ impl<'a> Copier<'a> {
             .document
             .is_some_and(|id| self.last.damaged.contains(&(id, part(file.folder).into())));
         let compares = file.checksum.is_some() && (self.compares || was_damaged);
-        let believed = !compares && self.last.known.has(&file.name, &file.owner);
+        // A new ZIP keeps the name and ID of its predecessor. Even its size
+        // and time may be the same, so compare the actual content.
+        let believed = file.folder != Folder::ShareLinkBundles
+            && !compares
+            && self.last.known.has(&file.name, &file.owner);
         let (mut other, mut reason) = (None, None);
         let mut paths: Vec<String> = file.path.iter().cloned().collect();
         let mut tried = HashSet::new();
@@ -271,6 +275,7 @@ impl<'a> Copier<'a> {
     ) -> Result<(), Error> {
         let (title, shown) = (file.title(), file.shown(self.media));
         let reason = match &reason {
+            None if other.is_some() => "the checksum does not match".into(),
             // Whoever knows the name of a bundle can open its link.
             Some(_) if file.folder == Folder::ShareLinkBundles => "nobody can read it".into(),
             Some(error) => reasons(error),
@@ -278,7 +283,12 @@ impl<'a> Copier<'a> {
         };
         if !file.is_needed() {
             tracing::warn!("{title} is not in the export: {reason}");
-            if !self.last.known.has(&file.name, &file.owner) {
+            let keeps = if file.folder == Folder::ShareLinkBundles {
+                self.good_copy(&file).await?.is_some()
+            } else {
+                self.last.known.has(&file.name, &file.owner)
+            };
+            if !keeps {
                 self.foreign.push(file.name.clone());
             }
             return Ok(());

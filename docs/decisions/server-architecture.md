@@ -61,7 +61,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
 | `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |
 | `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started |
-| `depaper-archive` | Writes ZIP files with names that each system can use, for bulk downloads. It knows no documents and no permissions | bulk downloads (#95) use it. ZIP exports (#534) and share link bundles (#188) are planned |
+| `depaper-archive` | Writes ZIP files with names that each system can use, for bulk downloads and share link bundles. It knows no documents and no permissions | bulk downloads (#95) and share link bundles (#188) use it. ZIP exports (#534) are planned |
 
 A crate is added when it has content. The dependencies go one way: `depaper-http` and the commands call `depaper-core`, and `depaper-core` calls the database, the queue and the storage.
 
@@ -114,6 +114,7 @@ The module is the crate `depaper-child`. A program that is about to start cannot
 - The file is kept then. The reason in the record says that the server ended three times during this import, and names the place of the file. The user sees the record in the list of tasks like every other failed import. A file from an upload or a mail stays in the storage area for imports, and Depaper does not delete it. A file in the consumption folder stays there, and the watcher does not import it again at the next start, only when its content changes or when it is put into the folder again (#106).
 - While an import has its second or third attempt, no other import runs. Otherwise a file that ends the server would use up the attempts of the files beside it.
 - The step that creates the document and the status `success` of the record are one transaction. So an interrupted record never has a document, and the repeated import does not create a second one.
+- A new reading of a document and the ZIP file of a [bundle](../share-links.md#bundles) are repeated in the same way, because a user waits for the result, and a second try does no harm.
 - Other kinds of work are not repeated by themselves. Scheduled work runs again at its next time, and a user starts a bulk change again.
 - Work in the status `pending` did not begin. It keeps its record and waits for a worker.
 

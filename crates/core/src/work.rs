@@ -1,9 +1,11 @@
 //! What the queue does for users: the imports, the changes of many documents, the
-//! changes of the pages of PDF files, and new readings of documents.
+//! changes of the pages of PDF files, new readings of documents, and the ZIP files of
+//! share links.
 
 use depaper_database::Connection;
 use depaper_tasks::{Cause, Failure, Kind, Outcome, Running, Task, Unfinished, Waiting, Work};
 
+use crate::bundle::packing;
 use crate::document::bulk_task;
 use crate::pages::{self, Assignment};
 use crate::{Imports, Renewals, renewal, trash};
@@ -23,6 +25,7 @@ impl Works {
             Kind::BulkDelete,
             Kind::BulkRestore,
             Kind::ReprocessDocument,
+            Kind::BuildShareLink,
         ];
         let kinds = kinds.chain(others).collect();
         let renewals = Renewals::new(imports.clone());
@@ -48,6 +51,7 @@ impl Work for Works {
             Kind::BulkDelete => Ok(bulk_task::run(self.imports.archive(), &task).await?),
             Kind::BulkRestore => Ok(trash::task::run(self.imports.archive(), &task).await?),
             Kind::ReprocessDocument => renewal::run(&self.renewals, task).await,
+            Kind::BuildShareLink => packing::run(&self.imports, task).await,
             _ => self.imports.run(task).await,
         }
     }
@@ -65,6 +69,7 @@ impl Work for Works {
             Kind::BulkDelete => bulk_task::explain(task, cause),
             Kind::BulkRestore => trash::task::explain(task, cause),
             Kind::ReprocessDocument => renewal::explain(task, cause),
+            Kind::BuildShareLink => packing::explain(task, cause),
             _ => self.imports.explain(task, cause),
         }
     }
@@ -82,6 +87,7 @@ impl Work for Works {
                 None => bulk_task::failed(connection, task, words).await,
             },
             Kind::BulkDelete => bulk_task::failed(connection, task, words).await,
+            Kind::BuildShareLink => packing::failed(connection, task, words).await,
             // Nobody waits for the end of a single reading.
             Kind::BulkRestore | Kind::ReprocessDocument => Ok(()),
             _ => {
@@ -99,7 +105,9 @@ impl Work for Works {
         task: &Task,
     ) -> Result<bool, depaper_database::Error> {
         match task.kind {
-            Kind::BulkUpdate | Kind::BulkDelete | Kind::BulkRestore => Ok(true),
+            Kind::BulkUpdate | Kind::BulkDelete | Kind::BulkRestore | Kind::BuildShareLink => {
+                Ok(true)
+            }
             Kind::ReprocessDocument => Ok(renewal::counts(task)),
             _ => self.imports.counts(connection, task).await,
         }

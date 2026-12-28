@@ -25,11 +25,11 @@ use crate::object::{existing, one, plain, read, repeated, sort, visible};
 use crate::random::random_word;
 use crate::{
     Access, Action, Actor, Archive, Column, Error, Filter, Found, Kind, Object, Offsets, Order,
-    Problems, Reading, Right, now,
+    PackedFile, Problems, Reading, Right, now,
 };
 
 /// The characters of an address, which nobody can guess.
-const SLUG_LENGTH: usize = 50;
+pub(crate) const SLUG_LENGTH: usize = 50;
 
 const LINKS: &str = "depaper_share_links";
 
@@ -43,7 +43,7 @@ pub enum LinkedFile {
 }
 
 impl LinkedFile {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Archive => "archive",
             Self::Original => "original",
@@ -106,12 +106,22 @@ pub enum LinkState {
     /// document anymore. The link works again when this changes.
     CreatorWithoutRight,
     FileMissing,
+    /// The ZIP file of a bundle is not ready yet.
+    Waiting,
+    /// There is no ZIP file for this bundle.
+    Failed,
 }
 
 /// What is behind an address that a visitor opens.
 #[derive(Debug)]
 pub enum Visited {
     File(Box<SharedFile>),
+    /// The ZIP file of a bundle.
+    Packed(PackedFile),
+    /// The bundle has no ZIP file yet.
+    NotReady,
+    /// The creator or an administrator can order a new ZIP file.
+    Failed,
     Expired,
     /// There is no such link, or it does not work now. A visitor does not learn
     /// the difference.
@@ -178,7 +188,7 @@ pub enum LinkTime {
 }
 
 impl LinkTime {
-    fn column(self) -> &'static str {
+    pub(crate) fn column(self) -> &'static str {
         match self {
             Self::Creation => "created_at",
             Self::End => "expires_at",
@@ -266,7 +276,8 @@ impl Object for ShareLink {
         let rows = links.iter().map(|link| &link.link);
         let creators = Creators::read(connection, rows.clone()).await?;
         let missing = without_file(connection, rows).await?;
-        let names = names(connection, reading.actor, links).await?;
+        let creators_of_links = links.iter().filter_map(|link| link.link.owner_id);
+        let names = names_of(connection, reading.actor, creators_of_links).await?;
         for link in links {
             let state = match &link.link {
                 row if row.has_ended() => LinkState::Expired,
@@ -370,13 +381,12 @@ async fn without_file(
 
 /// The names of the creators that the reader may see, as for the authors of
 /// notes.
-async fn names(
+pub(crate) async fn names_of(
     connection: &mut Connection,
     reader: &Actor,
-    links: &[ShareLink],
+    creators: impl Iterator<Item = i64>,
 ) -> Result<BTreeMap<i64, String>, Error> {
     let sees_users = reader.may(Right::To(Action::View, Kind::User));
-    let creators = links.iter().filter_map(|link| link.link.owner_id);
     let creators = creators.filter(|id| sees_users || reader.user_id() == Some(*id));
     let creators: Vec<_> = BTreeSet::from_iter(creators).into_iter().collect();
     let names = Query::select()
@@ -533,7 +543,7 @@ impl Archive {
             .and_where(column(LINKS, "slug").eq(slug))
             .take();
         let Some(link) = connection.fetch_optional::<Link>(&link).await? else {
-            return Ok(Visited::Nothing);
+            return self.visit_bundle(&mut connection, slug).await;
         };
         if link.has_ended() {
             return Ok(Visited::Expired);
@@ -559,8 +569,8 @@ impl Archive {
         })))
     }
 
-    /// How many links do not work because of their creators, and how many have
-    /// not ended.
+    /// Count unexpired single-document links and those blocked by creator permissions.
+    /// A ready ZIP stays available independently of its creator's current permissions.
     pub async fn stopped_share_links(&self) -> Result<(usize, usize), Error> {
         let mut connection = self.database().connection().await?;
         let end = || column(LINKS, "expires_at");

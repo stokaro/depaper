@@ -74,7 +74,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_REMOTE_OCR_ENDPOINT` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_REMOTE_OCR_ENGINE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_REMOTE_OCR_MODE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON` | Planned in [#188](https://github.com/stokaro/depaper/issues/188). |
 | `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SOCIALACCOUNT_PROVIDERS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |

@@ -41,7 +41,7 @@ The command also compares the number of objects. It asks both servers for every 
 
 This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example OCR templates today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
 
-A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because Depaper has no endpoint for bundles of share links yet. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
+A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because they need a task or a file of the old installation. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
 
 ## Add a case
 

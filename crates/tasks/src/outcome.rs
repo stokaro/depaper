@@ -78,6 +78,12 @@ impl Failure {
         self.with("error_message", complete)
     }
 
+    /// The name for programs.
+    pub fn error_type(&self) -> &str {
+        let name = self.0.fields.get("error_type").and_then(Value::as_str);
+        name.unwrap_or_default()
+    }
+
     pub fn message(&self) -> &str {
         let message = self.0.fields.get("error_message").and_then(Value::as_str);
         message.unwrap_or_default()

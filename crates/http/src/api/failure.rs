@@ -149,6 +149,10 @@ fn add(fields: &mut BTreeMap<String, Texts>, problem: Problem) {
         ("error", _) => {
             fields.insert(field, Texts::One(message));
         }
+        // A bundle has one text for an unknown document, and lists for the rest.
+        ("document_ids", None) if matches!(message, Text::MissingObject { .. }) => {
+            fields.insert(field, Texts::One(message));
+        }
         ("extra_data", _) => fields.entry("error".into()).or_default().push(message),
         (_, None) => fields.entry(field).or_default().push(message),
         (_, Some((position, name))) => {

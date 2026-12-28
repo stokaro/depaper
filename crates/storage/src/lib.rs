@@ -80,6 +80,7 @@
 
 mod apart;
 mod checksum;
+mod draft;
 mod error;
 mod export;
 mod identity;
@@ -101,6 +102,7 @@ mod write;
 
 pub use apart::{Apart, NotApart, OwnFolder, is_look_name, try_to_write};
 pub use checksum::StoredFile;
+pub use draft::Draft;
 pub use error::{Error, Refusal};
 pub use export::{Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Seen, is_same_time};
 pub use identity::Identity;

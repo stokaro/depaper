@@ -1992,6 +1992,7 @@ name = "depaper"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "arcforge-sdk",
  "axum",
  "base64 0.22.1",
  "clap",
@@ -2041,6 +2042,7 @@ version = "0.0.0"
 dependencies = [
  "arcforge-sdk",
  "depaper-database",
+ "sha2 0.11.3",
  "tempfile",
 ]
 
@@ -2120,6 +2122,7 @@ version = "0.0.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
+ "depaper-archive",
  "depaper-database",
  "depaper-dates",
  "depaper-file-names",
@@ -2390,6 +2393,7 @@ dependencies = [
 name = "depaper-takeover"
 version = "0.0.0"
 dependencies = [
+ "depaper-archive",
  "depaper-database",
  "depaper-matching",
  "depaper-storage",

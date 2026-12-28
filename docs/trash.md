@@ -30,7 +30,7 @@ Who does not need the trash can hide it from the navigation, in the settings und
 | `POST /api/trash/` with `{"action": "empty", "documents": [15]}` | removes them **for good**. Nobody can undo this. |
 | `POST /api/trash/` with `{"action": "empty"}` | removes everything that the user sees in the trash |
 
-- A document in the trash is missing in lists, searches and counts, and its [share links](share-links.md) do not work. It keeps its number, its tags, notes, values and files, and it still counts as a [duplicate](imports.md#the-same-file-again).
+- A document in the trash is missing in lists, searches and counts, and its [single-document links](share-links.md) stop working. A finished [bundle](share-links.md#bundles) stays downloadable with its original contents until you delete or rebuild the bundle or remove the document for good. It keeps its number, its tags, notes, values and files, and it still counts as a [duplicate](imports.md#the-same-file-again).
 - After a restore, everything is as before, also the time of the last change. If the file of a document is lost or somebody has replaced it, the document comes back too, and shows what each document with a lost file shows.
 - A version that was deleted alone is an entry of its own. It goes back to its document. While the document is in the trash too, the version has no entry, and cannot be restored alone. When the document comes back, such a version stays in the trash.
 - For the synchronous restore and empty requests, with one wrong ID in the list, or one that is there twice, nothing happens at all. An empty list of documents changes nothing.
@@ -62,7 +62,7 @@ These stay:
 - What the database has not cleaned up yet. SQLite writes zeros over deleted rows, and the file beside the database (`-wal`) can have the old pages until SQLite writes over them. PostgreSQL and MariaDB keep deleted rows until their own clean-up (`VACUUM` and purge) comes by, and the blocks on the disk longer than that.
 - Backups and [exports](export.md). Nobody can remove a document from them but you. The next export with `-d` leaves it out.
 
-If the document is a part of a bundle of documents with a link, the bundle has to be packed again before somebody gets it ([#188](https://github.com/stokaro/depaper/issues/188)).
+Permanent removal blocks downloads of affected [bundles](share-links.md#bundles) in the same transaction. The server packs the remaining documents again. Failed bundles stay blocked until an explicit rebuild.
 
 ## Settings
 

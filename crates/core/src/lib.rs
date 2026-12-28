@@ -12,6 +12,7 @@ mod actor;
 mod administrator;
 mod archive;
 mod automatic;
+mod bundle;
 mod configuration;
 mod correspondent;
 mod custom_field;
@@ -72,6 +73,7 @@ pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use automatic::{AutomaticMatching, Trained, Training};
+pub use bundle::{BundleInput, BundleStatus, PackedFile, ShareLinkBundle};
 pub use configuration::{
     CONFIGURATION, ConfigurationInput, ConfigurationSnapshot, Form, InUse, NewLogo, ValueSource,
     has_effect, rejects_all_options, variable,

@@ -33,7 +33,7 @@ const FOR_EVERYBODY: [&str; 7] = [
 
 /// Resources whose objects only the user who made them and superusers see. No grant
 /// changes that.
-const ONLY_FOR_THE_CREATOR: [&str; 1] = ["/api/share_links/"];
+const ONLY_FOR_THE_CREATOR: [&str; 2] = ["/api/share_link_bundles/", "/api/share_links/"];
 
 /// Lists without objects. Nobody owns a log, and only staff sees one.
 const NO_OBJECTS: [&str; 1] = ["/api/logs/"];

@@ -588,6 +588,12 @@ download-failed = The server could not prepare the ZIP file. Its log has the rea
 missing-files = The server could not read these files, so they are not in this ZIP file. Its log has the reasons.
 # $name is the name that the file would have in the ZIP file.
 missing-file = Document { $document }: { $name }
+# Somebody makes a share link to several documents. The server packs them into one ZIP file.
+document-twice = The document { $id } is in the list twice.
+bundle-in-work = The server packs these documents at the moment. Wait until it has finished.
+# For somebody without an account who opens such a link.
+shared-file-not-ready = The server still packs the files of this share link. Try again in a few minutes.
+no-shared-file = The files of this share link are not there at the moment. Ask the sender for a new link.
 # A browser asked for a part of a file, and the part begins after its end.
 file-part-outside =
     { $bytes ->

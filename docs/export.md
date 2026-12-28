@@ -90,6 +90,8 @@ By default, a document has the name `<date> <correspondent> <title>` with the en
 - If two documents have the same name, the second one gets `_01`. This is also so if only the case is different, because `Rent.pdf` and `rent.pdf` are one file on many disks.
 - Files of share links for several documents are in `share_link_bundles`, and the logo is in `logo`.
 
+The export keeps each ZIP file until it finishes copying the snapshot, even if somebody removes the link in the meantime. The server uses a packing number, a checksum and a list of files awaiting removal to manage these ZIP files. Those details stay in the database.
+
 A name can change when documents come and go. `manifest.json` says which file belongs to which document.
 
 ## What is not in it
@@ -162,6 +164,7 @@ A test compares each field of an old installation with the export after the take
 | --- | --- |
 | `auth.user` | The accounts `consumer` and `AnonymousUser` are there if an old installation had them, see `is_internal` above. |
 | `documents.document` of a later version | `modified` is the time when the version was added. `correspondent`, `document_type`, `storage_path`, `archive_serial_number` and `tags` are empty, because they belong to the document. |
+| `documents.sharelinkbundle` | A ZIP that failed verification during takeover has status `failed` and an error. It has no exported file, file path, size or build time. The private quarantine copy stays outside the export. |
 | Trash fields | `transaction_id` is made from the ID of the document, or of the version that was deleted alone. So it is the same in each export. `restored_at` is always null. Notes, field values and share links have the time of their document. |
 | `documents.customfieldinstance`, `documents.documentbarcode`, `documents.savedviewfilterrule`, `mfa.authenticator`, `guardian.*`, `auth.permission`, `contenttypes.contenttype` | Depaper has no IDs for them. They have a new number in each export. |
 | `documents.uisettings` | The ID is the one of the user. |
