@@ -72,16 +72,6 @@ export async function findDocument(queries: QueryClient, { params, request }: Lo
   }
 }
 
-/** An older address of a saved view, for example `/documents?view=5`. */
-export function leadToView({ request }: LoaderFunctionArgs) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get('view');
-  if (id === null) return null;
-  searchParams.delete('view');
-  const rest = searchParams.toString();
-  return replace(`/view/${encodeURIComponent(id)}${rest && `?${rest}`}`);
-}
-
 /** Nobody can tell a deleted view from one that is not shared with the user. */
 export async function findView(queries: QueryClient, { params }: LoaderFunctionArgs) {
   const id = wholeNumber(params.id);
