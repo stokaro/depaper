@@ -1,0 +1,109 @@
+# Requests observed with installed client releases. Use the shared comparison
+# archive here. The saved_views/order cases check name sorting (#15).
+# Check pagination here and the actual names in trials/clients on an empty archive.
+
+- case: pypaperless 6.0.4 imports and updates a document
+  version: 10
+  steps:
+    - {request: "GET /api/documents/?page=1&page_size=150", only: [count, next, previous]}
+    - {request: "GET /api/saved_views/?page=1&page_size=150", only: [count, next, previous]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: sample.pdf, from: text-base-fonts.pdf}, title: Greenhouse service}
+      name: {task.upload: $}
+    - request: GET /api/tasks/?task_id={task.upload}
+      until: {"results[0].status": [success, failure]}
+      name: {document.upload: "results[0].related_document_ids[0]"}
+      only: ["results[].status", "results[].related_document_ids"]
+    - {request: "GET /api/documents/?page=1&page_size=150", only: [count, next, previous]}
+    - GET /api/documents/{document.upload}/download/?original=true
+    - request: "GET /api/documents/?query=Marlowe&page=1&page_size=150"
+      # The comparison archive already contains a matching rental contract.
+      until: {count: [2]}
+      only: [count, "results[].id", "results[].title"]
+    - {request: "PATCH /api/documents/{document.upload}/", json: {title: Greenhouse inspection}, only: [title]}
+    - {request: "GET /api/documents/{document.upload}/", only: [title, original_file_name]}
+    - {request: "POST /api/documents/{document.upload}/notes/", json: {note: Pump checked, document: "{document.upload}"}, name: {note.check: "[0].id"}}
+    - GET /api/documents/{document.upload}/notes/
+    - {request: POST /api/custom_fields/, json: {name: Building, data_type: string, extra_data: null}, name: custom_field.building}
+    - GET /api/custom_fields/{custom_field.building}/
+    - request: PATCH /api/documents/{document.upload}/
+      json: {custom_fields: [{field: "{custom_field.building}", value: Orchard}]}
+      only: [custom_fields]
+    - {request: "GET /api/documents/{document.upload}/", only: [title, custom_fields]}
+    - DELETE /api/documents/{document.upload}/
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+    - DELETE /api/custom_fields/{custom_field.building}/
+
+- case: paperless-ngx-mcp 3.6.1 polls for an upload and reads its fields
+  version: 10
+  steps:
+    - {request: GET /api/documents/, headers: {Accept: application/json}, only: [count, next, previous]}
+    - {request: GET /api/saved_views/, headers: {Accept: application/json}, only: [count]}
+    - request: POST /api/documents/post_document/
+      headers: {Accept: "application/json, text/plain, */*"}
+      multipart: {document: {file: sample.pdf, from: text-base-fonts.pdf}, title: Greenhouse service}
+      name: {task.upload: $}
+    - request: GET /api/tasks/?task_id={task.upload}
+      headers: {Accept: application/json}
+      until: {"results[0].status": [success, failure]}
+      name: {document.upload: "results[0].related_document_ids[0]"}
+      only: ["results[].status", "results[].related_document_ids"]
+    - {request: GET /api/documents/, headers: {Accept: application/json}, only: [count, next, previous]}
+    - request: GET /api/documents/?query=Marlowe
+      headers: {Accept: application/json}
+      until: {count: [2]}
+      only: [count, "results[].id", "results[].title"]
+    - {request: "GET /api/documents/{document.upload}/download/?original=true", headers: {Accept: "*/*"}}
+    - {request: "POST /api/documents/{document.upload}/notes/", headers: {Accept: application/json}, json: {note: Pump checked}, name: {note.check: "[0].id"}}
+    - {request: "GET /api/documents/{document.upload}/notes/", headers: {Accept: application/json}}
+    # The client omits the filter_rules key when given an empty list.
+    - request: POST /api/saved_views/
+      headers: {Accept: application/json}
+      json: {name: Greenhouse, sort_field: added, sort_reverse: true}
+    - request: POST /api/saved_views/
+      headers: {Accept: application/json}
+      json: {name: Greenhouse, sort_field: added, sort_reverse: true, filter_rules: [{rule_type: 20, value: Marlowe}]}
+      name: saved_view.house
+      only: [name, sort_field, sort_reverse, filter_rules]
+    - {request: GET /api/saved_views/, headers: {Accept: application/json}, only: [count, next, previous]}
+    - request: POST /api/custom_fields/
+      headers: {Accept: application/json}
+      json: {name: Building, data_type: string}
+      name: custom_field.building
+    - request: PATCH /api/documents/{document.upload}/
+      headers: {Accept: application/json}
+      json: {title: Greenhouse inspection, custom_fields: [{field: "{custom_field.building}", value: Orchard}]}
+      only: [title, custom_fields]
+    - {request: GET /api/custom_fields/?page_size=10000, headers: {Accept: application/json}, only: [count, next, previous]}
+    - {request: "GET /api/documents/{document.upload}/?fields=id,title,custom_fields", headers: {Accept: application/json}}
+    - DELETE /api/saved_views/{saved_view.house}/
+    - DELETE /api/documents/{document.upload}/
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+    - DELETE /api/custom_fields/{custom_field.building}/
+
+- case: paperless-cli 2.1.4 checks the task list and renames an upload
+  version: 10
+  steps:
+    - {request: "GET /api/documents/?ordering=-created&page_size=25&page=1", headers: {Accept: application/json}, only: [count, next, previous]}
+    - request: POST /api/documents/post_document/
+      headers: {Accept: application/json}
+      multipart: {document: {file: sample.pdf, from: text-base-fonts.pdf}, title: Greenhouse service}
+      name: {task.upload: $}
+    - request: GET /api/tasks/?page_size=100
+      headers: {Accept: application/json}
+      until: {"results[0].status": [success, failure]}
+      name: {document.upload: "results[0].related_document_ids[0]"}
+      only: ["results[0].status", "results[0].task_id", "results[0].related_document_ids"]
+    - {request: "GET /api/documents/?ordering=-created&page_size=25&page=1", headers: {Accept: application/json}, only: [count, next, previous]}
+    - request: "GET /api/documents/?query=Marlowe&ordering=-created&page_size=25&page=1"
+      headers: {Accept: application/json}
+      until: {count: [2]}
+      only: [count, "results[].id", "results[].title"]
+    - {request: "GET /api/documents/{document.upload}/download/?original=true", headers: {Accept: application/json}}
+    - request: PATCH /api/documents/{document.upload}/
+      headers: {Accept: application/json}
+      json: {title: Greenhouse inspection}
+      only: [title]
+    - {request: "GET /api/documents/{document.upload}/", headers: {Accept: application/json}, only: [title, original_file_name]}
+    - DELETE /api/documents/{document.upload}/
+    - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
