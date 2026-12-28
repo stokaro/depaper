@@ -1019,6 +1019,7 @@ tables:
       # The new document and the existing one. They can be gone.
       document_id: { type: BIGINT }
       duplicate_of_id: { type: BIGINT }
+      duplicate_file_id: { type: BIGINT }
       is_acknowledged: { type: BOOLEAN, not_null: true }
       owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
     indexes:

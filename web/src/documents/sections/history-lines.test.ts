@@ -35,6 +35,9 @@ const read = (changes: Record<string, unknown>, known: Partial<Names> = {}, code
   );
 };
 
+/** More than any other line shows. */
+const manyAddresses = Array.from({ length: 50 }, (_, index) => `reader-${index}@example.org`).join(', ');
+
 describe('a change in the history', () => {
   it.each<[string, Record<string, unknown>, string[]]>([
     ['a text', { title: ['Letter', 'Invoice'] }, ['Title: Invoice (Letter)']],
@@ -86,6 +89,11 @@ describe('a change in the history', () => {
     ],
     ['a new note', { 'Note Added': ['None', 4] }, ['Note added']],
     ['a deleted note', { 'Note Deleted': [4, 'None'] }, ['Note deleted']],
+    [
+      'a mail with the document',
+      { 'Email Sent': ['None', manyAddresses] },
+      [`Sent by e-mail to: ${manyAddresses}`],
+    ],
     ['a new share link', { 'Share Link Added': ['None', 4] }, ['Share link created']],
     ['a deleted share link', { 'Share Link Deleted': [4, 'None'] }, ['Share link deleted']],
     ['a new version', { 'Version Added': ['None', 7] }, ['Version added: signed']],

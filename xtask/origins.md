@@ -23,6 +23,7 @@ These are in `READ`.
 | `libc` 0.2.191 | `src/unix/linux_like/mod.rs:1727` | How the numbers of `ioctl` calls are made. That is the interface of Linux. |
 | `portable-atomic` 1.15.0, in the small programs only | `src/imp/interrupt/mod.rs:43` | No origin. The sentence compares the behavior with the one of Linux. |
 | `arcforge-core` 0.2.0-dev | `src/archive/wim/codec/lzms/` | LZMS is a port of `wimlib`, which is under the LGPL. Its author permitted the use under the MIT License on 2026-11-13. `THIRD_PARTY_NOTICES.md` there has it. |
+| `arcforge-core` 0.4.0-dev at c9c9daf | `src/archive/wim/set.rs:404–407` | The comment on the file name `base.wim` describes a delta image and its base image. The next line names the command that wrote the delta image. The two lines describe the input file format. |
 | `craft-cms` at c09cc994 | `src/palette.rs` | No origin. `.gpl` is the ending of a file with colors. |
 | `craft-odf` at d525cf0 | `src/text/import.rs:321`, `src/text/writer.rs:92`, and tests | No origin. The sentences are about styles of a document that are based on other styles, and about how LibreOffice shows them. One says that no test file comes from LibreOffice. |
 | `craft-proof` at c09cc994 | `src/lib.rs:23`, `src/it/mod.rs:5` | The Italian word list under the GPL is not in the package. |
@@ -75,6 +76,12 @@ The first search, on 2026-12-24, had wider words and all 785 packages of `Cargo.
 | `hypher` 0.1.8, through `craft-text` at c7f3ca30 | The word breaks for Slovak are under the GPL. They are behind the feature `slovak`, which is off. | Fine without it. `deny.toml` refuses the feature. |
 | `rustls-webpki` 0.103.17, `rustc-hash` 2.1.5 | A limit and a hash function from Mozilla. | One number, and a short formula. |
 | `nix` 0.32.0, `r-efi`, `self_cell` 1.3.0 | A choice of licenses, one of them the GPL or LGPL. | Depaper uses the permissive one. |
+
+## License files for macOS
+
+The published crates `objc2` 0.6.5, `objc2-encode` 4.1.0 and `objc2-foundation` 0.3.2 omit the project license file. The three package revisions have the same [license statement](https://github.com/madsmtm/objc2/blob/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md). The other two revisions are [8d214f5](https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md) and [7b1abfd](https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md).
+
+The [notice](src/licenses/objc2.txt) includes that statement, including the authors' note about Apple SDKs, followed by the MIT terms it links to. The upstream file gives no separate copyright line.
 
 ## The web interface
 

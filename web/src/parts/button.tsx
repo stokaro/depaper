@@ -62,7 +62,8 @@ export function IconButton({
   icon,
   reason,
   ...props
-}: Omit<ButtonProps, 'children'> & { label: string; icon: ReactNode; reason?: string | undefined }) {
+}: Omit<ButtonProps, 'children'> &
+  RefAttributes<HTMLButtonElement> & { label: string; icon: ReactNode; reason?: string | undefined }) {
   const { refused, words } = useRefusal(reason);
   return (
     <>

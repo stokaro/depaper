@@ -78,7 +78,7 @@ test('a long list of tags scrolls inside the menu and a tap applies the last tag
   }
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });
-  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Filters/ }).tap();
   await filters.getByRole('button', { name: /^Tags/ }).tap();
   const menu = page.getByRole('dialog', { name: /Tags/ });
   await expect(menu).toBeInViewport({ ratio: 1 });
@@ -1016,6 +1016,20 @@ test.describe('the content begins high', () => {
       for (const link of await line.getByRole('link').all()) {
         await link.focus();
         await expect.poll(() => isInSight(link), address).toBe(true);
+      }
+      if (address.startsWith('documents')) {
+        await page.setViewportSize({ width: 844, height: 390 });
+        const first = line.getByRole('link').first();
+        await first.focus();
+        await expect(first).toBeFocused();
+        await page.setViewportSize({ width: 320, height: 780 });
+        // Let the resize observer choose between the active section and the focused link.
+        await page.evaluate(
+          () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        );
+        await expect(first).toBeFocused();
+        await expect(first).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize({ width: 390, height: 780 });
       }
       await staysInWidth(page);
     }

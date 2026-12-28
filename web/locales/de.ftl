@@ -645,10 +645,74 @@ bulk-unknown =
     }
 bulk-more = Aktionen
 download-selected = Herunterladen …
+send-by-mail = Per E-Mail senden …
 turn = Seiten drehen …
 join = Zusammenfügen …
 read-again = Neu einlesen …
 delete-selected = Löschen …
+
+## Documents in an e-mail
+
+chosen-titles =
+    { $count ->
+        [one] Das Dokument
+       *[other] Die Dokumente
+    }
+chosen-more =
+    { $count ->
+        [one] und { $count } weiteres
+       *[other] und { $count } weitere
+    }
+
+mail-question =
+    { $count ->
+        [one] { $count } Dokument per E-Mail senden
+       *[other] { $count } Dokumente per E-Mail senden
+    }
+mail-too-many = Eine E-Mail kann höchstens { $count } Dokumente haben. Bitte wählen Sie weniger aus.
+mail-sender = Die E-Mail kommt von der Adresse dieser Installation und nicht von Ihnen. Antworten gehen auch dorthin.
+mail-addresses = An
+mail-addresses-hint = Mehrere Adressen trennen Sie mit Kommas. Alle sehen alle Adressen.
+mail-message = Nachricht
+mail-archive =
+    { $count ->
+        [one] Archivversion senden
+       *[other] Archivversionen senden
+    }
+mail-archive-hint =
+    { $count ->
+        [one] Sonst wird die Originaldatei verschickt.
+       *[other] Sonst werden die Originaldateien verschickt.
+    }
+mail-no-archive =
+    { $count ->
+        [one] Das Dokument hat keine Archivversion, deshalb wird die Originaldatei verschickt.
+       *[other] Nicht jedes Dokument hat eine Archivversion, deshalb werden die Originaldateien verschickt.
+    }
+mail-size = Die meisten Mailserver nehmen keine großen E-Mails an, viele nicht mehr als 25 MB.
+mail-confirm = Senden
+mail-sending = Wird gesendet …
+mail-wait = Die E-Mail ist auf dem Weg zum Mailserver. Mit großen Dateien kann das einige Minuten dauern. Sie können dieses Fenster schließen und weiterarbeiten.
+mail-done =
+    { $count ->
+        [one] Die E-Mail mit { $count } Dokument ist verschickt.
+       *[other] Die E-Mail mit { $count } Dokumenten ist verschickt.
+    }
+mail-failed =
+    { $count ->
+        [one] Die E-Mail mit { $count } Dokument wurde nicht verschickt.
+       *[other] Die E-Mail mit { $count } Dokumenten wurde nicht verschickt.
+    }
+mail-open = Der Server hat den Versand nicht bestätigt. Wenn Sie die E-Mail erneut senden, kann sie zweimal ankommen. Prüfen Sie zuerst den Dokumentverlauf, sofern Sie darauf zugreifen können.
+mail-missing-files = In der Auswahl fehlen Dokumente. Prüfen Sie vor dem Versand die Liste.
+mail-too-often =
+    { $minutes ->
+        [one] Sie haben in der letzten Stunde viele Empfänger angeschrieben. Diese E-Mail können Sie in { $minutes } Minute senden.
+       *[other] Sie haben in der letzten Stunde viele Empfänger angeschrieben. Diese E-Mail können Sie in { $minutes } Minuten senden.
+    }
+
+## Turning, joining and other work on the selected documents
+
 names-and-more = { $names } und { $count } weitere
 zip-question =
     { $count ->
@@ -825,6 +889,7 @@ history-hidden-tags =
 history-private-field = Ein privates eigenes Feld
 history-note-added = Notiz hinzugefügt
 history-note-deleted = Notiz gelöscht
+history-mail = Per E-Mail gesendet an
 history-share-link-added = Freigabelink erstellt
 history-share-link-deleted = Freigabelink gelöscht
 history-version-added = Version hinzugefügt
