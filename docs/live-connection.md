@@ -1,6 +1,6 @@
 # The live connection
 
-An open page of the web interface can hear about news from the server without asking. It opens a WebSocket connection at `/ws/status/`, below the path of `PAPERLESS_FORCE_SCRIPT_NAME`. The server sends messages in JSON, and ignores everything that the client says. This page describes the messages for clients first, and then what a developer needs for a new one.
+An open page of the web interface can hear about news from the server without asking. It opens a WebSocket connection at `/ws/status/`, below the path of `PAPERLESS_FORCE_SCRIPT_NAME`. The server sends messages in JSON, and ignores client messages unless the page asks for the upload panel. This page describes the messages for clients first, and then what a developer needs for a new one.
 
 Nothing may need this connection. Some proxies do not let it through, and a message gets lost when the connection breaks. A client that wants to be sure asks the API after each new connection, and while it has none.
 
@@ -74,6 +74,14 @@ The server looks up the rights when it sends the message, and not when the conne
 - For a new version of a document, `document_id` is the ID of the version. Only the user who sent it and superusers get the messages of this import. Everybody else who can see the document gets `document_updated` at its end, with the ID of the document.
 - `document_id` is `null` for a user who has sent the file and may not see the document, for example without the permission to view documents, or because a workflow has given it to somebody else. `owner_id` is this user then, and nothing says who has the document.
 - Whether a document with the same content or number is in the trash is said only to an owner who can see that document.
+
+### Upload panel
+
+The web interface opens `/ws/status/?imports=1`. Clients that omit the query get the messages above without changes. The panel adds `own_import` to `status_update`. It tells whether the user sent the file, even when a workflow or another person changed its owner.
+
+The server sends `import_tasks` with an array in `data`. The first message lists up to 50 recent file imports, newest first. Further messages cover imports that start or end. Each row has `id`, `task_id`, `status`, `input_data.filename` and the parts of `result_data` needed to show the outcome. The server checks the right to view tasks and includes only the user's own imports, even for an administrator. Without permission, `data` is `null` for both `import_tasks` and `import_lookup`. The panel stops tracking accepted files and lets the user dismiss them.
+
+To catch up after a disconnect, the panel can send `{"type":"import_lookup","data":["7c1f6f6e-2f0b-4a4b-9a55-0d4f0c6f2b1e"]}`. Send one to 50 task IDs per request. The answer has type `import_lookup` and the same rows and permission checks as `import_tasks`. The panel follows `next_task_id` across restarts. Until the first list arrives it can fall back to the HTTP API, for example behind a proxy that drops the query.
 
 ### `document_updated` and `documents_deleted`
 

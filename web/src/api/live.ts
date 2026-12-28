@@ -12,7 +12,7 @@ export interface LiveMessage {
 }
 
 /** The part of WebSocket that is used here. */
-export type Socket = Pick<WebSocket, 'close' | 'onclose' | 'onmessage'>;
+export type Socket = Pick<WebSocket, 'close' | 'onclose' | 'onmessage' | 'send'>;
 
 interface Options {
   open: () => Socket;
@@ -43,6 +43,11 @@ export class LiveConnection {
   /** The first message proves that the connection works. A proxy can open one that leads nowhere. */
   get isOpen(): boolean {
     return this.isHeard;
+  }
+
+  send(message: LiveMessage): void {
+    if (!this.socket || !this.isHeard) throw new Error('The live connection is closed');
+    this.socket.send(JSON.stringify(message));
   }
 
   /** The server is there, and the user has a session. */

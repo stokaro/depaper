@@ -46,6 +46,8 @@ export interface UploadServer {
   /** The newest imports of this user, the newest first. */
   readTasks: (count: number) => Promise<Task[]>;
   readTask: (taskId: string) => Promise<Task | undefined>;
+  /** Specific older uploads over the live connection. */
+  lookUp: (ids: string[]) => Promise<Task[]>;
   /** Includes only documents the user may see. */
   readDocuments: (ids: readonly number[]) => Promise<ReadonlyMap<number, Document>>;
 }
@@ -102,6 +104,11 @@ export class UploadStore {
   private readonly seen = new Set<string>();
   /** The newest message about each task, as long as only the list of the tasks can say more. */
   private readonly heard = new Map<string, Progress>();
+  /** While connected the panel gets the tasks with the messages. Keep an
+   * early answer until the request that sent its file has an ID too. */
+  private firstBatch = false;
+  private denied = false;
+  private incoming: Map<string, Task> | undefined;
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private hasNews = false;
@@ -116,7 +123,7 @@ export class UploadStore {
   ) {
     this.server = server;
     this.onFinished = onFinished;
-    this.maySeeTasks = maySeeTasks;
+    this.maySeeTasks = () => !this.denied && maySeeTasks();
   }
 
   /** The list is another one after each change, so React can compare it. The newest file is the first. */
@@ -140,12 +147,39 @@ export class UploadStore {
     return this.entries.some(({ upload: { step } }) => step === 'waiting' || step === 'working');
   }
 
+  connected(isOpen: boolean): void {
+    this.denied = false;
+    this.firstBatch = isOpen;
+    this.incoming = isOpen ? new Map() : undefined;
+  }
+
+  receive(tasks: readonly Task[] | null): void {
+    this.denied = tasks === null;
+    if (!tasks || !this.maySeeTasks()) {
+      // A lookup that started before the refusal may still be in flight.
+      this.incoming = new Map();
+      this.heard.clear();
+      for (const entry of this.entries) {
+        if (entry.taskId && !isFinished(entry.upload)) this.finish(entry, 'handed-over');
+      }
+      return;
+    }
+    for (const task of tasks) this.incoming?.set(task.task_id, task);
+  }
+
   /** Whether a message of the live connection needs the list of the tasks. */
   hasQuestion(): boolean {
+    if (!this.maySeeTasks()) return false;
+    if (this.entries.some(({ taskId, isUnsure, upload }) => taskId && isUnsure && !isFinished(upload)))
+      return true;
     const isClear = !this.entries.some(isUnanswered);
-    return (
-      this.entries.some(({ taskId, isUnsure, upload }) => taskId && isUnsure && !isFinished(upload)) ||
-      [...this.heard.keys()].some((task) => isClear || this.entries.some(({ taskId }) => taskId === task))
+    if (this.incoming) {
+      return [...this.incoming.keys()].some(
+        (task) => isClear || this.entries.some(({ taskId }) => taskId === task),
+      );
+    }
+    return [...this.heard.keys()].some(
+      (task) => isClear || this.entries.some(({ taskId }) => taskId === task),
     );
   }
 
@@ -198,7 +232,11 @@ export class UploadStore {
     for (const entry of this.entries) {
       if (!entry.taskId && (isUnanswered(entry) || entry.upload.step === 'sending')) entry.isUnsure = true;
     }
-    const tasks = await this.server.readTasks(tasksAtOnce + open.length);
+    const incoming = this.incoming;
+    const batch = incoming ? [...incoming.values()] : await this.server.readTasks(tasksAtOnce + open.length);
+    if (this.incoming !== incoming) return;
+    const tasks = await this.withReplacements(batch, open, incoming !== undefined);
+    if (this.incoming !== incoming) return;
     for (const entry of open) entry.isUnsure = false;
     const known = new Map(this.entries.flatMap((entry) => (entry.taskId ? [[entry.taskId, entry]] : [])));
     const before = this.newestTask;
@@ -208,7 +246,8 @@ export class UploadStore {
     // entry now. The oldest first, so that the newest ends at the top.
     for (const task of tasks.toReversed()) {
       // At the start, only an import that is not at its end is news.
-      const isNews = before === undefined ? isUnfinishedTask(task) : task.id > before;
+      const isNews =
+        this.heard.has(task.task_id) || (before === undefined ? isUnfinishedTask(task) : task.id > before);
       let entry = known.get(task.task_id);
       if (!entry && isNews && isClear && !this.seen.has(task.task_id)) entry = this.arrive(task);
       if (!entry) continue;
@@ -221,11 +260,6 @@ export class UploadStore {
       return entry ? [{ entry, task }] : [];
     });
     const listed = new Set(tasks.map(({ task_id }) => task_id));
-    for (const entry of open) {
-      if (!entry.taskId || listed.has(entry.taskId)) continue;
-      const task = await this.server.readTask(entry.taskId);
-      if (task) updates.push({ entry, task });
-    }
     const ids = new Set<number>();
     for (const { entry, task } of updates) {
       if (entry.taskId !== task.task_id || isFinished(entry.upload) || isUnfinishedTask(task)) continue;
@@ -236,11 +270,62 @@ export class UploadStore {
     }
     const documents = ids.size ? await this.server.readDocuments([...ids]) : new Map<number, Document>();
     for (const { entry, task } of updates) await this.follow(entry, task, documents);
+    if (incoming && incoming === this.incoming) {
+      this.firstBatch = false;
+      for (const task of batch) {
+        if ((isClear || known.has(task.task_id)) && incoming.get(task.task_id) === task)
+          incoming.delete(task.task_id);
+      }
+    }
     // A message about a file that has no answer yet waits for the answer.
     for (const [taskId, progress] of heard) {
       const isKnown = isClear || this.seen.has(taskId);
-      if (isKnown && this.heard.get(taskId) === progress) this.heard.delete(taskId);
+      if (isKnown && (!incoming || listed.has(taskId)) && this.heard.get(taskId) === progress)
+        this.heard.delete(taskId);
     }
+  }
+
+  /** Resolve retries before adding any rows. A replacement has a new ID but
+   * only the previous attempt names it. A buffered "started" message can
+   * already be stale when the next attempt arrives in the same batch. */
+  private async withReplacements(batch: Task[], open: Entry[], live: boolean): Promise<Task[]> {
+    const byId = new Map(batch.map((task) => [task.task_id, task]));
+    const hasNew = batch.some((task) => !this.seen.has(task.task_id));
+    const missing = new Set<string>();
+    const follow = ({ result_data: { next_task_id: next } }: Task) => {
+      if (!next) return;
+      const replacement = byId.get(next);
+      if (!replacement || (live && isUnfinishedTask(replacement))) missing.add(next);
+    };
+    for (const { taskId, isUnsure } of open) {
+      if (!taskId) continue;
+      const task = byId.get(taskId);
+      if (
+        live
+          ? (this.firstBatch || hasNew || isUnsure) && (!task || (hasNew && isUnfinishedTask(task)))
+          : !task
+      )
+        missing.add(taskId);
+    }
+    for (const task of batch) follow(task);
+    const asked = new Set<string>();
+    while (missing.size && live === !!this.incoming && this.maySeeTasks()) {
+      const ids = [...missing].slice(0, live ? tasksAtOnce : 1);
+      for (const id of ids) {
+        asked.add(id);
+        missing.delete(id);
+      }
+      const first = ids[0];
+      if (!first) break;
+      const more = live ? await this.server.lookUp(ids) : [await this.server.readTask(first)];
+      for (const task of more) {
+        if (!task) continue;
+        byId.set(task.task_id, task);
+        follow(task);
+      }
+      for (const id of missing) if (asked.has(id)) missing.delete(id);
+    }
+    return [...byId.values()].sort((a, b) => b.id - a.id);
   }
 
   /** A task that this tab does not know. */
@@ -276,7 +361,8 @@ export class UploadStore {
     }
     const code = (this.heard.get(task.task_id) ?? entry.upload.progress)?.code ?? '';
     const outcome = await outcomeOf(task, async (id) => documents.get(id), reasonOf(code));
-    this.finish(entry, outcome.kind === 'refused' ? 'failed' : 'done', outcome);
+    if (!isFinished(entry.upload))
+      this.finish(entry, outcome.kind === 'refused' ? 'failed' : 'done', outcome);
   }
 
   private sendNext(): void {

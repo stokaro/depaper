@@ -8,6 +8,7 @@
 
 mod event;
 mod hub;
+mod imports;
 mod journal;
 mod reader;
 
@@ -21,6 +22,7 @@ use tokio::time::sleep;
 
 pub use event::{Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep};
 pub use hub::{Listener, ListenerEnd};
+pub use imports::ImportTask;
 
 pub(crate) use event::Event;
 
@@ -40,6 +42,12 @@ const CLEAN: Duration = Duration::from_secs(60);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LiveMessage {
     Import(ImportProgress),
+    /// The signed-in user supplied the file, even if its owner has changed.
+    /// Only a connection with the upload panel distinguishes this case.
+    OwnImport(ImportProgress),
+    /// Only for a client with the upload panel. The newest task comes first.
+    /// No list means that the user cannot read tasks.
+    ImportTasks(Option<Arc<[ImportTask]>>),
     DocumentChanged {
         id: i64,
         /// Microseconds since 1970.

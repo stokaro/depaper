@@ -283,6 +283,28 @@ on_every_system! {
         assert_eq!(anna.heard(&test).await, end(None, &of_anna));
     }
 
+    async fn the_upload_panel_follows_the_sender_after_a_transfer(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let mut anna = reader(&test, "anna", SEE).await;
+        let mut ben = reader(&test, "ben", SEE).await;
+        let id = private_document(&test, ben.user).await;
+        change(&test, id, shared(&[anna.user], &[])).await;
+        for page in [&mut anna, &mut ben] {
+            page.listener = test.archive.listen_with_imports(&page.session).await.unwrap().unwrap();
+            page.heard(&test).await;
+        }
+        let mut ordinary = browser(&test, anna.user).await;
+        let original = audience(Some(anna.user), &[], &[]);
+        tell(&test, progress("finished", Some(id), &original)).await;
+        let LiveMessage::OwnImport(own) = next(&mut anna.listener).await.unwrap() else {
+            panic!("the upload no longer belongs to the sender");
+        };
+        assert!(matches!(next(&mut anna.listener).await, Ok(LiveMessage::ImportTasks(_))));
+        assert_eq!(own.audience.owner, Some(ben.user));
+        assert_eq!(ben.heard(&test).await, [LiveMessage::Import(own.clone())]);
+        assert_eq!(ordinary.heard(&test).await, [LiveMessage::Import(own)]);
+    }
+
     async fn the_state_of_a_bulk_operation_is_only_for_its_user(test: TestDatabase) {
         let test = Test::new(test).await;
         let mut anna = reader(&test, "anna", SEE).await;
