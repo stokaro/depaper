@@ -173,9 +173,24 @@ async fn renew_token(call: Call, _: Body<Nothing>) -> Result<Json<String>, Failu
     Ok(Json(archive.renew_token(&call.actor).await?))
 }
 
-/// Depaper has none until #77.
-async fn providers(_: Call) -> Result<Json<Vec<Provider>>, Failure> {
-    Ok(Json(Vec::new()))
+async fn providers(call: Call) -> Result<Json<Vec<Provider>>, Failure> {
+    let state = &call.request.state;
+    let base = state.base();
+    let mut list: Vec<_> = state
+        .settings
+        .sign_in
+        .providers
+        .iter()
+        .map(|provider| Provider {
+            name: provider.name.clone(),
+            login_url: format!(
+                "{base}/accounts/oidc/{}/login/?process=connect",
+                provider.id
+            ),
+        })
+        .collect();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(Json(list))
 }
 
 async fn unlink(call: Call, body: Body<WhichLink>) -> Result<Json<i64>, Failure> {

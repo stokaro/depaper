@@ -1,4 +1,4 @@
-h1:vy3C0ZUdAWGw1mOfg7psXze/YLqPd3OzrHP3BMZ/olg=
+h1:+xXjjcJLodqcPuxsMdtA096G7zqSKwycHHIGsEd5fkI=
 0000000001_installation.down.sql h1:gPhj314l7/ScFwPdoTslbKj4X1fxLh4/JAKK1N6bsOM=
 0000000001_installation.up.sql h1:Q10XYma4ijx2PdpFuldZabOWpS6u3G2uno/T1N2PFGQ=
 0000000002_add_archive.down.sql h1:o+wI3bc3vuhKJKB2bSTC5o99ZwlO7CAi1aAQoWW/SFM=
@@ -41,3 +41,5 @@ h1:vy3C0ZUdAWGw1mOfg7psXze/YLqPd3OzrHP3BMZ/olg=
 0000000020_add_bundle_files.up.sql h1:Y+HyZGM973GYy/xV0qWzG1t8FYLbhuyjCSHKq2FRYpk=
 0000000021_review_restored_schedules.down.sql h1:Ajxm/kbXJxfWrRoXg+nMV0Y3MB0jhMGv/H5HT7d4whQ=
 0000000021_review_restored_schedules.up.sql h1:5btw51RDJo3j+ehjrxEwtFkCQGmZyQldN0d1ePlzsHY=
+0000000022_remember_provider_sign_ins.down.sql h1:C2WwBnuO7xm4PfanxCKw5DNYehrC/GYNCzqwwt03p2s=
+0000000022_remember_provider_sign_ins.up.sql h1:bjmvUAPyC6aI1BqIIZmR6hwBpMnPaYjIXvv5R1XdP1Y=

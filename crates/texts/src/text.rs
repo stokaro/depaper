@@ -50,6 +50,8 @@ macro_rules! texts {
 texts! {
     // The pages.
     "sign-in" => SignIn,
+    "sign-in-with" => SignInWith { name: String },
+    "link-service" => LinkService { name: String },
     "sign-in-lead" => SignInLead,
     "user-name" => UserName,
     "password" => Password,

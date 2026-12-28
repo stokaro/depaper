@@ -110,19 +110,7 @@ impl User {
         if !self.is_administrator() || new.is_some_and(Self::is_administrator) {
             return Ok(());
         }
-        let others = Query::select()
-            .column(Alias::new("id"))
-            .from(Alias::new("depaper_users"))
-            .and_where(Expr::col(Alias::new("is_superuser")).eq(true))
-            .and_where(Expr::col(Alias::new("is_active")).eq(true))
-            .and_where(Expr::col(Alias::new("is_internal")).eq(false))
-            .and_where(Expr::col(Alias::new("id")).ne(self.id))
-            .order_by(Alias::new("id"), depaper_database::sea_query::Order::Asc)
-            // Somebody else can remove one of these at the same moment.
-            .lock(LockType::Update)
-            .take();
-        let others: Vec<(i64,)> = connection.fetch_all(&others).await?;
-        if !others.is_empty() {
+        if Self::other_administrator(connection, self.id).await? {
             return Ok(());
         }
         let field = match new {
@@ -131,6 +119,25 @@ impl User {
             Some(_) => "is_active",
         };
         Err(Problems::one(field, Text::LastSuperuser).into())
+    }
+
+    pub(crate) async fn other_administrator(
+        connection: &mut Connection,
+        user: i64,
+    ) -> Result<bool, Error> {
+        let others = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new("depaper_users"))
+            .and_where(Expr::col(Alias::new("is_superuser")).eq(true))
+            .and_where(Expr::col(Alias::new("is_active")).eq(true))
+            .and_where(Expr::col(Alias::new("is_internal")).eq(false))
+            .and_where(Expr::col(Alias::new("id")).ne(user))
+            .order_by(Alias::new("id"), depaper_database::sea_query::Order::Asc)
+            // Somebody else can remove one of these at the same moment.
+            .lock(LockType::Update)
+            .take();
+        let others: Vec<(i64,)> = connection.fetch_all(&others).await?;
+        Ok(!others.is_empty())
     }
 
     /// Who the password must not be similar to.

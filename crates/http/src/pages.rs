@@ -45,6 +45,8 @@ pub(crate) struct Page {
     /// Something that the user has to know, such as a wrong password.
     pub alarm: Option<Text>,
     pub form: Option<Form>,
+    /// Each configured sign-in service has its own form and destination.
+    pub providers: Vec<Form>,
     /// Links below the rest: an address and a text for each.
     pub links: Vec<(String, Text)>,
 }
@@ -175,6 +177,7 @@ impl Page {
             notes: Vec::new(),
             alarm: None,
             form: None,
+            providers: Vec::new(),
             links: Vec::new(),
         }
     }
@@ -206,10 +209,18 @@ impl Page {
         let Some(nonce) = random_text() else {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         };
-        let form_action = match self.form.as_ref().and_then(|form| form.leads_to.as_ref()) {
+        let mut form_action = match self.form.as_ref().and_then(|form| form.leads_to.as_ref()) {
             Some(other) => format!("'self' {other}"),
             None => "'self'".into(),
         };
+        for origin in self
+            .providers
+            .iter()
+            .filter_map(|form| form.leads_to.as_deref())
+        {
+            form_action.push(' ');
+            form_action.push_str(origin);
+        }
         let script = match self.form.as_ref().is_some_and(Form::has_password) {
             true => format!("script-src 'nonce-{nonce}'; "),
             false => String::new(),
@@ -292,6 +303,9 @@ impl Page {
         }
         if let Some(form) = &self.form {
             line(self.form_html(form, language));
+        }
+        for provider in &self.providers {
+            line(self.form_html(provider, language));
         }
         if !self.links.is_empty() {
             line(r#"      <p class="links">"#.into());

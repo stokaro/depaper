@@ -26,7 +26,9 @@ hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 multer = "3.1.0"
+openidconnect = { version = "4.1.0", default-features = false }
 qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots"] }
 ring = "0.17.14"
 rustix = { version = "1.1.6", features = ["process", "system"] }
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }

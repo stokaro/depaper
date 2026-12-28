@@ -36,6 +36,33 @@ async fn status_with(server: &Server, token: &str) -> u16 {
 }
 
 #[tokio::test]
+async fn the_profile_lists_only_the_addresses_and_names_in_name_order() {
+    let identity = r#"{"openid_connect":{"APPS":[
+        {"provider_id":"yard","name":"Yard","client_id":"test","secret":"invented-key",
+         "settings":{"server_url":"https://identity.example.org/accounts"}},
+        {"provider_id":"oak","name":"Apple Tree","client_id":"test2","secret":"another-key",
+         "settings":{"server_url":"https://id.example.org"}}
+    ]}}"#;
+    let variables = [
+        (
+            "PAPERLESS_APPS",
+            "allauth.socialaccount.providers.openid_connect",
+        ),
+        ("PAPERLESS_SOCIALACCOUNT_PROVIDERS", identity),
+    ];
+    let server = Server::with(TestDatabase::create(System::Sqlite).await, &variables).await;
+    server.get(PROVIDERS).send().await.refused(401);
+    let anna = server.user("anna", &[]).await;
+    assert_eq!(
+        anna.get(PROVIDERS).await.ok(),
+        &json!([
+            {"name":"Apple Tree","login_url":"/accounts/oidc/oak/login/?process=connect"},
+            {"name":"Yard","login_url":"/accounts/oidc/yard/login/?process=connect"}
+        ])
+    );
+}
+
+#[tokio::test]
 async fn a_user_without_any_right_reads_and_changes_the_own_account() {
     let server = server().await;
     let anna = server.user("anna", &[]).await;

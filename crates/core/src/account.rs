@@ -466,7 +466,7 @@ async fn lock_sign_ups(connection: &mut Connection) -> Result<(), Error> {
 }
 
 /// The IDs of the groups with these names, and the names without a group.
-async fn groups(
+pub(crate) async fn groups(
     connection: &mut Connection,
     names: &[String],
 ) -> Result<(Vec<i64>, Vec<String>), Error> {

@@ -1,4 +1,6 @@
-//! From a password or a token to an actor.
+//! From a password, a provider or a token to an actor.
+
+pub(crate) mod provider;
 
 use std::net::IpAddr;
 use std::time::Duration;

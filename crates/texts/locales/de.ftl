@@ -1,6 +1,8 @@
 ## Signing in
 
 sign-in = Anmelden
+sign-in-with = Mit { $name } anmelden
+link-service = Mein Konto mit { $name } verbinden
 sign-in-lead = Geben Sie Ihren Benutzernamen und Ihr Passwort ein.
 user-name = Benutzername
 password = Passwort

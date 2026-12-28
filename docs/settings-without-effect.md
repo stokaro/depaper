@@ -20,7 +20,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_AI_LLM_MODEL` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_APPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_AUTO_LOGIN_USERNAME` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_CACHE_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CHANNELS_BACKEND` | Depaper runs without a message broker. |
@@ -75,13 +74,7 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_REMOTE_OCR_ENGINE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_REMOTE_OCR_MODE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIALACCOUNT_PROVIDERS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SOCIAL_AUTO_SIGNUP` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SRC_DIR` | The compiled server runs without a directory of source files. |
 | `PAPERLESS_START_TIME_S` | Depaper starts without a timestamp from the launcher. |

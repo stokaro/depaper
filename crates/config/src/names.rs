@@ -246,16 +246,16 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL"),
     used("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS"),
     used("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION"),
-    planned("PAPERLESS_APPS", 77),
-    planned("PAPERLESS_SOCIALACCOUNT_PROVIDERS", 77).checked::<JsonObject>(),
+    used("PAPERLESS_APPS"),
+    used("PAPERLESS_SOCIALACCOUNT_PROVIDERS"),
     planned("PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS", 77).checked::<bool>(),
     planned("PAPERLESS_SOCIAL_AUTO_SIGNUP", 77).checked::<bool>(),
     planned("PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS", 77),
-    planned("PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR", 77),
-    planned("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS", 77).checked::<bool>(),
-    planned("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM", 77),
-    planned("PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP", 77),
-    planned("PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP", 77),
+    used("PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR"),
+    used("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS"),
+    used("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM"),
+    used("PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP"),
+    used("PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP"),
     // Interface
     used("PAPERLESS_APP_TITLE"),
     used("PAPERLESS_APP_LOGO"),
@@ -480,6 +480,7 @@ mod tests {
     fn the_program_reads_each_setting_that_is_marked_as_used() {
         let readers = [
             include_str!("database.rs"),
+            include_str!("providers.rs"),
             include_str!("settings.rs"),
             include_str!("sources.rs"),
         ]

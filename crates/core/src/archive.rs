@@ -38,6 +38,7 @@ pub struct Archive {
     key_of_model: Option<hmac::Key>,
     keeps_history: bool,
     needs_confirmation: bool,
+    provider_groups: bool,
     search: Option<SearchIndex>,
     automatic: Option<AutomaticMatching>,
     live: Live,
@@ -62,6 +63,7 @@ impl Archive {
             key_of_model: None,
             keeps_history: true,
             needs_confirmation: false,
+            provider_groups: false,
             search: None,
             automatic: None,
             live: Live::default(),
@@ -103,6 +105,15 @@ impl Archive {
     pub fn with_confirmation(self, needs_confirmation: bool) -> Self {
         Self {
             needs_confirmation,
+            ..self
+        }
+    }
+
+    /// When a provider chooses groups by name, renaming one can grant access.
+    #[must_use]
+    pub fn with_provider_groups(self, enabled: bool) -> Self {
+        Self {
+            provider_groups: enabled,
             ..self
         }
     }
@@ -214,6 +225,7 @@ impl Archive {
             keeps_history: self.keeps_history,
             seal: self.seal.as_ref(),
             has_fields_in_names: self.has_fields_in_names(),
+            provider_groups: self.provider_groups,
         }
     }
 

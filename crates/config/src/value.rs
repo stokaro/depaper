@@ -500,12 +500,12 @@ impl Value for CookiePrefix {
 
 /// A text that is a JSON object.
 #[derive(Debug)]
-pub(crate) struct JsonObject;
+pub(crate) struct JsonObject(pub serde_json::Map<String, Json>);
 
 impl Value for JsonObject {
     fn parse(text: &str) -> Result<Self, Refusal> {
         match json(text)? {
-            Json::Object(_) => Ok(Self),
+            Json::Object(object) => Ok(Self(object)),
             _ => Refusal::hidden("must be a JSON object"),
         }
     }

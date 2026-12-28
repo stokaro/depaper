@@ -6,6 +6,8 @@
 //! see `account.rs`. The purpose is a part of the hash. So the key of one never
 //! works as the key of the other.
 
+mod provider;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -27,6 +29,9 @@ pub const SECOND_STEP: Duration = Duration::from_secs(10 * 60);
 pub(crate) enum Purpose<'a> {
     Session,
     SecondStep,
+    Provider {
+        challenge: &'a str,
+    },
     /// A link that went to this address. With another address, the account does
     /// not follow it anymore.
     NewPassword {
@@ -271,6 +276,7 @@ impl Archive {
     /// Removes the rows of sessions that are over, and returns their number.
     pub async fn remove_expired_sessions(&self) -> Result<u64, Error> {
         let mut connection = self.database().writer().await?;
+        provider::discard_expired(&mut connection).await?;
         let delete = Query::delete()
             .from_table(Alias::new("depaper_sessions"))
             .and_where(Expr::col(Alias::new("expires_at")).lte(now()))
@@ -287,6 +293,7 @@ impl Archive {
         let purpose = match purpose {
             Purpose::Session => "session",
             Purpose::SecondStep => "second step",
+            Purpose::Provider { challenge } => &format!("identity provider {challenge}"),
             Purpose::NewPassword { address } => &format!("new password {address}"),
         };
         let text = format!("{purpose} {key}");

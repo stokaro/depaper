@@ -146,6 +146,16 @@ tables:
       depaper_sessions_user: { fields: [user_id] }
       depaper_sessions_expiry: { fields: [expires_at] }
 
+  # A browser waiting for a provider. There might be no local user yet.
+  depaper_provider_sign_ins:
+    platform: *table
+    columns:
+      key_hash: { type: VARCHAR(64), primary: true }
+      details: { type: TEXT, not_null: true }
+      expires_at: { type: BIGINT, not_null: true }
+    indexes:
+      depaper_provider_sign_ins_expiry: { fields: [expires_at] }
+
   # The authenticator app and the recovery codes of a user.
   depaper_second_factors:
     platform: *table

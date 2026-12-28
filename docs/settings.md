@@ -403,6 +403,22 @@ Depaper writes the address of each failed attempt to the log. The line for a fai
 2026-12-23T09:15:42.654321+01:00  INFO paperless.auth: Login failed for user `anna` from private IP `192.168.1.20`.
 ```
 
+### OpenID Connect settings
+
+To describe a service that already has accounts in the archive, include `allauth.socialaccount.providers.openid_connect` in the comma-separated list `PAPERLESS_APPS`. This name selects the built-in provider. Depaper never runs Python modules. A different module name gives a warning.
+
+Set `PAPERLESS_SOCIALACCOUNT_PROVIDERS` to a JSON object. Prefer a private file and set `PAPERLESS_SOCIALACCOUNT_PROVIDERS_FILE` to its path. Keep the client secret out of logs and examples shared with others. Put the following keys inside `openid_connect`.
+
+| Key | Meaning |
+| --- | --- |
+| `APPS` | One entry for each provider, in the order to use on the sign-in page |
+| `SCOPE` | List of scopes. The default is `openid`, `profile` and `email`. |
+| `OAUTH_PKCE_ENABLED` | Set to `true` for a provider that uses PKCE. The default is `false`. |
+
+Each entry in `APPS` needs a unique `provider_id`, a display `name`, a `client_id`, a `secret` and a `settings` object. Keep each ID with the same issuer after a move. An account link identifies the person by this ID and the subject from the provider. Register the callback under `/accounts/oidc/{provider_id}/login/callback/` at the public address of the archive, including any path prefix.
+
+Use the issuer's HTTPS address or its discovery address ending in `/.well-known/openid-configuration` for `settings.server_url`. Reserve HTTP for an isolated test. The address must have no credentials, query or fragment. The optional `settings.token_auth_method` can be `client_secret_basic` or `client_secret_post`. The user identifier is `sub`. Set `settings.fetch_userinfo` to `false` to rely on the signed ID token alone.
+
 ### New accounts and forgotten passwords
 
 | Setting | Default | Meaning |

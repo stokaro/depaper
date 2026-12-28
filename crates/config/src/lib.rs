@@ -9,6 +9,7 @@ mod database;
 mod file;
 mod hidden;
 mod names;
+mod providers;
 mod settings;
 mod sources;
 mod value;
@@ -24,6 +25,7 @@ pub use depaper_search::Language;
 pub use depaper_tasks::Schedule;
 pub use hidden::Hidden;
 pub use jiff::tz::TimeZone;
+pub use providers::{Provider, TokenAuth};
 pub use settings::{
     Accounts, Administrator, Confirmation, Connections, Consumption, Container, ContainerFolder,
     ContainerUser, Dates, Directories, Import, Listen, LogSettings, Ocr, Proxy, Settings, SignIn,

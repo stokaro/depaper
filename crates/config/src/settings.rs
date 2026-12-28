@@ -199,6 +199,14 @@ pub struct SignIn {
     pub logout_redirect_url: Option<String>,
     pub disable_passwords: bool,
     pub redirect_to_provider: bool,
+    /// External sign-in services in configuration order.
+    pub providers: Vec<crate::Provider>,
+    pub sync_groups: bool,
+    pub group_claim: String,
+    pub staff_group: Option<String>,
+    pub superuser_group: Option<String>,
+    /// Authentication methods in a signed ID token that satisfy the second step.
+    pub trusted_methods: Vec<String>,
 }
 
 /// Who can make an account, and which mails about accounts leave the server.
@@ -603,6 +611,14 @@ impl SignIn {
             redirect_to_provider: values
                 .get("PAPERLESS_REDIRECT_LOGIN_TO_SSO")
                 .unwrap_or(false),
+            providers: crate::providers::providers(values),
+            sync_groups: values
+                .get("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS")
+                .unwrap_or(false),
+            group_claim: values.get_or("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM", "groups"),
+            staff_group: values.get_filled("PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP"),
+            superuser_group: values.get_filled("PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP"),
+            trusted_methods: values.get_or("PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR", "mfa"),
         }
     }
 }
