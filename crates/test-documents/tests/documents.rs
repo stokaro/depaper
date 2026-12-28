@@ -1,6 +1,6 @@
 //! Checks of the documents themselves. Other tests rely on these facts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_test_documents::{Document, create, names};
 use sha2::{Digest, Sha256};
@@ -35,8 +35,15 @@ fn a_name_stands_for_one_document() {
 }
 
 #[test]
-fn each_word_is_inside_its_page() {
+fn every_document_has_the_listed_pages_and_each_word_is_inside_its_page() {
+    let mut pages = catalog();
     for document in all() {
+        assert_eq!(
+            pages.remove(document.name),
+            Some(document.pages.len()),
+            "{}",
+            document.name
+        );
         assert!(!document.pages.is_empty(), "{}", document.name);
         for (number, page) in document.pages.iter().enumerate() {
             assert_eq!(page.words.is_empty(), page.language.is_none());
@@ -51,6 +58,7 @@ fn each_word_is_inside_its_page() {
             }
         }
     }
+    assert!(pages.is_empty(), "unknown files {pages:?}");
 }
 
 #[test]
@@ -75,4 +83,36 @@ fn wrong_words_are_not_on_the_page() {
         let is_right = page.words.iter().any(|word| word.text == wrong.text);
         assert!(!is_right, "{wrong:?}");
     }
+}
+
+/// Adding a document also needs an expected import result and a printed date
+/// (or a dash when the paper has no full date).
+fn catalog() -> BTreeMap<&'static str, usize> {
+    let rows = include_str!("../imports.md");
+    let mut pages = BTreeMap::new();
+    for row in rows.lines().filter(|line| line.starts_with("| `")) {
+        let fields: Vec<_> = row.trim_matches('|').split('|').map(str::trim).collect();
+        let [file, count, date, expected] = fields.as_slice() else {
+            panic!("bad row {row}");
+        };
+        let name = file.trim_matches('`');
+        assert!(
+            pages.insert(name, count.parse().unwrap()).is_none(),
+            "{name}"
+        );
+        if *date != "–" {
+            let parts: Vec<_> = date.split('-').collect();
+            assert_eq!(
+                parts.iter().map(|s| s.len()).collect::<Vec<_>>(),
+                [4, 2, 2],
+                "{name}"
+            );
+            assert!(
+                parts.iter().all(|s| s.bytes().all(|c| c.is_ascii_digit())),
+                "{name}"
+            );
+        }
+        assert!(matches!(*expected, "Import" | "Refuse"), "{name}");
+    }
+    pages
 }
