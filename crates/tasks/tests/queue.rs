@@ -378,6 +378,25 @@ on_every_system! {
         server.stop().await;
     }
 
+    /// One worker must be free to take the parts even if their source
+    /// is the oldest task. A failed part still releases the source.
+    async fn a_scan_waits_for_its_parts(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let parent = test.add("stack", json!({})).await;
+        let part = test.add("part", json!({})).await;
+        let next = test.add("next", json!({"do":"fail"})).await;
+        test.raw.run_sql(&format!("INSERT INTO depaper_scan_sources \
+            (task_id, storage_id, checksum, parts) VALUES ({}, 'scan', 'test', 2)", parent.id)).await;
+        test.raw.run_sql(&format!("INSERT INTO depaper_scan_parts (task_id, source_id) \
+            VALUES ({}, {}), ({}, {})", part.id, parent.id, next.id, parent.id)).await;
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        test.wait_for(&["success", "success", "failure"]).await;
+        let starts: Vec<_> = script.journal().into_iter().filter(|line| line.starts_with("start")).collect();
+        assert_eq!(starts, ["start part 1", "start next 1", "start stack 1"]);
+        server.stop().await;
+    }
+
     async fn a_task_can_come_after_all_others(raw: TestDatabase) {
         let test = Test::new(raw).await;
         for name in ["a", "b", "c", "d"] {

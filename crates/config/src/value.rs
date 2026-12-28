@@ -511,6 +511,19 @@ impl Value for JsonObject {
     }
 }
 
+/// Keep the spelling since the first matching expression wins.
+#[derive(Debug)]
+pub(crate) struct TagMapping(pub String);
+
+impl Value for TagMapping {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match json(text)? {
+            Json::Object(map) if map.values().all(Json::is_string) => Ok(Self(text.into())),
+            _ => Refusal::hidden("must be a JSON object with text values"),
+        }
+    }
+}
+
 /// The text of any JSON value, or an empty text that means none.
 #[derive(Debug)]
 pub(crate) struct OptionalJson(pub String);

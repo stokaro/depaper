@@ -147,6 +147,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/tasks/status_counts/` | GET | Yes | 200 |
 | `/api/tasks/summary/` | GET | Yes | 200 |
 | `/api/tasks/{id}/` | GET | Yes | 200 |
+| `/api/tasks/{id}/original/` | GET | Yes | 200, 206, 304 |
 | `/api/token/` | POST | No | 200 |
 | `/api/trash/` | GET | Yes | 200 |
 | `/api/trash/` | POST | Yes | 200 |

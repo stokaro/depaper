@@ -146,6 +146,7 @@ impl Saved {
         }
         let form = CONFIGURATION.iter().find(|(known, _)| *known == name);
         let has_value = match form {
+            Some((_, Form::Mapping)) => self.0.contains_key(name),
             Some((_, Form::Boolean)) => self.boolean(name).is_some(),
             Some((_, Form::Count { .. } | Form::Decimal { .. })) => self.number(name).is_some(),
             _ => self.text(name).is_some(),
@@ -162,6 +163,20 @@ fn shown(settings: &Settings) -> BTreeMap<&'static str, Value> {
         (
             "barcode_store_values",
             json!(settings.barcodes.store_values),
+        ),
+        ("barcodes_enabled", json!(settings.barcode_rules.split)),
+        ("barcode_string", json!(settings.barcode_rules.separator)),
+        (
+            "barcode_retain_split_pages",
+            json!(settings.barcode_rules.retain),
+        ),
+        ("barcode_enable_asn", json!(settings.barcode_rules.asn)),
+        ("barcode_asn_prefix", json!(settings.barcode_rules.prefix)),
+        ("barcode_enable_tag", json!(settings.barcode_rules.tags)),
+        ("barcode_tag_mapping", json!(settings.barcode_rules.mapping)),
+        (
+            "barcode_tag_split",
+            json!(settings.barcode_rules.split_tags),
         ),
         ("barcode_enable_tiff_support", json!(settings.barcodes.tiff)),
         ("barcode_max_pages", json!(settings.barcodes.max_pages)),

@@ -1,6 +1,7 @@
 import { memo, useSyncExternalStore } from 'react';
 import { ProgressBar } from 'react-aria-components';
 import { Link } from 'react-router';
+import { pageAddress } from '../address.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { useFocusStays } from '../parts/focus.ts';
 import { AlarmIcon, CheckIcon, CrossIcon, DownIcon } from '../parts/start-icons.tsx';
@@ -98,6 +99,11 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
               ))}
             </ul>
           </details>
+        )}
+        {outcome?.originalScan !== undefined && (
+          <a href={pageAddress(`api/tasks/${outcome.originalScan}/original/`)}>
+            {text('task-scan-download')}
+          </a>
         )}
         {document && (
           <Link to={`/documents/${document.id}/details`}>

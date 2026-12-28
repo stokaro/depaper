@@ -1832,19 +1832,19 @@
     app_logo: &cfg_app_logo {variable: PAPERLESS_APP_LOGO, has_effect: true, source: default, value: null}
     app_title: &cfg_app_title {variable: PAPERLESS_APP_TITLE, has_effect: true, source: default, value: null}
     archive_file_generation: {variable: PAPERLESS_ARCHIVE_FILE_GENERATION, has_effect: true, source: default, value: "auto"}
-    barcode_asn_prefix: &cfg_barcode_asn_prefix {variable: PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX, has_effect: false, source: null, value: null}
+    barcode_asn_prefix: &cfg_barcode_asn_prefix {variable: PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX, has_effect: true, source: default, value: ASN}
     barcode_dpi: &cfg_barcode_dpi {variable: PAPERLESS_CONSUMER_BARCODE_DPI, has_effect: true, source: default, value: 300}
-    barcode_enable_asn: &cfg_barcode_enable_asn {variable: PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE, has_effect: false, source: null, value: null}
-    barcode_enable_tag: &cfg_barcode_enable_tag {variable: PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE, has_effect: false, source: null, value: null}
+    barcode_enable_asn: &cfg_barcode_enable_asn {variable: PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE, has_effect: true, source: default, value: false}
+    barcode_enable_tag: &cfg_barcode_enable_tag {variable: PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE, has_effect: true, source: default, value: false}
     barcode_enable_tiff_support: &cfg_barcode_enable_tiff_support {variable: PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT, has_effect: true, source: default, value: false}
     barcode_max_pages: &cfg_barcode_max_pages {variable: PAPERLESS_CONSUMER_BARCODE_MAX_PAGES, has_effect: true, source: default, value: 0}
-    barcode_retain_split_pages: &cfg_barcode_retain_split_pages {variable: PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES, has_effect: false, source: null, value: null}
+    barcode_retain_split_pages: &cfg_barcode_retain_split_pages {variable: PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES, has_effect: true, source: default, value: false}
     barcode_store_values: &cfg_barcode_store_values {variable: PAPERLESS_CONSUMER_STORE_BARCODE_VALUES, has_effect: true, source: default, value: false}
-    barcode_string: &cfg_barcode_string {variable: PAPERLESS_CONSUMER_BARCODE_STRING, has_effect: false, source: null, value: null}
-    barcode_tag_mapping: &cfg_barcode_tag_mapping {variable: PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING, has_effect: false, source: null, value: null}
-    barcode_tag_split: &cfg_barcode_tag_split {variable: PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT, has_effect: false, source: null, value: null}
+    barcode_string: &cfg_barcode_string {variable: PAPERLESS_CONSUMER_BARCODE_STRING, has_effect: true, source: default, value: PATCHT}
+    barcode_tag_mapping: &cfg_barcode_tag_mapping {variable: PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING, has_effect: true, source: default, value: '{"TAG:(.*)": "\\g<1>"}'}
+    barcode_tag_split: &cfg_barcode_tag_split {variable: PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT, has_effect: true, source: default, value: false}
     barcode_upscale: &cfg_barcode_upscale {variable: PAPERLESS_CONSUMER_BARCODE_UPSCALE, has_effect: true, source: default, value: 0.0}
-    barcodes_enabled: &cfg_barcodes_enabled {variable: PAPERLESS_CONSUMER_ENABLE_BARCODES, has_effect: false, source: null, value: null}
+    barcodes_enabled: &cfg_barcodes_enabled {variable: PAPERLESS_CONSUMER_ENABLE_BARCODES, has_effect: true, source: default, value: false}
     color_conversion_strategy: {variable: PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY, has_effect: true, source: default, value: "LeaveColorUnchanged"}
     deskew: {variable: PAPERLESS_OCR_DESKEW, has_effect: true, source: default, value: true}
     image_dpi: {variable: PAPERLESS_OCR_IMAGE_DPI, has_effect: true, source: default, value: null}
@@ -1929,20 +1929,36 @@
   field: body.**.settings_in_use
   depaper:
     <<: *saved_ocr
+    barcode_asn_prefix: &saved_barcode_asn_prefix {variable: PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX, has_effect: true, source: configuration, value: DOC}
     barcode_dpi: &saved_barcode_dpi {variable: PAPERLESS_CONSUMER_BARCODE_DPI, has_effect: true, source: configuration, value: 200}
+    barcode_enable_asn: &saved_barcode_enable_asn {variable: PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE, has_effect: true, source: configuration, value: true}
+    barcode_enable_tag: &saved_barcode_enable_tag {variable: PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE, has_effect: true, source: configuration, value: true}
     barcode_enable_tiff_support: &saved_barcode_enable_tiff_support {variable: PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT, has_effect: true, source: configuration, value: true}
     barcode_max_pages: &saved_barcode_max_pages {variable: PAPERLESS_CONSUMER_BARCODE_MAX_PAGES, has_effect: true, source: configuration, value: 2}
+    barcode_retain_split_pages: &saved_barcode_retain_split_pages {variable: PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES, has_effect: true, source: configuration, value: true}
+    barcode_string: &saved_barcode_string {variable: PAPERLESS_CONSUMER_BARCODE_STRING, has_effect: true, source: configuration, value: CUT}
+    barcode_tag_mapping: &saved_barcode_tag_mapping {variable: PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING, has_effect: true, source: configuration, value: '{"TAG:(.*)": "\\g<1>"}'}
+    barcode_tag_split: &saved_barcode_tag_split {variable: PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT, has_effect: true, source: configuration, value: true}
     barcode_upscale: &saved_barcode_upscale {variable: PAPERLESS_CONSUMER_BARCODE_UPSCALE, has_effect: true, source: configuration, value: 1.5}
+    barcodes_enabled: &saved_barcodes_enabled {variable: PAPERLESS_CONSUMER_ENABLE_BARCODES, has_effect: true, source: configuration, value: true}
   issue: 196
   reason: Saving the barcode reader options keeps the previous OCR settings.
 - case: system/values of the configuration
   field: body.**.settings_in_use
   depaper:
     <<: *default_configuration
+    barcode_asn_prefix: *saved_barcode_asn_prefix
     barcode_dpi: *saved_barcode_dpi
+    barcode_enable_asn: *saved_barcode_enable_asn
+    barcode_enable_tag: *saved_barcode_enable_tag
     barcode_enable_tiff_support: *saved_barcode_enable_tiff_support
     barcode_max_pages: *saved_barcode_max_pages
+    barcode_retain_split_pages: *saved_barcode_retain_split_pages
+    barcode_string: *saved_barcode_string
+    barcode_tag_mapping: *saved_barcode_tag_mapping
+    barcode_tag_split: *saved_barcode_tag_split
     barcode_upscale: *saved_barcode_upscale
+    barcodes_enabled: *saved_barcodes_enabled
   issue: 196
   reason: Resetting the OCR settings leaves the saved barcode reader options in use.
 - case: system/*

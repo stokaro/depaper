@@ -56,6 +56,16 @@ pub fn settings(
         format!("{option} in PAPERLESS_OCR_USER_ARGS has no effect: {reason}")
     }));
     let settings = Settings {
+        barcode_rules: depaper_processing::BarcodeRules {
+            split: ocr.barcode_split,
+            separator: ocr.barcode_separator.clone(),
+            retain: ocr.barcode_retain,
+            asn: ocr.barcode_asn,
+            prefix: ocr.barcode_prefix.clone(),
+            tags: ocr.barcode_tags,
+            mapping: ocr.barcode_mapping.clone(),
+            split_tags: ocr.barcode_split_tags,
+        },
         barcodes: depaper_processing::BarcodeSettings {
             store_values: ocr.store_barcodes,
             tiff: ocr.barcode_tiff,
@@ -163,6 +173,36 @@ mod tests {
         let settings = depaper_config::load(variables).settings.unwrap();
         let (settings, arguments, warnings) = super::settings(&settings)?;
         Ok((arguments.apply(&settings), warnings))
+    }
+
+    #[test]
+    fn read_barcode_routing_independently_of_storage() {
+        let mapping = r#"{"INV-(.*)":"\\1",".*":"other"}"#;
+        let (settings, warnings) = read(&[
+            ("PAPERLESS_CONSUMER_ENABLE_BARCODES", "true"),
+            ("PAPERLESS_CONSUMER_BARCODE_STRING", "STOP"),
+            ("PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES", "true"),
+            ("PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE", "true"),
+            ("PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX", "No."),
+            ("PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE", "true"),
+            ("PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING", mapping),
+            ("PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT", "true"),
+        ])
+        .unwrap();
+        assert!(warnings.is_empty());
+        assert!(!settings.barcodes.store_values);
+        let rules = settings.barcode_rules;
+        assert!(rules.split && rules.retain && rules.asn && rules.tags && rules.split_tags);
+        assert_eq!(rules.separator, "STOP");
+        assert_eq!(rules.prefix, "No.");
+        assert_eq!(rules.mapping, mapping);
+        for value in ["{", "[]", r#"{"a":1}"#] {
+            let findings = depaper_config::load([(
+                "PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING".into(),
+                value.into(),
+            )]);
+            assert!(findings.settings.is_err());
+        }
     }
 
     #[test]

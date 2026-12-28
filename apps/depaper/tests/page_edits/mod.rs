@@ -435,6 +435,23 @@ on_every_system! {
         world.stop().await;
     }
 
+    async fn a_stack_number_from_a_new_reading_is_not_a_page_transfer(database: TestDatabase) {
+        let world=World::new(database).await;
+        let [_,_,_,_,sample,_,_] = depaper_test_documents::barcodes::samples();
+        let id=world.upload_with(sample.name,&sample.content,ImportValues::default()).await;
+        assert_eq!(world.document(id).await.archive_serial_number,None);
+        crate::barcodes::save(&world.working,"barcode_enable_asn",json!(true)).await;
+        let split=PageEdit::Split {parts:vec![(1,1),(2,2)],deletes_originals:true};
+        let ids=[id];
+        let edit=world.edit(&ids,split);
+        let (done,parts)=tokio::time::timeout(std::time::Duration::from_secs(15), edit).await.unwrap();
+        is_success(&done,"split",1);
+        assert_eq!(world.document(parts[0]).await.archive_serial_number,Some(123));
+        assert_eq!(world.document(parts[1]).await.archive_serial_number,None);
+        assert!(world.is_in_trash(id).await);
+        world.stop().await;
+    }
+
     async fn legacy_splits_copy_grants_and_page_removal_preserves_the_original(database: TestDatabase) {
         let world = World::new(database).await;
         let test = world.test();

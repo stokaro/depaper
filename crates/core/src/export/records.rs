@@ -7,7 +7,7 @@ use depaper_storage::Folder;
 
 use super::accounts::model;
 use super::record::{Field, Record, fields, time};
-use super::{FORMAT, FileToCopy, Records};
+use super::{FileToCopy, Records};
 use crate::Error;
 use crate::configuration::{CONFIGURATION, Form};
 
@@ -39,12 +39,58 @@ impl Records<'_> {
             .await?
             .pop()
             .unwrap_or_default();
-        let fields = fields! {
-            "format": FORMAT,
+        #[derive(FromRow)]
+        struct Source {
+            storage_id: String,
+            checksum: String,
+            sender_id: Option<i64>,
+            parts: i32,
+            scan_input: String,
+            trigger_source: String,
+            status: String,
+            created_at: i64,
+            finished_at: Option<i64>,
+        }
+        let sql = "SELECT s.storage_id,s.checksum,s.sender_id,s.parts,t.input AS scan_input, \
+                   t.trigger_source,t.status,t.created_at,t.finished_at FROM depaper_scan_sources s \
+                   JOIN depaper_tasks t ON t.id=s.task_id ORDER BY s.storage_id";
+        let mut scans = Vec::new();
+        self.each(sql, |out, source: Source| {
+            let input: serde_json::Value =
+                serde_json::from_str(&source.scan_input).unwrap_or_default();
+            let name = input["filename"].as_str().unwrap_or("scan");
+            let key = source.storage_id;
+            if !out.choices.data_only {
+                out.copy(FileToCopy {
+                    document: None,
+                    folder: Folder::ScanSources,
+                    path: Some(key.clone()),
+                    name: format!("scan_sources/{key}"),
+                    checksum: Some(source.checksum.clone()),
+                    owner: key.clone(),
+                })?;
+            }
+            scans.push(serde_json::json!({
+                "storage_id":key,"filename":name,"sender_id":source.sender_id,
+                "checksum":source.checksum,"parts":source.parts,"complete":source.status=="success",
+                "created_at":source.created_at,"finished_at":source.finished_at,"trigger_source":source.trigger_source
+            }));
+            Ok(())
+        })
+        .await?;
+        if !scans.is_empty() {
+            self.out.format = 2;
+        }
+        let mut fields = fields! {
+            "format": self.out.format,
             "version": self.out.version,
             // No later document may get the number of one that is gone.
             "last_document_id": last,
-        };
+        }
+        .to_vec();
+        if !scans.is_empty() {
+            fields.push(("scan_sources", Field::from(serde_json::Value::Array(scans))));
+        }
         self.out
             .add(&Record::new("depaper.installation", 1, fields))
     }

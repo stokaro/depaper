@@ -69,6 +69,8 @@ The last column has the main issues that build on the table.
 | `depaper_workflow_events` | Changed documents whose workflows have not run yet. A change writes the row in its own transaction, and a workflow never does | #128 |
 | `depaper_workflow_runs` | Runs of workflows: the workflow, the document, the event and the time. A schedule acts once because of them | #128, #206 |
 | **Server** | | |
+| `depaper_scan_sources` | Task, sender, storage name, checksum and number of parts of an original scan | #862 |
+| `depaper_scan_parts` | The current import task of each part and the source it belongs to | #862 |
 | `depaper_tasks` | Records of work in the background | #40, #110, #111 |
 | `depaper_upload_keys` | The keys that clients send with their uploads, so that a file that is sent again is added once | #251 |
 | `depaper_unfinished_imports` | What is left to do with the files of an import, see [imports.md](imports.md#a-stop-at-any-moment). A number below 0 is not a task: it has files of an [export](export.md#how-an-import-works) on their way into the archive | #39, #144 |

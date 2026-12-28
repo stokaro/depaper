@@ -14,6 +14,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::api::{ANY, Content, FileAnswer, StoredFile, Use, blocking, disposition};
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, Filters, Input, PageOf, Parameter, Permission, Resource,
     Shown, Target, Version, common_parameters, list_parameters, page_of, read_strictly, whole_list,
@@ -189,7 +190,7 @@ const MOST_ACTIVE: u64 = 50;
 /// The longest period of a summary.
 const MOST_DAYS: i64 = 365;
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 8] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 9] {
     let right = |action| Permission::Always(Right::To(action, Kind::Task));
     let list = Endpoint::new("tasks/", right(Action::View))
         .get("list", list)
@@ -216,7 +217,47 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 8] {
         )]);
     let run = Endpoint::new("tasks/run/", right(Action::View)).post("run", run);
     let cancel = Endpoint::new("tasks/cancel/", right(Action::Change)).post("cancel", cancel);
-    [list, one, acknowledge, active, counts, summary, run, cancel]
+    let download = Endpoint::new("tasks/{id}/original/", right(Action::View))
+        .get("retrieve", original)
+        .formats(&[ANY]);
+    [
+        list,
+        one,
+        acknowledge,
+        active,
+        counts,
+        summary,
+        run,
+        cancel,
+        download,
+    ]
+}
+
+async fn original(call: Call) -> Result<FileAnswer, Failure> {
+    let request = &call.request;
+    let id = request.id()?;
+    let (name, path, checksum) = request.state.archive.original_scan(&call.actor, id).await?;
+    let media = request.state.media.clone();
+    let opened = blocking(move || {
+        let file = media.open_verified(depaper_storage::Folder::ScanSources, &path, &checksum)?;
+        let metadata = file.metadata();
+        Ok::<_, depaper_storage::Error>((file, metadata))
+    });
+    let (file, metadata) = match opened.await {
+        Ok((file, Ok(metadata))) => (file, metadata),
+        _ => {
+            tracing::error!(task = id, "the original scan is missing or has changed");
+            return Err(Failure::not_found());
+        }
+    };
+    Ok(request.send(StoredFile {
+        content: Content::Open(file),
+        metadata,
+        media_type: "application/octet-stream".into(),
+        disposition: disposition(Use::Save, &name),
+        mark: None,
+        validators: None,
+    }))
 }
 
 const OLD_DETAILS: TaskDetails = TaskDetails { duplicates: true };

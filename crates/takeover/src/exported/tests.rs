@@ -398,7 +398,7 @@ async fn what_does_not_fit_is_named() {
             "none",
         ),
         (vec![installation(1), staff()], "none"),
-        (vec![installation(2)], "the export has the format 2"),
+        (vec![installation(3)], "the export has the format 3"),
         (
             vec![staff(), staff()],
             "the export has the record auth.group 1 twice",

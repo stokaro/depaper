@@ -15,7 +15,7 @@ use crate::database;
 use crate::sources::Values;
 use crate::value::{
     AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, JsonTexts, LanguageCodes,
-    OptionalJson, OwnPort,
+    OptionalJson, OwnPort, TagMapping,
 };
 use crate::value::{Port, Value};
 use crate::{
@@ -323,6 +323,14 @@ pub struct Consumption {
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
+    pub barcode_split: bool,
+    pub barcode_separator: String,
+    pub barcode_retain: bool,
+    pub barcode_asn: bool,
+    pub barcode_prefix: String,
+    pub barcode_tags: bool,
+    pub barcode_mapping: String,
+    pub barcode_split_tags: bool,
     pub store_barcodes: bool,
     pub barcode_tiff: bool,
     pub barcode_dpi: u32,
@@ -948,6 +956,33 @@ impl Ocr {
                 |pixels: f64| (pixels >= 0.0).then_some(pixels),
             ),
             pages: values.get("PAPERLESS_OCR_PAGES").unwrap_or(0),
+            barcode_split: values
+                .get("PAPERLESS_CONSUMER_ENABLE_BARCODES")
+                .unwrap_or(false),
+            barcode_separator: values
+                .get("PAPERLESS_CONSUMER_BARCODE_STRING")
+                .unwrap_or_else(|| "PATCHT".into()),
+            barcode_retain: values
+                .get("PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES")
+                .unwrap_or(false),
+            barcode_asn: values
+                .get("PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE")
+                .unwrap_or(false),
+            barcode_prefix: values
+                .get("PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX")
+                .unwrap_or_else(|| "ASN".into()),
+            barcode_tags: values
+                .get("PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE")
+                .unwrap_or(false),
+            barcode_mapping: values
+                .get("PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING")
+                .map_or_else(
+                    || r#"{"TAG:(.*)": "\\g<1>"}"#.into(),
+                    |TagMapping(text)| text,
+                ),
+            barcode_split_tags: values
+                .get("PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT")
+                .unwrap_or(false),
             store_barcodes: values
                 .get("PAPERLESS_CONSUMER_STORE_BARCODE_VALUES")
                 .unwrap_or(false),

@@ -1600,6 +1600,7 @@ task-copy = Datei war schon da
 task-dismissed = Ausgeblendet
 task-document = Dokument öffnen
 task-subject = Dokument zeigen
+task-scan-download = Originalscan herunterladen
 task-older = Älteres Dokument mit dieser Datei öffnen
 task-older-trash = Das ältere Dokument mit dieser Datei liegt im Papierkorb
 task-choose = { $name } auswählen

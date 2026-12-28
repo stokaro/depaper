@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::importer::Working;
 use crate::{found, import_document, importer, renewals, searching_importer};
 
-async fn save(working: &Working, name: &'static str, value: Value) {
+pub(super) async fn save(working: &Working, name: &'static str, value: Value) {
     let input = ConfigurationInput {
         values: [(name, value)].into(),
         logo: None,
@@ -177,6 +177,353 @@ async fn storing_labels_does_not_assign_a_number_or_split_pages() {
             (1, "2000000000015".into(), "EAN13".into()),
             (1, "TAG:meter".into(), "DataMatrix".into()),
         ]
+    );
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn labels_supply_numbers_and_tags_without_storage_or_splitting() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    let system = Actor::system();
+    let archive = working.imports.archive();
+    let own = archive.tag_named(&system, "Mine").await.unwrap();
+    let invoice = archive.tag_named(&system, "INVOICE").await.unwrap();
+    save(&working, "barcode_enable_asn", json!(true)).await;
+    save(&working, "barcode_enable_tag", json!(true)).await;
+    save(
+        &working,
+        "barcode_tag_mapping",
+        json!(r#"{"TAG:(.*)":"\\g<1>",".*":"other"}"#),
+    )
+    .await;
+    let [_, mixed] = depaper_test_documents::barcodes::readings();
+    let given = depaper_core::ImportValues {
+        archive_serial_number: Some(9),
+        tags: vec![own],
+        ..Default::default()
+    };
+    let task = working
+        .upload(&system, mixed.name, &mixed.content, given)
+        .await
+        .unwrap();
+    let done = importer.end_of(&task).await;
+    assert_eq!(done.status, "success", "{done:?}");
+    let id = done.result["document_id"].as_i64().unwrap();
+    let document = importer.document(&system, id).await;
+    assert_eq!(document.archive_serial_number, Some(123));
+    let meter = archive.tag_named(&system, "METER").await.unwrap();
+    let other = archive.tag_named(&system, "other").await.unwrap();
+    assert_eq!(document.tags.len(), 3);
+    for id in [own, meter, other] {
+        assert!(document.tags.contains(&id));
+    }
+    assert!(labels(&working, id).await.is_empty());
+
+    let sample = samples()
+        .into_iter()
+        .find(|s| s.name == "labels.pdf")
+        .unwrap();
+    let refused = crate::import(&importer, &working, sample.name, &sample.content).await;
+    assert!(crate::failure(&refused).contains("123"));
+    assert_eq!(
+        std::fs::read(importer.kept_file(&refused)).unwrap(),
+        sample.content
+    );
+    save(&working, "barcode_asn_prefix", json!("asn")).await;
+    save(&working, "barcode_tag_mapping", Value::Null).await;
+    let next = import_document(&importer, &working, sample.name, &sample.content).await;
+    assert_eq!(next.archive_serial_number, None);
+    assert_eq!(
+        next.tags.len(),
+        2,
+        "found {:?}, expected {invoice} and {meter}, other={other}",
+        next.tags
+    );
+    assert!(next.tags.contains(&invoice));
+    assert!(next.tags.contains(&meter));
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stack_keeps_its_original_and_waits_for_each_document() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    save(&working, "barcode_enable_tiff_support", json!(true)).await;
+    let [stack, keep, lower, tiff, _, _, card] = samples();
+    let mut total = 0;
+    for (sample, expected) in [
+        (card, vec![]),
+        (stack, vec![1, 1, 1]),
+        (tiff, vec![1, 1]),
+        (keep, vec![2, 2]),
+    ] {
+        if sample.name == "keep.pdf" {
+            save(&working, "barcode_retain_split_pages", json!(true)).await;
+        }
+        let task = working
+            .upload(
+                &Actor::system(),
+                sample.name,
+                &sample.content,
+                depaper_core::ImportValues::default(),
+            )
+            .await
+            .unwrap();
+        let done = importer.end_of(&task).await;
+        assert_eq!(done.result["scan_original"], true, "{done:?}");
+        assert_eq!(
+            done.status,
+            if expected.is_empty() {
+                "failure"
+            } else {
+                "success"
+            },
+            "{done:?}"
+        );
+        assert!(done.result["document_id"].is_null());
+        assert!(done.result["reason"].is_string(), "{done:?}");
+        assert_eq!(
+            std::fs::read(importer.path("media/documents/depaper-scans").join(&task)).unwrap(),
+            sample.content
+        );
+        let ids = importer.document_ids().await;
+        assert_eq!(ids.len(), total + expected.len(), "{done:?}");
+        let stem = sample.name.split_once('.').unwrap().0;
+        for (index, id) in ids[total..].iter().enumerate() {
+            let doc = importer.document(&Actor::system(), *id).await;
+            assert_eq!(doc.title, format!("{stem}_document_{index}"));
+            assert_eq!(doc.page_count, Some(expected[index]));
+        }
+        total = ids.len();
+    }
+    let one = import_document(&importer, &working, lower.name, &lower.content).await;
+    assert_eq!(one.title, "lower");
+    assert_eq!(importer.original(one.id).await.1, lower.content);
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stack_reports_a_refused_part_and_keeps_the_other_labels_local() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    let archive = working.imports.archive();
+    let system = Actor::system();
+    save(&working, "barcode_enable_asn", json!(true)).await;
+    let [_, mixed] = depaper_test_documents::barcodes::readings();
+    let existing = import_document(&importer, &working, mixed.name, &mixed.content).await;
+    assert_eq!(existing.archive_serial_number, Some(123));
+
+    for key in [
+        "barcode_enable_tag",
+        "barcode_tag_split",
+        "barcodes_enabled",
+        "barcode_store_values",
+    ] {
+        save(&working, key, json!(true)).await;
+    }
+    let [_, _, _, _, sample, _, _] = samples();
+    let task = working
+        .upload(
+            &system,
+            sample.name,
+            &sample.content,
+            depaper_core::ImportValues::default(),
+        )
+        .await
+        .unwrap();
+    let done = importer.end_of(&task).await;
+    assert!(crate::failure(&done).contains("Some parts"), "{done:?}");
+    assert_eq!(done.result["scan_original"], true);
+    assert_eq!(done.result["parts"], 2);
+    assert_eq!(done.result["imported"], 1);
+    assert_eq!(
+        std::fs::read(importer.path("media/documents/depaper-scans").join(&task)).unwrap(),
+        sample.content
+    );
+    let ids = importer.document_ids().await;
+    assert_eq!(ids.len(), 2);
+    let kept = importer.document(&system, ids[1]).await;
+    assert_eq!(kept.title, "labels_document_1");
+    assert_eq!(kept.archive_serial_number, None);
+    assert_eq!(
+        kept.tags,
+        [archive.tag_named(&system, "meter").await.unwrap()]
+    );
+    assert_eq!(
+        labels(&working, kept.id).await,
+        [(1, "TAG:meter".into(), "DataMatrix".into())]
+    );
+    working.stop().await;
+}
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stack_only_releases_its_input_after_success() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    let [stack, keep, _, _, _, _, _] = samples();
+    let done = crate::import(&importer, &working, keep.name, &keep.content).await;
+    assert_eq!(done.status, "success", "{done:?}");
+    assert!(importer.is_tidy().await);
+    assert!(importer.files("data/depaper-imports").is_empty());
+    let path = importer.file("watch.pdf", &stack.content);
+    let task = working.consume(&path).await;
+    let done = importer.end_of(&task).await;
+    assert_eq!(done.status, "success", "{done:?}");
+    assert!(crate::importer::is_gone(&path).await);
+    assert_eq!(
+        std::fs::read(importer.path("media/documents/depaper-scans").join(&task)).unwrap(),
+        stack.content
+    );
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stack_gives_each_part_the_sender_and_reports_each_finished_task_once() {
+    use depaper_core::{Document, ImportStep, ImportValues, LiveMessage};
+
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let test = &importer.test;
+    let rights = ["add_document", "view_document", "view_tag"];
+    let mut browser = crate::common::live::reader(test, "anna", &rights).await;
+    let actor = test.actor(browser.user).await;
+    let tag = test
+        .archive
+        .tag_named(&test.system, "Office")
+        .await
+        .unwrap();
+    let working = importer.start().await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    let [stack, ..] = samples();
+    let values = ImportValues {
+        tags: vec![tag],
+        owner_id: Some(browser.user),
+        ..Default::default()
+    };
+    let task = working
+        .upload(&actor, stack.name, &stack.content, values)
+        .await
+        .unwrap();
+    let done = importer.end_of(&task).await;
+    assert_eq!(done.status, "success", "{done:?}");
+    let ids = importer.document_ids().await;
+    assert_eq!(ids.len(), 3);
+    for id in &ids {
+        let part = test
+            .archive
+            .get::<Document>(&actor, *id, false)
+            .await
+            .unwrap();
+        assert_eq!(part.sharing.unwrap().owner, Some(browser.user));
+        assert_eq!(part.object.tags, [tag]);
+    }
+    let mut ends = Vec::new();
+    for message in browser.heard(test).await {
+        if let LiveMessage::Import(import) = message
+            && import.step == ImportStep::Finished
+        {
+            assert_eq!(import.document_id.is_none(), import.task_id == task);
+            ends.push(import.document_id);
+        }
+    }
+    ends.sort_unstable();
+    let mut expected = vec![None];
+    expected.extend(ids.into_iter().map(Some));
+    assert_eq!(ends, expected);
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stack_is_not_split_past_the_page_limit() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    save(&working, "barcode_max_pages", json!(1)).await;
+    let [stack, ..] = samples();
+    let doc = import_document(&importer, &working, stack.name, &stack.content).await;
+    assert_eq!(doc.page_count, Some(6));
+    assert_eq!(importer.original(doc.id).await.1, stack.content);
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stack_survives_a_failure_while_saving_the_second_task() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    importer
+        .test
+        .sql(
+            "CREATE TRIGGER stop_part BEFORE INSERT ON depaper_tasks \
+         WHEN NEW.input LIKE '%stack_document_1.pdf%' \
+         BEGIN SELECT RAISE(ABORT, 'cannot save the second part'); END",
+        )
+        .await;
+    let [stack, ..] = samples();
+    let path = importer.file(stack.name, &stack.content);
+    let task = working.consume(&path).await;
+    let done = importer.end_of(&task).await;
+    assert_eq!(done.status, "failure", "{done:?}");
+    assert_eq!(done.result["scan_original"], true);
+    assert_eq!(done.result["imported"], 0);
+    assert!(importer.document_ids().await.is_empty());
+    assert_eq!(std::fs::read(path).unwrap(), stack.content);
+    assert_eq!(
+        std::fs::read(importer.path("media/documents/depaper-scans").join(&task)).unwrap(),
+        stack.content
+    );
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stack_keeps_embedded_files_only_with_the_original() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    let [_, keep, _, _, _, _, _] = samples();
+    let extra = importer.path("annex.txt");
+    std::fs::write(&extra, b"Willow").unwrap();
+    let bytes = crate::qpdf(
+        &importer,
+        &keep.content,
+        &["--add-attachment", extra.to_str().unwrap(), "--"],
+    );
+    let task = working
+        .upload(
+            &Actor::system(),
+            keep.name,
+            &bytes,
+            depaper_core::ImportValues::default(),
+        )
+        .await
+        .unwrap();
+    let done = importer.end_of(&task).await;
+    assert_eq!(done.status, "success", "{done:?}");
+    let ids = importer.document_ids().await;
+    assert_eq!(ids.len(), 2);
+    for id in ids {
+        let pdf = importer.path("part.pdf");
+        std::fs::write(&pdf, importer.original(id).await.1).unwrap();
+        let answer = std::process::Command::new("qpdf")
+            .arg("--list-attachments")
+            .arg(pdf)
+            .output()
+            .unwrap();
+        assert!(answer.status.success());
+        assert!(!String::from_utf8_lossy(&answer.stdout).contains("annex.txt"));
+    }
+    assert_eq!(
+        std::fs::read(importer.path("media/documents/depaper-scans").join(&task)).unwrap(),
+        bytes
     );
     working.stop().await;
 }

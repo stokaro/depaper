@@ -17,7 +17,7 @@ use depaper_child::{Error as ProcessError, Limits, Stop, Worker, work};
 use rustix::time::{ClockId, clock_gettime};
 use serde::{Deserialize, Serialize};
 
-use super::{Expression, Mistake, NoAnswer, has_turkish, translate::translate};
+use super::{Expression, MappingError, Mistake, NoAnswer, has_turkish, translate::translate};
 
 /// The task of the child process, see [`depaper_child::CHILD_PROCESS`].
 pub const TASK: &str = "expressions";
@@ -30,6 +30,7 @@ const COPIES: u64 = 3;
 /// The first byte of a question says what it is.
 const TEXT: u8 = b't';
 const EXPRESSION: u8 = b'e';
+const MAPPING: u8 = b'm';
 /// The last words of a process whose time is over. The time of the processor follows, in
 /// microseconds.
 const TOO_LONG: &str = "the search took too long: ";
@@ -136,6 +137,27 @@ impl Runner {
         self.search_each(text, vec![(0, expression)], &mut findings, end)
             .is_ok()
             && matches!(findings, [Finding::Is(true)])
+    }
+
+    /// Apply the first matching expression at the start of one label. An error
+    /// says nothing about the label, which can contain private text.
+    pub fn map_first(
+        &self,
+        text: &str,
+        pairs: &[(String, String)],
+    ) -> Result<Option<String>, MappingError> {
+        let limit = self
+            .limit
+            .for_each
+            .min(self.limit.in_all.unwrap_or(Duration::MAX));
+        if self.stop.is_stopped() || limit.is_zero() {
+            return Err(MappingError);
+        }
+        let mut question = vec![MAPPING];
+        serde_json::to_writer(&mut question, &(pairs, micros(limit))).map_err(|_| MappingError)?;
+        let mut worker = self.start(text).map_err(|_| MappingError)?;
+        let reply = worker.ask(&question).map_err(|_| MappingError)?;
+        serde_json::from_slice(&reply).map_err(|_| MappingError)?
     }
 
     fn start(&self, text: &str) -> Result<Worker, ProcessError> {
@@ -323,6 +345,21 @@ pub fn child_process(arguments: impl IntoIterator<Item = OsString>) -> ExitCode 
         Some((&TEXT, content)) => {
             text = String::from_utf8(content.to_vec()).unwrap_or_default();
             Vec::new()
+        }
+        Some((&MAPPING, question)) => {
+            let Ok((pairs, time)) =
+                serde_json::from_slice::<(Vec<(String, String)>, u64)>(question)
+            else {
+                return Vec::new();
+            };
+            let watcher = watcher.get_or_insert_with(|| std::thread::spawn(watch));
+            let begin = used();
+            BEGIN.store(begin, Ordering::Release);
+            END.store(begin.saturating_add(time).max(1), Ordering::Release);
+            watcher.thread().unpark();
+            let result = super::translate::mapping::map_first(&text, &pairs);
+            set_end(0);
+            serde_json::to_vec(&result).unwrap_or_default()
         }
         Some((&EXPRESSION, question)) => {
             // The process has given up its rights now, and this thread gets none.

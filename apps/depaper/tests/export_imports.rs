@@ -373,6 +373,49 @@ on_every_old_system! {
 }
 
 on_every_old_system! {
+    async fn restore_scan_originals_without_running_the_import_again(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        let media = &backup.old.places.media_directory;
+        let scans = media.join(Folder::ScanSources.path());
+        fs::create_dir_all(&scans).unwrap();
+        let key = "41f005cd-25fa-4cae-87fd-612450faaeeb";
+        let [_,_,_,scan,_,_,_] = depaper_test_documents::barcodes::samples();
+        fs::write(scans.join(key),&scan.content).unwrap();
+        let sum = depaper_storage::MediaStore::open(media).unwrap()
+            .checksum(Folder::ScanSources, key).unwrap().sha256;
+        let users=backup.old.rows("id","depaper_users ORDER BY id").await;
+        let owner=&users[0];
+        let input = r#"{"filename":"scanner.tiff"}"#;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_tasks (id,task_id,kind,trigger_source,status,created_at,input,attempt,is_acknowledged,owner_id)
+             VALUES (9971,'{key}','consume_file','api_upload','failure',123,'{input}',1,FALSE,{owner})"
+        )).await;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9971,{owner},'{key}','{sum}',2)"
+        )).await;
+        backup.run_well(&[]);
+        let exported = backup.target.path().join("scan_sources").join(key);
+        assert!(exported.is_file());
+        assert_eq!(fs::read(&exported).unwrap(),scan.content);
+        let new = Empty::new(system).await;
+        let (code, log) = new.import(backup.target.path(), &[]);
+        assert_eq!(code, Some(0), "{log}");
+        let records = new.0.rows("status, owner_id, result", "depaper_tasks WHERE id IN (SELECT task_id FROM depaper_scan_sources)").await;
+        assert_eq!(records.len(),1);
+        assert!(records[0].starts_with(&format!("failure|{owner}|")), "{records:?}");
+        assert!(records[0].contains("scan_original"));
+        let path=new.0.places.media_directory.join(Folder::ScanSources.path()).join(key);
+        assert_eq!(fs::read(path).unwrap(),scan.content);
+        fs::write(exported,b"changed").unwrap();
+        let refused=Empty::new(system).await;
+        let (code,_) = refused.import(backup.target.path(), &[]);
+        assert_ne!(code,Some(0));
+        assert!(refused.0.rows("id","depaper_documents").await.is_empty());
+    }
+}
+
+on_every_old_system! {
     async fn an_export_gives_the_same_archive_again(old: Installation) {
         let system = old.places.database.system();
         let backup = Backup::new(old).await;

@@ -122,6 +122,36 @@ impl Saved {
             Some(_) => unknown("image_dpi", &format!("a whole number from 1 to {MOST_DPI}")),
             None => {}
         }
+        let rules = &mut settings.barcode_rules;
+        if let Some(value) = self.boolean("barcodes_enabled") {
+            rules.split = value;
+        }
+        if let Some(value) = self.text("barcode_string") {
+            rules.separator = value;
+        }
+        if let Some(value) = self.boolean("barcode_retain_split_pages") {
+            rules.retain = value;
+        }
+        if let Some(value) = self.boolean("barcode_enable_asn") {
+            rules.asn = value;
+        }
+        if let Some(value) = self.text("barcode_asn_prefix") {
+            rules.prefix = value;
+        }
+        if let Some(value) = self.boolean("barcode_enable_tag") {
+            rules.tags = value;
+        }
+        if let Some(value) = self.0.get("barcode_tag_mapping") {
+            match serde_json::from_str::<Value>(value) {
+                Ok(Value::Object(map)) if map.values().all(Value::is_string) => {
+                    rules.mapping = value.clone()
+                }
+                _ => unknown("barcode_tag_mapping", "a JSON object with text values"),
+            }
+        }
+        if let Some(value) = self.boolean("barcode_tag_split") {
+            rules.split_tags = value;
+        }
         let codes = &mut settings.barcodes;
         if let Some(value) = self.boolean("barcode_store_values") {
             codes.store_values = value;
