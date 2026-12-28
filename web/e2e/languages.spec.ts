@@ -59,6 +59,10 @@ test.describe('in the language with marked texts', () => {
 
   test('shows no text that is missing in the catalog', async ({ page }) => {
     await page.goto('documents/12/details');
+    // Both the open document link and its label show the title from the archive.
+    const { title } = await (await page.request.get('api/documents/12/')).json();
+    const opened = page.getByRole('navigation').getByRole('link', { name: title, exact: true });
+    await expect(opened).toHaveText(title);
     await expect(page.locator('main form').getByRole('button').last()).toBeVisible();
     // The suggestions are names from the archive. Their area has a label from the catalog, and so has their menu.
     const names = '[data-between-fields] button:has([dir=auto])';
@@ -70,6 +74,7 @@ test.describe('in the language with marked texts', () => {
       .locator(`form label, form button:not(${names}), nav a, [class*=label]`)
       .allTextContents();
     const plain = labels.filter((label) => /[a-z]{2}/.test(label) && !/[^\x20-\x7e]/.test(label));
-    expect(plain.filter((label) => !['Inbox', 'House', 'Waiting for reply'].includes(label))).toEqual([]);
+    const fromArchive = ['Inbox', 'House', 'Waiting for reply', title];
+    expect(plain.filter((label) => !fromArchive.includes(label))).toEqual([]);
   });
 });

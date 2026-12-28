@@ -34,7 +34,7 @@ const mostTries = 5;
 class Stop extends Error {}
 
 export interface AccessDialogProps {
-  document: Pick<Document, 'id'>;
+  document: Pick<Document, 'id' | 'owner'>;
   title: string;
   isOpen: boolean;
   onClose: () => void;
@@ -58,7 +58,7 @@ const readAccess = async (id: number) =>
 
 /** The owner of a document and its shared access. */
 export function AccessDialog({
-  document: { id },
+  document: { id, owner },
   title,
   isOpen,
   onClose,
@@ -68,7 +68,7 @@ export function AccessDialog({
   const { text } = useLanguage();
   const queries = useQueryClient();
   const [draft, setDraft] = useState<Draft<Sharing>>();
-  const people = usePeople(isOpen, [draft?.stored]);
+  const people = usePeople(isOpen, [draft?.stored], owner);
   const [typed, setTyped] = useState<SharingTyped>({});
   const current = useRef(draft);
   useLayoutEffect(() => {

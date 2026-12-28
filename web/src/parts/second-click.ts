@@ -29,8 +29,10 @@ function pass(event: MouseEvent): void {
   // With a slow redraw or a longer system interval, the browser can still count a double click.
   // Only the mouse event carries the count.
   if (event.type === 'mousedown' && isAtChange && event.detail > 1) isIgnored = true;
-  // The keyboard and programs click without a press before it. Such a click has no number.
-  if (!isIgnored || (event.type === 'click' && event.detail === 0)) return;
+  // A keyboard click has no pointer. Firefox still gives Enter a click count of one.
+  if (!isIgnored) return;
+  if (event.type === 'click' && (event.detail === 0 || (event instanceof PointerEvent && !event.pointerType)))
+    return;
   event.preventDefault();
   event.stopImmediatePropagation();
 }

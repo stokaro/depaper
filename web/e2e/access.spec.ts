@@ -540,7 +540,7 @@ test.describe('entries of the page', () => {
     await page.getByRole('link', { name: 'Details', exact: true }).click();
     await expect(title(page)).toHaveValue('Typed before');
     await page.getByRole('button', { name: 'Back to the list' }).click();
-    await expect(page.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeVisible();
+    await expect(page.getByRole('alertdialog', { name: /^Close/ })).toBeVisible();
   });
 
   test('are named in the question before the document goes to the trash', async ({ page, request }) => {

@@ -223,8 +223,8 @@ test.describe('a typed name', () => {
     await expect(page.getByText('This name is not in the list.')).toBeVisible();
     // It is an entry like any other.
     await page.getByRole('link', { name: 'Content', exact: true }).click();
-    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
-    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    const question = page.getByRole('alertdialog', { name: /^Close/ });
     await question.getByRole('button', { name: 'Stay here' }).click();
     await save(page).click();
     await expect(refusal(page, 'Correspondent')).toBeVisible();

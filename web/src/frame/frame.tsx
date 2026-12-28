@@ -3,16 +3,19 @@ import { Dialog, Modal, ModalOverlay, RouterProvider } from 'react-aria-componen
 import { type NavigateOptions, Outlet, useHref, useLocation, useNavigate, useNavigation } from 'react-router';
 import { pageAddress } from '../address.ts';
 import { useListAddress } from '../documents/display.ts';
+import { askedToClose, askToClose, forgetOpen, hasOpen, subscribeToOpen } from '../documents/open/kept.ts';
 import { useKeysEverywhere } from '../keys/use-keys.ts';
 import { Popups } from '../notices/popups.tsx';
 import { may } from '../pages/table.ts';
 import { EndPlace } from '../parts/at-end.tsx';
 import { IconButton } from '../parts/button.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { CrossIcon } from '../parts/start-icons.tsx';
-import { UnsavedQuestion } from '../parts/unsaved.tsx';
+import { forgetUnsaved, hasUnsaved, UnsavedQuestion } from '../parts/unsaved.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
+import { type TabMessage, tabs } from '../start/load.ts';
 import { StartFailed } from '../start/start-failed.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { DropArea } from '../uploads/drop-area.tsx';
@@ -23,12 +26,13 @@ import { ArrangeButton, Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
 
+const loadOpen = async () => (await import('../documents/open/host.tsx')).OpenDocumentsHost;
 const loadArrange = async () => (await import('./arrange-dialog.tsx')).ArrangeDialog;
 const loadKeyboard = async () => (await import('../keys/keyboard-dialog.tsx')).KeyboardDialog;
 
 declare module 'react-aria-components' {
   interface RouterConfig {
-    /** `leaves` is for a page that the server itself writes, for example the one that ends the session. */
+    /** `leaves` is for the page of the server that ends the session. */
     routerOptions: NavigateOptions & { leaves?: boolean };
   }
 }
@@ -100,6 +104,17 @@ export function Frame() {
     { key: '?', meaning: text('key-list-meaning'), run: () => setIsKeyboardOpen(true) },
   ]);
   const isLoading = useNavigation().state !== 'idle';
+  const closing = useSyncExternalStore(subscribeToOpen, askedToClose);
+  const hasDocuments = useSyncExternalStore(subscribeToOpen, hasOpen);
+  const needsHost = hasDocuments || !!closing;
+  if (isMenuOpen && closing) setIsMenuOpen(false);
+  /** What the user has open belongs to the user, and goes before the session does. */
+  const signOut = () => {
+    forgetUnsaved();
+    forgetOpen();
+    tabs.postMessage('signed-out' satisfies TabMessage);
+    location.assign(pageAddress('accounts/logout/'));
+  };
   const content = useRef<HTMLElement>(null);
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const { pathname, search, key } = useLocation();
@@ -122,9 +137,10 @@ export function Frame() {
 
   return (
     <RouterProvider
-      navigate={(to, options) =>
-        options?.leaves ? location.assign(pageAddress(to.slice(1))) : navigate(to, options)
-      }
+      navigate={(to, options) => {
+        if (!options?.leaves) return navigate(to, options);
+        return hasUnsaved() ? askToClose('sign-out') : signOut();
+      }}
       useHref={useHref}
     >
       <div className={styles.frame}>
@@ -168,6 +184,7 @@ export function Frame() {
       <DropArea />
       <Popups />
       <UnsavedQuestion />
+      {needsHost && <LaterPart load={loadOpen} waiting={null} onSignOut={signOut} />}
       <SignedOutDialog />
     </RouterProvider>
   );

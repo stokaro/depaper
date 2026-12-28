@@ -1,34 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { api, body, type Document, RequestError } from '../api/client.ts';
-import {
-  customFieldsQuery,
-  documentQuery,
-  isStillSeen,
-  loadCustomFields,
-  tagsQuery,
-  withAccess,
-} from '../api/queries.ts';
-import { answerLimit } from '../api/server-state.ts';
+import { type Document, RequestError } from '../api/client.ts';
+import { customFieldsQuery, documentQuery, isStillSeen, tagsQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
 import type { Typed } from '../parts/choice-fields.tsx';
 import { useIsHere } from '../parts/here.ts';
-import { isUnclear, type Unclear } from '../parts/unclear.ts';
-import { useUnsaved } from '../parts/unsaved.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import {
-  atCustomFields,
-  type CustomEntries,
-  type CustomKey,
-  customIdOf,
-  entriesOf,
-  isCustomKey,
-  listWith,
-} from './custom-fields.ts';
-import {
-  conflicts,
   type Draft,
   edit,
   hasArrived,
@@ -39,69 +19,29 @@ import {
   refresh,
   refreshAfter,
   shown,
-  stillUnanswered,
   Unanswered,
 } from './draft.ts';
 import type { Names } from './names.ts';
-import { MoreTagsGo, newestTags } from './newest-tags.ts';
-import { shownVersion } from './shown-version.ts';
+import { keepForm, keptForm } from './open/entries.ts';
+import { openDocument } from './open/list.ts';
+import { beginSave, endSave } from './open/updates.ts';
 import {
-  compareTags,
-  differences,
-  goneWithInbox,
-  keepLeft,
-  leftBelowRemoved,
-  removeLeft,
-} from './tag-changes.ts';
+  type AllTyped,
+  deletedOf,
+  type Fields,
+  fieldsOf,
+  hasLostField,
+  inboxTagsOf,
+  leftTagsOf,
+  mayLoseTags,
+  openFields,
+  Stop,
+  saveDocument,
+  undecided,
+} from './save-document.ts';
+import { keepLeft, removeLeft } from './tag-changes.ts';
 import { tagWords } from './tag-words.ts';
 import type { CustomFields } from './use-custom-fields.ts';
-
-/** The fields that each document has. */
-export type OwnFields = Pick<
-  Document,
-  'title' | 'archive_serial_number' | 'correspondent' | 'document_type' | 'storage_path' | 'tags' | 'content'
-> & { created: string | Unclear };
-
-export type Fields = OwnFields & CustomEntries;
-
-const fieldsOf = (document: Document): Fields => ({
-  title: document.title,
-  archive_serial_number: document.archive_serial_number,
-  created: document.created,
-  correspondent: document.correspondent,
-  document_type: document.document_type,
-  storage_path: document.storage_path,
-  tags: document.tags,
-  content: document.content,
-  ...entriesOf(document.custom_fields),
-});
-
-/** What the user has typed into a field with choices and what is no value yet. */
-type AllTyped = { [Name in keyof Fields]?: Typed };
-
-/** The fields with an entry that is no value: a part of a date, or a name that does not exist. */
-function openFields(draft: Draft<Fields>, typed: AllTyped): (keyof Fields)[] {
-  const isOpen = (name: keyof Fields) => isUnclear(draft.edits[name]) || typed[name] !== undefined;
-  const names = Object.keys({ ...draft.edits, ...typed }) as (keyof Fields)[];
-  return names.filter(isOpen);
-}
-
-/** A field needs the user before anything can be saved. Nothing was sent. */
-class Stop extends Error {
-  readonly field: keyof Fields;
-  /** Somebody else has saved this field too, or the entry is not complete. */
-  readonly reason: 'conflict' | 'open';
-
-  constructor(field: keyof Fields, reason: Stop['reason']) {
-    super(`${reason}: ${field}`);
-    this.field = field;
-    this.reason = reason;
-  }
-}
-
-function stopAt(reason: Stop['reason'], [field]: (keyof Fields)[]): void {
-  if (field) throw new Stop(field, reason);
-}
 
 /** What happens after a save: nothing, the next document, or the way back to the list. */
 export type AfterSave = () => void;
@@ -126,54 +66,23 @@ interface Moves {
   fields: CustomFields;
 }
 
-/** So often a save begins again because somebody else was faster. */
-const mostTries = 5;
+/** The states that the saves of this page have made. */
+const ownStates = new Map<number, { modified: string; fields: string[] }>();
 
-/** The body of the request for these changes of the newest state of the document. */
-function requestOf(now: Document, edits: Partial<Fields>, known: Names['tag']) {
-  const own = Object.fromEntries(Object.entries(edits).filter(([name]) => !isCustomKey(name)));
-  const { tags } = edits;
-  // A list never takes a tag away that this user cannot see. The user has confirmed these ones.
-  const hidden = tags && known ? now.tags.filter((id) => !tags.includes(id) && !known.has(id)) : [];
-  const custom_fields = listWith(now.custom_fields, edits);
-  return {
-    ...(own as Partial<Omit<OwnFields, 'created'>> & { created?: string }),
-    ...(custom_fields && { custom_fields }),
-    ...(hidden.length > 0 && { remove_tags: hidden }),
-  };
+function noteOwnState(answer: Document | { id: number }, sent: Partial<Fields>): void {
+  if ('modified' in answer)
+    ownStates.set(answer.id, { modified: answer.modified, fields: Object.keys(sent) });
 }
 
-/** The tags that the server would remove without a word, because they belong to one that the user has removed. */
-const leftTagsOf = (draft: Draft<Fields>, tags: Names['tag']) =>
-  tags ? leftBelowRemoved(draft.stored.tags, shown(draft).tags, tags) : undefined;
-
-/** Whether another tag can go away with one that this save removes. It depends on the present tree. */
-function mayLoseTags(draft: Draft<Fields>, tags: Names['tag'], removesInboxTags: boolean): boolean {
-  const before = draft.stored.tags;
-  const left = before.filter((id) => shown(draft).tags.includes(id));
-  // As long as the tags did not load, each one can be an inbox tag.
-  const hasInbox = removesInboxTags && left.some((id) => !tags || tags.get(id)?.is_inbox_tag);
-  return hasInbox ? left.length > 1 : left.length > 0 && left.length < before.length;
+/** Whether the page shows something else now, and not because of its own save. A note is no such change. */
+function isChangeOfOthers(before: Document, now: Document): boolean {
+  if (now.modified === before.modified || now.modified === ownStates.get(now.id)?.modified) return false;
+  const visible = (one: Document) => JSON.stringify([fieldsOf(one), one.versions[0]?.id]);
+  return visible(before) !== visible(now);
 }
 
 /** Milliseconds. Nobody tells about another tree, so a page with a removed tag asks again after this time. */
 const pauseOfTags = 30_000;
-
-/** The fields that wait for a decision of the user. */
-const undecided = (draft: Draft<Fields>, tags: Names['tag']): (keyof Fields)[] => [
-  ...conflicts(draft),
-  ...(leftTagsOf(draft, tags) ? (['tags'] as const) : []),
-];
-
-/** The changed custom fields that do not exist anymore, so that nobody can save them. */
-const deletedOf = ({ edits }: Draft<Fields>, fields: CustomFields): CustomKey[] =>
-  Object.keys(edits)
-    .filter(isCustomKey)
-    .filter((key) => !!fields && edits[key] !== undefined && !fields.has(customIdOf(key) ?? 0));
-
-/** Whether a changed custom field went away from the document. Perhaps somebody has deleted the field itself. */
-const hasLostField = (draft: Draft<Fields>): boolean =>
-  conflicts(draft).some((name) => isCustomKey(name) && draft.stored[name] === undefined);
 
 /** The entries of the user over a document, and the way to the server. */
 export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, fields }: Moves) {
@@ -181,18 +90,32 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const queries = useQueryClient();
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
   const { id } = document;
-  const [draft, setDraft] = useState<Draft<Fields>>(() => newDraft(fieldsOf(document)));
+  /** The user can come back to entries from before, also after a reload. */
+  const [kept] = useState(() => keptForm(id, fieldsOf(document)));
+  const [draft, setDraft] = useState<Draft<Fields>>(() => kept?.draft ?? newDraft(fieldsOf(document)));
   const [seen, setSeen] = useState(document);
   /** What the last save has sent, until it is known whether the server got it. */
-  const [lost, setLost] = useState<Draft<Fields>>();
+  const [lost, setLost] = useState(kept?.lost);
+  /** The time of a change by somebody else that the user has not answered to. */
+  const [newer, setNewer] = useState(
+    kept && kept.modified !== document.modified ? document.modified : undefined,
+  );
   if (seen !== document) {
     // The document was loaded again, and somebody else may have changed it.
     setSeen(document);
     const answer = fieldsOf(document);
-    setDraft(refreshAfter(draft, answer, lost));
+    const own = ownStates.get(id);
+    if (own?.modified === document.modified && seen.modified !== document.modified) {
+      // The reply can belong to an earlier visit. Keep later edits over the fields just saved.
+      const sent = Object.fromEntries(
+        own.fields.filter((key) => key in draft.edits).map((key) => [key, answer[key as keyof Fields]]),
+      );
+      setDraft(refresh(draft, answer, sent));
+    } else setDraft(refreshAfter(draft, answer, lost));
     if (lost && hasArrived(lost, answer)) setLost(undefined);
+    else if (isChangeOfOthers(seen, document)) setNewer(document.modified);
   }
-  const [typed, setTyped] = useState<AllTyped>({});
+  const [typed, setTyped] = useState<AllTyped>(kept?.typed ?? {});
   const current = useRef({ draft, typed });
   useLayoutEffect(() => {
     current.current = { draft, typed };
@@ -201,9 +124,24 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const deleted = deletedOf(draft, fields);
   /** The entries that can be saved. */
   const possible = leaveOut(draft, deleted);
-  const path = `/documents/${id}`;
-  const forget = useUnsaved(hasChanges, path);
-  const isHere = useIsHere(path, true);
+  const isHere = useIsHere(`/documents/${id}`, true);
+  // The entries stay when the user goes to another page, see `open/kept.ts`.
+  const { modified } = seen;
+  // A later visit to this document can have written new entries before this save returns.
+  const written = useRef(openDocument(id)?.entries?.edits);
+  const stillOurs = () => written.current === openDocument(id)?.entries?.edits;
+  useLayoutEffect(() => {
+    keepForm(id, { draft, typed, lost }, newer ? '' : modified);
+    written.current = openDocument(id)?.entries?.edits;
+  }, [id, draft, typed, lost, newer, modified]);
+  const tellChange = useEffectEvent(() => {
+    setNewer(undefined);
+    notify({ kind: 'info', text: text('document-changed') });
+  });
+  // Without entries, the page shows the new state already, and only has to say so.
+  useEffect(() => {
+    if (newer !== undefined && !hasChanges) tellChange();
+  }, [newer, hasChanges]);
   /** The field that a save has stopped at. It waits for the focus. */
   const [sought, setSought] = useState<keyof Fields>();
   const seek = (field: keyof Fields) => {
@@ -219,102 +157,34 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     refetchInterval: pauseOfTags,
   });
 
-  const newestFields = async (known: CustomFields): Promise<CustomFields> => {
-    try {
-      const newest = await loadCustomFields(answerLimit());
-      queries.setQueryData(customFieldsQuery.queryKey, newest);
-      return newest;
-    } catch {
-      return known;
-    }
-  };
   const mayBeDeleted = hasLostField(possible);
   useEffect(() => {
     if (mayBeDeleted) queries.invalidateQueries({ queryKey: customFieldsQuery.queryKey });
   }, [mayBeDeleted, queries]);
 
   const { queryKey } = documentQuery(id);
-  // This asks directly: a shared query starts again whenever the server comes back.
-  const newestState = async () =>
-    body(
-      await api.GET('/api/documents/{id}/', {
-        params: { path: { id }, query: withAccess },
-        signal: answerLimit(),
-      }),
-    );
-  const inboxTagsOf = (one: Draft<Fields>, known: Names['tag']) =>
-    removesInboxTags && known && isChanged(one)
-      ? goneWithInbox(one.stored.tags, shown(one).tags, known)
-      : undefined;
   const save = useMutation({
-    mutationFn: async ({ entries, open, lost, announced }: Saved) => {
-      stopAt('open', open);
-      let known = tags;
-      let present = fields;
-      // The value of somebody else can be in a section that the user does not see. Only a decision counts.
-      stopAt('conflict', undecided(leaveOut(entries, deletedOf(entries, present)), known));
-      let all = entries;
-      for (let tries = 1; ; tries += 1) {
-        // Somebody else may have saved a moment ago. If it is the same field, the user decides first.
-        const now = await newestState().catch((error) => {
-          throw stillUnanswered(error, lost);
-        });
-        all = refreshAfter(all, fieldsOf(now), lost);
+    onMutate: () => beginSave(id),
+    onSettled: () => endSave(id),
+    mutationFn: ({ entries, open, lost, announced }: Saved) =>
+      saveDocument(id, queries, {
+        entries,
+        open,
+        lost,
+        announced,
+        tags,
+        fields,
+        removesInboxTags,
         // The page goes the same step. It shows another value at its field, and its merged lists are the ones
         // that are sent now. It goes at once, because the next answer can be faster than a later render. The
         // changes of somebody else would then look like entries of the user.
-        flushSync(() => setDraft((present) => refreshAfter(present, fieldsOf(now), lost)));
-        queries.setQueryData(queryKey, now);
-        if (hasLostField(leaveOut(all, deletedOf(all, present)))) present = await newestFields(present);
-        const deletedBefore = deletedOf(all, present);
-        const latest = leaveOut(all, deletedBefore);
-        const { edits } = latest;
-        // Somebody can have added a tag or moved one, and the page can have heard of it before the click or not
-        // at all. So only the present tree counts. Null means no right to see tags.
-        if (known !== null && isChanged(latest) && mayLoseTags(latest, known, removesInboxTags))
-          known = await newestTags(queries);
-        stopAt('conflict', undecided(latest, known));
-        if (!isChanged(latest)) return { answer: now, sent: edits, known, tagChanges: [] };
-        if (inboxTagsOf(latest, known)?.tags.some((id) => !announced.includes(id))) throw new MoreTagsGo();
-        const json = requestOf(now, edits, known);
-        const query = { ...withAccess, version: shownVersion(now), unchanged_since: now.modified };
-        let answer: Document | { id: number };
-        try {
-          const saved = await api.PATCH('/api/documents/{id}/', {
-            params: { path: { id }, query },
-            body: { ...json, ...(removesInboxTags && { remove_inbox_tags: true }) },
-          });
-          // Somebody has saved between the two requests. The next round has the new state.
-          if (saved.response.status === 409 && tries < mostTries) continue;
-          const error = atCustomFields(saved.error, json.custom_fields);
-          answer = body({ ...saved, error });
-        } catch (error) {
-          if (!(error instanceof RequestError)) throw error;
-          if (Object.keys(error.reasons).some(isCustomKey) && tries < mostTries) {
-            // The reason can be that a field does not exist anymore. Then the rest can still be saved.
-            present = await newestFields(present);
-            if (deletedOf(all, present).length > deletedBefore.length) continue;
-          }
-          if (error.kind !== 'away') throw error;
-          // The server can have the changes, although no answer came.
-          const after = await newestState().catch(() => undefined);
-          if (!after || !hasArrived(latest, fieldsOf(after))) throw new Unanswered(latest);
-          answer = after;
-        }
-        const request = { before: now.tags, shown: shown(latest).tags };
-        // Who may not see tags has none on the page.
-        if (known === null || !isStillSeen(answer) || !differences({ ...request, after: answer.tags }).length)
-          return { answer, sent: edits, known, tagChanges: [] };
-        // The save is done. Without an answer, the page says what it can with the names that it knows.
-        known = await newestTags(queries).catch(() => known);
-        // Without any names, nobody can choose a tag on the page.
-        const changes = known && compareTags({ ...request, after: answer.tags }, known, removesInboxTags);
-        return { answer, sent: edits, known, tagChanges: changes ?? [] };
-      }
-    },
+        onNewer: (now) => flushSync(() => setDraft((present) => refreshAfter(present, now, lost))),
+      }),
     onSuccess: async ({ answer, sent, known, tagChanges }, { then }) => {
       queries.invalidateQueries({ queryKey: ['documents'] });
       setLost(undefined);
+      setNewer(undefined);
+      noteOwnState(answer, sent);
       const { draft: entries, typed: names } = current.current;
       const isSeen = isStillSeen(answer);
       // The page gets the answer a moment later. Until then, the entries are newer than its document.
@@ -322,14 +192,23 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       // What the user has typed in the meantime was not in this save.
       const hasMore = isChanged(next) || Object.keys(names).length > 0;
       setDraft(next);
+      // The user can have gone to another page meanwhile. Then nothing else takes the entries back.
+      if (!isHere()) {
+        const modified = isSeen ? answer.modified : document.modified;
+        if (stillOurs()) keepForm(id, { draft: next, typed: names, lost: undefined }, modified);
+        else if (isSeen) {
+          const later = keptForm(id, fieldsOf(document));
+          if (later)
+            keepForm(id, { ...later, draft: refresh(later.draft, fieldsOf(answer), sent) }, modified);
+        }
+      }
       if (!isSeen) {
         notify({ kind: 'good', text: text('saved-no-access') });
-        const isEnd = isHere() && !hasMore;
+        // A successful field update says nothing about an unfinished note.
+        const isEnd = isHere() && !hasMore && !openDocument(id)?.entries?.note;
         // The way back asks the server again. A page with entries that were not in this save asks now, and stays.
         queries.invalidateQueries({ queryKey, refetchType: isEnd ? 'none' : 'active' });
-        if (!isEnd) return;
-        forget();
-        return onNoAccess();
+        return isEnd ? onNoAccess() : undefined;
       }
       // An answer that is still on its way can be older than this one.
       await queries.cancelQueries({ queryKey });
@@ -342,13 +221,17 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       const words = [text('saved-title', { title }), ...tagWords(tagChanges, known, text)];
       // The page does not say it anymore, so more than one line stays in the list of notices too.
       notify({ kind: 'good', text: words.join('\n') }, { isKept: words.length > 1 });
-      if (!isHere()) return;
-      forget();
-      then?.();
+      if (isHere()) then?.();
     },
     onError: (error) => {
+      const { draft, typed } = current.current;
       if (error instanceof Unanswered) setLost(error.sent);
-      if (error instanceof Stop && isHere()) seek(error.field);
+      if (isHere()) return error instanceof Stop ? seek(error.field) : undefined;
+      const lost = error instanceof Unanswered ? (error.sent as Draft<Fields>) : undefined;
+      if (lost && stillOurs()) keepForm(id, { draft, typed, lost }, document.modified);
+      const title = document.title || text('untitled', { id: String(id) });
+      const link = { to: `/documents/${id}`, text: text('open-document', { title }) };
+      notify({ kind: 'alarm', text: text('open-not-saved', { title }), link });
     },
   });
 
@@ -362,7 +245,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const open = openFields(draft, typed).filter((name) => !deleted.some((gone) => gone === name));
   const waiting = undecided(possible, tags);
   const leftTags = leftTagsOf(draft, tags);
-  const inboxTags = inboxTagsOf(possible, tags);
+  const inboxTags = inboxTagsOf(possible, tags, removesInboxTags);
   const changeTags = (next: (chosen: number[]) => number[]) =>
     setDraft((present) => edit(present, 'tags', next(shown(present).tags)));
   const stop = error instanceof Stop ? error.reason : undefined;
@@ -422,12 +305,9 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     sought,
     seek,
     onFound: () => setSought(undefined),
-    /**
-     * For a page that leaves by itself. Without a save that had all entries, it needs a clear yes of the user
-     * first.
-     */
-    forget,
     isHere,
+    /** The time of a change that did not come from this page, as long as the user has entries over it. */
+    newer: hasChanges ? newer : undefined,
     save: (then?: AfterSave) => {
       // After a save without an answer, a try without entries finds out what the server has.
       if (!(canSave || lost) || save.isPending) return;
@@ -439,6 +319,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       save.reset();
       setTyped({});
       setLost(undefined);
+      setNewer(undefined);
       setDraft(newDraft(draft.stored));
       queries.invalidateQueries({ queryKey });
     },

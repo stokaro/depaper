@@ -4,6 +4,7 @@ mod common;
 
 use std::fs;
 
+use common::browser::{Browser, LOGIN};
 use common::{Answer, NewDocument, NewFile, Server, TestDatabase, User, grants};
 use depaper_database::System;
 use serde_json::{Value, json};
@@ -201,7 +202,7 @@ async fn a_link_ends_at_its_time() {
     assert_eq!(seen(&server, &over).await, EXPIRED);
     // The page has a text for this.
     let page = server.get(EXPIRED).send().await;
-    assert!(page.text.contains("has expired"), "{}", page.text);
+    assert!(page.text.contains("link does not work"), "{}", page.text);
     assert_eq!(
         ids(&anna, LINKS).await,
         [later["id"].clone(), over["id"].clone()]
@@ -251,7 +252,7 @@ async fn a_visitor_does_not_learn_why_a_link_is_not_valid() {
         assert_eq!(answer.header("location"), INVALID, "{odd}");
     }
     let page = server.get(INVALID).send().await;
-    assert!(page.text.contains("is not valid"), "{}", page.text);
+    assert!(page.text.contains("link does not work"), "{}", page.text);
 
     // A document in the trash comes back with its links.
     let path = format!("/api/documents/{id}/");
@@ -748,4 +749,25 @@ async fn a_list_has_filters_and_orders() {
         let answer = anna.get(&format!("{LINKS}?{query}")).await;
         assert_eq!(answer.ids(), expected, "{query}");
     }
+}
+
+/// The sign-in page sends a visitor with a session on to the start, so nobody would read
+/// what is wrong.
+#[tokio::test]
+async fn a_visitor_with_a_session_learns_that_a_link_does_not_work() {
+    let server = server().await;
+    let anna = server.user("anna", &["view_uisettings"]).await;
+    let browser = Browser::new(&server);
+    browser.sign_in(LOGIN, "anna", &anna.password).await;
+    let notices = async |page: &str| {
+        let answer = browser.get(page).await;
+        assert_eq!(answer.leads_to(), "/dashboard");
+        answer.cookie("depaper_notice").map(str::to_owned)
+    };
+    for page in [INVALID, EXPIRED] {
+        let notice = notices(page).await.unwrap();
+        let expected = "depaper_notice=share-link-missing; ";
+        assert!(notice.starts_with(expected), "{notice}");
+    }
+    assert_eq!(notices(LOGIN).await, None);
 }

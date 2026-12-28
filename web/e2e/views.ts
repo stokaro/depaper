@@ -18,6 +18,7 @@ import {
   passMidnight,
   requestsOf,
   showAs,
+  test,
   withoutLiveConnection,
 } from './test.ts';
 
@@ -1108,6 +1109,17 @@ const actionsOfSelection = async (page: Page, address = plainDocuments): Promise
     .click({ position: { x: 3, y: 12 } });
   await expect(page.getByRole('region', { name: 'Change the selected documents' })).toBeVisible();
 };
+/** The page then shows an address for copying by hand. */
+const withoutClipboard = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    Object.defineProperty(Document.prototype, 'execCommand', { value: () => false });
+  });
+/** A link to a ZIP file that the server cannot pack, see dev/shares.ts. */
+async function brokenBundle(page: Page): Promise<void> {
+  await page.request.patch('api/documents/101/', { data: { title: 'Without a file' } });
+  await page.request.post('api/share_link_bundles/', { data: { document_ids: [101, 102] } });
+}
 const openAction = async (page: Page, name: string): Promise<void> => {
   const bar = page.getByRole('region', { name: 'Change the selected documents' });
   const all = bar.getByRole('button', { name: 'Change', exact: true });
@@ -1193,6 +1205,60 @@ const bulkViews: View[] = [
       await openAction(page, 'Owner and access');
       await page.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
       await expect(page.getByText(/now lose it/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the question before a share link goes away, beside a new link without an end',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await withoutClipboard(page);
+      await page.goto('documents/101/details');
+      await page.getByRole('button', { name: 'Share links' }).click();
+      await page.getByRole('button', { name: /The link ends$/ }).click();
+      await page.getByRole('option', { name: 'Never' }).click();
+      await page.getByRole('button', { name: 'Create and copy' }).click();
+      await expect(page.getByRole('textbox', { name: 'Address of the link' })).toBeVisible();
+      await page.getByRole('button', { name: /^Delete the link: / }).click();
+      await expect(page.getByText('The address stops working at once')).toBeVisible();
+    },
+  },
+  {
+    name: 'share links that work, that have ended, and that never do',
+    prepare: async (page) => {
+      await ownArchive(page);
+      const url = new URL('/', test.info().project.use.baseURL).href;
+      await page.context().addCookies([{ name: 'test_rights', url, value: '2.add_sharelink' }]);
+      await page.request.post('api/share_links/', { data: { document: 101 } });
+      await page.context().clearCookies({ name: 'test_rights' });
+      await page.request.post('api/share_links/', { data: { document: 102 } });
+      const expiration = '2026-01-31T12:00:00Z';
+      await page.request.post('api/share_links/', { data: { document: 103, expiration } });
+      await page.goto('share-links');
+      await expect(page.getByText('Never ends')).toHaveCount(2);
+      await expect(page.getByText(/^Ended/)).toBeVisible();
+    },
+  },
+  {
+    name: 'share links to ZIP files, with one that failed',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await brokenBundle(page);
+      await page.request.post('api/share_link_bundles/', { data: { document_ids: [102, 103] } });
+      await page.goto('share-links?type=bundles');
+      await expect(page.getByText(/does not find the file of one/)).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText('Ready')).toBeVisible();
+    },
+  },
+  {
+    name: 'a link to several documents whose file the server could not pack',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.request.patch('api/documents/101/', { data: { title: 'Without a file' } });
+      await page.goto(plainDocuments);
+      await page.locator('[data-document="101"]').click({ position: { x: 3, y: 12 } });
+      await openAction(page, 'Share as one link');
+      await page.getByRole('button', { name: 'Create and copy' }).click();
+      await expect(page.getByText(/does not find the file of one/)).toBeVisible({ timeout: 10_000 });
     },
   },
   {
@@ -1732,6 +1798,85 @@ export const dialogs: Record<string, DialogView> = {
       await page.getByRole('button', { name: 'Apply' }).press('Enter');
     },
   },
+  'share-title': {
+    opener: async (page) => {
+      await ownArchive(page);
+      // One without the document for its creator, one that never ends, and one of the user.
+      const url = new URL('/', test.info().project.use.baseURL).href;
+      const cookie = { name: 'test_rights', url };
+      await page.context().addCookies([{ ...cookie, value: '2.add_sharelink' }]);
+      await page.request.post('api/share_links/', { data: { document: 101 } });
+      await page.context().clearCookies({ name: cookie.name });
+      const expiration = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+      await page.request.post('api/share_links/', { data: { document: 101, expiration } });
+      await page.goto('documents/101/details');
+      return page.getByRole('button', { name: 'Share links' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByText('the user who made it cannot open the document')).toBeVisible();
+    },
+  },
+  'shares-ask': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await page.request.post('api/share_links/', { data: { document: 101 } });
+      await page.goto('share-links');
+      return page.getByRole('button', { name: /^Delete the link: / });
+    },
+    // The arrows lead the keyboard to a button of a row, as in the lists of the labels.
+    open: (_, opener) => opener.click(),
+  },
+  'share-address': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await withoutClipboard(page);
+      await page.request.post('api/share_links/', { data: { document: 101 } });
+      await page.goto('share-links');
+      return page.getByRole('button', { name: /^Copy the address: / });
+    },
+    open: async (page, opener) => {
+      await opener.click();
+      await expect(page.getByRole('textbox', { name: 'Address of the link' })).toBeFocused();
+    },
+  },
+  'bundle-restore': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await page.request.post('api/share_link_bundles/', { data: { document_ids: [101, 102] } });
+      await page.route('**/api/share_link_bundles/**', async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        const entry = json.results?.[0] ?? json;
+        entry.status = 'failed';
+        entry.last_error = {
+          bundle_id: entry.id,
+          exception_type: 'QuarantinedBundle',
+          message: null,
+          timestamp: null,
+        };
+        await route.fulfill({ response, json });
+      });
+      await page.goto('share-links?type=bundles');
+      return page.getByRole('button', { name: /^Pack again: / });
+    },
+    open: (_, opener) => opener.click(),
+  },
+  'bundle-why': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await brokenBundle(page);
+      await page.goto('share-links?type=bundles');
+      return page.getByRole('button', { name: /^Why it failed: / });
+    },
+    open: async (page, opener) => {
+      await opener.click({ timeout: 15_000 });
+      await expect(page.getByText('FileMissing')).toBeVisible();
+    },
+  },
+  'bundle-title': fromActions(2, 'Share as one link', (page) =>
+    expect(page.getByText('The server packs the files into one ZIP file')).toBeVisible(),
+  ),
   'zip-question': fromActions(2, 'Download', (page) =>
     expect(page.getByText('The files come as one ZIP file')).toBeVisible(),
   ),
@@ -1839,13 +1984,48 @@ export const dialogs: Record<string, DialogView> = {
     },
     open: fromMenu('Save as a new view'),
   },
-  'unsaved-title': {
+  'open-ask': {
     opener: async (page) => {
       await document(page);
       await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
-      return page.getByRole('link', { name: /, to the dashboard$/ });
+      return page.getByRole('button', { name: 'Back to the list', exact: true });
     },
     open: press,
+  },
+  'open-ask-all': {
+    opener: async (page) => {
+      await page.goto('documents?sort=title');
+      await page.locator('[data-document]').first().getByRole('link').first().click();
+      await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
+      await page.getByRole('button', { name: 'Next document' }).click();
+      const menu = page.getByRole('button', { name: 'Open the navigation' });
+      if (await menu.isVisible()) await menu.click();
+      return page.getByRole('button', { name: 'Close all documents' });
+    },
+    open: async (page, opener) => {
+      await press(page, opener);
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Main navigation' })).toHaveCount(0);
+    },
+  },
+  'open-ask-sign-out': {
+    opener: async (page) => {
+      await document(page);
+      await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
+      return page.getByRole('button', { name: /your account/ });
+    },
+    open: fromMenu('Sign out'),
+  },
+  'unsaved-title': {
+    opener: async (page) => {
+      await asUser(page, { settings: {} });
+      await page.goto('settings/notifications');
+      await page
+        .getByRole('checkbox', { name: 'Tell me when a file could not be added', exact: true })
+        .press('Space');
+      return page.getByRole('button', { name: /your account/ });
+    },
+    open: fromMenu('Sign out'),
   },
   'signed-out': {
     opener: async (page) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RequestError } from '../api/failure.ts';
 import { atCustomFields, customIdOf, entriesOf, listWith } from './custom-fields.ts';
-import type { Fields } from './use-document-form.ts';
+import type { Fields } from './save-document.ts';
 
 const stored = [
   { field: 3, value: 'a' },

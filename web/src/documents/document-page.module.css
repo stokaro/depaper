@@ -5,6 +5,11 @@
   min-height: 0;
 }
 
+.recover {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .top {
   grid-column: 1 / -1;
   min-width: 0;

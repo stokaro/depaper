@@ -1,0 +1,69 @@
+.list,
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  outline: none;
+}
+
+.size {
+  justify-self: end;
+  min-width: 9rem;
+}
+
+/* The old rows stay until the next ones are here. */
+.rows[aria-busy="true"] > table {
+  opacity: 0.55;
+}
+
+/* Somebody who closes a link has to see the whole title. */
+.name {
+  display: grid;
+  justify-items: start;
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Its text stands under the title, and not its edge. */
+.name > button {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.title {
+  /* The smallest height that a finger or an unsteady hand can hit. */
+  min-height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.more {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.over {
+  color: var(--ink-soft);
+}
+
+.alarm {
+  color: var(--alarm);
+  font-size: var(--text-small);
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.facts dt {
+  font-weight: var(--weight-strong);
+}
+
+.facts dd {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}

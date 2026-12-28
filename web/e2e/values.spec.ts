@@ -310,8 +310,8 @@ test.describe('custom fields', () => {
     }
     await expect(section(page).getByText(/You can still copy your entry/)).toHaveCount(2);
     await expect(save(page)).toBeDisabled();
-    // The entries are still on the page only, so nobody leaves without a question.
-    await page.getByRole('link', { name: 'Documents', exact: true }).first().click();
+    // Closing this document would lose the entries.
+    await page.getByRole('button', { name: 'Back to the list' }).click();
     await page.getByRole('button', { name: 'Stay here' }).click();
     await removeField(page, added.name).click();
     await removeField(page, before.name).click();

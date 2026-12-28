@@ -1,6 +1,6 @@
 # Share links
 
-A share link shows one file of a document to everybody who knows its address, without an account. The API has everything on this page. The web interface has no page for links yet ([#161](https://github.com/stokaro/depaper/issues/161)). A [bundle](#bundles) gives several documents as one ZIP file.
+A share link shows one file of a document to everybody who knows its address, without an account. The web interface makes, lists and deletes the links to a document on its page, and makes one link to the documents that you select in the list. Its page "Share links" has all links that you can see, also the ended ones, to find and delete the ones that nobody needs. The API has everything on this page. A [bundle](#bundles) gives several documents as one ZIP file.
 
 | Request | What it does |
 | --- | --- |
@@ -29,7 +29,7 @@ The file has the date, the correspondent and the title in its name. A correspond
 
 A link also stops while its document or its version is in the [trash](trash.md), and it comes back with it. When the document is removed for good, its links are gone.
 
-An expired link leads to the sign-in page, which says that it has expired. Every other address that does not work leads there too, and the page says that the link is not valid. The answer does not say why, or whether there ever was a link.
+Every address that does not work leads to the sign-in page, and the page says that the link does not work. The words are the same for a wrong address, for an ended link and for a creator without the right. Somebody who is signed in reads them in the interface.
 
 With `link_details=true`, the lists tell a user more. Only Depaper has this:
 
@@ -89,13 +89,15 @@ With `bundle_details=true`, each bundle gets `bundle_details` with the fields of
 
 After 60 wrong addresses in a minute from one network, the answer to the next wrong one is 429. An address that works is always answered, because behind some proxies all visitors have the same network. Nobody can guess an address, with or without this limit.
 
-`public_address` in `GET /api/ui_settings/` is `PAPERLESS_URL` with the base path, or null without that setting. A client writes `/share/<slug>` behind it.
+`public_address` in `GET /api/ui_settings/` is `PAPERLESS_URL` with the base path, or null without that setting. A client writes `/share/<slug>` behind it. Without the setting, the web interface shows the address that the browser of the user has. So set `PAPERLESS_URL` if people outside reach the server under another name.
 
 If your [reverse proxy](reverse-proxy.md) asks everybody for a sign-in of its own, it has to let the path `/share/` through. Otherwise a visitor without an account cannot open a link.
 
 ## After the takeover of an old installation
 
 Depaper keeps each public address. A verified ZIP keeps its original bytes. If the file is missing, verification fails or a rebuild was interrupted, the original address stays blocked until you [review and rebuild the bundle](migration.md#share-links). If you go back to paperless-ngx and return later, [delete a link in both programs](decisions/takeover.md#files-that-both-programs-name).
+
+Open **Share links**, then **Several documents**. A blocked ZIP shows why Depaper could not verify it. Choose **Pack again** to review the current document or version IDs. If you want everyone with the original address to have those files, choose **Rebuild and publish**. This may publish newer versions. Cancel to leave the link blocked. If the list is empty, the link cannot be reopened until it has a document to share.
 
 Depaper checks the SHA-256 checksum of each verified ZIP before sending or removing it. A replacement file stays on disk and does not go to visitors. During an export, removal waits until the snapshot is free. Older installations recorded only the size. Their files stay on disk when a link ends. A failed task from that installation shows a general error because its original message may contain a private path.
 

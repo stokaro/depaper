@@ -249,6 +249,7 @@ export function createBulkChanges(archive: Archive, imports: Imports, trash: Tra
       return task ? [task] : [];
     },
 
+    tellChanged,
     listen(reader: number, send: (message: object) => void): () => void {
       const listener = { reader, send };
       listeners.add(listener);

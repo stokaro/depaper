@@ -4,6 +4,7 @@ import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { isTemporary } from '../api/failure.ts';
 import { isShortFailure, report, whenBack } from '../api/server-state.ts';
 import { myselfQuery } from '../api/start-queries.ts';
+import { beginOpen, forgetOpen } from '../documents/open/kept.ts';
 import { notify } from '../notices/store.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
@@ -63,7 +64,7 @@ const lock = <Result>(step: () => Promise<Result>): Promise<Result> =>
 
 /** Tells the other tabs of this browser what they cannot see themselves. */
 export const tabs = new BroadcastChannel(`depaper ${pageAddress('')}`);
-export type TabMessage = 'preferences-changed' | 'signed-in';
+export type TabMessage = 'preferences-changed' | 'signed-in' | 'signed-out';
 
 function leaveForSignIn(): Promise<never> {
   const here = `${location.pathname}${location.search}${location.hash}`;
@@ -83,8 +84,11 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'live' | 
     myself = await queries.fetchQuery(myselfQuery);
   } catch (error) {
     failure = error instanceof RequestError ? error : new RequestError(undefined);
+    if (failure.kind === 'forbidden') forgetOpen();
     if (failure.kind === 'signed-out') return leaveForSignIn();
   }
+  // Another user can have worked in this tab before. Nothing of that may appear, so this comes before the page.
+  if (!failure) beginOpen(myself.user.id);
   const canSave = !failure && myself.permissions.includes('add_uisettings');
   const preferences = new PreferenceStore(
     myself.settings,

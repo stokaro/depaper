@@ -29,7 +29,7 @@ export interface TableOrder {
 }
 
 /**
- * A table whose rows the user can choose, for an action on several of them. A narrow window scrolls it
+ * A table whose rows the user can choose, for an action on several of them, or only sort. A narrow window scrolls it
  * sideways, so leave columns out there. The document list has its own table with the same look.
  */
 export function ChoiceTable<Item extends { id: number }>({
@@ -47,7 +47,8 @@ export function ChoiceTable<Item extends { id: number }>({
   items: readonly Item[];
   columns: readonly ChoiceColumn<Item>[];
   nameOf: (item: Item) => string;
-  selection: Omit<RowSelection, 'choose'>;
+  /** Without it, the rows have no boxes. */
+  selection?: Omit<RowSelection, 'choose'>;
   /** The user can do nothing with this row, so nobody can choose it. */
   isFixed?: (item: Item) => boolean;
   /** The name of a row has a line of its own, and the signs and buttons follow below it. */
@@ -56,7 +57,7 @@ export function ChoiceTable<Item extends { id: number }>({
   order?: TableOrder;
 }) {
   const { text } = useLanguage();
-  const widths = ['max-content', ...columns.map(({ width }) => width)];
+  const widths = [...(selection ? ['max-content'] : []), ...columns.map(({ width }) => width)];
   const look = ({ kind, isName }: ChoiceColumn<Item>) =>
     kind === 'sign' ? styles.preview : kind === 'actions' ? styles.actions : isName ? styles.name : '';
   return (
@@ -64,9 +65,11 @@ export function ChoiceTable<Item extends { id: number }>({
       aria-label={label}
       className={`${styles.table} ${isStacked ? styles.stacked : ''}`}
       style={{ '--columns': widths.join(' ') } as CSSProperties}
-      selectionMode="multiple"
-      selectedKeys={selection.keys}
-      onSelectionChange={selection.onKeys}
+      {...(selection && {
+        selectionMode: 'multiple' as const,
+        selectedKeys: selection.keys,
+        onSelectionChange: selection.onKeys,
+      })}
       // Its preview still works.
       disabledBehavior="selection"
       disabledKeys={items.filter(isFixed).map(({ id }) => id)}
@@ -76,9 +79,11 @@ export function ChoiceTable<Item extends { id: number }>({
       onSortChange={({ column }) => order?.onSort(String(column))}
     >
       <TableHeader className={styles.head ?? ''}>
-        <Column id="check" className={`${styles.column} ${styles.check}`}>
-          <RowCheck aria-label={text('select-rows')} />
-        </Column>
+        {selection && (
+          <Column id="check" className={`${styles.column} ${styles.check}`}>
+            <RowCheck aria-label={text('select-rows')} />
+          </Column>
+        )}
         {columns.map(({ id, title, isName = false, hasNoTitle, isSortable = false }) => (
           <Column
             key={id}
@@ -94,9 +99,11 @@ export function ChoiceTable<Item extends { id: number }>({
       <TableBody items={items} dependencies={[columns]}>
         {(item) => (
           <Row id={item.id} className={styles.row ?? ''} textValue={nameOf(item)}>
-            <Cell className={`${styles.cell} ${styles.check}`}>
-              <RowCheck />
-            </Cell>
+            {selection && (
+              <Cell className={`${styles.cell} ${styles.check}`}>
+                <RowCheck />
+              </Cell>
+            )}
             {columns.map((column) => (
               <Cell key={column.id} className={`${styles.cell} ${look(column)}`}>
                 {column.cell(item)}

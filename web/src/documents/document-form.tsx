@@ -27,11 +27,12 @@ import styles from './document-form.module.css';
 import { Line } from './line.tsx';
 import type { Names } from './names.ts';
 import { MoreTagsGo, TagsUnknown } from './newest-tags.ts';
+import { type Fields, type OwnFields, sectionOf } from './save-document.ts';
 import { countOf, noOffers, offersOf, type SuggestedField } from './suggestions.ts';
 import { AskSuggestions, Offers } from './suggestions.tsx';
 import { tagNames, tagWords } from './tag-words.ts';
 import type { CustomFields, SeenFields } from './use-custom-fields.ts';
-import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
+import type { DocumentFormState } from './use-document-form.ts';
 import type { SuggestionsState } from './use-suggestions.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
@@ -62,9 +63,6 @@ const isOwn = (name: string): name is keyof OwnFields => Object.hasOwn(labels, n
 
 /** The fields where the user picks by typing a name. */
 type NameField = 'correspondent' | 'document_type' | 'storage_path' | 'tags';
-
-/** The section of the page that has this field. */
-export const sectionOf = (name: keyof Fields) => (name === 'content' ? 'content' : 'details');
 
 /** Leads to all documents with the same value. It opens beside the form, so no entry gets lost. */
 function FilterLink({ search, label }: { search: string; label: string }) {

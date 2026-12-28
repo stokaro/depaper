@@ -159,6 +159,31 @@ unsaved-reason = Diese Seite hat Eingaben, die nicht gespeichert sind. Sie gehen
 unsaved-stay = Hier bleiben
 unsaved-leave = Verlassen und verwerfen
 unsaved-save = Speichern und verlassen
+
+# In diesem Tab geöffnete Dokumente.
+open-storage = Dieser Tab kann Ihre letzten Änderungen nicht speichern. Speichern Sie sie, bevor Sie die Seite neu laden oder verlassen.
+document-recover = Sie können Ihre ungespeicherten Eingaben noch kopieren
+open-list = Offene Dokumente
+open-close-all = Alle Dokumente schließen
+open-unsaved = { $title }, ungespeicherte Änderungen
+open-close = { $title } schließen
+open-ask = „{ $title }“ schließen?
+open-ask-all = Alle Dokumente schließen?
+open-ask-sign-out = Abmelden und alle Dokumente schließen?
+open-ask-oldest = Sie können { $count } Dokumente offen halten. Wenn Sie ein weiteres öffnen, schließen Sie das älteste und verwerfen dessen ungespeicherte Änderungen.
+open-ask-reason =
+    { $count ->
+        [one] Ein Dokument hat ungespeicherte Änderungen. Beim Schließen gehen sie verloren.
+       *[other] { $count } Dokumente haben ungespeicherte Änderungen. Beim Schließen gehen sie verloren.
+    }
+open-save = Speichern und schließen
+open-sign-out = Änderungen verwerfen und abmelden
+open-leave = Änderungen verwerfen und schließen
+open-not-saved = „{ $title }“ konnte nicht gespeichert werden. Ihre Änderungen sind noch in diesem Tab.
+document-changed = Dieses Dokument wurde geändert. Die aktuelle Fassung ist jetzt geöffnet.
+document-newer = Dieses Dokument wurde am { $time } geändert. Ihre ungespeicherten Änderungen sind noch da.
+document-load-newer = Eigene Änderungen verwerfen und neu laden
+
 signed-in-again = Sie sind wieder angemeldet.
 signed-in-unsaved = Sie sind wieder angemeldet. Ihre letzte Änderung wurde nicht gespeichert. Speichern Sie sie jetzt.
 title-signed-in = Sie sind angemeldet
@@ -2709,3 +2734,119 @@ job-not-started = Das wurde nicht gestartet: { $name }
 job-unconfirmed = Der Server hat den Start von „{ $name }“ nicht bestätigt. Prüfen Sie vor einem erneuten Start die Aufgabenliste.
 job-unknown = Der Stand der Aufgabe ist unbekannt.
 job-retry = Stand von „{ $name }“ erneut abfragen
+
+## Links for people without an account
+
+share-title = Freigabelinks
+share-help = Wer die Adresse eines Links kennt, kann die Datei ohne Konto lesen. Behandeln Sie die Adresse wie ein Passwort.
+share-links = Links zu diesem Dokument
+share-none = Es gibt noch keinen Link.
+share-new = Neuer Link
+share-period = Der Link endet
+share-after =
+    { $count ->
+        [one] Nach { $count } Tag
+       *[other] Nach { $count } Tagen
+    }
+share-never = Nie
+share-never-note = Ein solcher Link funktioniert, bis ihn jemand löscht. Wer die Adresse in einigen Jahren findet, kann die Datei immer noch lesen.
+share-archive = Archivversion
+share-archive-help = Die PDF-Datei, die Depaper erstellt hat. Ohne sie bekommt der Besucher das Original.
+share-no-archive = Dieses Dokument hat keine Archivversion, deshalb bekommt der Besucher das Original.
+share-create = Erstellen und kopieren
+share-created-copied = Der Link ist erstellt, und seine Adresse ist in der Zwischenablage.
+share-create-open = Der Server hat nicht geantwortet. Deshalb weiß noch niemand, ob es einen neuen Link gibt. Sehen Sie in der Liste nach, bevor Sie es erneut versuchen.
+share-address = Adresse des Links
+share-copy-by-hand = Der Browser hat sie nicht kopiert. Kopieren Sie den markierten Text selbst.
+share-endless = Endet nie
+share-ends =
+    { $count ->
+        [one] Endet innerhalb eines Tages
+       *[other] Endet in { $count } Tagen
+    }
+share-ends-at = Endet am { $time }
+share-ended = Abgelaufen
+share-of-archive = Archivversion
+share-of-original = Original
+share-of-version = Immer die Version { $id }
+share-until = Bis { $time }
+share-made = Erstellt { $time }
+share-by = Von { $name }
+share-stopped = Funktioniert nicht
+share-stopped-creator = Funktioniert nicht, weil der Benutzer, der ihn erstellt hat, das Dokument nicht mehr öffnen kann.
+share-stopped-file = Funktioniert nicht, weil der Server die Datei nicht findet.
+share-copy = Adresse kopieren: { $link }
+share-give = Adresse mit einer anderen App senden: { $link }
+share-delete = Link löschen: { $link }
+share-copied = Die Adresse ist in der Zwischenablage.
+share-delete-ask = Die Adresse funktioniert sofort nicht mehr, für alle, die sie haben.
+share-delete-now = Link löschen
+share-deleted = Der Link ist gelöscht.
+share-delete-open = Depaper konnte das Löschen nicht bestätigen. Der Link funktioniert möglicherweise noch. Prüfen Sie die Liste oder fragen Sie einen Administrator.
+share-visit = Der Freigabelink funktioniert nicht. Bitten Sie den Absender um einen neuen.
+
+bundle-share = Als einen Link teilen …
+bundle-title =
+    { $count ->
+        [one] Ein Link zu { $count } Dokument
+       *[other] Ein Link zu { $count } Dokumenten
+    }
+bundle-help = Der Server packt die Dateien in eine ZIP-Datei. Wer die Adresse des Links kennt, kann sie ohne Konto herunterladen.
+bundle-documents = Dokumente
+bundle-more =
+    { $count ->
+        [one] Und { $count } weiteres
+       *[other] Und { $count } weitere
+    }
+bundle-link = Link zur ZIP-Datei
+bundle-created-copied = Die Adresse ist in der Zwischenablage. Sie funktioniert, sobald die ZIP-Datei fertig ist.
+bundle-wait = Sie können diesen Dialog schließen. Der Server arbeitet weiter.
+bundle-on-page = Wählen Sie für einen gemeinsamen Link nur Dokumente auf dieser Seite aus.
+bundle-changed = Der Link hat sich geändert. Prüfen Sie vor der Freigabe die aktuellen Dokumente.
+bundle-pending = Wartet auf den Server
+bundle-processing = Der Server packt die Dateien
+bundle-ready = Fertig
+bundle-failed = Fehlgeschlagen
+bundle-again = Erneut packen
+bundle-failed-help = Der Server konnte die Dateien nicht packen. Der Grund steht in seinem Protokoll.
+bundle-file-missing = Der Server findet die Datei eines der Dokumente nicht. Die Einzelheiten stehen in seinem Protokoll.
+bundle-interrupted = Der Server wurde mitten in der Arbeit beendet.
+bundle-no-documents = Alle Dokumente dieses Links sind gelöscht oder im Papierkorb.
+bundle-no-right = Der Benutzer, der diesen Link erstellt hat, kann nicht mehr alle seine Dokumente öffnen.
+bundle-disk-full = Auf dem Datenträger des Servers ist kein Platz für die ZIP-Datei.
+bundle-quarantined = Die alte ZIP-Datei konnte nicht mit den verbliebenen Dokumenten abgeglichen werden. Der öffentliche Zugriff ist gesperrt.
+bundle-restore = Diesen öffentlichen Download wieder freigeben?
+bundle-current = Aktuelle Dokument- oder Versionsnummern: { $ids }
+bundle-public = Wer die ursprüngliche Adresse kennt, kann die neue ZIP-Datei herunterladen. Sie kann neuere Versionen enthalten. Die alte ZIP-Datei bleibt gesperrt.
+bundle-publish = Neu packen und freigeben
+
+shares-help = Wer die Adresse eines Links kennt, kann seine Dateien ohne Konto lesen. Löschen Sie die Links, die niemand mehr braucht.
+shares-documents = Ein Dokument
+shares-bundles = Mehrere Dokumente
+shares-created = Erstellt
+shares-ends = Ende
+shares-version = Version
+shares-state = Zustand
+shares-built = Gepackt
+shares-content = Inhalt
+shares-over = Abgelaufen { $time }
+shares-count =
+    { $count ->
+        [one] { $count } Link
+       *[other] { $count } Links
+    }
+shares-no-documents = Keine Dokumente
+shares-bundle = ZIP-Datei { $id } vom { $time }
+shares-link = { $title }, Link { $id }
+shares-explain = Warum es nicht ging: { $name }
+shares-again = Erneut packen: { $name }
+shares-ask = Diesen Link löschen?
+shares-ask-link = Dieser Link wird gelöscht: { $name }. Das Dokument bleibt.
+shares-ask-bundle = Dieser Link wird gelöscht, und mit ihm seine Datei: { $name }. Die Dokumente bleiben.
+share-links-none = Es gibt keinen Link zu einem Dokument.
+share-links-none-help = Sie erstellen einen auf der Seite eines Dokuments, mit dem Knopf „Freigabelinks“.
+bundles-none = Es gibt keinen Link zu mehreren Dokumenten.
+bundles-none-help = Wählen Sie Dokumente in der Liste aus, und dann „Als einen Link teilen“ im Menü „Aktionen“.
+bundle-why = Warum es keine ZIP-Datei gibt
+bundle-why-time = Zeit
+bundle-why-words = Meldung des Servers

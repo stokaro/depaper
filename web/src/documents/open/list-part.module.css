@@ -1,0 +1,21 @@
+.heading,
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.link {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The words are in the name of the link. */
+.mark {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--press);
+}

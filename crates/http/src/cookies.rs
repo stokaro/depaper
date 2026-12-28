@@ -19,7 +19,7 @@ const SECOND_STEP: &str = "depaper_second_step";
 const NEW_PASSWORD: &str = "depaper_new_password";
 
 /// Tells the web interface what has just happened. It shows one notice and
-/// removes the cookie. The only value is `signed-in`.
+/// removes the cookie. The values are `signed-in` and `share-link-missing`.
 const NOTICE: &str = "depaper_notice";
 
 /// 52 weeks, for the CSRF token and the language.
@@ -134,10 +134,14 @@ impl Cookies {
         self.write_for(&path, NEW_PASSWORD, "", Some(Duration::ZERO), true)
     }
 
-    /// Lets the interface greet the user. Scripts read and remove it, so it is
-    /// not `HttpOnly`.
+    /// Lets the interface greet the user.
     pub fn signed_in(&self) -> HeaderValue {
-        self.write(NOTICE, "signed-in", Some(NOTICE_AGE), false)
+        self.notice("signed-in")
+    }
+
+    /// Scripts read and remove it, so it is not `HttpOnly`.
+    pub fn notice(&self, value: &str) -> HeaderValue {
+        self.write(NOTICE, value, Some(NOTICE_AGE), false)
     }
 
     /// Without an age, the cookie ends with the browser.

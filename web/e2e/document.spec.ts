@@ -80,7 +80,7 @@ test.describe('a document', () => {
     expect(changes[0]).toMatchObject({ correspondent: 3 });
   });
 
-  test('asks before entries get lost, whatever way the user leaves', async ({ page }) => {
+  test('keeps entries inside the tab and asks before closing a changed document', async ({ page }) => {
     await page.goto('documents?sort=title');
     const titles = page.locator('[data-document]').getByRole('link', { name: /^Open (?!the file)/ });
     await titles.nth(0).click();
@@ -92,21 +92,22 @@ test.describe('a document', () => {
     const here = page.url();
     await title.fill('Not saved');
 
-    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
-    const stays = async () => {
-      await expect(question).toBeVisible();
-      await question.getByRole('button', { name: 'Stay here' }).click();
-      await expect(question).toHaveCount(0);
-      await expect(page).toHaveURL(here);
-      await expect(title).toHaveValue('Not saved');
-    };
+    const question = page.getByRole('alertdialog', { name: /^Close / });
     await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
-    await stays();
-    await page.evaluate(() => history.back());
-    await stays();
-    // The first document opens in the same page.
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goBack();
+    await expect(page).toHaveURL(here);
+    await expect(title).toHaveValue('Not saved');
     await page.evaluate(() => history.go(-2));
-    await stays();
+    await expect(page).not.toHaveURL(here);
+    await page.evaluate(() => history.go(2));
+    await expect(title).toHaveValue('Not saved');
+    const close = page.getByRole('button', { name: 'Back to the list', exact: true });
+    await close.click();
+    await question.getByRole('button', { name: 'Stay here' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(page).toHaveURL(here);
+    await expect(title).toHaveValue('Not saved');
 
     const browserAsks = async (leave: () => void) => {
       const dialog = page.waitForEvent('dialog');
@@ -118,9 +119,9 @@ test.describe('a document', () => {
     await browserAsks(() => void setTimeout(() => location.reload()));
     await browserAsks(() => void setTimeout(() => location.assign('about:blank')));
 
-    await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).click();
-    await question.getByRole('button', { name: 'Leave and discard' }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await close.click();
+    await question.getByRole('button', { name: 'Discard changes and close' }).click();
+    await expect(page).toHaveURL(/\/documents\?sort=title$/);
     await page.goBack();
     await expect(title).not.toHaveValue('Not saved');
     // Nothing is unsaved now, so nobody asks.
@@ -505,7 +506,10 @@ test.describe('one document after the other', () => {
     await expect(page.getByText(/^\W*1\W* of \W*2\W*$/)).toBeVisible();
   });
 
-  test('asks before "next" when an entry is not saved, and keeps the section', async ({ page, request }) => {
+  test('keeps both changes and the section on the way to the next document and back', async ({
+    page,
+    request,
+  }) => {
     const documents: [number, number, number] = [ownDocument(26), ownDocument(27), ownDocument(28)];
     const ids = await openFirst(page, documents, await ownTag(request, documents));
     await page.getByRole('link', { name: 'Content', exact: true }).click();
@@ -517,8 +521,8 @@ test.describe('one document after the other', () => {
     await page.getByRole('link', { name: 'Content', exact: true }).click();
     await expect(content).toHaveValue('A corrected text');
     await page.getByRole('button', { name: 'Next document' }).click();
-    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
-    await question.getByRole('button', { name: 'Stay here' }).click();
+    await expect(page).toHaveURL(new RegExp(`/documents/${ids[1]}/content$`));
+    await page.getByRole('button', { name: 'Previous document' }).click();
     await expect(content).toHaveValue('A corrected text');
     const changes = sentChanges(page);
     await save(page).click();
@@ -808,7 +812,7 @@ test.describe('an answer that comes when the user is already somewhere else', ()
   };
   const leave = async (page: Page) => {
     await page.getByRole('navigation').getByRole('link', { name: 'Documents', exact: true }).click();
-    await page.getByRole('button', { name: 'Leave and discard' }).click();
+    await expect(page.locator('[data-document]').first()).toBeVisible();
   };
   /** The user types on the page of another document, and must stay there with the entry. */
   const typesIn = async (page: Page, id: number) => {
@@ -819,8 +823,8 @@ test.describe('an answer that comes when the user is already somewhere else', ()
     await expect(page).toHaveURL(new RegExp(`/documents/${id}/details$`));
     await expect(title(page)).toHaveValue('Typed on the other page');
     // The page still asks before the entry gets lost.
-    await page.getByRole('button', { name: 'Previous document' }).click();
-    await expect(page.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to the list', exact: true }).click();
+    await expect(page.getByRole('alertdialog', { name: /^Close / })).toBeVisible();
   };
   const openList = async (page: Page, request: APIRequestContext, documents: number[]) => {
     await page.goto(`documents?tags__id__all=${await ownTag(request, documents)}`);
@@ -837,7 +841,7 @@ test.describe('an answer that comes when the user is already somewhere else', ()
     await leave(page);
     await typesIn(page, Number(third));
     await release();
-    // The user has discarded it, but the request was on its way.
+    // The user has changed pages while the request was on its way.
     await expect(page.getByText(/^Saved: \W*Saved late/)).toBeVisible();
     await isUntouched(page, Number(third));
   });
