@@ -748,13 +748,84 @@ bulk-unknown =
         [one] The server has the change of { $count } document. The list shows the new values when it is done.
        *[other] The server has the change of { $count } documents. The list shows the new values when it is done.
     }
-# The button of the menu with the next two actions.
+# The button of the menu with the next actions.
 bulk-more = Actions
 download-selected = Download …
+send-by-mail = Send by e-mail …
 turn = Turn the pages …
 join = Join …
 read-again = Read again …
 delete-selected = Delete …
+
+## Documents in an e-mail
+
+# The name of the list with the titles, for a screen reader.
+chosen-titles =
+    { $count ->
+        [one] The document
+       *[other] The documents
+    }
+# After the first titles.
+chosen-more =
+    { $count ->
+        [one] and { $count } more
+       *[other] and { $count } more
+    }
+
+mail-question =
+    { $count ->
+        [one] Send { $count } document by e-mail
+       *[other] Send { $count } documents by e-mail
+    }
+# $count is the largest number.
+mail-too-many = One e-mail can have { $count } documents at most. Select fewer.
+mail-sender = The e-mail comes from the address of this installation, and not from you. Answers go there too.
+mail-addresses = To
+mail-addresses-hint = Several addresses have commas between them. Everybody sees all addresses.
+mail-message = Message
+mail-archive =
+    { $count ->
+        [one] Send the archive version
+       *[other] Send the archive versions
+    }
+mail-archive-hint =
+    { $count ->
+        [one] Without this, the original file leaves.
+       *[other] Without this, the original files leave.
+    }
+mail-no-archive =
+    { $count ->
+        [one] The document has no archive version, so the original file leaves.
+       *[other] Not every document has an archive version, so the original files leave.
+    }
+mail-size = Most mail servers do not take large e-mails, many of them no more than 25 MB.
+mail-confirm = Send
+# On the button while the e-mail leaves.
+mail-sending = Sending …
+mail-wait = The e-mail is on its way to the mail server. With large files, this can take some minutes. You can close this and go on working.
+mail-done =
+    { $count ->
+        [one] The e-mail with { $count } document is sent.
+       *[other] The e-mail with { $count } documents is sent.
+    }
+# The dialog is closed, and the details have the reason.
+mail-failed =
+    { $count ->
+        [one] The e-mail with { $count } document was not sent.
+       *[other] The e-mail with { $count } documents was not sent.
+    }
+# Nobody knows whether the e-mail has left.
+mail-open = The server did not confirm delivery. Sending again may send a second copy. If you have access to the document history, check it first.
+mail-missing-files = Some documents are missing from the selection. Check the list before sending.
+# The server lets one user write to only so many recipients in an hour.
+mail-too-often =
+    { $minutes ->
+        [one] You have written to many recipients in the last hour. You can send this e-mail in { $minutes } minute.
+       *[other] You have written to many recipients in the last hour. You can send this e-mail in { $minutes } minutes.
+    }
+
+## Turning, joining and other work on the selected documents
+
 # $names has the titles of the first documents.
 names-and-more = { $names } and { $count } more
 zip-question =
@@ -958,6 +1029,8 @@ history-hidden-tags =
 history-private-field = A private custom field
 history-note-added = Note added
 history-note-deleted = Note deleted
+# The value is the list of the addresses.
+history-mail = Sent by e-mail to
 history-share-link-added = Share link created
 history-share-link-deleted = Share link deleted
 history-version-added = Version added

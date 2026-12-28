@@ -650,6 +650,21 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'an e-mail with a wrong address',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('documents/101/details');
+      await page.getByRole('button', { name: 'Actions', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Send by e-mail …' }).click();
+      const dialog = page.getByRole('dialog', { name: /by e-mail$/ });
+      await dialog.getByRole('textbox', { name: 'To', exact: true }).fill('bad');
+      await dialog.getByRole('textbox', { name: 'Subject' }).fill('The contract');
+      await dialog.getByRole('textbox', { name: 'Message' }).fill('Hello');
+      await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(dialog.getByText('is not a mail address')).toBeVisible();
+    },
+  },
+  {
     name: 'the question before a document with entries goes to the trash',
     prepare: async (page) => {
       await page.goto(`documents/${ownDocument(267)}/details`);
@@ -1653,6 +1668,9 @@ export const dialogs: Record<string, DialogView> = {
   },
   'zip-question': fromActions(2, 'Download', (page) =>
     expect(page.getByText('The files come as one ZIP file')).toBeVisible(),
+  ),
+  'mail-question': fromActions(2, 'Send by e-mail', (page) =>
+    expect(page.getByText('Not every document has an archive version')).toBeVisible(),
   ),
   'turn-question': fromActions(1, 'Turn', async (page) => {
     await page.getByRole('button', { name: 'Turn right' }).press('Enter');

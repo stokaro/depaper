@@ -27,6 +27,7 @@ struct Row {
     result: Option<Value>,
     document: Option<i64>,
     duplicate_of: Option<i64>,
+    duplicate_file: Option<i64>,
 }
 
 impl Default for Row {
@@ -41,6 +42,7 @@ impl Default for Row {
             result: None,
             document: None,
             duplicate_of: None,
+            duplicate_file: None,
         }
     }
 }
@@ -66,6 +68,7 @@ impl Row {
                 "error_message": message,
             })),
             duplicate_of: Some(document),
+            duplicate_file: Some(document),
             ..Default::default()
         }
     }
@@ -89,7 +92,7 @@ impl Row {
             .and_then(|result| result["error_message"].as_str());
         let time = |is_there: bool, seconds| is_there.then_some(self.created_at + seconds * SECOND);
         let input = json!({ "filename": self.file, "mime_type": "application/pdf" });
-        let values: [(&'static str, Expr); 17] = [
+        let values: [(&'static str, Expr); 18] = [
             ("id", id.into()),
             ("task_id", format!("task-{id}").into()),
             ("kind", self.kind.into()),
@@ -109,6 +112,7 @@ impl Row {
             ),
             ("document_id", self.document.into()),
             ("duplicate_of_id", self.duplicate_of.into()),
+            ("duplicate_file_id", self.duplicate_file.into()),
             ("owner_id", self.owner.into()),
         ];
         let rest = [("attempt", 1.into()), ("is_acknowledged", false.into())];
@@ -565,6 +569,58 @@ on_every_system! {
         assert_eq!(task.ok()["result_data"], json!({ "document_id": own }));
     }
 
+    async fn a_shared_document_does_not_open_a_trashed_version(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let anna = server.superuser("anna").await;
+        let ben = server.user("ben", &READER).await;
+        let id = document(&server, "Invoice", Some(anna.id)).await;
+        let path = format!("/api/documents/{id}/");
+        let body = json!({"set_permissions": common::grants(&[ben.id], &[])});
+        anna.send("PATCH", &path, body).await.ok();
+        let version = NewFile::default().insert_version(&server.test.database, id).await;
+        let remove = format!(
+            "UPDATE depaper_document_files SET deleted_at = 1700000000000000 WHERE id = {version}; \
+             UPDATE depaper_documents SET current_file_id = {id} WHERE id = {id}"
+        );
+        server.test.sql(&remove).await;
+        let mut row = Row::duplicate(ben.id, id, true);
+        // The task relates to the file that matched. The API names its document.
+        row.duplicate_file = Some(version);
+        row.insert(&server, 102).await;
+        let task = "/api/tasks/102/";
+        let current = ben.get(task).await;
+        assert_eq!(current.ok()["related_document_ids"], json!([]));
+        assert!(current.ok()["result_data"].get("duplicate_of").is_none());
+        assert_eq!(old(&ben, task).await.ok()["related_document"], Value::Null);
+        assert!(!ids(&ben, &format!("?result={version}")).await.contains(&102));
+        assert!(!ids(&ben, &format!("?result={id}")).await.contains(&102));
+        assert_eq!(old(&anna, task).await.ok()["related_document"], id);
+        let mut legacy = Row::duplicate(ben.id, id, true);
+        legacy.duplicate_file = None;
+        legacy.insert(&server, 103).await;
+        assert_eq!(old(&ben, "/api/tasks/103/").await.ok()["related_document"], Value::Null);
+        let restore = format!("UPDATE depaper_document_files SET deleted_at = NULL WHERE id = {version}");
+        server.test.sql(&restore).await;
+        assert_eq!(old(&ben, task).await.ok()["related_document"], id);
+        assert_eq!(ben.get(task).await.ok()["result_data"]["duplicate_in_trash"], false);
+        assert!(!old(&ben, task).await.text.contains("Restore it"));
+        assert!(ids(&ben, &format!("?result={id}")).await.contains(&102));
+        assert!(!ids(&ben, &format!("?result={version}")).await.contains(&102));
+        // A later merge can move the matched file into another shared document.
+        let other = document(&server, "Other", Some(anna.id)).await;
+        let body = json!({"set_permissions": common::grants(&[ben.id], &[])});
+        anna.send("PATCH", &format!("/api/documents/{other}/"), body).await.ok();
+        server.test.sql(&format!(
+            "UPDATE depaper_document_files SET document_id = {other} WHERE id = {version}"
+        )).await;
+        assert_eq!(old(&ben, task).await.ok()["related_document"], Value::Null);
+        assert!(!ids(&ben, &format!("?result={id}")).await.contains(&102));
+        server.test.sql(&format!("DELETE FROM depaper_document_files WHERE id = {version}")).await;
+        assert_eq!(old(&ben, task).await.ok()["related_document"], Value::Null);
+        assert_eq!(old(&anna, task).await.ok()["related_document"], id);
+        assert!(ids(&anna, &format!("?result={id}")).await.contains(&102));
+    }
+
     async fn a_grant_does_not_open_the_owners_trash(database: TestDatabase) {
         let server = Server::new(database).await;
         let admin = server.superuser("anna").await;
@@ -590,6 +646,7 @@ on_every_system! {
         assert_eq!(admin.get(task).await.ok()["result_data"]["duplicate_of"], id);
         admin.send("POST", "/api/trash/", json!({"action":"restore","documents":[id]})).await.ok();
         assert_eq!(ben.get(task).await.ok()["result_data"]["duplicate_of"], id);
+        assert_eq!(ben.get(task).await.ok()["result_data"]["duplicate_in_trash"], false);
         assert!(old(&ben, task).await.text.contains("Hidden title"));
         assert!(admin.delete(&path).await.status.is_success());
         admin.send("POST", "/api/trash/", json!({"action":"empty","documents":[id]})).await.ok();
@@ -602,8 +659,11 @@ on_every_system! {
         let server = Server::new(database).await;
         let ada = server.user("ada", &READER).await;
         let own = document(&server, "Letter", Some(ada.id)).await;
+        let other = document(&server, "Other letter", Some(ada.id)).await;
+        let admin = server.superuser("anna").await;
+        assert!(admin.delete(&format!("/api/documents/{own}/")).await.status.is_success());
         Row::duplicate(ada.id, own, true).insert(&server, 1).await;
-        Row::duplicate(ada.id, own, false).insert(&server, 2).await;
+        Row::duplicate(ada.id, other, false).insert(&server, 2).await;
         let result = async |id: i64| {
             let task = ada.get(&format!("/api/tasks/{id}/")).await;
             task.ok()["result_data"].clone()

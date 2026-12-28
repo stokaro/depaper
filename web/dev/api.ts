@@ -19,6 +19,7 @@ import { linesOf, logNames } from './logs.ts';
 import { answerMail, isMailResource } from './mail.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
+import { sendMail } from './send-documents.ts';
 import { statisticsOf } from './statistics.ts';
 import { systemStatus } from './status.ts';
 import { suggestionsFor } from './suggestions.ts';
@@ -252,6 +253,10 @@ function createOne(archive: Archive): Api {
     if (id === 'rotate') return bulk.rotate(await request.json(), { id: reader, rights });
     if (id === 'delete') return bulk.delete(await request.json(), { id: reader, rights });
     if (id === 'reprocess') return bulk.reprocess(await request.json(), { id: reader, rights });
+    if (id === 'email' && !action)
+      return sendMail(await request.json(), documents(), (document, addresses) =>
+        notes.noteMail(document, { id: reader, rights }, addresses),
+      );
     if (id === 'merge') return bulk.merge(await request.json(), { id: reader, rights });
     if (id === 'next_asn') {
       const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);

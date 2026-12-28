@@ -8,7 +8,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement
 
 use super::{Audience, Event, ImportProgress, LiveMessage};
 use crate::document::parts::FILES;
-use crate::{Access, Action, Actor, Error, Kind, Right, sharing};
+use crate::{Access, Action, Actor, Error, ImportStep, Kind, Right, sharing};
 
 /// The documents that some events are about.
 pub(super) struct Documents {
@@ -227,10 +227,22 @@ impl Reader {
         let owners = [import.audience.owner, import.sender];
         let is_own = self.actor.is_superuser() || owners.contains(&Some(self.user));
         let Some(id) = import.document_id else {
-            return match self.will_see(&import.audience) {
+            let mut shown = match self.will_see(&import.audience) {
                 true => Some(import.clone()),
                 false => is_own.then(|| self.of_sender(import)),
-            };
+            }?;
+            // The import checked the sender's trash. A workflow can give the
+            // new document to a different owner or invite other readers.
+            let sender = import.sender.or(import.audience.owner);
+            // With no sender or owner the import already used the rights of an ordinary reader.
+            if !self.actor.is_superuser() && sender.is_some_and(|id| id != self.user) {
+                shown.step = match shown.step {
+                    ImportStep::DocumentAlreadyExistsInTrash => ImportStep::DocumentAlreadyExists,
+                    ImportStep::AsnAlreadyExistsInTrash => ImportStep::AsnAlreadyExists,
+                    other => other,
+                };
+            }
+            return Some(shown);
         };
         // Everybody else hears that the document has changed.
         if let Some(document) = documents.versions.get(&id) {

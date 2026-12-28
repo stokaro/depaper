@@ -16,6 +16,7 @@ import { ignoreSecondClick } from '../../parts/second-click.ts';
 import { useApp, useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import type { Filters } from '../list-address.ts';
+import { canMail, mostMailed } from '../mail.ts';
 import type { Names } from '../names.ts';
 import { isChosen } from '../selection/selection.ts';
 import type { DocumentSelection } from '../selection/use-selection.ts';
@@ -45,6 +46,7 @@ const loadLabelDialog = async () => (await import('../../attributes/label-dialog
 const loadFieldDialog = async () => (await import('../../custom-fields/field-dialog.tsx')).FieldDialog;
 const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
+const loadMailDialog = async () => (await import('../mail-dialog.tsx')).MailDialog;
 const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;
 const loadDownloadDialog = async () => (await import('./download-dialog.tsx')).DownloadDialog;
 const loadDeleteQuestion = async () => (await import('./delete-question.tsx')).DeleteQuestion;
@@ -86,6 +88,7 @@ interface Wish {
 const actionTexts = {
   download: 'download-selected',
   access: 'access',
+  mail: 'send-by-mail',
   turn: 'turn',
   join: 'join',
   read: 'read-again',
@@ -157,9 +160,10 @@ export function BulkBar({
   const buttonOf = (kind: BulkMenuName) => buttons.current[kind] ?? buttons.current.all ?? null;
 
   const known = documents.filter(({ id }) => isChosen(chosen, id));
+  // The server would take the documents of the new day, and the user sees the ones of the day before.
+  const oldDay = isOld && chosen.isAll ? text('bulk-old-day') : undefined;
   const whyNothing = () => {
-    // The server would take the documents of the new day, and the user sees the ones of the day before.
-    if (isOld && chosen.isAll) return text('bulk-old-day');
+    if (oldDay) return oldDay;
     return known.some(({ user_can_change }) => !user_can_change) ? text('bulk-no-right') : undefined;
   };
   const refusal = whyNothing();
@@ -179,14 +183,19 @@ export function BulkBar({
   const canChange = may(myself, 'change_document');
   const refusals: Record<PageAction, string | undefined> = {
     // Whoever can see a document can have its files.
-    download: isOld && chosen.isAll ? text('bulk-old-day') : undefined,
+    download: oldDay,
     access: refusal ?? (hasForeign ? text('bulk-not-owner') : undefined),
+    // Nobody needs the right to change a document for this.
+    mail: oldDay ?? (count > mostMailed ? text('mail-too-many', { count: mostMailed }) : undefined),
     turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
     join: refusal ?? whyNoJoin(),
     read: refusal,
     delete: refusal ?? whyNoDeletion(),
   };
-  const pageActions = (Object.keys(refusals) as PageAction[]).filter((id) => canChange || id === 'download');
+  const pageActions = (Object.keys(refusals) as PageAction[]).filter((id) => {
+    if (id === 'mail') return canMail(myself);
+    return canChange || id === 'download';
+  });
 
   const [plan, setPlan] = useState<Plan>(noPlan);
   const [creating, setCreating] = useState<{ kind: BulkMenuName; name: string }>();
@@ -578,6 +587,17 @@ export function BulkBar({
             });
             close();
           }}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'mail' && (
+        <LaterDialog
+          load={loadMailDialog}
+          ids={isListing || !target ? undefined : (target.ids ?? [...target.chosen.ids])}
+          count={target?.count ?? count}
+          isOpen
+          change={other}
           onClose={close}
           onFocusLost={focusOpener}
         />
