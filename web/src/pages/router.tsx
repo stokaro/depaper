@@ -10,7 +10,6 @@ import { isConfigurationSection } from './configuration.ts';
 import { findDocument, findSerialNumber, findView, type Gone, leadToView } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
 import { MissingPage } from './missing-page.tsx';
-import { PlannedPage } from './planned-page.tsx';
 import { isSettingsSection } from './settings.ts';
 import { SignedInPage } from './signed-in-page.tsx';
 import { isOpen, olderAddresses, type Page, pages } from './table.ts';
@@ -114,7 +113,14 @@ export function createRouter({ queries, myself: first, failure, language }: App)
   const pageRoute = (page: Page, path = page.path): RouteObject => {
     const { planned } = page;
     if (planned) {
-      return { path, loader: guarded(page), element: <PlannedPage page={{ ...page, planned }} /> };
+      return {
+        path,
+        loader: guarded(page),
+        lazy: async () => {
+          const { PlannedPage } = await import('./planned-page.tsx');
+          return { element: <PlannedPage page={{ ...page, planned }} /> };
+        },
+      };
     }
     if (!missing.delete(path))
       throw new Error(`The page ${path} is not planned, but "ready" does not have it.`);
