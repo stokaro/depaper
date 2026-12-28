@@ -81,7 +81,10 @@ on_every_system! {
         // A client that changes another setting sends the address back.
         let mut object = saved.json.clone();
         object["app_title"] = json!("Papers");
-        assert_eq!(anna.send("PUT", ONE, object.clone()).await.ok(), &object);
+        let changed = anna.send("PUT", ONE, object.clone()).await;
+        // The server recomputes the effective title even when the client sends the old one.
+        object["settings_in_use"]["app_title"]["value"] = json!("Papers");
+        assert_eq!(changed.ok(), &object);
         assert_eq!(files(&server), ["Äö_1.png"]);
 
         let saved = send(&anna, &[logo("new.png", &picture(ImageFormat::Png))]).await;

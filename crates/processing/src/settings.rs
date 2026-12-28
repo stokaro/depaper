@@ -75,7 +75,7 @@ pub(crate) const USUAL_PIXELS: u64 = 100_000_000;
 impl Settings {
     /// The most pixels of a picture that comes with a file. A picture with more
     /// gives a warning, and one with more than twice this number is refused.
-    pub(crate) fn pixel_limit(&self) -> Option<u64> {
+    pub fn pixel_limit(&self) -> Option<u64> {
         match self.max_image_pixels {
             Some(limit) if limit >= 1.0 => Some(limit as u64),
             Some(limit) if limit >= 0.0 => None,
@@ -173,7 +173,8 @@ impl Languages {
         self.0.iter().map(String::as_str)
     }
 
-    pub(crate) fn joined(&self) -> String {
+    /// In the form that [`Languages::parse`] reads.
+    pub fn joined(&self) -> String {
         self.0.join("+")
     }
 }
@@ -194,6 +195,28 @@ impl Pages {
             Ok(count) if count > 0 => Self(vec![(1, count)]),
             _ => Self::all(),
         }
+    }
+
+    /// The number that [`Pages::first`] would need for these pages. Nothing for all pages, and
+    /// for a list with gaps.
+    pub fn count(&self) -> Option<u32> {
+        match self.0[..] {
+            [(1, last)] if last < u32::MAX => Some(last),
+            _ => None,
+        }
+    }
+
+    /// One-based page numbers and ranges. An open range includes all remaining pages.
+    pub fn ranges(&self) -> String {
+        self.0
+            .iter()
+            .map(|&(first, last)| match last {
+                _ if first == last => first.to_string(),
+                u32::MAX => format!("{first}-"),
+                _ => format!("{first}-{last}"),
+            })
+            .collect::<Vec<_>>()
+            .join(",")
     }
 
     /// Reads a list such as `1-3,7,9-`.
@@ -254,6 +277,8 @@ mod tests {
             assert!(Pages::first(count).contains(5000), "{count}");
         }
         assert!(Pages::first(2).contains(2) && !Pages::first(2).contains(3));
+        assert_eq!(Pages::first(2).count(), Some(2));
+        assert_eq!(Pages::first(0).count(), None);
     }
 
     #[test]

@@ -173,6 +173,7 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 | `date_done_before=<time>` | the list of tasks, their counts, and the `filters` above | Only tasks that have ended at this time or earlier. A client that asks a person before it dismisses many tasks sends the `date_done` of the newest one that it has counted. So a task that fails while the question is open stays visible. An old task without a known end counts too. |
 | `with_choices=true` | `GET /api/tasks/status_counts/` | The answer also gets `task_types` and `trigger_sources`: how many tasks each of them has. One without a task is missing. |
 | `related_document_ids` | the task of the kind `reprocess_document` | The document that was read again. v3.6.3 leaves the list empty, so nobody can see there which document a failure is about. |
+| `settings_in_use` | the answers of `/api/config/` | For each setting, [which value counts now](settings.md#which-value-counts) and whether it comes from the configuration, the environment or the default. |
 
 ## Many labels in one request
 

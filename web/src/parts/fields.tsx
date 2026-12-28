@@ -9,7 +9,7 @@ export interface FieldProps<Value> {
   onChange: (value: Value) => void;
   /** Reason why the server refused the value. */
   error?: string | undefined;
-  hint?: string | undefined;
+  hint?: ReactNode;
   /** The user may see the value, but not change it. It stays readable and can be copied. */
   isReadOnly?: boolean | undefined;
 }
@@ -72,9 +72,17 @@ export function SecretField({
   error,
   hint,
   isStored = false,
+  isReadOnly = false,
 }: FieldProps<string> & { isStored?: boolean }) {
   return (
-    <TextField className={styles.field} type="password" value={value} onChange={onChange} isInvalid={!!error}>
+    <TextField
+      className={styles.field}
+      type="password"
+      value={value}
+      onChange={onChange}
+      isInvalid={!!error}
+      isReadOnly={isReadOnly}
+    >
       <Label className={styles.label}>
         <LabelText>{label}</LabelText>
       </Label>

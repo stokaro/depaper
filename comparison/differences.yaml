@@ -1815,6 +1815,106 @@
   depaper: "{saved_view.invoices}"
   issue: 15
   reason: Names follow each other without regard to case, also when a client asks for this order.
+- case: "system/*configuration*"
+  field: body.**.settings_in_use
+  depaper:
+    ai_enabled: &cfg_ai_enabled {variable: PAPERLESS_AI_ENABLED, has_effect: false, source: null, value: null}
+    app_logo: &cfg_app_logo {variable: PAPERLESS_APP_LOGO, has_effect: true, source: default, value: null}
+    app_title: &cfg_app_title {variable: PAPERLESS_APP_TITLE, has_effect: true, source: default, value: null}
+    archive_file_generation: {variable: PAPERLESS_ARCHIVE_FILE_GENERATION, has_effect: true, source: default, value: "auto"}
+    barcode_asn_prefix: &cfg_barcode_asn_prefix {variable: PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX, has_effect: false, source: null, value: null}
+    barcode_dpi: &cfg_barcode_dpi {variable: PAPERLESS_CONSUMER_BARCODE_DPI, has_effect: false, source: null, value: null}
+    barcode_enable_asn: &cfg_barcode_enable_asn {variable: PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE, has_effect: false, source: null, value: null}
+    barcode_enable_tag: &cfg_barcode_enable_tag {variable: PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE, has_effect: false, source: null, value: null}
+    barcode_enable_tiff_support: &cfg_barcode_enable_tiff_support {variable: PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT, has_effect: false, source: null, value: null}
+    barcode_max_pages: &cfg_barcode_max_pages {variable: PAPERLESS_CONSUMER_BARCODE_MAX_PAGES, has_effect: false, source: null, value: null}
+    barcode_retain_split_pages: &cfg_barcode_retain_split_pages {variable: PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES, has_effect: false, source: null, value: null}
+    barcode_store_values: &cfg_barcode_store_values {variable: PAPERLESS_CONSUMER_STORE_BARCODE_VALUES, has_effect: false, source: null, value: null}
+    barcode_string: &cfg_barcode_string {variable: PAPERLESS_CONSUMER_BARCODE_STRING, has_effect: false, source: null, value: null}
+    barcode_tag_mapping: &cfg_barcode_tag_mapping {variable: PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING, has_effect: false, source: null, value: null}
+    barcode_tag_split: &cfg_barcode_tag_split {variable: PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT, has_effect: false, source: null, value: null}
+    barcode_upscale: &cfg_barcode_upscale {variable: PAPERLESS_CONSUMER_BARCODE_UPSCALE, has_effect: false, source: null, value: null}
+    barcodes_enabled: &cfg_barcodes_enabled {variable: PAPERLESS_CONSUMER_ENABLE_BARCODES, has_effect: false, source: null, value: null}
+    color_conversion_strategy: {variable: PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY, has_effect: true, source: default, value: "LeaveColorUnchanged"}
+    deskew: {variable: PAPERLESS_OCR_DESKEW, has_effect: true, source: default, value: true}
+    image_dpi: {variable: PAPERLESS_OCR_IMAGE_DPI, has_effect: true, source: default, value: null}
+    language: {variable: PAPERLESS_OCR_LANGUAGE, has_effect: true, source: environment, value: "eng"}
+    llm_api_key: &cfg_llm_api_key {variable: PAPERLESS_AI_LLM_API_KEY, has_effect: false, source: null, value: null}
+    llm_backend: &cfg_llm_backend {variable: PAPERLESS_AI_LLM_BACKEND, has_effect: false, source: null, value: null}
+    llm_context_size: &cfg_llm_context_size {variable: PAPERLESS_AI_LLM_CONTEXT_SIZE, has_effect: false, source: null, value: null}
+    llm_embedding_api_key: &cfg_llm_embedding_api_key {variable: PAPERLESS_AI_LLM_EMBEDDING_API_KEY, has_effect: false, source: null, value: null}
+    llm_embedding_backend: &cfg_llm_embedding_backend {variable: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, has_effect: false, source: null, value: null}
+    llm_embedding_chunk_size: &cfg_llm_embedding_chunk_size {variable: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE, has_effect: false, source: null, value: null}
+    llm_embedding_endpoint: &cfg_llm_embedding_endpoint {variable: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT, has_effect: false, source: null, value: null}
+    llm_embedding_model: &cfg_llm_embedding_model {variable: PAPERLESS_AI_LLM_EMBEDDING_MODEL, has_effect: false, source: null, value: null}
+    llm_endpoint: &cfg_llm_endpoint {variable: PAPERLESS_AI_LLM_ENDPOINT, has_effect: false, source: null, value: null}
+    llm_model: &cfg_llm_model {variable: PAPERLESS_AI_LLM_MODEL, has_effect: false, source: null, value: null}
+    llm_output_language: &cfg_llm_output_language {variable: PAPERLESS_AI_LLM_OUTPUT_LANGUAGE, has_effect: false, source: null, value: null}
+    llm_request_timeout: &cfg_llm_request_timeout {variable: PAPERLESS_AI_LLM_REQUEST_TIMEOUT, has_effect: false, source: null, value: null}
+    max_image_pixels: {variable: PAPERLESS_OCR_MAX_IMAGE_PIXELS, has_effect: true, source: default, value: 100000000}
+    mode: {variable: PAPERLESS_OCR_MODE, has_effect: true, source: default, value: "auto"}
+    output_type: {variable: PAPERLESS_OCR_OUTPUT_TYPE, has_effect: true, source: default, value: "pdfa-2"}
+    pages: {variable: PAPERLESS_OCR_PAGES, has_effect: true, source: default, value: null}
+    remote_ocr_api_key: &cfg_remote_ocr_api_key {variable: PAPERLESS_REMOTE_OCR_API_KEY, has_effect: false, source: null, value: null}
+    remote_ocr_endpoint: &cfg_remote_ocr_endpoint {variable: PAPERLESS_REMOTE_OCR_ENDPOINT, has_effect: false, source: null, value: null}
+    remote_ocr_engine: &cfg_remote_ocr_engine {variable: PAPERLESS_REMOTE_OCR_ENGINE, has_effect: false, source: null, value: null}
+    remote_ocr_mode: &cfg_remote_ocr_mode {variable: PAPERLESS_REMOTE_OCR_MODE, has_effect: false, source: null, value: null}
+    rotate_pages: {variable: PAPERLESS_OCR_ROTATE_PAGES, has_effect: true, source: default, value: true}
+    rotate_pages_threshold: {variable: PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD, has_effect: true, source: default, value: 12.0}
+    unpaper_clean: {variable: PAPERLESS_OCR_CLEAN, has_effect: true, source: default, value: "clean"}
+    user_args: {variable: PAPERLESS_OCR_USER_ARGS, has_effect: true, source: default, value: null}
+  issue: 172
+  reason: Depaper reports the active value and source of each setting. A secret has no readable value.
+- case: system/values of the configuration
+  field: body.**.settings_in_use
+  depaper:
+    ai_enabled: *cfg_ai_enabled
+    app_logo: *cfg_app_logo
+    app_title: *cfg_app_title
+    archive_file_generation: {variable: PAPERLESS_ARCHIVE_FILE_GENERATION, has_effect: true, source: configuration, value: "never"}
+    barcode_asn_prefix: *cfg_barcode_asn_prefix
+    barcode_dpi: *cfg_barcode_dpi
+    barcode_enable_asn: *cfg_barcode_enable_asn
+    barcode_enable_tag: *cfg_barcode_enable_tag
+    barcode_enable_tiff_support: *cfg_barcode_enable_tiff_support
+    barcode_max_pages: *cfg_barcode_max_pages
+    barcode_retain_split_pages: *cfg_barcode_retain_split_pages
+    barcode_store_values: *cfg_barcode_store_values
+    barcode_string: *cfg_barcode_string
+    barcode_tag_mapping: *cfg_barcode_tag_mapping
+    barcode_tag_split: *cfg_barcode_tag_split
+    barcode_upscale: *cfg_barcode_upscale
+    barcodes_enabled: *cfg_barcodes_enabled
+    color_conversion_strategy: {variable: PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY, has_effect: true, source: configuration, value: "Gray"}
+    deskew: {variable: PAPERLESS_OCR_DESKEW, has_effect: true, source: configuration, value: false}
+    image_dpi: {variable: PAPERLESS_OCR_IMAGE_DPI, has_effect: true, source: configuration, value: 200}
+    language: {variable: PAPERLESS_OCR_LANGUAGE, has_effect: true, source: configuration, value: "deu+eng"}
+    llm_api_key: *cfg_llm_api_key
+    llm_backend: *cfg_llm_backend
+    llm_context_size: *cfg_llm_context_size
+    llm_embedding_api_key: *cfg_llm_embedding_api_key
+    llm_embedding_backend: *cfg_llm_embedding_backend
+    llm_embedding_chunk_size: *cfg_llm_embedding_chunk_size
+    llm_embedding_endpoint: *cfg_llm_embedding_endpoint
+    llm_embedding_model: *cfg_llm_embedding_model
+    llm_endpoint: *cfg_llm_endpoint
+    llm_model: *cfg_llm_model
+    llm_output_language: *cfg_llm_output_language
+    llm_request_timeout: *cfg_llm_request_timeout
+    max_image_pixels: {variable: PAPERLESS_OCR_MAX_IMAGE_PIXELS, has_effect: true, source: configuration, value: 1000000}
+    mode: {variable: PAPERLESS_OCR_MODE, has_effect: true, source: configuration, value: "force"}
+    output_type: {variable: PAPERLESS_OCR_OUTPUT_TYPE, has_effect: true, source: configuration, value: "pdfa-3"}
+    pages: {variable: PAPERLESS_OCR_PAGES, has_effect: true, source: configuration, value: 3}
+    remote_ocr_api_key: *cfg_remote_ocr_api_key
+    remote_ocr_endpoint: *cfg_remote_ocr_endpoint
+    remote_ocr_engine: *cfg_remote_ocr_engine
+    remote_ocr_mode: *cfg_remote_ocr_mode
+    rotate_pages: {variable: PAPERLESS_OCR_ROTATE_PAGES, has_effect: true, source: configuration, value: false}
+    rotate_pages_threshold: {variable: PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD, has_effect: true, source: configuration, value: 5.5}
+    unpaper_clean: {variable: PAPERLESS_OCR_CLEAN, has_effect: true, source: configuration, value: "clean-final"}
+    user_args: {variable: PAPERLESS_OCR_USER_ARGS, has_effect: true, source: configuration, value: null}
+  issue: 172
+  reason: The configuration reports the active OCR options after an edit. Saved options for planned features have no effect.
 - case: system/*
   field: headers.allow
   reference: GET, POST, HEAD, OPTIONS

@@ -258,6 +258,15 @@ fn the_names_of_all_variables_are_known() {
 }
 
 #[test]
+fn a_variable_with_a_wrong_value_that_does_not_stop_the_start_is_known() {
+    let loaded = settings(&[
+        ("PAPERLESS_OCR_IMAGE_DPI", "0"),
+        ("PAPERLESS_OCR_PAGES", "2"),
+    ]);
+    assert_eq!(loaded.without_effect, ["PAPERLESS_OCR_IMAGE_DPI"]);
+}
+
+#[test]
 fn one_newline_at_the_end_of_a_secret_file_does_not_count() {
     let files = Files::new();
     for (content, expected) in [

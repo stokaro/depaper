@@ -40,12 +40,12 @@ impl Saved {
     }
 
     /// Zero is no value.
-    fn number(&self, name: &str) -> Option<f64> {
+    pub(super) fn number(&self, name: &str) -> Option<f64> {
         self.value(name).as_f64().filter(|number| *number != 0.0)
     }
 
     /// `false` is a value like `true`.
-    fn boolean(&self, name: &str) -> Option<bool> {
+    pub(super) fn boolean(&self, name: &str) -> Option<bool> {
         self.value(name).as_bool()
     }
 

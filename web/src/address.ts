@@ -54,5 +54,15 @@ export const documentation = 'https://github.com/stokaro/depaper#readme';
 /** The language for the names of files, with everything that a template can use. */
 export const templateHelp = 'https://github.com/stokaro/depaper/blob/main/docs/file-names.md';
 
+/** The settings that an administrator can change on a page, with their variables. */
+export function configurationHelp(name: string): string {
+  const help = 'https://github.com/stokaro/depaper/blob/main/docs/settings.md#';
+  if (name.startsWith('app_')) return help + 'title-and-logo';
+  if (name.startsWith('remote_ocr_')) return help + 'external-ocr';
+  if (name.startsWith('barcode')) return help + 'barcodes';
+  if (name.startsWith('ai_') || name.startsWith('llm_')) return help + 'ai';
+  return help + 'text-recognition';
+}
+
 /** The task that builds a planned function. */
 export const issueAddress = (number: number) => `https://github.com/stokaro/depaper/issues/${number}`;

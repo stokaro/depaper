@@ -88,6 +88,9 @@ pub struct Settings {
     /// The names of all variables `PAPERLESS_…` in the environment and in the
     /// configuration file, in their order.
     pub variables: Vec<String>,
+    /// The ones of them whose value is wrong, so that the default counts. The log has a
+    /// warning for each one.
+    pub without_effect: Vec<String>,
     /// The server for outgoing mail.
     pub mail: MailSettings,
     /// Whether the mail server of a mail account can be in a home network or on
@@ -387,6 +390,7 @@ impl Settings {
             max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
             variables: values.variables(),
+            without_effect: Vec::new(),
             mail: mail(values),
             allows_internal_mail_servers: values
                 .get("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS")
@@ -874,7 +878,7 @@ impl Ocr {
         for language in added.split_whitespace() {
             values.hide("PAPERLESS_OCR_LANGUAGES", language);
         }
-        Self {
+        let settings = Self {
             mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
             language: values
                 .get("PAPERLESS_OCR_LANGUAGE")
@@ -901,9 +905,11 @@ impl Ocr {
                     NonZeroU32::new(number).filter(|_| number <= MOST_DPI)
                 },
             ),
-            max_image_pixels: values
-                .get("PAPERLESS_OCR_MAX_IMAGE_PIXELS")
-                .filter(|pixels: &f64| *pixels >= 0.0),
+            max_image_pixels: values.get_usable(
+                "PAPERLESS_OCR_MAX_IMAGE_PIXELS",
+                "a number from 0",
+                |pixels: f64| (pixels >= 0.0).then_some(pixels),
+            ),
             pages: values.get("PAPERLESS_OCR_PAGES").unwrap_or(0),
             cleaning: values.get("PAPERLESS_OCR_CLEAN").unwrap_or(Cleaning::Clean),
             deskew: values.get("PAPERLESS_OCR_DESKEW").unwrap_or(true),
@@ -918,6 +924,11 @@ impl Ocr {
             user_arguments: values
                 .get("PAPERLESS_OCR_USER_ARGS")
                 .map_or_else(String::new, |OptionalJson(text)| text),
+        };
+        // The processor falls back to English for an empty language.
+        if settings.language.trim().is_empty() && values.is_set("PAPERLESS_OCR_LANGUAGE") {
+            values.without_effect.push("PAPERLESS_OCR_LANGUAGE".into());
         }
+        settings
     }
 }

@@ -552,6 +552,32 @@ fn put_accents_in_order(path: &str, answer: &mut Value) {
 
 /// Another server has another address and other variables.
 fn compare_configurations(content: &mut Value, expected: &mut Value) {
+    // The reference has no description of the effective settings. Check the addition
+    // separately, then compare every shared field as before.
+    let settings = content[0]
+        .as_object_mut()
+        .unwrap()
+        .remove("settings_in_use")
+        .unwrap();
+    let settings = settings.as_object().unwrap();
+    assert_eq!(settings.len(), 45);
+    for (name, setting) in settings {
+        assert!(content[0].get(name).is_some(), "{name}");
+        assert!(
+            setting["variable"]
+                .as_str()
+                .unwrap()
+                .starts_with("PAPERLESS_")
+        );
+        assert!(setting["has_effect"].is_boolean());
+        assert_eq!(
+            setting["source"].is_string(),
+            setting["has_effect"].as_bool().unwrap()
+        );
+        if name.ends_with("_api_key") || name == "user_args" {
+            assert_eq!(setting["value"], Value::Null);
+        }
+    }
     for configuration in [&mut *content, expected] {
         let fields = configuration[0].as_object_mut().unwrap();
         assert!(fields.remove("externally_configured_variables").is_some());

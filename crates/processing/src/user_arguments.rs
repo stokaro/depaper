@@ -112,6 +112,17 @@ impl UserArguments {
         (result, refusals)
     }
 
+    /// Whether this option selects a value. A false mode switch leaves the current mode alone.
+    pub fn sets(&self, option: &str) -> bool {
+        match self.0.get(option) {
+            None => false,
+            Some(value) if matches!(option, "skip_text" | "redo_ocr" | "force_ocr") => {
+                truth(value) == Some(true)
+            }
+            Some(_) => true,
+        }
+    }
+
     /// The settings with these options. An option wins over the setting with
     /// the same meaning, except for the largest number of pixels.
     #[must_use]
