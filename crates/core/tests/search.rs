@@ -21,6 +21,7 @@ use depaper_core::{
     SearchStatus, SearchText, SharingInput, Tag, TagInput, Within,
 };
 use depaper_database::sea_query::{Alias, Query};
+use depaper_texts::Text;
 use files::Files;
 use jiff::tz::TimeZone;
 use log::Log;
@@ -960,12 +961,8 @@ async fn a_problem_with_the_disk_does_not_stop_the_archive() {
     let result = server.search(&test.system, &query("zork")).await;
     assert!(result.warning.unwrap().to_string().contains("problem"));
     let state = server.archive.search_index().unwrap().state();
-    assert!(
-        state
-            .message
-            .unwrap()
-            .contains("folder of the search index")
-    );
+    // The reason can name the folder or the server of the database, so only the log has it.
+    assert_eq!(state.message, Some(Text::StatusIndexFails));
     // The server has tried it twice by now.
     for line in ["so Depaper builds a new one", "is not in step: "] {
         assert_eq!(server.log.lines(line).len(), 1, "{line}");

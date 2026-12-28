@@ -42,6 +42,14 @@ pub async fn is_migrated(snapshot: &mut Snapshot) -> Result<bool, Error> {
     Ok(versions.all(|version| applied.contains(&(version,))))
 }
 
+/// The name of the newest migration of this version. A server applies all of them before it
+/// answers anybody.
+pub fn latest_migration(system: System) -> &'static str {
+    let names = files(system).iter();
+    let names = names.filter_map(|(name, _)| name.strip_suffix(".up.sql"));
+    names.max().unwrap_or_default()
+}
+
 fn files(system: System) -> Files {
     match system {
         System::Sqlite => SQLITE,

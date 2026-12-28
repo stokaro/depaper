@@ -446,7 +446,11 @@ async fn run(
             archive.seal_mail_accounts().await;
             archive.seal_workflows().await;
             checks::waiting_workflows(&archive).await?;
-            let Parts { engines, web } = parts.expect("the server needs the installation");
+            let Parts {
+                engines,
+                web,
+                install_type,
+            } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
             let old_files = old_files(settings);
             let imports = engines
@@ -461,6 +465,7 @@ async fn run(
             let follow_up = mail::follow_up(&schedule, room.clone()).await?;
             let sanity = sanity::sanity(settings, imports.archive(), imports.media());
             let jobs = jobs::jobs(settings, imports.archive(), &trash, sanity);
+            let fetches_mails = schedule != Schedule::Disabled;
             let jobs = mail::with_fetches(jobs, schedule, room);
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
@@ -517,6 +522,9 @@ async fn run(
             settings.trash = Some(trash);
             settings.web = web;
             settings.jobs = kinds;
+            settings.installation.install_type = install_type;
+            settings.installation.queue = Some(queue.pulse());
+            settings.installation.fetches_mails = fetches_mails;
             let work = |stop: oneshot::Receiver<()>| {
                 queue.run(async {
                     // The server is gone if nobody sends it.

@@ -214,8 +214,13 @@ export const unmarkedTexts = (page: Page, within = 'body'): Promise<string[]> =>
     const isForm = (text: string) => /^[YMD\W_~]+$/.test(text);
     const isPlain = (text: string) =>
       /[a-z]{3}/i.test(text) && !/[\u00c0-\u1fff]/.test(text) && !ofReactAria.test(text) && !isForm(text);
-    const isDate = (text: string) =>
+    const isDay = (text: string) =>
       /^[^a-z]*[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?[^a-z]*(?:[AP]M)?\W*$/.test(text);
+    // The browser writes these too, for example "4 minutes ago", and the exact time can follow.
+    const isDate = (text: string) => {
+      const exact = text.replace(/^\W*\d+ (?:second|minute|hour|day)s? ago\W*/, '');
+      return !exact || isDay(exact);
+    };
     // The page has a language too, so only a part of it counts.
     const own =
       'bdi, [dir=auto], [translate=no], body [lang], kbd, .textLayer, script, noscript, style, template, select';

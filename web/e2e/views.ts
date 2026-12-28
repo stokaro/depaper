@@ -1452,6 +1452,16 @@ export const dialogs: Record<string, DialogView> = {
       );
     },
   },
+  'server-state': {
+    opener: async (page) => {
+      await openPage(page, 'settings');
+      return page.getByRole('button', { name: /^State of the server/ });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('heading', { name: 'Health' })).toBeVisible();
+    },
+  },
   arrange: {
     opener: async (page) => {
       await ownArchive(page);

@@ -15,7 +15,7 @@ use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Contents, Converted, LogoKind, Property, Request, Task};
 use crate::media_type::{self, Identified, MAIL, PDF, PLAIN_TEXT, Processor, RICH_TEXT, Source};
 use crate::plain_text;
-use crate::programs::Programs;
+use crate::programs::{MissingProgram, Programs};
 use crate::report::Report;
 use crate::rules::{self, Facts, Protection, Reading};
 use crate::settings::{ArchiveFiles, Languages, Mode, Settings};
@@ -837,6 +837,11 @@ impl Processing {
         self.places = OnceLock::new();
         self._languages = Some(folder);
         Ok(())
+    }
+
+    /// The programs and libraries that are not there now.
+    pub fn missing_programs(&self) -> Vec<MissingProgram<'_>> {
+        self.programs.missing()
     }
 
     /// The languages that have no data. The start of the server looks for those

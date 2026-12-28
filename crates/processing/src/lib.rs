@@ -38,7 +38,7 @@ pub use pages::{Merged, PageChoice};
 pub use processing::{
     Limits, Logo, MailPages, MailParts, OfficeFile, PagePicture, Preview, Processed, Processing,
 };
-pub use programs::Programs;
+pub use programs::{MissingProgram, Programs};
 pub use report::{Line, PageReport, Report};
 pub use rules::{Facts, Protection};
 pub use settings::{

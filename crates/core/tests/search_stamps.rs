@@ -312,6 +312,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Shares::visit",
     "ShownViews::read",
     "Strangers::read",
+    "SystemWatch::status",
     "Trash::count_old",
     "Trash::finish",
     "Trash::list",
