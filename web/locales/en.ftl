@@ -1737,6 +1737,8 @@ task-operation =
         [rotate] Pages turned
         [merge] Documents joined
         [edit_pdf] Pages changed
+        [split] Document split
+        [delete_pages] Pages removed
         [remove_password] Password removed
        *[other] { $name }
     }

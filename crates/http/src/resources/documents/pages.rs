@@ -2,6 +2,8 @@
 //! comes before the work, as for `bulk_edit`. The new files go through the
 //! import, and its tasks have the results.
 
+pub(super) mod legacy;
+
 use std::collections::BTreeMap;
 
 use axum::Json;
@@ -112,37 +114,9 @@ impl Input for EditRequest {
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
-        let about = "The pages of the result in their new order. A page that is not here is left \
-                     out.";
-        let pages = fields.field(OPERATIONS).required().about(about);
-        let pages = pages.objects(|fields| {
-            let of_page = "The number of the page, from 1";
-            let of_turn = "A multiple of 90. The page turns to the right by it, in addition to \
-                           the turn that it has.";
-            let of_result = "The new file that gets the page, from 0. Each number up to the \
-                             highest one needs a page.";
-            let from = |first| {
-                move |number| match u32::try_from(number) {
-                    Ok(number) if number >= first => Ok(number),
-                    _ => Err(Text::NumberTooSmall {
-                        first: first.into(),
-                    }),
-                }
-            };
-            let page = fields.field("page").required().about(of_page);
-            let page = page.number(from(1)).unwrap_or(1);
-            let turn = fields.field("rotate").about(of_turn);
-            let turn = turn.number(quarter_turns).unwrap_or_default();
-            let result = fields.field("doc").about(of_result);
-            let result = result.number(from(0)).unwrap_or_default();
-            PageOperation {
-                choice: PageChoice { page, turn },
-                result: result.into(),
-            }
-        });
         Self {
             documents: documents(fields),
-            pages: pages.unwrap_or_default(),
+            pages: operations(fields, true).unwrap_or_default(),
             output: output(fields),
             mode: source_mode(fields),
             trigger: trigger(fields),
@@ -150,26 +124,56 @@ impl Input for EditRequest {
     }
 }
 
-impl EditRequest {
-    /// The pages of each new file.
-    fn results(&self) -> Result<Vec<Vec<PageChoice>>, Failure> {
-        if self.pages.is_empty() {
-            return Err(Failure::invalid(OPERATIONS, Text::PagesMissing));
+fn operations(fields: &mut Fields<'_>, required: bool) -> Option<Vec<PageOperation>> {
+    let about = "The pages of the result in their new order. A page that is not here is left \
+                     out.";
+    let pages = fields.field(OPERATIONS).about(about);
+    let pages = if required { pages.required() } else { pages };
+    pages.objects(|fields| {
+        let of_page = "The number of the page, from 1";
+        let of_turn = "A multiple of 90. The page turns to the right by it, in addition to \
+                           the turn that it has.";
+        let of_result = "The new file that gets the page, from 0. Each number up to the \
+                             highest one needs a page.";
+        let from = |first| {
+            move |number| match u32::try_from(number) {
+                Ok(number) if number >= first => Ok(number),
+                _ => Err(Text::NumberTooSmall {
+                    first: first.into(),
+                }),
+            }
+        };
+        let page = fields.field("page").required().about(of_page);
+        let page = page.number(from(1)).unwrap_or(1);
+        let turn = fields.field("rotate").about(of_turn);
+        let turn = turn.number(quarter_turns).unwrap_or_default();
+        let result = fields.field("doc").about(of_result);
+        let result = result.number(from(0)).unwrap_or_default();
+        PageOperation {
+            choice: PageChoice { page, turn },
+            result: result.into(),
         }
-        let mut results: BTreeMap<i64, Vec<PageChoice>> = BTreeMap::new();
-        for page in &self.pages {
-            results.entry(page.result).or_default().push(page.choice);
-        }
-        // A number without a page would be an empty file.
-        let numbers = results.keys().copied();
-        let missing = (0..).zip(numbers).find(|(wanted, number)| wanted != number);
-        match missing {
-            Some((doc, _)) => Err(Failure::invalid(
-                "non_field_errors",
-                Text::FileWithoutPages { doc },
-            )),
-            None => Ok(results.into_values().collect()),
-        }
+    })
+}
+
+/// The pages of each new file.
+fn results(pages: &[PageOperation]) -> Result<Vec<Vec<PageChoice>>, Failure> {
+    if pages.is_empty() {
+        return Err(Failure::invalid(OPERATIONS, Text::PagesMissing));
+    }
+    let mut results: BTreeMap<i64, Vec<PageChoice>> = BTreeMap::new();
+    for page in pages {
+        results.entry(page.result).or_default().push(page.choice);
+    }
+    // A number without a page would be an empty file.
+    let numbers = results.keys().copied();
+    let missing = (0..).zip(numbers).find(|(wanted, number)| wanted != number);
+    match missing {
+        Some((doc, _)) => Err(Failure::invalid(
+            "non_field_errors",
+            Text::FileWithoutPages { doc },
+        )),
+        None => Ok(results.into_values().collect()),
     }
 }
 
@@ -216,28 +220,32 @@ impl Input for MergeRequest {
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
-        let of_metadata = "The document that gives its values to the new one. It is one of \
-                           `documents`. The title gets the addition ` (merged)`.";
-        let of_deletion = "Whether the documents whose pages are in the new one go to the trash \
-                           after it is there. The new one gets an archive serial number of them \
-                           then: the one of `metadata_document_id`, or else the first.";
-        let of_archive = "Whether a document whose original is no PDF is there with its archive \
-                          file. Otherwise it is left out.";
-        let metadata = fields.field("metadata_document_id").about(of_metadata);
-        let metadata = metadata.or_null(|field| field.id());
-        let deletes = fields.field("delete_originals").about(of_deletion);
-        let deletes = deletes.boolean();
-        let archive = fields.field("archive_fallback").about(of_archive).boolean();
         Self {
-            merge: Merge {
-                metadata_from: metadata.flatten(),
-                deletes_originals: deletes == Some(true),
-                takes_archive_files: archive == Some(true),
-            },
+            merge: merge_options(fields),
             documents: documents(fields),
             mode: source_mode(fields),
             trigger: trigger(fields),
         }
+    }
+}
+
+fn merge_options(fields: &mut Fields<'_>) -> Merge {
+    let of_metadata = "The document that gives its values to the new one. It is one of \
+                           `documents`. The title gets the addition ` (merged)`.";
+    let of_deletion = "Whether the documents whose pages are in the new one go to the trash \
+                           after it is there. The new one gets an archive serial number of them \
+                           then: the one of `metadata_document_id`, or else the first.";
+    let of_archive = "Whether a document whose original is no PDF is there with its archive \
+                          file. Otherwise it is left out.";
+    let metadata = fields.field("metadata_document_id").about(of_metadata);
+    let metadata = metadata.or_null(|field| field.id());
+    let deletes = fields.field("delete_originals").about(of_deletion);
+    let deletes = deletes.boolean();
+    let archive = fields.field("archive_fallback").about(of_archive).boolean();
+    Merge {
+        metadata_from: metadata.flatten(),
+        deletes_originals: deletes == Some(true),
+        takes_archive_files: archive == Some(true),
     }
 }
 
@@ -292,7 +300,7 @@ async fn rotate(call: Call, body: Body<RotateRequest>) -> Result<Json<StartedJso
 async fn edit(call: Call, body: Body<EditRequest>) -> Result<Json<StartedJson>, Failure> {
     let request = body.read(&call.request).await?;
     let edit = PageEdit::Choose {
-        results: request.results()?,
+        results: results(&request.pages)?,
         output: request.output,
     };
     let selection = DocumentSelection::Ids(request.documents);
@@ -323,7 +331,7 @@ async fn merge(call: Call, body: Body<MergeRequest>) -> Result<Json<StartedJson>
     start(&call, &selection, edit, request.mode, request.trigger).await
 }
 
-async fn start(
+pub(super) async fn start(
     call: &Call,
     selection: &DocumentSelection,
     edit: PageEdit,

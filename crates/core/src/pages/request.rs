@@ -65,6 +65,18 @@ impl Imports {
                 degrees: degrees.rem_euclid(360),
                 files: selected(&chosen, *mode),
             },
+            PageEdit::Split {
+                parts,
+                deletes_originals,
+            } => Work::Split {
+                file: fixed(&chosen[0]),
+                parts: parts.clone(),
+                deletes_originals: *deletes_originals,
+            },
+            PageEdit::DeletePages { pages } => Work::DeletePages {
+                file: fixed(&chosen[0]),
+                pages: pages.clone(),
+            },
             PageEdit::Choose { results, output } => {
                 let results = results.iter().map(|pages| {
                     let pages = pages.iter();
@@ -299,6 +311,23 @@ fn check(edit: &PageEdit, chosen: &[Chosen]) -> Result<(), Problems> {
     }
     match edit {
         PageEdit::Turn { .. } | PageEdit::RemovePassword { .. } => Ok(()),
+        // The old method for removing pages checks their numbers in the task.
+        PageEdit::Split { .. } | PageEdit::DeletePages { .. } if chosen.len() != 1 => {
+            whole(Text::PagesOfOneDocument)
+        }
+        PageEdit::DeletePages { .. } => Ok(()),
+        PageEdit::Split { parts, .. } => {
+            let Some(page) = parts.iter().map(|&(_, last)| u64::from(last)).max() else {
+                return whole(Text::PagesMissing);
+            };
+            match chosen[0]
+                .page_count
+                .and_then(|count| u64::try_from(count).ok())
+            {
+                Some(pages) if page > pages => whole(Text::NoSuchPage { page, pages }),
+                _ => Ok(()),
+            }
+        }
         PageEdit::Choose { results, output } => {
             let [file] = chosen else {
                 return whole(Text::PagesOfOneDocument);

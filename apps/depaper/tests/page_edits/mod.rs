@@ -435,6 +435,89 @@ on_every_system! {
         world.stop().await;
     }
 
+    async fn legacy_splits_copy_grants_and_page_removal_preserves_the_original(database: TestDatabase) {
+        let world = World::new(database).await;
+        let test = world.test();
+        let tag = test.tag("Rent", None).await;
+        let (reader, _) = test.user("ben", &["view_document"]).await;
+        let ben = test.actor(reader).await;
+        let words = ["Boathouse", "Sandwiches", "Storeroom", "Gate"];
+        let values = ImportValues {
+            title: Some("Boats".into()),
+            tags: vec![tag],
+            grants: grants(holders(&[reader], &[]), holders(&[], &[])),
+            ..Default::default()
+        };
+        let id = world.upload_with("main.pdf", &pdf(&words, false), values).await;
+        let split = PageEdit::Split { parts: vec![(1,1),(2,4)], deletes_originals: true };
+        let (record, parts) = world.edit(&[id],split).await;
+        is_success(&record, "split", 1);
+        assert_eq!(parts.len(),2);
+        assert!(world.is_in_trash(id).await);
+        assert_eq!(world.pages(id).await, upright(&words));
+        for (index,&part) in parts.iter().enumerate() {
+            let seen = world.importer.document(&ben, part).await;
+            assert_eq!(seen.title, format!("Boats (split {})", index+1));
+            assert_eq!(world.document(part).await.tags, vec![tag]);
+        }
+        let part = parts[1];
+        let (record, files) = world.edit(&[parts[0]], PageEdit::DeletePages { pages: vec![1] }).await;
+        assert_eq!(record.status,"failure");
+        assert!(record.message().contains("no pages would remain"), "{record:?}");
+        assert!(files.is_empty());
+        assert_eq!(world.document(parts[0]).await.versions.len(),1);
+        let (record, files) = world.edit(&[part],PageEdit::DeletePages { pages: vec![9] }).await;
+        assert_eq!(record.status,"failure");
+        assert!(files.is_empty());
+        let (record, files) = world.edit(&[part],PageEdit::DeletePages { pages: Vec::new() }).await;
+        is_success(&record,"delete_pages",1);
+        assert!(files.is_empty());
+        let (record, files) = world.edit(&[part],PageEdit::DeletePages { pages: vec![2,2] }).await;
+        is_success(&record,"delete_pages",1);
+        assert_eq!(files.len(),1);
+        assert_eq!(world.pages(files[0]).await, upright(&["Sandwiches","Gate"]));
+        assert_eq!(world.pages(part).await, upright(&words[1..]));
+        world.stop().await;
+    }
+
+    async fn legacy_page_removal_needs_owner_rights_until_the_import_commits(database: TestDatabase) {
+        let world = World::new(database).await;
+        let test = world.test();
+        let (user, _) = test.user("ben", &EVERYTHING).await;
+        let ben = test.actor(user).await;
+        let shared = ImportValues {
+            grants: grants(holders(&[user], &[]), holders(&[user], &[])),
+            ..Default::default()
+        };
+        let id = world.upload_with("main.pdf", &pdf(&["Lake", "Gate"], false), shared).await;
+        let owner = |who| format!("UPDATE depaper_documents SET owner_id = {who} WHERE id = {id}");
+        test.sql(&owner(user)).await;
+        // Transfer ownership at the note about the new files, after the
+        // initial checks. Ben keeps the shared right to edit the document.
+        let change = before_insert(
+            test.database.system(),
+            "at_import_note",
+            "depaper_unfinished_imports",
+            r#"NEW.note NOT LIKE '%"unneeded"%'"#,
+            &owner(world.user),
+        );
+        test.sql(&change).await;
+        let before = world.importer.records().await.len();
+        let edit = PageEdit::DeletePages { pages: vec![1] };
+        let task = world.start(&ben, &[id], edit).await.unwrap();
+        world.importer.end_of(&task).await;
+        let records = world.importer.records().await;
+        let (import, _) = &records[before + 1];
+        let result = world.importer.end_of(import).await;
+        assert_eq!(result.status, "failure", "{result:?}");
+        let kept = world.importer.document(&ben,id).await;
+        let edit = PageEdit::DeletePages { pages: vec![1] };
+        assert!(matches!(world.start(&ben, &[id], edit).await, Err(Error::Forbidden(_))));
+        assert_eq!(kept.versions.len(),1);
+        assert_eq!(world.pages(id).await, upright(&["Lake","Gate"]));
+        world.working.stop().await;
+    }
+
     async fn a_document_becomes_two_with_the_same_values(database: TestDatabase) {
         let world = World::new(database).await;
         let test = world.test();

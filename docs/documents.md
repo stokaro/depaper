@@ -245,6 +245,26 @@ After an interruption, the next start does what the notes say. Before step 3, th
 
 [Beside an old installation](trash.md#beside-an-old-installation), the files that the old database names stay until its data is gone.
 
+### Older bulk operations
+
+Versions 9 and 10 accept these methods at `POST /api/documents/bulk_edit/`. Put the options in `parameters`. The selection, the method and the trigger stay at the top level. The server logs the method and the path to use in new scripts. It logs no parameters.
+
+| Method | Path for new scripts under `/api/documents/` | Selection |
+| --- | --- | --- |
+| `delete`, `reprocess`, `rotate` | `delete/`, `reprocess/`, `rotate/` | `documents` or `all` with `filters` |
+| `merge`, `remove_password` | `merge/`, `remove_password/` | `documents` |
+| `edit_pdf`, `split`, `delete_pages` | `edit_pdf/` | One ID in `documents` |
+
+For example, this request makes two documents from the first four pages of document 15.
+
+```json
+{"documents":[15],"method":"split","parameters":{"pages":"1,2-4"}}
+```
+
+Each part copies the metadata and the grants. Its title ends in ` (split 1)`, ` (split 2)` and so on. With `delete_originals: true`, the source goes to the trash after all parts arrive. Otherwise it stays. A split needs the rights to add and change documents.
+
+For `delete_pages`, give a list of page numbers starting at 1. For example, `"pages": [2, 4]` leaves pages 1 and 3 of a four-page file in a new version. A missing page fails the task without adding a version. An empty list changes nothing. Both methods read the latest version. To replace them with `edit_pdf/`, list the pages to keep, number each output with `doc` starting at 0, and set `update_document` for a new version.
+
 ### Changes of the pages
 
 `rotate/`, `edit_pdf/`, `remove_password/` and `merge/` make new PDF files of stored ones, and `merge_as_versions/` makes one document of several without a new file. All five are below `/api/documents/`, take only JSON, and answer like `bulk_edit/`: with the number of a task. `crates/core/src/pages.rs` has the operations, and `crates/processing/src/pages.rs` the calls of qpdf.
@@ -255,7 +275,7 @@ After an interruption, the next start does what the notes say. Before step 3, th
 - **The old document goes last.** With `delete_original` or `delete_originals`, the record of the operation has a list of its imports. Each import takes itself off the list in the transaction that stores its document. The last one moves the old documents to the trash in the same transaction. So at every moment, the old documents are in the archive or all new ones are. If an import fails for good, or if the user may not delete the documents anymore, the old ones stay. They stay also if one of them has another version than the one that the operation has seen, for example because somebody has uploaded one meanwhile. The new documents do not have these pages. `apps/depaper/tests/page_edits/kills.rs` kills the server at random moments and compares the bytes.
 - **A single new document gets the archive serial number** of the old one. With several new documents, nobody can say which one has the page with the number. So the old document keeps it in the trash.
 - **The password is nowhere.** `remove_password/` calls qpdf while the client waits for the answer, and gives it the password through the standard input. The task gets the open files, which wait in `depaper-imports` below the data folder until their import. If the task fails, for example because the server ended, or if it could not be stored, they go at once. Only a connection that breaks during the commit leaves them until the next start, because the task is perhaps there. So a server that starts again needs no password. A wrong password is a failed task.
-- **The rights** are the ones of an owner: the user owns the documents, or nobody does and the user may change documents. A shared right to change is enough only for `merge/` without `delete_originals`. New documents need the right to add documents, and `delete_original`, `delete_originals` and `merge_as_versions/` the right to delete them. The rights count at the request, when the work starts, and before the old documents go.
+- **The rights** are the ones of an owner. The user owns the documents, or nobody does and the user may change documents. A shared right to change is enough only for `merge/` and the older `split` method without `delete_originals`. New documents need the right to add documents, and `delete_original`, `delete_originals` and `merge_as_versions/` the right to delete them. The rights count at the request, when the work starts, and before the old documents go.
 - **What is left out has a name.** The result of the task has `left_out` with the number and the reason of each document that was no PDF or had no password. A joined file has the attached files and the form fields of all documents, but the bookmarks of only one, because qpdf cannot join them. `without_bookmarks` names the others.
 - **Old documents that stay have a name too.** Then the result of the last import has `originals_kept`, with the number and the reason of each one that the user can see: `other_version`, `no_right`, or `other_document` if only another document of the same operation has a reason.
 

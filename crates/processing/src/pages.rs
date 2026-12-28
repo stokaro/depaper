@@ -202,6 +202,69 @@ impl Processing {
         Ok(calls.finish())
     }
 
+    /// Extracts one inclusive range. Check the actual file before passing the
+    /// range to qpdf. A large number in a request never expands into a list.
+    pub fn page_range(
+        &self,
+        file: &Path,
+        first: u32,
+        last: u32,
+        stop: &Stop,
+    ) -> Result<ArchiveFile> {
+        self.copy_ranges(file, stop, |count| {
+            let (first, last) = (first as usize, last as usize);
+            if first == 0 || last < first || last > count {
+                return Err(FileError::NoSuchPage { page: last });
+            }
+            Ok((format!("{first}-{last}"), last - first + 1))
+        })
+    }
+
+    /// Makes a new PDF with all pages except the given ones. Counting from
+    /// the file also works for an import with no stored page count.
+    pub fn without_pages(&self, file: &Path, pages: &[u32], stop: &Stop) -> Result<ArchiveFile> {
+        self.copy_ranges(file, stop, |count| {
+            let mut omitted = pages.to_vec();
+            omitted.sort_unstable();
+            omitted.dedup();
+            let mut ranges = Vec::new();
+            let mut first = 1;
+            for &page in &omitted {
+                let page = page as usize;
+                if page == 0 || page > count {
+                    return Err(FileError::NoSuchPage { page });
+                }
+                if first < page {
+                    ranges.push(format!("{first}-{}", page - 1));
+                }
+                first = page + 1;
+            }
+            if first <= count {
+                ranges.push(format!("{first}-{count}"));
+            }
+            if ranges.is_empty() {
+                return Err(FileError::NoPagesLeft);
+            }
+            Ok((ranges.join(","), count - omitted.len()))
+        })
+    }
+
+    fn copy_ranges(
+        &self,
+        file: &Path,
+        stop: &Stop,
+        select: impl FnOnce(usize) -> std::result::Result<(String, usize), FileError>,
+    ) -> Result<ArchiveFile> {
+        let _place = self.place(stop)?;
+        let calls = self.calls(self.usual_end(), stop)?;
+        let file = calls.input(file, 0)?;
+        let (ranges, count) = select(calls.page_count(&file, Vec::new())?)?;
+        let arguments = vec![file.clone().into(), "@-".into()];
+        let input = format!("--pages\n.\n{ranges}\n--");
+        calls.write(&file, arguments, input.into(), count)?;
+        Ok(calls.finish())
+    }
+
     /// Writes a PDF without its password. The result is nothing for a file that
     /// has none. Somebody waits for this answer.
     ///

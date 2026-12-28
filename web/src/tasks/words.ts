@@ -43,6 +43,8 @@ const operations = [
   'rotate',
   'merge',
   'edit_pdf',
+  'split',
+  'delete_pages',
   'remove_password',
 ] as const;
 

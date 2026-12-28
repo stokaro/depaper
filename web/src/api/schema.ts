@@ -1740,22 +1740,49 @@ export interface components {
             /** @description Whether a user has started this in the web interface. The record of the task shows it. */
             from_webui?: boolean;
             /** @enum {string} */
-            method: "set_correspondent" | "set_document_type" | "set_storage_path" | "add_tag" | "remove_tag" | "modify_tags" | "modify_custom_fields" | "set_permissions" | "run_workflow";
+            method: "set_correspondent" | "set_document_type" | "set_storage_path" | "add_tag" | "remove_tag" | "modify_tags" | "modify_custom_fields" | "set_permissions" | "run_workflow" | "delete" | "reprocess" | "rotate" | "merge" | "edit_pdf" | "remove_password" | "split" | "delete_pages";
             parameters?: {
                 /** @description For `modify_custom_fields`, which needs `remove_custom_fields` too. A list of IDs, or an object with the ID and the new value of each field. With a list, a document that has the field keeps its value. */
                 add_custom_fields?: unknown;
                 /** @description For `modify_tags`, which needs `add_tags` and `remove_tags` */
                 add_tags?: number[];
+                /** @description Whether a document whose original is no PDF is there with its archive file. Otherwise it is left out. */
+                archive_fallback?: boolean;
                 /** @description For the operation with this name. Null takes it away. */
                 correspondent?: number | null;
+                /** @description For `rotate`. A multiple of 90. */
+                degrees?: number;
+                /** @description Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`. */
+                delete_original?: boolean;
+                /** @description Whether the documents whose pages are in the new one go to the trash after it is there. The new one gets an archive serial number of them then: the one of `metadata_document_id`, or else the first. */
+                delete_originals?: boolean;
                 /** @description For the operation with this name. Null takes it away. */
                 document_type?: number | null;
                 /** @description For `run_workflow`. With `false`, the workflow runs for all of the documents, and not only for the ones that fit such a trigger. */
                 filter_documents?: boolean;
+                /** @description Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing. */
+                include_metadata?: boolean;
                 /** @description For `set_permissions`. With `true`, the new permissions come to the old ones, and `owner` is only for documents without an owner. With `false`, the new ones take the place of the old ones. */
                 merge?: boolean;
+                /** @description The document that gives its values to the new one. It is one of `documents`. The title gets the addition ` (merged)`. */
+                metadata_document_id?: number | null;
+                /** @description The pages of the result in their new order. A page that is not here is left out. */
+                operations?: {
+                    /** @description The new file that gets the page, from 0. Each number up to the highest one needs a page. */
+                    doc?: number;
+                    /** @description The number of the page, from 1 */
+                    page: number;
+                    /** @description A multiple of 90. The page turns to the right by it, in addition to the turn that it has. */
+                    rotate?: number;
+                }[];
                 /** @description For `set_permissions`. Null takes the owner away. Without this field, each document keeps its owner. */
                 owner?: number | null;
+                /** @description For `split`, comma-separated page numbers or ranges like `1,2-4`. For `delete_pages`, a list of page numbers. Both count from 1. */
+                pages?: unknown;
+                /** @description For `remove_password`. Depaper does not store it. */
+                password?: string;
+                /** @description Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so. */
+                remote_ocr?: boolean;
                 /** @description For `modify_custom_fields` */
                 remove_custom_fields?: number[];
                 /** @description For `modify_tags`, which needs `add_tags` and `remove_tags` */
@@ -1771,10 +1798,17 @@ export interface components {
                         users?: number[] | null;
                     };
                 };
+                /**
+                 * @description Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.
+                 * @enum {string}
+                 */
+                source_mode?: "latest_version" | "explicit_selection";
                 /** @description For the operation with this name. Null takes it away. */
                 storage_path?: number | null;
                 /** @description For `add_tag` and `remove_tag` */
                 tag?: number;
+                /** @description With `true`, the result is a new version of the document. Otherwise it is a new document. */
+                update_document?: boolean;
                 /** @description For `run_workflow`. The workflow must be turned on and have a trigger of type 5. */
                 workflow?: number;
             };

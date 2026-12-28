@@ -53,6 +53,15 @@ pub(crate) enum Work {
         degrees: i32,
         files: Vec<Selected>,
     },
+    Split {
+        file: Selected,
+        parts: Vec<(u32, u32)>,
+        deletes_originals: bool,
+    },
+    DeletePages {
+        file: Selected,
+        pages: Vec<u32>,
+    },
     Choose {
         file: Selected,
         /// The pages of each new file, with their turns.
@@ -94,6 +103,8 @@ pub(crate) enum Problem {
     Damaged,
     /// It is not in the media folder, or another file is at its place.
     FileMissing,
+    NoSuchPage,
+    NoPagesLeft,
 }
 
 impl Problem {
@@ -110,6 +121,8 @@ impl Problem {
             Self::WrongPassword => "the password is wrong",
             Self::Damaged => "the file is damaged",
             Self::FileMissing => "its file is missing on the server",
+            Self::NoSuchPage => "there is no such page",
+            Self::NoPagesLeft => "no pages would remain",
         }
     }
 
@@ -118,6 +131,8 @@ impl Problem {
         match error {
             FileError::NeedsPassword => Self::NeedsPassword,
             FileError::WrongPassword => Self::WrongPassword,
+            FileError::NoSuchPage { .. } => Self::NoSuchPage,
+            FileError::NoPagesLeft => Self::NoPagesLeft,
             _ => {
                 tracing::warn!(document, "cannot change the pages of a document: {error}");
                 Self::Damaged
@@ -191,7 +206,9 @@ impl Assignment {
     fn files(&self) -> Vec<Selected> {
         match &self.work {
             Work::Turn { files, .. } | Work::Merge { files, .. } => files.clone(),
-            Work::Choose { file, .. } => vec![*file],
+            Work::Choose { file, .. }
+            | Work::Split { file, .. }
+            | Work::DeletePages { file, .. } => vec![*file],
             Work::Unlocked { files, .. } => files.iter().map(|file| file.file).collect(),
             Work::Versions(_) => Vec::new(),
         }
@@ -446,7 +463,42 @@ async fn make(
         } => {
             // There is exactly one.
             for chosen in chosen {
-                choose_pages(imports, chosen, new, *output, stop, &mut results).await?;
+                let pages = new.iter().map(|pages| {
+                    Pages::Choices(
+                        pages
+                            .iter()
+                            .map(|&(page, turn)| PageChoice { page, turn })
+                            .collect(),
+                    )
+                });
+                choose_pages(imports, chosen, pages, *output, stop, &mut results).await?;
+            }
+        }
+        Work::Split {
+            parts,
+            deletes_originals,
+            ..
+        } => {
+            let output = PageOutput {
+                is_version: false,
+                has_metadata: true,
+                deletes_original: *deletes_originals,
+            };
+            for chosen in chosen {
+                let pages = parts.iter().map(|&(first, last)| Pages::Range(first, last));
+                choose_pages(imports, chosen, pages, output, stop, &mut results).await?;
+            }
+        }
+        Work::DeletePages { pages, .. } if pages.is_empty() => {}
+        Work::DeletePages { pages, .. } => {
+            let output = PageOutput {
+                is_version: true,
+                has_metadata: false,
+                deletes_original: false,
+            };
+            for chosen in chosen {
+                let new = std::iter::once(Pages::Except(pages.clone()));
+                choose_pages(imports, chosen, new, output, stop, &mut results).await?;
             }
         }
         Work::Unlocked { files, output } => {
@@ -471,24 +523,31 @@ async fn make(
     Ok(results)
 }
 
+enum Pages {
+    Choices(Vec<PageChoice>),
+    Range(u32, u32),
+    Except(Vec<u32>),
+}
+
 async fn choose_pages(
     imports: &Imports,
     chosen: &Chosen,
-    new: &[Vec<(u32, i32)>],
+    new: impl ExactSizeIterator<Item = Pages>,
     output: PageOutput,
     stop: &Stop,
     results: &mut Results,
 ) -> Result<(), MakeError> {
     let document = chosen.document;
     let mut files = Vec::with_capacity(new.len());
-    for (index, pages) in new.iter().enumerate() {
-        let pages = pages.iter();
-        let pages: Vec<_> = pages
-            .map(|&(page, turn)| PageChoice { page, turn })
-            .collect();
+    for (index, pages) in new.enumerate() {
         let (processing, stop) = (imports.clone(), stop.clone());
         let chosen = imports.with_pdf((document, chosen.file), move |path| {
-            processing.processing().choose_pages(path, &pages, &stop)
+            let engine = processing.processing();
+            match &pages {
+                Pages::Choices(pages) => engine.choose_pages(path, pages, &stop),
+                Pages::Range(first, last) => engine.page_range(path, *first, *last, &stop),
+                Pages::Except(pages) => engine.without_pages(path, pages, &stop),
+            }
         });
         let file = match chosen.await? {
             Ok(file) => file,
@@ -649,7 +708,7 @@ async fn hand_over(
     // Several operations of one user can have waited at the same time, and each
     // of them was small enough at its request.
     check_waiting(&mut transaction, Some(assignment.user), new.len()).await?;
-    for ((stored, name), becomes, part) in new {
+    for (index, ((stored, name), becomes, part)) in new.into_iter().enumerate() {
         let (target, version_before_edit) = match becomes {
             Becomes::VersionOf { document, current } => (
                 ImportTarget::Version {
@@ -665,7 +724,10 @@ async fn hand_over(
                 };
                 values.owner_id = Some(assignment.user);
                 if is_merged {
-                    values.title = values.title.map(|title| merged_title(&title));
+                    values.title = values.title.map(|title| with_suffix(&title, MERGED));
+                } else if matches!(assignment.work, Work::Split { .. }) {
+                    let suffix = format!(" (split {})", index + 1);
+                    values.title = values.title.map(|title| with_suffix(&title, &suffix));
                 }
                 (values.into(), None)
             }
@@ -718,9 +780,9 @@ fn merged_name(numbers: &[i64]) -> String {
 }
 
 /// The title of a joined document, with room for its end.
-fn merged_title(title: &str) -> String {
-    let room = LONGEST_TITLE - MERGED.chars().count();
-    title.chars().take(room).collect::<String>() + MERGED
+fn with_suffix(title: &str, suffix: &str) -> String {
+    let room = LONGEST_TITLE - suffix.chars().count();
+    title.chars().take(room).collect::<String>() + suffix
 }
 
 /// The end of the record. The files that are in order are changed also if

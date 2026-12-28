@@ -109,6 +109,32 @@
     - {request: "DELETE /api/documents/{document.one}/"}
     - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
 
+- case: old deletion of a missing page
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: ledger.pdf, pages: ["Ledger front", "Ledger spring", "Ledger summer", "Ledger fall"]}, title: Ledgerparts}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.ledger: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.ledger}"], method: delete_pages, parameters: {pages: [9]}}, name: {task.missing: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.missing}", until: {"results[0].status": [success, failure]}, only: ["results[].status"]}
+    - {request: "GET /api/documents/{document.ledger}/", only: [title, page_count, "versions[].is_root"]}
+    - {request: "DELETE /api/documents/{document.ledger}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.ledger}"], action: empty}}
+
+- case: old requests with invalid parameters
+  version: 9
+  steps:
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: rotate, parameters: {degrees: 11}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: split, parameters: {pages: "1,x"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: split, parameters: {}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}", "{document.recipe}"], method: split, parameters: {pages: "1"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: delete_pages, parameters: {pages: ["a"]}}}
+    - {request: POST /api/documents/bulk_edit/, json: {all: true, filters: {}, method: merge, parameters: {}}}
+
+- case: old edit without operations
+  version: 10
+  steps:
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: edit_pdf, parameters: {operations: []}}}
+
 - case: refused changes of pages
   version: 10
   each:

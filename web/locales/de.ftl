@@ -1504,6 +1504,8 @@ task-operation =
         [rotate] Seiten gedreht
         [merge] Dokumente verbunden
         [edit_pdf] Seiten geändert
+        [split] Dokument aufgeteilt
+        [delete_pages] Seiten entfernt
         [remove_password] Passwort entfernt
        *[other] { $name }
     }

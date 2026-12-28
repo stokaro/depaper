@@ -119,6 +119,38 @@ impl<'a> Fields<'a> {
         }
     }
 
+    /// Old request formats report object errors as one list. A field in
+    /// `separate` keeps its own key at the top level.
+    pub fn report_together(&mut self, field: &str, name: &str, separate: &[&str]) {
+        fn collect(problems: Texts, list: &mut Vec<Text>) {
+            match problems {
+                Texts::One(problem) => list.push(problem),
+                Texts::List(problems) => list.extend(problems),
+                Texts::Of(fields) => {
+                    for problems in fields.into_values() {
+                        collect(problems, list);
+                    }
+                }
+                Texts::Fixed(_) => list.push(Text::NoObject),
+            }
+        }
+        if let Some(mut problems) = self.problems.remove(field) {
+            if let Texts::Of(fields) = &mut problems {
+                for &key in separate {
+                    if let Some(problem) = fields.remove(key) {
+                        self.problems.insert(key.into(), problem);
+                    }
+                }
+                if fields.is_empty() {
+                    return;
+                }
+            }
+            let mut list = Vec::new();
+            collect(problems, &mut list);
+            self.problems.insert(name.into(), Texts::List(list));
+        }
+    }
+
     /// Begins with a field. The last call says what the field contains and
     /// reads it.
     pub fn field(&mut self, name: &'static str) -> Field<'_, 'a> {

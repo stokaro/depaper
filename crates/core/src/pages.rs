@@ -68,6 +68,13 @@ impl fmt::Debug for FilePassword {
 pub enum PageEdit {
     /// Turns all pages to the right. Each document gets a new version.
     Turn { degrees: i32 },
+    /// Each inclusive range makes a separate document.
+    Split {
+        parts: Vec<(u32, u32)>,
+        deletes_originals: bool,
+    },
+    /// A new version with the remaining pages in their original order.
+    DeletePages { pages: Vec<u32> },
     /// Makes one or several files of the pages of one document.
     Choose {
         /// The pages of each new file.
@@ -101,6 +108,8 @@ impl PageEdit {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Turn { .. } => "rotate",
+            Self::Split { .. } => "split",
+            Self::DeletePages { .. } => "delete_pages",
             Self::Choose { .. } => "edit_pdf",
             Self::RemovePassword { .. } => "remove_password",
             Self::Merge(_) => "merge",
@@ -110,7 +119,8 @@ impl PageEdit {
     /// Whether the result is a new document.
     pub(crate) fn adds(&self) -> bool {
         match self {
-            Self::Turn { .. } => false,
+            Self::Turn { .. } | Self::DeletePages { .. } => false,
+            Self::Split { .. } => true,
             Self::Choose { output, .. } | Self::RemovePassword { output, .. } => !output.is_version,
             Self::Merge(_) => true,
         }
@@ -121,13 +131,17 @@ impl PageEdit {
         match self {
             Self::Turn { .. } | Self::RemovePassword { .. } => documents,
             Self::Choose { results, .. } => results.len(),
-            Self::Merge(_) => 1,
+            Self::Split { parts, .. } => parts.len(),
+            Self::Merge(_) | Self::DeletePages { .. } => 1,
         }
     }
 
     pub(crate) fn deletes(&self) -> bool {
         match self {
-            Self::Turn { .. } => false,
+            Self::Turn { .. } | Self::DeletePages { .. } => false,
+            Self::Split {
+                deletes_originals, ..
+            } => *deletes_originals,
             Self::Choose { output, .. } | Self::RemovePassword { output, .. } => {
                 output.deletes_original && !output.is_version
             }
