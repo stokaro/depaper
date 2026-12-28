@@ -60,9 +60,13 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /** The server names a wrong custom field by its place in the list. This gives it the name in the form. */
 export function atCustomFields(answer: unknown, sent: readonly StoredValue[] | undefined): unknown {
-  if (!isObject(answer) || !isObject(answer.custom_fields) || !sent) return answer;
+  if (!isObject(answer) || !sent) return answer;
   const { custom_fields: places, ...others } = answer;
+  // Missing keys leave an empty object for each valid row. A list of strings
+  // describes the entire list, so it must stay with the form.
+  if (!isObject(places) && !(Array.isArray(places) && places.every(isObject))) return answer;
   const named = Object.entries(places).flatMap(([place, reason]) => {
+    if (isObject(reason) && Object.keys(reason).length === 0) return [];
     const field = sent[Number(place)]?.field;
     // The whole list can be wrong too. Then the reason belongs to no field, and the user must read it all the same.
     if (field === undefined) return [['custom_fields', reason]];

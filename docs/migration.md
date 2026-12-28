@@ -355,6 +355,18 @@ The settings for dates work as before. Depaper finds some [dates on the paper](i
 - A Python package that replaces the search for dates has no effect.
 - `PAPERLESS_DATE_ORDER` with a wrong value gives a warning, and `DMY` counts. v3.6.3 finds no dates then.
 
+## Document selections and validation
+
+When reading `selection_data`, match each count to its field by `id`. Depaper returns the entries in ID order. A document link supplied at upload time adds a field at both ends immediately. In v3.6.3 the other end can be missing until a later change. This affects the counts, the `has_custom_fields` filter and queries for linked documents.
+
+A request to change `custom_fields` can fail in two ways. If an entry omits a required key, the response has a list in the order sent. An empty object marks a valid entry. If a value does not fit its field, the response names the positions of the errors, starting at `0`. In either case, fix the errors and send the whole list again.
+
+When moving a script from v3.6.3, read the fields again after a failed edit. We tried a list of three fields with no `value` key in the middle entry. On API versions 9 and 10, v3.6.3 returned 400 but saved the first and last values. When a different entry also lacked the `field` key, it returned 500. Depaper returns 400 for both requests and keeps all previous values.
+
+For `merge_as_versions/`, an unknown or hidden file gives an error under `documents`. A single visible document gives an error under `non_field_errors` because a merge needs at least two.
+
+Check the HTTP status before reading an error. On some refused bulk operations v3.6.3 sends an HTML page. Depaper sends JSON. For suggestions about a document the caller cannot see, Depaper returns 404 just as it does for a missing document. The reference can return 403.
+
 ## Changes of many documents
 
 `POST /api/documents/bulk_edit/` works as before for scripts, with these differences:

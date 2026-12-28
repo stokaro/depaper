@@ -399,6 +399,25 @@ async fn a_list_of_values_has_problems_with_positions() {
     assert_eq!(places.keys().collect::<Vec<_>>(), ["1", "2"]);
     assert!(places["1"]["non_field_errors"][0].is_string());
     assert!(places["2"]["field"][0].is_string());
+
+    // Missing keys belong to the list of inputs. Keep the empty places,
+    // including the one after the last error. No earlier field may be saved.
+    let incomplete = json!({ "title": "Not stored", "custom_fields": [
+        { "field": text["id"], "value": "b" },
+        { "field": number["id"] },
+        { "value": 2 },
+        { "field": number["id"], "value": 3 },
+    ] });
+    let answer = admin.send("PATCH", &document, incomplete).await;
+    answer.wrong(&["custom_fields"]);
+    let places = answer.json["custom_fields"]
+        .as_array()
+        .expect("one entry per input");
+    assert_eq!(places.len(), 4);
+    assert_eq!(places[0], json!({}));
+    assert!(places[1]["value"][0].is_string());
+    assert!(places[2]["field"][0].is_string());
+    assert_eq!(places[3], json!({}));
     for wrong in [
         json!({ "custom_fields": null }),
         json!({ "custom_fields": [{ "field": text["id"] }] }),
