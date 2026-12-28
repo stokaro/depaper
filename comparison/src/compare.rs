@@ -193,6 +193,26 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn the_migration_guide_covers_every_deliberate_api_decision() {
+        let guide = include_str!("../../docs/migration-api.md");
+        let list = DeliberateList::read(include_str!("../differences.yaml")).unwrap();
+        let missing: std::collections::BTreeSet<_> = list
+            .entries()
+            .map(|entry| entry.issue)
+            .filter(|issue| {
+                !guide.contains(&format!(
+                    "[#{issue}](https://github.com/stokaro/depaper/issues/{issue})"
+                ))
+            })
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "update docs/migration-api.md for {missing:?}"
+        );
+        assert!(include_str!("../../docs/migration.md").contains("](migration-api.md)"));
+    }
+
     fn answer(body: Value) -> Answer {
         Answer {
             status: 200,
