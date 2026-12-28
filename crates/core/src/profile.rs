@@ -179,14 +179,24 @@ impl Archive {
     }
 
     /// Removes a link to an identity provider. The account stays, so the last way to sign in to it
-    /// has to stay too.
-    pub async fn unlink(&self, actor: &Actor, link: i64) -> Result<(), Error> {
-        repeated(|| self.try_to_unlink(actor, link)).await?;
+    /// has to stay too. A password counts only if it can open a browser session.
+    pub async fn unlink(
+        &self,
+        actor: &Actor,
+        link: i64,
+        password_sign_in: bool,
+    ) -> Result<(), Error> {
+        repeated(|| self.try_to_unlink(actor, link, password_sign_in)).await?;
         tell(actor, actor.name().unwrap_or_default(), Did::RemoveLink);
         Ok(())
     }
 
-    async fn try_to_unlink(&self, actor: &Actor, link: i64) -> Result<(), Error> {
+    async fn try_to_unlink(
+        &self,
+        actor: &Actor,
+        link: i64,
+        password_sign_in: bool,
+    ) -> Result<(), Error> {
         let mut transaction = self.database().begin().await?;
         // Two requests at the same moment could remove the last two.
         let (user, hash) = lock_own_account(&mut transaction, actor).await?;
@@ -194,8 +204,13 @@ impl Archive {
         if !links.iter().any(|known| known.id == link) {
             return Err(Problems::one("id", Text::LinkUnknown).into());
         }
-        if links.len() == 1 && !password::is_usable(&hash) {
-            return Err(Problems::one("id", Text::LastWayToSignIn).into());
+        if links.len() == 1 {
+            if !password_sign_in {
+                return Err(Problems::one("id", Text::LastProvider).into());
+            }
+            if !password::is_usable(&hash) {
+                return Err(Problems::one("id", Text::LastWayToSignIn).into());
+            }
         }
         let delete = Query::delete()
             .from_table(Alias::new(LINKS))

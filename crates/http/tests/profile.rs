@@ -281,6 +281,34 @@ async fn a_user_removes_only_the_own_links() {
     );
 }
 
+on_every_system! {
+    async fn disabling_password_sign_in_keeps_the_last_provider(database: TestDatabase) {
+        let server = Server::with(database, &[("PAPERLESS_DISABLE_REGULAR_LOGIN", "true")]).await;
+        let anna = server.user("anna", &[]).await;
+        for id in [1, 2] {
+            server.test.sql(&format!(
+                "INSERT INTO depaper_social_accounts (id, user_id, provider, provider_uid, details, linked_at) \
+                 VALUES ({id}, {}, 'company{id}', 'number {id}', '{{}}', 1)",
+                anna.id
+            )).await;
+        }
+        let profile = anna.get(PROFILE).await;
+        assert_eq!(profile.ok()["has_usable_password"], true);
+        let (one, two) = tokio::join!(
+            anna.send("POST", UNLINK, json!({ "id": 1 })),
+            anna.send("POST", UNLINK, json!({ "id": 2 })),
+        );
+        let (removed, kept) = if one.status == 200 { (one, two) } else { (two, one) };
+        assert_eq!(kept.status, 400, "{}", kept.text);
+        assert!(kept.json["id"][0].as_str().unwrap().contains("disabled"), "{}", kept.text);
+
+        let after = anna.get(PROFILE).await;
+        let links = after.ok()["social_accounts"].as_array().unwrap();
+        assert_eq!(links.len(), 1);
+        assert_ne!(&links[0]["id"], removed.ok());
+    }
+}
+
 /// Whoever finds an open browser can change the account. Then an administrator sees when it was,
 /// and from where.
 #[tokio::test]
