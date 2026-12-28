@@ -160,6 +160,10 @@ impl Input for TargetRequest {
 }
 
 impl TargetRequest {
+    pub fn is_all(&self) -> bool {
+        self.selection.is_all
+    }
+
     /// Refuses what no selection can have. This needs no look at the documents.
     pub fn check(&self) -> Result<(), Failure> {
         match self.expected_count.is_some() && !self.selection.is_all {

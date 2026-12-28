@@ -526,6 +526,9 @@ custom-fields-form = Send a list of IDs, or an object with a value for each ID.
 documents-not-unique = One of these documents does not exist, or it is there more than once.
 no-quarter-turn = This must be a multiple of 90 degrees.
 pages-missing = Name at least one page.
+invalid-page-ranges = Use page numbers or ranges separated by commas, for example 1,2-4.
+invalid-page-numbers = Give a list of whole page numbers starting at 1.
+explicit-documents-needed = This operation needs a list of documents. It cannot use `all`.
 # `doc` is the name of a field. It says to which new file a page belongs.
 file-without-pages = No page has the number { $doc } in `doc`, but another one has a higher number. Each new file needs a page.
 pages-of-one-document = The pages of only one document can change at a time.

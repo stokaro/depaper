@@ -422,7 +422,8 @@ async fn a_wrong_request_says_what_is_wrong() {
     let general = ["non_field_errors"].as_slice();
     for (wrong, fields) in [
         (json!({}), ["method"].as_slice()),
-        (request(&[id], "rotate", json!({})), &["method"]),
+        (request(&[id], "unknown", json!({})), &["method"]),
+        (request(&[id], "rotate", json!({})), general),
         (json!({ "documents": [id], "method": "add_tag" }), general),
         (request(&[id], "add_tag", json!({})), general),
         (

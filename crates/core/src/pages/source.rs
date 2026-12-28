@@ -159,7 +159,7 @@ impl Rights {
         Self {
             adds: edit.adds(),
             deletes,
-            owns: deletes || !matches!(edit, PageEdit::Merge(_)),
+            owns: deletes || !matches!(edit, PageEdit::Merge(_) | PageEdit::Split { .. }),
         }
     }
 

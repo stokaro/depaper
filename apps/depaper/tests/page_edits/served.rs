@@ -63,8 +63,14 @@ impl Client {
     }
 
     fn upload(&self, content: &[u8]) -> i64 {
-        let start = "--part\r\nContent-Disposition: form-data; name=\"document\"; \
-                     filename=\"a.pdf\"\r\n\r\n";
+        self.upload_named("a", content)
+    }
+
+    fn upload_named(&self, name: &str, content: &[u8]) -> i64 {
+        let start = format!(
+            "--part\r\nContent-Disposition: form-data; name=\"document\"; \
+                     filename=\"{name}.pdf\"\r\n\r\n"
+        );
         let form = [start.as_bytes(), content, b"\r\n--part--\r\n"].concat();
         let content_type = "multipart/form-data; boundary=part";
         let task = self.post("/api/documents/post_document/", content_type, &form);
@@ -90,6 +96,170 @@ impl Client {
         let status = answer.split(' ').nth(1).unwrap().parse().unwrap();
         let tag = answer.lines().find_map(|line| line.strip_prefix("etag: "));
         (status, tag.unwrap().trim().to_owned())
+    }
+}
+
+impl Client {
+    fn legacy(&self, version: u8, method: &str, mut target: Value, parameters: Value) -> Value {
+        target["method"] = json!(method);
+        target["parameters"] = parameters;
+        let accept = format!("application/json; version={version}");
+        let headers = [
+            ("Authorization", &*self.credential),
+            ("Content-Type", "application/json"),
+            ("Accept", &accept),
+        ];
+        let response = exchange(
+            &self.address,
+            "POST /api/documents/bulk_edit/",
+            &headers,
+            target.to_string().as_bytes(),
+        );
+        let (status, body) = response.unwrap();
+        assert_eq!(status, 200, "{method} in v{version}");
+        let answer: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(answer["result"], "OK");
+        self.end_of(answer["task_id"].as_str().unwrap())
+    }
+
+    fn versions(&self, id: i64, count: usize) -> Value {
+        self.until(&format!("/api/documents/{id}/"), |document| {
+            document["versions"].as_array().unwrap().len() == count
+        })
+    }
+
+    fn old_methods(&self, version: u8, folder: &Path, password: &str) {
+        let run_old = |method, target, parameters| {
+            let record = self.legacy(version, method, target, parameters);
+            assert_eq!(record["status"], "success", "{method} in v{version}");
+        };
+        let name = format!("Chapel{version}");
+        let id = self.upload_named(&name, &pdf(&[&name, "Cabin", "Camp", "Bridge"], false));
+        let target = json!({"documents":[id]});
+        run_old("split", target.clone(), json!({"pages":"1,2-4"}));
+        let list = format!("/api/documents/?title__istartswith={name}&ordering=title");
+        let docs = self.until(&list, |docs| docs["count"] == 3);
+        let docs = docs["results"].as_array().unwrap();
+        let find = |suffix: &str, count| {
+            let doc = docs
+                .iter()
+                .find(|doc| doc["title"] == format!("{name}{suffix}"))
+                .unwrap();
+            assert_eq!(doc["page_count"], count);
+            doc["id"].as_i64().unwrap()
+        };
+        assert_eq!(find("", 4), id);
+        let first = find(" (split 1)", 1);
+        let second = find(" (split 2)", 3);
+        let part = json!({"documents":[second]});
+        let record = self.legacy(version, "delete_pages", part.clone(), json!({"pages":[9]}));
+        assert_eq!(record["status"], "failure");
+        assert_eq!(
+            self.json(&format!("/api/documents/{second}/"))["versions"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        run_old("delete_pages", part, json!({"pages":[1]}));
+        assert_eq!(self.versions(second, 2)["page_count"], 2);
+
+        run_old("rotate", target.clone(), json!({"degrees":90}));
+        assert_eq!(self.versions(id, 2)["page_count"], 4);
+        run_old(
+            "edit_pdf",
+            target.clone(),
+            json!({"operations":[{"page":2},{"page":4}],"update_document":true}),
+        );
+        assert_eq!(self.versions(id, 3)["page_count"], 2);
+        run_old(
+            "merge",
+            json!({"documents":[first,second]}),
+            json!({"metadata_document_id":first}),
+        );
+        let docs = self.until(&list, |docs| docs["count"] == 4);
+        assert!(docs["results"].as_array().unwrap().iter().any(|doc| {
+            doc["title"] == format!("{name} (split 1) (merged)") && doc["page_count"] == 3
+        }));
+        run_old("reprocess", target, json!({"remote_ocr":false}));
+        run_old(
+            "delete",
+            json!({"all":true,"filters":{"id__in":first.to_string()}}),
+            json!({}),
+        );
+        let docs = self.until(&list, |docs| docs["count"] == 3);
+        assert!(
+            docs["results"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|doc| doc["id"] != first)
+        );
+
+        let paths = ["plain.pdf", "secret.pdf"].map(|file| folder.join(file));
+        std::fs::write(&paths[0], pdf(&[&format!("Mill{version}")], false)).unwrap();
+        let [plain, locked] = paths.each_ref().map(|p| p.to_str().unwrap());
+        run(
+            "qpdf",
+            &["--encrypt", password, password, "256", "--", plain, locked],
+        );
+        let id = self.upload(&std::fs::read(locked).unwrap());
+        run_old(
+            "remove_password",
+            json!({"documents":[id]}),
+            json!({"password":password,"update_document":true}),
+        );
+        assert_eq!(self.versions(id, 2)["page_count"], 1);
+    }
+}
+
+#[tokio::test]
+async fn legacy_methods_use_the_page_and_import_tasks_in_both_versions() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let folder = tempfile::tempdir().unwrap();
+    let password = random_password();
+    let mut command = program("serve", &database.settings);
+    for (name, path) in [
+        ("PAPERLESS_MEDIA_ROOT", "media"),
+        ("PAPERLESS_SCRATCH_DIR", "scratch"),
+    ] {
+        let path = folder.path().join(path);
+        std::fs::create_dir(&path).unwrap();
+        command.env(name, path);
+    }
+    command
+        .env("DEPAPER_PDFIUM", crate::programs().pdfium)
+        .env("PAPERLESS_ADMIN_USER", "ada")
+        .env("PAPERLESS_ADMIN_PASSWORD", &password);
+    let mut server = Server::run(&mut command);
+    let client = Client {
+        address: server.wait_for("listening on "),
+        credential: basic("ada", &password),
+    };
+    let secret = random_password();
+    for version in [9, 10] {
+        let files = tempfile::tempdir().unwrap();
+        client.old_methods(version, files.path(), &secret);
+    }
+    let tasks = client.json("/api/tasks/?page_size=1000").to_string();
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+    let log = server.rest_of_log();
+    assert!(!log.contains(&secret[..32]));
+    assert!(!tasks.contains(&secret[..32]));
+    for (method, replacement, uses) in [
+        ("delete", "delete", 2),
+        ("reprocess", "reprocess", 2),
+        ("rotate", "rotate", 2),
+        ("edit_pdf", "edit_pdf", 2),
+        ("remove_password", "remove_password", 2),
+        ("merge", "merge", 2),
+        ("split", "edit_pdf", 2),
+        ("delete_pages", "edit_pdf", 4),
+    ] {
+        let message =
+            format!("bulk_edit method {method} is deprecated. Use /api/documents/{replacement}/");
+        assert_eq!(log.matches(&message).count(), uses, "{method}");
     }
 }
 

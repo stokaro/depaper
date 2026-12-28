@@ -367,10 +367,10 @@ The settings for dates work as before. Depaper finds some [dates on the paper](i
 - One request has a limit, and v3.6.3 has none. It can write 100,000 tags, fields, permissions and links in all selected documents together, and a link counts twice. The new values can have 32 MiB together. Above the limit, the answer is 400 and names it. Send several requests with fewer documents then. One simple thing works for any number of documents, for example one tag, one correspondent, one field with a short value or with one link, or one user in the permissions.
 - A document that has everything already keeps its `modified`. v3.6.3 does the same for one tag or one correspondent, but changes the time after `modify_tags` and `modify_custom_fields`.
 - A value that does not fit its field is an error under `non_field_errors`. v3.6.3 has it under `add_custom_fields`.
-- Except for a manual workflow, the operations are all or nothing. If the server stops during an edit, the task fails and no document changes.
+- Changes to metadata are all or nothing. If the server stops during such an edit, the task fails and no document changes.
 - The history has the same form as after a change of one document, and no entry for a document that had the value already.
 - [Manual runs](workflows.md#run-a-workflow-by-hand) with `run_workflow` save each document separately. Check the documents before you repeat an interrupted task. Automatic workflows can run after a user edit.
-- The older operations of this path, for example `delete`, `rotate` or `merge`, are not there yet ([#189](https://github.com/stokaro/depaper/issues/189)). They answer 400.
+- [Older bulk operations](documents.md#older-bulk-operations) still work in versions 9 and 10. Check the log for old method names and the paths that replace them. Look for parameter errors under `non_field_errors` and errors in the list of PDF operations under `operations`. The [same rules for page changes](#changes-of-pages-and-documents-that-become-one) apply to the older methods. A split can make up to 10,000 files. An edit that leaves no pages fails in the page task. In v3.6.3 the page task can succeed and the following import fails instead.
 
 ## The files of many documents
 

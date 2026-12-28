@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::pages::{self, legacy};
 use super::selection::TargetRequest;
 use crate::api::{Body, Call, Endpoint, Failure, FieldKind, Fields, Input, Permission, grants};
 use crate::texts::Text;
@@ -28,10 +29,13 @@ enum Method {
     ModifyCustomFields,
     SetPermissions,
     RunWorkflow,
+    Delete,
+    Reprocess,
+    Pages(legacy::Method),
 }
 
 impl Method {
-    const ALL: [(&'static str, Self); 9] = [
+    const ALL: [(&'static str, Self); 17] = [
         ("set_correspondent", Self::SetCorrespondent),
         ("set_document_type", Self::SetDocumentType),
         ("set_storage_path", Self::SetStoragePath),
@@ -41,7 +45,24 @@ impl Method {
         ("modify_custom_fields", Self::ModifyCustomFields),
         ("set_permissions", Self::SetPermissions),
         ("run_workflow", Self::RunWorkflow),
+        ("delete", Self::Delete),
+        ("reprocess", Self::Reprocess),
+        ("rotate", Self::Pages(legacy::Method::Rotate)),
+        ("merge", Self::Pages(legacy::Method::Merge)),
+        ("edit_pdf", Self::Pages(legacy::Method::Edit)),
+        ("remove_password", Self::Pages(legacy::Method::Unlock)),
+        ("split", Self::Pages(legacy::Method::Split)),
+        ("delete_pages", Self::Pages(legacy::Method::DeletePages)),
     ];
+
+    fn replacement(self) -> Option<&'static str> {
+        match self {
+            Self::Delete => Some("delete"),
+            Self::Reprocess => Some("reprocess"),
+            Self::Pages(method) => Some(method.replacement()),
+            _ => None,
+        }
+    }
 }
 
 /// The fields of all operations. Each needs some of them, and ignores the rest.
@@ -61,6 +82,8 @@ struct Parameters {
     merges: bool,
     workflow: Option<i64>,
     filter_documents: Option<Value>,
+    wants_remote: bool,
+    pages: legacy::Parameters,
 }
 
 impl Parameters {
@@ -118,11 +141,18 @@ impl Parameters {
                 .about(of_filters)
                 .argument(FieldKind::Boolean),
             has_empty_grants,
+            ..Self::default()
         }
     }
 
     /// What happens to the documents, or the problem that something is missing for it.
     fn action(self, method: &'static str, operation: Method) -> Result<BulkAction, Text> {
+        if let Method::Delete = operation {
+            return Ok(BulkAction::Delete);
+        }
+        if let Method::Reprocess = operation {
+            return Ok(reprocess_action(self.wants_remote));
+        }
         if let Method::RunWorkflow = operation {
             let name = "workflow";
             return Ok(BulkAction::RunWorkflow {
@@ -190,7 +220,9 @@ impl Parameters {
                     input.way = SharingWay::Add;
                 }
             }
-            Method::RunWorkflow => unreachable!("it is no change, see `action`"),
+            Method::RunWorkflow | Method::Delete | Method::Reprocess | Method::Pages(_) => {
+                unreachable!("only metadata edits use BulkInput")
+            }
         }
         Ok(input)
     }
@@ -210,11 +242,42 @@ impl Input for BulkRequest {
 
     fn read(fields: &mut Fields<'_>) -> Self {
         let methods = Method::ALL.map(|(name, method)| (name, (name, method)));
-        let parameters = fields.field("parameters").object(Parameters::read);
+        let method = fields.field("method").required().word(&methods);
+        let old = method.and_then(|(name, operation)| {
+            let replacement = operation.replacement()?;
+            tracing::warn!(
+                "bulk_edit method {name} is deprecated. Use /api/documents/{replacement}/"
+            );
+            Some(operation)
+        });
+        let parameters = fields.field("parameters").object(|fields| {
+            match old {
+                Some(Method::Pages(edit)) => Parameters {
+                    pages: legacy::Parameters::read(fields, Some(edit)),
+                    ..Parameters::default()
+                },
+                Some(Method::Reprocess) => Parameters {
+                    wants_remote: remote_ocr(fields),
+                    ..Parameters::default()
+                },
+                Some(Method::Delete) => Parameters::default(),
+                _ => {
+                    // Describe the optional fields of every method.
+                    if method.is_none() {
+                        legacy::Parameters::read(fields, None);
+                        remote_ocr(fields);
+                    }
+                    Parameters::read(fields)
+                }
+            }
+        });
+        if old.is_some() {
+            fields.report_together("parameters", GENERAL, &["operations"]);
+        }
         Self {
             target: TargetRequest::read(fields),
             trigger: trigger(fields),
-            method: fields.field("method").required().word(&methods),
+            method,
             parameters: parameters.unwrap_or_default(),
         }
     }
@@ -239,8 +302,7 @@ impl StartedJson {
 }
 
 pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
-    // The operations need the right to change documents, and none to add one. The one
-    // that deletes needs more.
+    // Every operation checks its additional rights before writing a task.
     let permission = Permission::Always(Right::To(Action::Change, Kind::Document));
     let new = |path| Endpoint::new(path, permission);
     [
@@ -267,6 +329,24 @@ async fn start(call: Call, body: Body<BulkRequest>) -> Result<Json<StartedJson>,
     request.target.check()?;
     // The body has a method, see `BulkRequest::read`.
     let (method, operation) = request.method.unwrap_or(Method::ALL[0]);
+    if let Method::Pages(operation) = operation {
+        if request.target.is_all() && operation != legacy::Method::Rotate {
+            return Err(wrong(Text::ExplicitDocumentsNeeded));
+        }
+        let parameters = request.parameters.pages;
+        let mode = parameters.mode;
+        let edit = parameters.edit(operation)?;
+        let selection = request.target.selection(&call).await?;
+        let result = pages::start(&call, &selection, edit, mode, request.trigger).await;
+        return result.map_err(|mut failure| {
+            if let Failure::Invalid(fields) = &mut failure
+                && let Some(problem) = fields.remove("metadata_document_id")
+            {
+                fields.insert(GENERAL.into(), problem);
+            }
+            failure
+        });
+    }
     let action = request
         .parameters
         .action(method, operation)
@@ -334,28 +414,35 @@ impl Input for ReprocessRequest {
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
-        let about = "Whether a service outside of this server reads the scans. Depaper has none \
-                     yet, so its own engine does the work, and the log says so.";
-        let wants_remote = fields.field("remote_ocr").about(about).boolean();
         Self {
-            wants_remote: wants_remote == Some(true),
+            wants_remote: remote_ocr(fields),
             target: TargetRequest::read(fields),
             trigger: trigger(fields),
         }
     }
 }
 
-async fn reprocess(call: Call, body: Body<ReprocessRequest>) -> Result<Json<StartedJson>, Failure> {
-    let request = body.read(&call.request).await?;
-    if request.wants_remote {
+fn remote_ocr(fields: &mut Fields<'_>) -> bool {
+    let about = "Whether a service outside of this server reads the scans. Depaper has none \
+                 yet, so its own engine does the work, and the log says so.";
+    fields.field("remote_ocr").about(about).boolean() == Some(true)
+}
+
+fn reprocess_action(wants_remote: bool) -> BulkAction {
+    if wants_remote {
         tracing::warn!(
             "a client wants another service to read documents again, but Depaper has none yet, so \
              it reads them itself"
         );
     }
+    BulkAction::ReadAgain
+}
+
+async fn reprocess(call: Call, body: Body<ReprocessRequest>) -> Result<Json<StartedJson>, Failure> {
+    let request = body.read(&call.request).await?;
     let edit = BulkEdit {
         method: "reprocess",
-        action: BulkAction::ReadAgain,
+        action: reprocess_action(request.wants_remote),
         trigger: request.trigger,
     };
     run(&call, request.target, &edit).await

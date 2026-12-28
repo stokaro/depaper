@@ -11,6 +11,118 @@ use depaper_database::System;
 use depaper_tasks::{Jobs, Limits, Patience};
 use serde_json::{Value, json};
 
+const BULK: &str = "/api/documents/bulk_edit/";
+
+#[tokio::test]
+async fn legacy_page_parameters_are_checked_before_a_task_is_created() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let id = document(&server, "one", None).await;
+    let other = document(&server, "two", None).await;
+    for (method, parameters) in [
+        ("rotate", json!({})),
+        ("rotate", json!({"degrees": 56})),
+        ("rotate", json!({"degrees": 90, "source_mode": "unknown"})),
+        ("remove_password", json!({"password": "   "})),
+        ("edit_pdf", json!({})),
+        ("edit_pdf", json!({"operations": [{"page": 1, "doc": 1}]})),
+        ("merge", json!({"metadata_document_id": other})),
+        ("split", json!({"pages": "1,3-2"})),
+        ("split", json!({"pages": "1,x"})),
+        ("split", json!({"pages": "1,3-4"})),
+        ("split", json!({})),
+        ("delete_pages", json!({})),
+        ("delete_pages", json!({"pages": ["1"]})),
+        ("split", json!({"pages": "1,,2"})),
+        ("split", json!({"pages": "0"})),
+        ("split", json!({"pages": "1-4294967296"})),
+        ("split", json!({"pages": [1]})),
+        ("delete_pages", json!({"pages": ["a"]})),
+        ("delete_pages", json!({"pages": [0]})),
+        ("delete_pages", json!({"pages": "1"})),
+    ] {
+        let request = json!({"documents": [id], "method": method, "parameters": parameters});
+        let answer = admin.send("POST", BULK, request.clone()).await;
+        assert_eq!(answer.status, 400, "{request}");
+        assert!(
+            answer.json["non_field_errors"].is_array(),
+            "{request}: {}",
+            answer.text
+        );
+    }
+    // v3.6.3 names the operations list itself when the list is present
+    // but empty or a single operation is invalid.
+    for operations in [json!([]), json!([{"page": 1, "rotate": 91}])] {
+        let body =
+            json!({"documents":[id],"method":"edit_pdf","parameters":{"operations":operations}});
+        admin.send("POST", BULK, body).await.wrong(&["operations"]);
+    }
+    for (method, parameters) in [
+        ("split", json!({"pages": "1"})),
+        ("delete_pages", json!({"pages": [1]})),
+        ("merge", json!({})),
+        ("edit_pdf", json!({"operations": [{"page": 1}]})),
+        (
+            "remove_password",
+            json!({"password": common::random_password()}),
+        ),
+    ] {
+        let request =
+            json!({"all": true, "filters": {}, "method": method, "parameters": parameters});
+        admin
+            .send("POST", BULK, request)
+            .await
+            .wrong(&["non_field_errors"]);
+        if matches!(method, "split" | "delete_pages") {
+            let request =
+                json!({"documents": [id, other], "method": method, "parameters": parameters});
+            admin
+                .send("POST", BULK, request)
+                .await
+                .wrong(&["non_field_errors"]);
+        }
+    }
+    assert_eq!(tasks(&server).await, 0);
+}
+
+#[tokio::test]
+async fn legacy_actions_use_the_same_owner_and_delete_checks() {
+    let server = server().await;
+    let owner = server.superuser("owner").await;
+    let ben = server.user("ben", &EDITOR).await;
+    let id = document(&server, "one", Some(owner.id)).await;
+    let share = json!({ "set_permissions": grants(&[ben.id], &[ben.id]) });
+    owner
+        .send("PATCH", &format!("/api/documents/{id}/"), share)
+        .await
+        .ok();
+    for version in [9, 10] {
+        for (method, parameters) in [
+            ("delete", json!({})),
+            ("rotate", json!({"degrees": 90})),
+            ("split", json!({"pages": "1,2-3", "delete_originals": true})),
+            ("delete_pages", json!({"pages": [1]})),
+        ] {
+            let body = json!({"documents": [id], "method": method, "parameters": parameters});
+            ben.request("POST", BULK)
+                .header("accept", format!("application/json; version={version}"))
+                .json(&body)
+                .send()
+                .await
+                .refused(403);
+        }
+    }
+    assert_eq!(tasks(&server).await, 0);
+    // An editor may make new documents without deleting the source.
+    ben.send(
+        "POST",
+        BULK,
+        json!({"documents":[id],"method":"split","parameters":{"pages":"1"}}),
+    )
+    .await
+    .ok();
+}
+
 const ROTATE: &str = "/api/documents/rotate/";
 const EDIT: &str = "/api/documents/edit_pdf/";
 const REMOVE_PASSWORD: &str = "/api/documents/remove_password/";

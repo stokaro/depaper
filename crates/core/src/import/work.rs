@@ -1445,7 +1445,9 @@ impl Imports {
             let actor = actor.ok_or(Refused::Version)?;
             // This is the same lock used by uploads, deletions and restores of
             // versions. Hold it until the edited version is visible.
-            let held = version::hold(&mut transaction, &actor, Access::Change, new.document_id);
+            // A shared change grant still permits an ordinary upload, but
+            // does not let a former owner publish a page edit.
+            let held = version::hold(&mut transaction, &actor, Access::Share, new.document_id);
             if !is_possible(held.await.map(|_| ()))? {
                 return Err(Refused::Version);
             }

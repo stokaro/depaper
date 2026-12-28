@@ -87,6 +87,8 @@ pub enum FileError {
     },
     #[error("the file has no page {page}")]
     NoSuchPage { page: usize },
+    #[error("no pages would remain")]
+    NoPagesLeft,
     #[error(
         "a picture has {pixels} pixels, which is more than twice the limit of {limit}; \
          PAPERLESS_OCR_MAX_IMAGE_PIXELS sets the limit, and PAPERLESS_MAX_IMAGE_PIXELS for \
