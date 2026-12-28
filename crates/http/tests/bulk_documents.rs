@@ -493,6 +493,14 @@ async fn a_wrong_request_says_what_is_wrong() {
             general,
         ),
         (
+            request(
+                &[id],
+                "run_workflow",
+                json!({ "workflow": 1, "filter_documents": "maybe" }),
+            ),
+            general,
+        ),
+        (
             json!({ "method": "add_tag", "parameters": { "tag": tag } }),
             general,
         ),
@@ -527,8 +535,8 @@ async fn a_wrong_request_says_what_is_wrong() {
         assert_eq!(answer.status.as_u16(), 400, "{wrong}");
         answer.wrong(fields);
     }
-    // The text names what is missing, or what does not work yet.
-    for (method, word) in [("modify_tags", "add_tags"), ("run_workflow", "workflows")] {
+    // The text names what is missing.
+    for (method, word) in [("modify_tags", "add_tags"), ("run_workflow", "`workflow`")] {
         let answer = admin
             .send("POST", PATH, request(&[id], method, json!({})))
             .await;

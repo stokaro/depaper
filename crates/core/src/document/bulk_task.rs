@@ -21,7 +21,10 @@ use crate::label::lock_these;
 use crate::live::Event;
 use crate::object::repeated;
 use crate::persistence::{GaveUp, Tries, persist};
-use crate::{Access, Actor, Archive, BulkEnd, BulkOperation, Error, Kind, Right, reasons, renewal};
+use crate::workflow::run::ByHand;
+use crate::{
+    Access, Actor, Archive, BulkEnd, BulkOperation, Error, Imports, Kind, Right, reasons, renewal,
+};
 
 /// The work is one transaction, and a refusal is about the documents or the
 /// rights. So a second try has the same answer.
@@ -51,6 +54,12 @@ pub enum BulkAction {
     Delete,
     /// Each of them gets a task of its own, which reads it again.
     ReadAgain,
+    /// One workflow runs for each of them.
+    RunWorkflow {
+        workflow: i64,
+        /// Whether only the documents count that fit a trigger for runs by hand.
+        uses_filters: bool,
+    },
 }
 
 /// The same in the record of a task. An older version has only written changes, so
@@ -62,6 +71,7 @@ enum Action {
     Change,
     Delete,
     ReadAgain,
+    RunWorkflow(ByHand),
 }
 
 impl Action {
@@ -76,12 +86,13 @@ impl Action {
             Self::Change => input.access(),
             Self::Delete => Access::Delete,
             Self::ReadAgain => Access::Change,
+            Self::RunWorkflow(_) => Access::Share,
         }
     }
 
     fn kind(self) -> TaskKind {
         match self {
-            Self::Change | Self::ReadAgain => TaskKind::BulkUpdate,
+            Self::Change | Self::ReadAgain | Self::RunWorkflow(_) => TaskKind::BulkUpdate,
             Self::Delete => TaskKind::BulkDelete,
         }
     }
@@ -131,6 +142,16 @@ impl Archive {
             BulkAction::Change(input) => (Action::Change, BulkInput::clone(input)),
             BulkAction::Delete => (Action::Delete, BulkInput::default()),
             BulkAction::ReadAgain => (Action::ReadAgain, BulkInput::default()),
+            BulkAction::RunWorkflow {
+                workflow,
+                uses_filters,
+            } => {
+                let by_hand = ByHand {
+                    workflow: *workflow,
+                    uses_filters: *uses_filters,
+                };
+                (Action::RunWorkflow(by_hand), BulkInput::default())
+            }
         };
         let linked = bulk::linked_in(&input);
         let documents = {
@@ -138,14 +159,20 @@ impl Archive {
             self.read(selection.is_slow(), move |mut connection| async move {
                 let connection = &mut connection;
                 let documents = selection.ids(connection, &actor).await?;
-                if action.is_change() {
-                    bulk::check_all(connection, &actor, &documents, &input, &linked).await?;
-                } else {
-                    let access = action.access(&input);
-                    let kind = Kind::Document;
-                    actor
-                        .require_all(connection, access, kind, &documents)
-                        .await?;
+                match action {
+                    Action::Change => {
+                        bulk::check_all(connection, &actor, &documents, &input, &linked).await?;
+                    }
+                    Action::RunWorkflow(by_hand) => {
+                        by_hand.check(connection, &actor, &documents).await?;
+                    }
+                    Action::Delete | Action::ReadAgain => {
+                        let access = action.access(&input);
+                        let kind = Kind::Document;
+                        actor
+                            .require_all(connection, access, kind, &documents)
+                            .await?;
+                    }
                 }
                 Ok(documents)
             })
@@ -195,7 +222,11 @@ fn assignment(task: &Task) -> Option<Assignment> {
 
 /// Does the work of a task, or nothing of it. The change and the end of the
 /// record are one transaction, so the work cannot happen twice.
-pub(crate) async fn run(archive: &Archive, task: &Running) -> Result<Outcome, Failure> {
+///
+/// A workflow is the exception: it writes one document after the other, because its templates
+/// and expressions need time.
+pub(crate) async fn run(imports: &Imports, task: &Running) -> Result<Outcome, Failure> {
+    let archive = imports.archive();
     let Some(assignment) = assignment(task) else {
         return Err(Failure::new(
             "InvalidInput",
@@ -203,6 +234,9 @@ pub(crate) async fn run(archive: &Archive, task: &Running) -> Result<Outcome, Fa
              another version has written it. Start the operation again.",
         ));
     };
+    if let Action::RunWorkflow(by_hand) = assignment.action {
+        return run_workflow(imports, task, &assignment, by_hand).await;
+    }
     let linked = bulk::linked_in(&assignment.input);
     let method = &assignment.method;
     let attempt = || attempt(archive, task, &assignment, &linked);
@@ -229,6 +263,43 @@ pub(crate) async fn run(archive: &Archive, task: &Running) -> Result<Outcome, Fa
         Err(GaveUp::Failed(error)) => explained(archive, &assignment, &linked, error).await,
     };
     Err(failure)
+}
+
+async fn run_workflow(
+    imports: &Imports,
+    task: &Running,
+    assignment: &Assignment,
+    by_hand: ByHand,
+) -> Result<Outcome, Failure> {
+    let archive = imports.archive();
+    let documents = BTreeSet::from_iter(assignment.documents.iter().copied());
+    let documents: Vec<_> = documents.into_iter().collect();
+    let numbers = by_hand
+        .run(imports, task, assignment.user, &documents)
+        .await?;
+    let numbers = public_values(&assignment.method, assignment.documents.len())
+        .into_iter()
+        .fold(numbers, |outcome, (name, value)| outcome.with(&name, value));
+    let end = || async {
+        let mut transaction = archive.database().begin().await?;
+        let success = BulkEnd::Success;
+        message(task, assignment.user, &assignment.method, success)
+            .write(&mut transaction)
+            .await?;
+        match task.succeed(&mut transaction, &numbers).await {
+            Ok(()) => Ok(transaction.commit().await?),
+            // The answer to an earlier commit can be lost, or the time is over.
+            Err(depaper_tasks::Error::Lost) => Ok(()),
+            Err(depaper_tasks::Error::Database(error)) => Err(error.into()),
+        }
+    };
+    match persist(archive, task, &assignment.method, TRIES, end).await {
+        Ok(()) => {
+            archive.ring();
+            Ok(numbers)
+        }
+        Err(_) => Err(Failure::new("Stopped", "The run was stopped at its end.")),
+    }
 }
 
 fn outcome(assignment: &Assignment) -> Outcome {
@@ -263,6 +334,7 @@ async fn attempt(
     } = assignment;
     match action {
         Action::Change => bulk::change_all(&mut change, documents, input, linked).await?,
+        Action::RunWorkflow(_) => unreachable!("it is not one transaction"),
         Action::Delete | Action::ReadAgain => {
             let connection = &mut *change.connection;
             lock_these(connection, documents).await?;
@@ -326,10 +398,15 @@ pub(crate) fn message(task: &Task, user: i64, method: &str, end: BulkEnd) -> Eve
     }
 }
 
-/// The words when the queue ends the task. The work is one transaction, so
-/// nothing of it is there.
+/// Only a manual run can have committed earlier documents before the interruption.
 pub(crate) fn explain(task: &Task, cause: Cause) -> Failure {
-    let message = format!("{} Nothing was changed.", cause.message(task));
+    let manual = assignment(task).is_some_and(|job| matches!(job.action, Action::RunWorkflow(_)));
+    let detail = if manual {
+        "The workflow may have already changed some documents. Check them before starting it again."
+    } else {
+        "Nothing was changed."
+    };
+    let message = format!("{} {detail}", cause.message(task));
     Failure::new(cause.error_type(), message)
 }
 
@@ -476,5 +553,39 @@ fn named(ids: &BTreeSet<i64>) -> String {
     match ids.len() - first.len() {
         0 => first.join(", "),
         others => format!("{} and {others} more", first.join(", ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_interrupted_workflow_can_have_changed_documents() {
+        let assignment = Assignment {
+            user: 1,
+            address: None,
+            method: "run_workflow".into(),
+            documents: vec![1, 2],
+            action: Action::RunWorkflow(ByHand {
+                workflow: 1,
+                uses_filters: true,
+            }),
+            input: BulkInput::default(),
+        };
+        let task = Task {
+            id: 1,
+            task_id: "one".into(),
+            kind: TaskKind::BulkUpdate,
+            trigger_source: Trigger::WebUi,
+            created_at: 0,
+            started_at: None,
+            input: "{}".into(),
+            private_input: Some(serde_json::to_string(&assignment).unwrap()),
+            attempt: 1,
+            owner_id: Some(1),
+        };
+        let failure = explain(&task, Cause::ServerEnded);
+        assert!(failure.message().contains("already changed"), "{failure:?}");
     }
 }

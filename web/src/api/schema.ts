@@ -1702,6 +1702,8 @@ export interface components {
                 correspondent?: number | null;
                 /** @description For the operation with this name. Null takes it away. */
                 document_type?: number | null;
+                /** @description For `run_workflow`. With `false`, the workflow runs for all of the documents, and not only for the ones that fit such a trigger. */
+                filter_documents?: boolean;
                 /** @description For `set_permissions`. With `true`, the new permissions come to the old ones, and `owner` is only for documents without an owner. With `false`, the new ones take the place of the old ones. */
                 merge?: boolean;
                 /** @description For `set_permissions`. Null takes the owner away. Without this field, each document keeps its owner. */
@@ -1725,6 +1727,8 @@ export interface components {
                 storage_path?: number | null;
                 /** @description For `add_tag` and `remove_tag` */
                 tag?: number;
+                /** @description For `run_workflow`. The workflow must be turned on and have a trigger of type 5. */
+                workflow?: number;
             };
         };
         BulkEditObjectsRequest: {

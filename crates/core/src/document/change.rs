@@ -118,7 +118,10 @@ impl Opened<'_, Document> {
 }
 
 /// The time of the last change or move. A document that is gone has none.
-async fn modified_at(connection: &mut Connection, id: i64) -> Result<Option<i64>, Error> {
+pub(crate) async fn modified_at(
+    connection: &mut Connection,
+    id: i64,
+) -> Result<Option<i64>, Error> {
     let time = Query::select()
         .column(Alias::new("modified_at"))
         .from(Alias::new(Kind::Document.place().table))

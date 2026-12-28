@@ -1,4 +1,5 @@
 import type { components } from '../api/schema.ts';
+import { triggers } from './triggers.ts';
 
 /** What the page for workflows knows without a page: which fields an entry has, and what goes to the server. */
 
@@ -10,7 +11,7 @@ type SentWorkflow = Schemas['WorkflowRequest'];
 type SentTrigger = NonNullable<SentWorkflow['triggers']>[number];
 type SentAction = NonNullable<SentWorkflow['actions']>[number];
 
-export const triggers = { started: 1, added: 2, updated: 3, scheduled: 4, manual: 5 } as const;
+export { triggers };
 export type TriggerType = (typeof triggers)[keyof typeof triggers];
 export const actions = {
   assign: 1,

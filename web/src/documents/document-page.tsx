@@ -61,6 +61,7 @@ import { PrintButton } from '../viewer/print.tsx';
 import { addressOfList } from '../views/address.ts';
 import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
+import { useManualWorkflows } from './bulk/manual.ts';
 import type { ReadOneProps } from './bulk/read-one.tsx';
 import { useListAddress } from './display.ts';
 import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveMessages } from './document-form.tsx';
@@ -565,6 +566,7 @@ function DownloadMenu({ document }: { document: Document }) {
 }
 
 const loadMail = async () => (await import('./mail-dialog.tsx')).MailDialog;
+const loadRunOne = async () => (await import('./bulk/run-workflow.tsx')).RunOne;
 const loadReadOne = async () => (await import('./bulk/read-one.tsx')).ReadOne;
 
 /** What nobody needs often. */
@@ -572,7 +574,8 @@ function MoreMenu({ document, mayChange }: { document: Document; mayChange: bool
   const { text } = useLanguage();
   const mayMail = canMail(useMyself());
   const actions = useRef<HTMLButtonElement>(null);
-  const [asks, setAsks] = useState<'mail' | 'read'>();
+  const workflows = useManualWorkflows();
+  const [asks, setAsks] = useState<'mail' | 'read' | 'workflow'>();
   const close = () => setAsks(undefined);
   // An open dialog stays when a right goes away, so that the user can read what the server says.
   if (!mayChange && !mayMail && !asks) return null;
@@ -581,11 +584,19 @@ function MoreMenu({ document, mayChange }: { document: Document; mayChange: bool
       <MenuOf
         aria-label={text('bulk-more')}
         button={<IconButton ref={actions} label={text('bulk-more')} icon={<MoreIcon />} />}
-        onAction={(id) => setAsks(id === 'mail' ? 'mail' : 'read')}
+        onAction={(id) => setAsks(id === 'workflow' || id === 'mail' ? id : 'read')}
       >
         {mayMail && <Action id="mail">{text('send-by-mail')}</Action>}
         {mayChange && <Action id="read">{text('read-again')}</Action>}
+        {mayChange && workflows.length > 0 && (
+          <Action id="workflow" isDisabled={!document.user_access?.share}>
+            {text('run-workflow')}
+          </Action>
+        )}
       </MenuOf>
+      {asks === 'workflow' && (
+        <LaterDialog load={loadRunOne} document={document} choices={workflows} isOpen onClose={close} />
+      )}
       <LaterDialog<ReadOneProps>
         load={loadReadOne}
         document={document}

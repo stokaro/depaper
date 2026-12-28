@@ -218,3 +218,34 @@
     - {request: "DELETE /api/workflows/{workflow.pong}/"}
     - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
     - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.ping}", "{tag.pong}"], object_type: "tags", operation: "delete"}}
+- case: a workflow by hand
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Run hand", matching_algorithm: 0}, name: {"tag.hand": "id"}, only: ["name"]}
+    - {request: POST /api/tags/, json: {name: "Run closed", matching_algorithm: 0}, name: {"tag.closed": "id"}, only: ["name"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "bill.txt", pages: ["The electricity meter 4720"]}}, name: {"task.bill": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.bill}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.bill": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.bill}/", only: ["tags"]}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: "memo.txt", pages: ["The electricity meter 4721"]}}, name: {"task.memo": "$"}}
+    - {request: "GET /api/tasks/?task_id={task.memo}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner"], name: {"document.memo": "results[0].related_document_ids[0]"}}
+    - {request: "GET /api/documents/{document.memo}/", only: ["tags"]}
+    - {request: POST /api/workflows/, json: {name: "Run byhand", order: 1, triggers: [{filter_mailrule: null, sources: [], type: 5, filter_filename: "bill*"}], actions: [{type: 1, assign_tags: ["{tag.hand}"]}]}, name: {"workflow.byhand": "id"}, only: ["name"]}
+    - {request: POST /api/workflows/, json: {name: "Run noevent", order: 2, triggers: [{filter_mailrule: null, sources: [], type: 2, filter_filename: "nothing*"}], actions: [{type: 1, assign_tags: ["{tag.closed}"]}]}, name: {"workflow.noevent": "id"}, only: ["name"]}
+    - {request: POST /api/documents/bulk_edit/, json: {method: "run_workflow", documents: ["{document.bill}", "{document.memo}"], parameters: {workflow: "{workflow.byhand}"}}, name: {"task.first": "task_id"}}
+    - {request: "GET /api/tasks/?task_id={task.first}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner", "results[].task_type"]}
+    - {request: "GET /api/documents/{document.bill}/", only: ["tags"]}
+    - {request: "GET /api/documents/{document.memo}/", only: ["tags"]}
+    - {request: POST /api/documents/bulk_edit/, json: {method: "run_workflow", documents: ["{document.memo}"], parameters: {workflow: "{workflow.byhand}", filter_documents: false}}, name: {"task.second": "task_id"}}
+    - {request: "GET /api/tasks/?task_id={task.second}", until: {"results[0].status": ["success", "failure"]}, only: ["results[].status", "results[].owner", "results[].task_type"]}
+    - {request: "GET /api/documents/{document.memo}/", only: ["tags"]}
+    - {request: POST /api/documents/bulk_edit/, json: {method: "run_workflow", documents: ["{document.bill}"], parameters: {workflow: "{workflow.noevent}"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {method: "run_workflow", documents: ["{document.bill}"], parameters: {workflow: 4711}}}
+    - {request: POST /api/documents/bulk_edit/, json: {method: "run_workflow", documents: ["{document.bill}"], parameters: {}}}
+    - {request: POST /api/documents/bulk_edit/, json: {method: "run_workflow", documents: ["{document.bill}"], parameters: {workflow: "{workflow.byhand}", filter_documents: "maybe"}}}
+    - {request: "DELETE /api/documents/{document.bill}/"}
+    - {request: "DELETE /api/documents/{document.memo}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.bill}", "{document.memo}"], action: "empty"}}
+    - {request: "DELETE /api/workflows/{workflow.byhand}/"}
+    - {request: "DELETE /api/workflows/{workflow.noevent}/"}
+    - {request: "PATCH /api/workflows/{workflow.paid}/", json: {order: 1}, only: ["order"]}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.hand}", "{tag.closed}"], object_type: "tags", operation: "delete"}}

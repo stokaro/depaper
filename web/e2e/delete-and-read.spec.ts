@@ -59,12 +59,142 @@ async function selectAll(page: Page, ids: readonly number[]): Promise<void> {
   await expect(documentCount(page)).toHaveText(new RegExp(`^\\W*${ids.length}\\W.*selected$`));
 }
 
-async function choose(page: Page, name: 'Delete …' | 'Read again …'): Promise<void> {
+async function choose(page: Page, name: 'Delete …' | 'Read again …' | 'Run a workflow …'): Promise<void> {
   await bar(page).getByRole('button', { name: 'Actions', exact: true }).click();
   await inMenu(page, name).click();
 }
 
 test.beforeEach(({ page }) => ownArchive(page));
+
+test.describe('running a workflow', () => {
+  const name = 'Run a workflow …';
+  const ask = (page: Page) => page.getByRole('alertdialog', { name: /^Run a workflow/ });
+  const switchOf = (page: Page) => ask(page).getByLabel('Ignore the filters');
+  const enable = async (page: Page, id = 1, enabled = true) => {
+    const data = { enabled, triggers: [{ type: 5 }] };
+    expect((await page.request.patch(`api/workflows/${id}/`, { data })).ok()).toBe(true);
+  };
+  const capture = async (page: Page) => {
+    const sent: unknown[] = [];
+    await page.route('**/api/documents/bulk_edit/', (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { task_id: 'workflow-test' } });
+    });
+    return sent;
+  };
+
+  test('leaves the menu alone without an enabled manual trigger', async ({ page }) => {
+    await enable(page, 3, false);
+    const listed = page.waitForResponse('**/api/workflows/?**');
+    await select(page, three);
+    expect((await listed).ok()).toBe(true);
+    await bar(page).getByRole('button', { name: 'Actions', exact: true }).click();
+    await expect(inMenu(page, 'Read again …')).toBeVisible();
+    await expect(inMenu(page, name)).toHaveCount(0);
+  });
+
+  test('does not ask an older server for manual workflows', async ({ page }) => {
+    await enable(page);
+    await asUser(page, { permissions: [...all, 'view_workflow'] });
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/api/workflows/')) asked.push(request.url());
+    });
+    await select(page, three);
+    await bar(page).getByRole('button', { name: 'Actions', exact: true }).click();
+    await expect(inMenu(page, 'Read again …')).toBeVisible();
+    await expect(inMenu(page, name)).toHaveCount(0);
+    expect(asked).toEqual([]);
+  });
+
+  test('uses the filters on the list and names each document', async ({ page }) => {
+    await enable(page);
+    const sent = await capture(page);
+    await select(page, three);
+    await choose(page, name);
+    await expect(switchOf(page)).not.toBeChecked();
+    await expect(ask(page)).toContainText('Changes to this workflow can affect documents still waiting.');
+    await expect(ask(page).getByRole('combobox', { name: 'Workflow' })).toHaveValue('Letters of the bank');
+    expect(sent).toEqual([]);
+    await press(ask(page), 'Run workflow');
+    await expect
+      .poll(() => sent)
+      .toEqual([
+        {
+          method: 'run_workflow',
+          documents: three,
+          from_webui: true,
+          parameters: { workflow: 1, filter_documents: true },
+        },
+      ]);
+  });
+
+  test('uses the second choice and never submits a name still being typed', async ({ page }) => {
+    await enable(page);
+    await enable(page, 3);
+    const sent = await capture(page);
+    await select(page, [first]);
+    await choose(page, name);
+    const field = ask(page).getByRole('combobox', { name: 'Workflow' });
+    await field.fill('Unknown');
+    await field.press('Tab');
+    await expect(ask(page).getByRole('button', { name: 'Run workflow' })).toBeDisabled();
+    await field.fill('Clean');
+    await page.getByRole('option', { name: 'Clean up' }).click();
+    await switchOf(page).press('Space');
+    await expect(switchOf(page)).toBeChecked();
+    await expect(ask(page)).toContainText('every selected document');
+    await press(ask(page), 'Run workflow');
+    await expect.poll(() => sent).toMatchObject([{ parameters: { workflow: 3, filter_documents: false } }]);
+  });
+
+  test('starts with the filters off on one document and warns before trashing it', async ({ page }) => {
+    await enable(page, 3);
+    const sent = await capture(page);
+    await page.goto(`documents/${first}/content`);
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    await inMenu(page, name).click();
+    await expect(switchOf(page)).toBeChecked();
+    await expect(ask(page)).toContainText('trash');
+    await press(ask(page), 'Run workflow');
+    await expect
+      .poll(() => sent)
+      .toEqual([
+        {
+          method: 'run_workflow',
+          documents: [first],
+          from_webui: true,
+          parameters: { workflow: 3, filter_documents: false },
+        },
+      ]);
+  });
+
+  test('declines a document whose owner is somebody else', async ({ page }) => {
+    await enable(page);
+    const access = { view: { users: [1] }, change: { users: [1] } };
+    await patch(page, second, { owner: 2, set_permissions: access });
+    await asUser(page, {
+      permissions: [...all, 'view_workflow'],
+      ofServer: { workflow_parts: { triggers: [1, 2, 3, 5], actions: [1, 2, 6] } },
+    });
+    await select(page, three);
+    await bar(page).getByRole('button', { name: 'Actions', exact: true }).click();
+    await expect(inMenu(page, name)).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('stops if somebody replaces the actions before confirmation', async ({ page }) => {
+    await enable(page);
+    const sent = await capture(page);
+    await select(page, three);
+    await choose(page, name);
+    await expect(switchOf(page)).not.toBeChecked();
+    const data = { actions: [{ type: 6 }] };
+    expect((await page.request.patch('api/workflows/1/', { data })).ok()).toBe(true);
+    await press(ask(page), 'Run workflow');
+    await expect(ask(page)).toContainText('workflow has changed');
+    expect(sent).toEqual([]);
+  });
+});
 
 test.describe('deleting', () => {
   test('moves the whole list without one document to the trash, and one click brings all back', async ({

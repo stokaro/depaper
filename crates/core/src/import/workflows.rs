@@ -192,7 +192,7 @@ impl Imports {
     /// The database does not answer.
     pub async fn workflows_with_mistakes(&self) -> Result<Vec<String>, Error> {
         let mut names = Vec::new();
-        for event in [Event::DocumentAdded, Event::DocumentUpdated] {
+        for event in [Event::DocumentAdded, Event::DocumentUpdated, Event::ByHand] {
             let workflows = Workflows::read(&self.0.archive, event).await?;
             let (triggers, rules) = workflows.rules();
             if triggers.is_empty() {

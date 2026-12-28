@@ -233,13 +233,13 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 ## Workflows
 
-**Your workflows come along, and Depaper runs them for new documents and after changes.** The triggers "consumption started", "document added" and "document updated" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
+**Your workflows come along, and Depaper runs them on import, after changes and on request.** The triggers "consumption started", "document added", "document updated" and "manual" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
 
 After an edit, workflows run in the background. Until they finish, a change to the owner or permissions made by a workflow has yet to take effect. Check who can see the document before you edit sensitive data.
 
 These parts do not work yet:
 
-- Workflows on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206)).
+- Workflows on a schedule ([#206](https://github.com/stokaro/depaper/issues/206)).
 - Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
 - "Move to trash" for "consumption started". Depaper imports the file.
 
@@ -360,9 +360,9 @@ The settings for dates work as before. Depaper finds some [dates on the paper](i
 - One request has a limit, and v3.6.3 has none. It can write 100,000 tags, fields, permissions and links in all selected documents together, and a link counts twice. The new values can have 32 MiB together. Above the limit, the answer is 400 and names it. Send several requests with fewer documents then. One simple thing works for any number of documents, for example one tag, one correspondent, one field with a short value or with one link, or one user in the permissions.
 - A document that has everything already keeps its `modified`. v3.6.3 does the same for one tag or one correspondent, but changes the time after `modify_tags` and `modify_custom_fields`.
 - A value that does not fit its field is an error under `non_field_errors`. v3.6.3 has it under `add_custom_fields`.
-- The operations are all or nothing. If the server stops during the work, no document has changed, and the task fails.
+- Except for a manual workflow, the operations are all or nothing. If the server stops during an edit, the task fails and no document changes.
 - The history has the same form as after a change of one document, and no entry for a document that had the value already.
-- `run_workflow` answers 400 because [manual runs](https://github.com/stokaro/depaper/issues/206) are still planned. Automatic workflows can run after a change.
+- [Manual runs](workflows.md#run-a-workflow-by-hand) with `run_workflow` save each document separately. Check the documents before you repeat an interrupted task. Automatic workflows can run after a user edit.
 - The older operations of this path, for example `delete`, `rotate` or `merge`, are not there yet ([#189](https://github.com/stokaro/depaper/issues/189)). They answer 400.
 
 ## The files of many documents

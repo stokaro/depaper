@@ -564,7 +564,7 @@ parameter-missing = The operation { $method } needs the parameter `{ $name }`.
 # `set_permissions` and `owner` are names of parameters.
 permissions-or-owner = The operation set_permissions needs `set_permissions`, `owner` or both.
 fields-to-add-wrong = `add_custom_fields` must be a list of IDs, or an object with an ID and a value for each field.
-workflows-not-yet = Depaper cannot run workflows for documents yet.
+workflow-not-by-hand = Nobody can start this workflow by hand. It is turned off, or it has no trigger for this.
 too-many-new-files = This would make { $count } new files, and { $most } is the limit for one request. Send several requests.
 # `count` is the number of documents times the number of tags, custom fields, users, groups and links that each of them gets. A link counts twice.
 too-many-rows = This is too much for one change: it would write { $count } tags, custom fields, links or permissions, and { $most } is the limit. Select fewer documents, or send several changes. A link counts twice, because it appears in both documents.

@@ -276,7 +276,22 @@ impl Running {
         &self,
         connection: &mut Connection,
     ) -> Result<bool, depaper_database::Error> {
-        claim::is_held(connection, self.task.id, &self.process.to_string()).await
+        claim::is_held(connection, self.task.id, &self.process.to_string(), false).await
+    }
+
+    /// Keep a task that commits in steps from writing after the queue ends it.
+    /// Call in the transaction of one step, before changing the document.
+    ///
+    /// # Errors
+    ///
+    /// The database could not check the claim.
+    pub async fn hold_for_step(
+        &self,
+        connection: &mut Connection,
+    ) -> Result<bool, depaper_database::Error> {
+        let held =
+            claim::is_held(connection, self.task.id, &self.process.to_string(), true).await?;
+        Ok(held && !*self.stop.borrow())
     }
 
     async fn end(

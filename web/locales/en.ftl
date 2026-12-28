@@ -776,6 +776,26 @@ send-by-mail = Send by e-mail …
 turn = Turn the pages …
 join = Join …
 read-again = Read again …
+run-workflow = Run a workflow …
+run-not-owner = Only the owner can run a workflow on a document that belongs to someone.
+run-question =
+    { $count ->
+        [one] Run a workflow on { $count } document?
+       *[other] Run a workflow on { $count } documents?
+    }
+run-choice = Workflow
+run-ignore = Ignore the filters
+run-ignore-help = Run the workflow even on documents that do not match its filters.
+run-latest = The server checks the current workflow for each document. Changes to this workflow can affect documents still waiting.
+run-trash = This workflow moves matching documents to the trash.
+run-trash-all = This workflow moves every selected document to the trash.
+run-changed = The workflow has changed. Close this dialog and review it before trying again.
+run-confirm = Run workflow
+run-waiting = The server is running the workflow.
+run-done = The workflow task finished.
+run-failed = The workflow could not finish. Check which documents changed before trying again.
+run-unanswered = The server did not answer. Check whether the workflow ran before trying again.
+run-unknown = The server received the request. Check the documents later to see the result.
 delete-selected = Delete …
 
 ## Documents in an e-mail

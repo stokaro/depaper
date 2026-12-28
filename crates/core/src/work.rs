@@ -46,9 +46,9 @@ impl Work for Works {
         match task.kind {
             Kind::BulkUpdate => match Assignment::of(&task) {
                 Some(assignment) => Ok(pages::run(&self.imports, &task, &assignment).await?),
-                None => Ok(bulk_task::run(self.imports.archive(), &task).await?),
+                None => Ok(bulk_task::run(&self.imports, &task).await?),
             },
-            Kind::BulkDelete => Ok(bulk_task::run(self.imports.archive(), &task).await?),
+            Kind::BulkDelete => Ok(bulk_task::run(&self.imports, &task).await?),
             Kind::BulkRestore => Ok(trash::task::run(self.imports.archive(), &task).await?),
             Kind::ReprocessDocument => renewal::run(&self.renewals, task).await,
             Kind::BuildShareLink => packing::run(&self.imports, task).await,

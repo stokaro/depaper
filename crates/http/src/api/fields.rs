@@ -221,6 +221,12 @@ impl Field<'_, '_> {
     /// behind the endpoint checks it, and `kind` is only for the description.
     pub fn unchecked(mut self, kind: Kind) -> Option<Value> {
         self.can_be_null = true;
+        self.argument(kind)
+    }
+
+    /// A non-null argument that an operation validates as part of the request.
+    /// Its caller handles an explicit null as well as a value of the wrong type.
+    pub fn argument(self, kind: Kind) -> Option<Value> {
         match &self.fields.source {
             Source::Request { values, .. } if values.get(self.name).is_some() => {
                 values.get(self.name).cloned()

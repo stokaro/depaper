@@ -616,7 +616,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         assert_eq!(settings.remove("public_address").unwrap(), Value::Null);
         assert_eq!(
             settings.remove("workflow_parts").unwrap(),
-            json!({ "triggers": [1, 2, 3], "actions": [1, 2, 6] })
+            json!({ "triggers": [1, 2, 3, 5], "actions": [1, 2, 6] })
         );
     }
     let documents = match content.get("results").is_some() {

@@ -122,8 +122,9 @@ const OTHER_TABLES: &[&str] = &[
 
 /// Public functions that do not write to the tables of the index. The imports of
 /// `queue`, the `Moves`, the `Renewals`, the `Restore` and the `WorkflowRuns` need the
-/// server program. So `imports.rs`, `moves.rs`, `read_again.rs`, `export_imports.rs` and `workflow_updates.rs` in
-/// `apps/depaper/tests` check their stamps.
+/// server program. So `imports.rs`, `moves.rs`, `read_again.rs`, `export_imports.rs`,
+/// `workflow_updates.rs` and `workflow_by_hand.rs` in `apps/depaper/tests` check
+/// their stamps, including changes written through `StoredRuns`.
 const OTHER_FUNCTIONS: &[&str] = &[
     "Actor::require_all",
     "Archive::account_of_link",
@@ -235,6 +236,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::visit_share_link",
     "Archive::waiting_workflows",
     "AutomaticLabels::read",
+    "ByHand::check",
+    "ByHand::run",
     "Copies::find",
     "Documents::messages",
     "Documents::of",
@@ -329,6 +332,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Settlement::write",
     "Shares::visit",
     "ShownViews::read",
+    "StoredRuns::write",
     "Strangers::read",
     "SystemWatch::status",
     "Trash::count_old",
@@ -342,6 +346,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "WorkflowRuns::run",
     "WorkflowRuns::run_waiting",
     "Workflows::read",
+    "Workflows::read_one",
     "Workflows::run",
 ];
 

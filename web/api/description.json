@@ -765,6 +765,10 @@
                 "nullable": true,
                 "type": "integer"
               },
+              "filter_documents": {
+                "description": "For `run_workflow`. With `false`, the workflow runs for all of the documents, and not only for the ones that fit such a trigger.",
+                "type": "boolean"
+              },
               "merge": {
                 "description": "For `set_permissions`. With `true`, the new permissions come to the old ones, and `owner` is only for documents without an owner. With `false`, the new ones take the place of the old ones.",
                 "type": "boolean"
@@ -839,6 +843,10 @@
               },
               "tag": {
                 "description": "For `add_tag` and `remove_tag`",
+                "type": "integer"
+              },
+              "workflow": {
+                "description": "For `run_workflow`. The workflow must be turned on and have a trigger of type 5.",
                 "type": "integer"
               }
             },
