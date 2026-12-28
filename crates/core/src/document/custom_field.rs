@@ -478,6 +478,7 @@ pub(super) async fn read_list<'a>(
     old: &Document,
     (list, linked): (&[(i64, Value)], &Linked),
     fields: &'a BTreeMap<i64, Definition>,
+    recognized: Option<&crate::OcrValues>,
     problems: &mut Problems,
 ) -> Result<Values<'a, 'static>, Error> {
     let sees_fields = actor.may(Right::To(Action::View, Kind::CustomField));
@@ -488,7 +489,10 @@ pub(super) async fn read_list<'a>(
     for (position, (id, value)) in list.iter().enumerate() {
         let current = old.custom_fields.iter().find(|field| field.field_id == *id);
         let field = fields.get(id);
-        let Some(field) = field.filter(|_| sees_fields || current.is_some()) else {
+        let from_form = recognized
+            .and_then(|values| values.fields.get(id))
+            .is_some_and(|read| read.json() == *value);
+        let Some(field) = field.filter(|_| sees_fields || current.is_some() || from_form) else {
             let problem = access::unknown(Kind::CustomField, *id);
             problems.add_in_list(LIST, position, "field", problem);
             continue;

@@ -23,6 +23,8 @@ const MOST_BETWEEN: usize = 4;
 pub(crate) struct Reading<'a> {
     pub order: DateOrder,
     pub languages: &'a Languages,
+    /// An OCR field must have a printed day. A search may infer day one.
+    pub needs_day: bool,
 }
 
 pub(crate) struct Scan<'a> {
@@ -196,6 +198,24 @@ fn either(year: u16, month: u16, day: u16) -> Option<Date> {
     date(year, month, day).or_else(|| date(year, day, month))
 }
 
+/// Look for the year before consuming any month names. Otherwise "March
+/// 2024-03-15" could consume the year as part of a month without a day.
+pub(crate) fn year_first_in_zone(text: &str) -> Option<Date> {
+    text.match_indices(|c: char| c.is_ascii_digit())
+        .find_map(|(start, _)| {
+            if text[..start].ends_with(|c: char| c.is_ascii_digit()) {
+                return None;
+            }
+            let mut rest = Rest(&text[start..]);
+            let year = rest.number().filter(|n| n.is_year() && n.value >= 1900)?;
+            let separator = rest.sign(|c| matches!(c, '-' | '/' | '.'))?;
+            let month = rest.number().filter(|n| n.is_short())?;
+            rest.sign(|c| c == separator)?;
+            let day = rest.number().filter(|n| n.is_short())?;
+            date(year.value, month.value, day.value)
+        })
+}
+
 impl<'a> Reading<'a> {
     pub fn whole(&self, text: &str) -> Option<Date> {
         let (date, rest) = self.date_at("", text)?;
@@ -208,7 +228,7 @@ impl<'a> Reading<'a> {
         match rest.first()? {
             '0'..='9' => self
                 .in_numbers(before, rest)
-                .or_else(|| with_units(rest))
+                .or_else(|| with_units(rest, self.needs_day))
                 .or_else(|| self.day_first(rest))
                 .or_else(|| self.year_first(rest)),
             sign if is_letter(sign) => self.month_first(rest),
@@ -291,6 +311,9 @@ impl<'a> Reading<'a> {
             Some((date(whole_year(year), month.into(), day.value), rest))
         };
         with_day(rest).or_else(|| {
+            if self.needs_day {
+                return None;
+            }
             let year = self.year(&mut rest).filter(|year| year.is_year())?;
             Some((date(whole_year(year), month.into(), 1), rest))
         })
@@ -383,10 +406,14 @@ impl<'a> Reading<'a> {
 }
 
 /// `2021年4月3日` and `2021年4月`, which need no language.
-fn with_units(mut rest: Rest<'_>) -> Found<'_> {
+fn with_units(mut rest: Rest<'_>, needs_day: bool) -> Found<'_> {
     let year = with_unit(&mut rest, ['年', '년']).filter(|number| number.is_year())?;
     let month = with_unit(&mut rest, ['月', '월'])?;
-    let day = with_unit(&mut rest, ['日', '일']).map_or(1, |day| day.value);
+    let day = match with_unit(&mut rest, ['日', '일']) {
+        Some(day) => day.value,
+        None if needs_day => return None,
+        None => 1,
+    };
     Some((date(year.value, month.value, day), rest))
 }
 

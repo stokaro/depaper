@@ -27,3 +27,4 @@ mod text;
 mod threads;
 mod tiff_files;
 mod word;
+mod zones;

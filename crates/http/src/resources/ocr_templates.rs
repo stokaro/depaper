@@ -132,22 +132,21 @@ impl EditableResource for OcrTemplate {
             zones: fields
                 .field("zones")
                 .about("Replaces every zone. Leave this out to keep the zones and their IDs.")
-                .objects(zone),
+                .objects(|fields| zone(fields, false)),
         }
     }
 }
 
-fn zone(fields: &mut Fields<'_>) -> OcrZone {
+pub(super) fn zone(fields: &mut Fields<'_>, preview: bool) -> OcrZone {
     let targets = TARGETS.map(|name| (name, name));
     let transforms = TRANSFORMS.map(|name| (name, name));
     let size = 1..=i32::MAX;
     let signed = i32::MIN..=i32::MAX;
+    let length = if preview { 2..=i32::MAX } else { size.clone() };
+    let name = fields.field("name");
+    let name = if preview { name } else { name.required() };
     OcrZone {
-        name: fields
-            .field("name")
-            .required()
-            .text(128)
-            .unwrap_or_default(),
+        name: name.text(128).unwrap_or_default(),
         target: fields
             .field("target")
             .word(&targets)
@@ -161,25 +160,17 @@ fn zone(fields: &mut Fields<'_>) -> OcrZone {
             .field("page")
             .or_null(|field| field.number_in(signed.clone()))
             .flatten(),
-        x: fields
-            .field("x")
-            .required()
-            .number_in(0..=i32::MAX)
-            .unwrap_or_default(),
-        y: fields
-            .field("y")
-            .required()
-            .number_in(0..=i32::MAX)
-            .unwrap_or_default(),
+        x: coordinate(fields, "x", preview),
+        y: coordinate(fields, "y", preview),
         width: fields
             .field("width")
             .required()
-            .number_in(size.clone())
+            .number_in(length.clone())
             .unwrap_or_default(),
         height: fields
             .field("height")
             .required()
-            .number_in(size.clone())
+            .number_in(length)
             .unwrap_or_default(),
         source_width: fields
             .field("zone_source_width")
@@ -209,4 +200,10 @@ fn zone(fields: &mut Fields<'_>) -> OcrZone {
         position: fields.field("order").number_in(signed).unwrap_or_default(),
         ..OcrZone::default()
     }
+}
+
+fn coordinate(fields: &mut Fields<'_>, name: &'static str, preview: bool) -> i32 {
+    let field = fields.field(name);
+    let field = if preview { field } else { field.required() };
+    field.number_in(0..=i32::MAX).unwrap_or_default()
 }

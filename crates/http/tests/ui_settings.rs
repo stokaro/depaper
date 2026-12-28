@@ -76,6 +76,7 @@ async fn the_values_of_the_server_win() {
             "version": "1",
             "depaper_version": "2",
             "workflow_parts": { "triggers": [5], "actions": [4] },
+            "zone_ocr": false,
             "trash_delay": 1,
             "trash_cleanup_enabled": false,
             "time_zone": "Europe/Berlin",
@@ -98,6 +99,7 @@ async fn the_values_of_the_server_win() {
         "email_enabled": false,
         "public_address": null,
         "workflow_parts": { "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 6] },
+        "zone_ocr": true,
         "remote_ocr": { "configured": false, "mode": "always" },
         "ai_enabled": false,
     });

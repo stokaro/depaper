@@ -476,7 +476,7 @@ async fn add_tags(change: &mut Change<'_>, document: i64, wanted: &[i64]) -> Res
             ..Default::default()
         };
         let (input, sharing) = ((&input, &Linked::default()), SharingInput::default());
-        match change_document(change, document, None, input, &sharing).await {
+        match change_document(change, document, None, input, &sharing, None).await {
             // A tag is gone since the last line. Nothing is written yet.
             Err(Error::Invalid(_)) => {}
             result => return result,

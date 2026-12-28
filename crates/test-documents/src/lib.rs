@@ -46,6 +46,33 @@ use crate::text::Language::{
 pub use crate::sheet::Word;
 pub use crate::text::Language;
 
+/// A scanner label with four empty modules on each side.
+pub fn barcode_label() -> Vec<u8> {
+    use qrcode::{Color, EcLevel, QrCode};
+
+    let code = QrCode::with_error_correction_level("Marlowe 40713", EcLevel::M).unwrap();
+    let side = (code.width() + 8) * 8;
+    let mut pixels = vec![255; side * side];
+    for (offset, pixel) in pixels.iter_mut().enumerate() {
+        let x = offset % side / 8;
+        let y = offset / side / 8;
+        let inside = 4..code.width() + 4;
+        if inside.contains(&x) && inside.contains(&y) && code[(x - 4, y - 4)] == Color::Dark {
+            *pixel = 0;
+        }
+    }
+    let width = u32::try_from(side).unwrap();
+    png(
+        &Picture {
+            width,
+            height: width,
+            dpi: 300,
+            pixels,
+        },
+        true,
+    )
+}
+
 /// A file with the facts that a test can compare.
 #[derive(Clone, Debug, Serialize)]
 pub struct Document {

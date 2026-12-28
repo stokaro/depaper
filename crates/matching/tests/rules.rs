@@ -47,6 +47,21 @@ fn is_yes(answer: &Answer) -> bool {
 }
 
 #[test]
+fn a_zone_expression_covers_every_character_even_with_alternatives() {
+    let check = runner(Limit::new(Duration::from_secs(2)));
+    assert!(check.fits(r"\d+", "48213"));
+    assert!(!check.fits(r"\d+", "Invoice number 48213"));
+    assert!(check.fits("a|ab", "ab"));
+    assert!(!check.fits("a|b", "ab"));
+    assert!(check.fits("(?i)paid", "Paid"));
+    assert!(!check.fits("paid", "Paid"));
+    assert!(!check.fits("(?m)^paid$", "paid\nunpaid"));
+    assert!(!check.fits("[", "anything"));
+    let stopped = runner(Limit::new(Duration::ZERO));
+    assert!(!stopped.fits(".*", "anything"));
+}
+
+#[test]
 fn rules_find_their_documents() {
     let cases = [
         (1, "alpha beta", true, true),

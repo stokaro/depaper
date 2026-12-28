@@ -11,6 +11,7 @@ mod label;
 mod logs;
 pub(crate) mod mail_accounts;
 mod mail_rules;
+mod ocr_preview;
 mod ocr_templates;
 mod processed_mails;
 mod profile;
@@ -52,6 +53,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .chain(profile::endpoints())
         .chain(configuration::endpoints())
         .chain(mail_accounts::endpoints())
+        .chain(ocr_preview::endpoints())
         .chain(processed_mails::endpoints())
         .chain(upload::endpoints())
         .chain(share_links::endpoints())

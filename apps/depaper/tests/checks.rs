@@ -31,7 +31,7 @@ fn output(command: &mut Command) -> (Option<i32>, String) {
 fn programs(place: &Path) -> PathBuf {
     let folder = place.join("programs");
     fs::create_dir(&folder).unwrap();
-    for name in ["file", "qpdf", "tesseract", "pdfium"] {
+    for name in ["file", "qpdf", "tesseract", "ZXingReader", "pdfium"] {
         let program = folder.join(name);
         let list = "#!/bin/sh\necho 'List of available languages (2):'\necho deu\necho eng\n";
         fs::write(&program, list).unwrap();
@@ -257,6 +257,7 @@ async fn a_missing_program_is_a_warning() {
         &log,
         &[
             "WARN depaper: tesseract is not installed",
+            "WARN depaper: ZXingReader is not installed",
             "WARN depaper: qpdf is not installed",
             "WARN depaper: file is not installed",
             "WARN depaper: /does/not/exist/pdfium.so is not installed",

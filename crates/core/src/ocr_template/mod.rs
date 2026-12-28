@@ -1,6 +1,11 @@
 //! What a form looks like and which parts of it hold values. Storing the form
 //! does not run OCR.
 mod checks;
+pub(crate) mod choose;
+mod preview;
+mod reading;
+mod run;
+mod scan;
 mod zones;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
@@ -14,6 +19,10 @@ use crate::{
     Problems, Reading, now,
 };
 
+pub(crate) use choose::check_choice;
+pub use preview::{OcrPage, OcrSample};
+pub use reading::Recognized as OcrValues;
+pub(crate) use run::ReadZones;
 pub use zones::OcrZone;
 pub(crate) use zones::forget_field;
 

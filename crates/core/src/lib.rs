@@ -116,7 +116,7 @@ pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Offsets, Opened, Order, Page, Reading,
     Selection, TextMatch, Written,
 };
-pub use ocr_template::{OcrTemplate, OcrTemplateInput, OcrZone};
+pub use ocr_template::{OcrPage, OcrSample, OcrTemplate, OcrTemplateInput, OcrValues, OcrZone};
 pub use pages::{
     FilePassword, Merge, PageChoice, PageEdit, PageOutput, PageRequest, SourceMode, VersionMerge,
 };

@@ -33,6 +33,7 @@ On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more.
 | Own scripts | `/custom-cont-init.d`, with the names `bash`, `sh`, `curl` and `gosu`, see [own scripts](#own-scripts) |
 | Fonts | Liberation and Droid Sans Fallback for PDF files that do not contain their fonts, and for office files. Carlito and Caladea take the place of Calibri and Cambria in [office files](imports.md#office-files). PDF files, scans and texts do not use them. A logo in the format SVG can, as it can use every font here. |
 | Text recognition | Tesseract with English, German, French, Italian and Spanish, and more with `PAPERLESS_OCR_LANGUAGES` |
+| Barcodes in OCR zones | ZXingReader 2.3.0. Outside the image, the Debian 13 package is `zxing-cpp-tools`. |
 
 ## What is missing
 

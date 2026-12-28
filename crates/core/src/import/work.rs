@@ -1,5 +1,7 @@
 //! The work of one import, from the file to the document.
 
+mod forms;
+
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs::File;
@@ -364,11 +366,14 @@ impl Imports {
             notes: FileNotes::default(),
             text,
         };
+        let mut supplied = forms::Supplied::default();
         let mut new = match target {
             ImportTarget::Document(values) => New::Document(Box::new(NewDocument {
                 id: 0,
                 title: {
                     let given = self.first_title(task, &name, &started, &values).await?;
+                    supplied.title = given.as_deref().is_some_and(|s| !s.is_empty());
+                    supplied.date = values.created.is_some();
                     title(given.as_deref(), &name)
                 },
                 created: date.unwrap_or_else(|| dates::day_of(file_time, zone)),
@@ -397,6 +402,10 @@ impl Imports {
         if let New::Document(new) = &mut new {
             self.add_fitting(task, &name, new, stop).await?;
         }
+        let mut forms = self.forms(task, &new, supplied, &contents, stop).await;
+        if stop.is_stopped() {
+            return Err(End::Stopped);
+        }
         // Two versions at once would plan the same number. The second one would find
         // the name taken, and could still get the number: `Main_v5_01`.
         let turn = match &new {
@@ -414,6 +423,9 @@ impl Imports {
             let id = self.free_number(task, &name, &contents).await?;
             if let (Some(before), New::Document(new)) = (&before, &mut new) {
                 new.go_back_to(before);
+                if let Some(forms) = &forms {
+                    forms.fill(new);
+                }
                 if let Some(part) = pages::part_of(task) {
                     new.archive_serial_number = self.number_for(task, &name, part).await?;
                 }
@@ -431,7 +443,7 @@ impl Imports {
                 list.push(missing_workflows(new.unanswered));
                 outcome = outcome.with("missing", list);
             }
-            let committed = self.commit(task, &new, &outcome, &file, &lost, traces);
+            let committed = self.commit(task, (&new, &mut forms), &outcome, &file, &lost, traces);
             if committed.await? {
                 break outcome;
             }
@@ -1358,7 +1370,7 @@ impl Imports {
     async fn commit(
         &self,
         task: &Running,
-        new: &New,
+        (new, forms): (&New, &mut Option<forms::Forms>),
         outcome: &Outcome,
         file: &Opened,
         lost: &[i64],
@@ -1369,7 +1381,14 @@ impl Imports {
         let mut lost = lost.to_vec();
         let committed = loop {
             let committed = self.persist(task, &name, || async {
-                let answer = self.try_to_commit(task, new, outcome, file, &lost, &is_unclear);
+                let answer = self.try_to_commit(
+                    task,
+                    (new, forms.as_ref()),
+                    outcome,
+                    file,
+                    &lost,
+                    &is_unclear,
+                );
                 match answer.await {
                     // This is an end, and not a failure of the database.
                     Err(Refused::Database(error)) => Err(error),
@@ -1399,12 +1418,30 @@ impl Imports {
                 Ok(true)
             }
             Err(Refused::OtherNames) => Ok(false),
+            Err(Refused::WithoutForms(error)) => {
+                tracing::warn!(
+                    task = task.id,
+                    "retrying the import without form values: {}",
+                    reasons(&error)
+                );
+                *forms = None;
+                Ok(false)
+            }
             Err(Refused::Lost) => {
                 // The transaction saw the record, so nothing is unclear now.
                 traces.is_commit_unclear = false;
                 Err(End::Stopped)
             }
-            Err(Refused::Number(number, problem)) => Err(number_refused(&name, number, problem)),
+            Err(Refused::Number(number, problem)) => {
+                if let Some(forms) = forms
+                    && forms.skip_number(number)
+                {
+                    // The title, file names and workflow results can depend
+                    // on the number, so compute them again without it.
+                    return Ok(false);
+                }
+                Err(number_refused(&name, number, problem))
+            }
             Err(Refused::Version) => Err(no_version(&name)),
             Err(Refused::Owner) => Err(End::Again(
                 "the user who gets the new document from a workflow was just deleted",
@@ -1417,7 +1454,7 @@ impl Imports {
     async fn try_to_commit(
         &self,
         task: &Running,
-        new: &New,
+        (new, forms): (&New, Option<&forms::Forms>),
         outcome: &Outcome,
         file: &Opened,
         lost: &[i64],
@@ -1485,7 +1522,13 @@ impl Imports {
                 let owner = new.owner.or(owner);
                 let actor = Actor::system();
                 let mut change = archive.change(&mut transaction, &actor);
-                if let Err(problem) = create_document(&mut change, new, owner, &reader).await? {
+                let creation = create_document(&mut change, new, owner, &reader).await;
+                let result = if forms.is_some() {
+                    creation.map_err(Refused::WithoutForms)?
+                } else {
+                    creation?
+                };
+                if let Err(problem) = result {
                     let number = new.archive_serial_number.unwrap_or_default();
                     return Err(Refused::Number(number, problem));
                 }
@@ -1501,9 +1544,32 @@ impl Imports {
                     Err(Error::NotFound | Error::Forbidden(_)) => return Err(Refused::Version),
                     Err(error) => return Err(error.into()),
                 }
+                if let Some(forms) = forms {
+                    let system = Actor::system();
+                    let mut change = archive.change(&mut transaction, &system);
+                    forms
+                        .on_version(&mut change, new.document_id)
+                        .await
+                        .map_err(Refused::WithoutForms)?;
+                }
                 new.id
             }
         };
+        if let New::Document(doc) = new
+            && doc
+                .runs
+                .iter()
+                .any(|(_, event)| *event == crate::workflow::run::Event::DocumentAdded)
+        {
+            let audience = super::workflows::audience(doc.owner.or(owner), &doc.grants);
+            progress::tell_these(&mut transaction, task, Some(&audience)).await?;
+        }
+        if let Some(forms) = forms {
+            forms
+                .check(&mut transaction, owner)
+                .await
+                .map_err(Refused::WithoutForms)?;
+        }
         match &file.place {
             Place::Area(_) => {
                 let note = Note {
@@ -2165,6 +2231,8 @@ enum Refused {
     /// The files need other names: another version has the number that is in
     /// them, or the archive serial number in them is not the right one now.
     OtherNames,
+    /// Discard this transaction and run the workflows again without OCR.
+    WithoutForms(Error),
     Database(Error),
 }
 

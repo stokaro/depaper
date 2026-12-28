@@ -338,7 +338,7 @@ async fn the_status_knows_the_queue_and_the_index_and_names_missing_programs() {
     let programs: Vec<_> = programs
         .map(|program| program["name"].as_str().unwrap())
         .collect();
-    for name in ["file", "qpdf", "tesseract"] {
+    for name in ["file", "qpdf", "tesseract", "ZXingReader"] {
         assert!(programs.contains(&name), "{programs:?}");
     }
     let folders = own["folders"].as_array().unwrap();

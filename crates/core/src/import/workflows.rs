@@ -181,7 +181,9 @@ impl Imports {
         let runs = tell_log(&outcome, event, &format!("the new document {id}"));
         new.runs.extend(runs);
         self.0.archive.left_out().report(outcome.left_out);
-        self.tell_people(task, name, new.owner, &new.grants).await
+        // A retry can discard the result of these workflows. Only the
+        // transaction that creates the document may change its audience.
+        Ok(())
     }
 
     /// The workflows that never run, because Depaper cannot search for the expression of one of
@@ -265,11 +267,7 @@ impl Imports {
         let of_task = self.persist(task, name, || async {
             Ok(progress::owner(&mut database.connection().await?, task).await?)
         });
-        let audience = Audience {
-            owner: owner.or(of_task.await?),
-            users: [&grants.view.users[..], &grants.change.users].concat(),
-            groups: [&grants.view.groups[..], &grants.change.groups].concat(),
-        };
+        let audience = audience(owner.or(of_task.await?), grants);
         self.tell_these(task, name, Some(&audience)).await
     }
 
@@ -286,6 +284,14 @@ impl Imports {
             Ok(transaction.commit().await?)
         });
         told.await
+    }
+}
+
+pub(super) fn audience(owner: Option<i64>, grants: &Grants) -> Audience {
+    Audience {
+        owner,
+        users: [&grants.view.users[..], &grants.change.users].concat(),
+        groups: [&grants.view.groups[..], &grants.change.groups].concat(),
     }
 }
 

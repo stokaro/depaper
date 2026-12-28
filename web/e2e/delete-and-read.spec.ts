@@ -59,12 +59,140 @@ async function selectAll(page: Page, ids: readonly number[]): Promise<void> {
   await expect(documentCount(page)).toHaveText(new RegExp(`^\\W*${ids.length}\\W.*selected$`));
 }
 
-async function choose(page: Page, name: 'Delete …' | 'Read again …' | 'Run a workflow …'): Promise<void> {
+async function choose(
+  page: Page,
+  name: 'Delete …' | 'Read again …' | 'Run a workflow …' | 'Read form fields …',
+): Promise<void> {
   await bar(page).getByRole('button', { name: 'Actions', exact: true }).click();
   await inMenu(page, name).click();
 }
 
 test.beforeEach(({ page }) => ownArchive(page));
+
+test.describe('reading form zones', () => {
+  const name = 'Read form fields …';
+  const ask = (page: Page) => page.getByRole('alertdialog', { name: /^Read form fields/ });
+  const form = { id: 7, name: 'Boiler service', enabled: false, zones: [] };
+  const enable = async (page: Page, templates = [form], capable = true) => {
+    await asUser(page, { ofServer: capable ? { zone_ocr: true } : {} });
+    await page.route('**/api/ocr_templates/?**', (route) =>
+      route.fulfill({ json: { count: templates.length, results: templates, next: null } }),
+    );
+    await page.route('**/api/ocr_templates/7/', (route) => route.fulfill({ json: form }));
+    const sent: { path: string; body: unknown }[] = [];
+    await page.route(/\/documents\/(?:run_zone_ocr|\d+\/run-zone-ocr)\//, (route) => {
+      const request = route.request();
+      sent.push({ path: request.url().split('/api/')[1] ?? '', body: request.postDataJSON() });
+      return route.fulfill({
+        json: request.url().includes('run_zone_ocr')
+          ? { task_id: 'form-test', result: 'OK' }
+          : { result: 'skipped', reason: 'no_template' },
+      });
+    });
+    return sent;
+  };
+
+  test('sends matching forms for the filtered list with one exclusion', async ({ page }) => {
+    const sent = await enable(page);
+    await selectAll(page, sixty);
+    const kept = (await shownDocuments(page))[0] ?? 0;
+    await page.locator(`[data-document="${kept}"]`).click(free);
+    await choose(page, name);
+    await expect(ask(page)).toContainText('59');
+    await press(ask(page), 'Read fields');
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]?.path).toBe('documents/run_zone_ocr/');
+    expect(sent[0]?.body).toMatchObject({ from_webui: true });
+    const body = sent[0]?.body as { documents: number[] };
+    expect(body.documents.toSorted((a, b) => a - b)).toEqual(sixty.filter((id) => id !== kept));
+    expect(body).not.toHaveProperty('template');
+  });
+
+  test('uses the chosen template even if it is disabled', async ({ page }) => {
+    const sent = await enable(page, [form, { ...form, id: 8 }]);
+    await select(page, three);
+    await choose(page, name);
+    const choice = ask(page).getByRole('combobox', { name: 'Template' });
+    await choice.fill('Boiler');
+    await expect(page.getByRole('option', { name: /Boiler service.*#8/ })).toBeVisible();
+    await page.getByRole('option', { name: /Boiler service.*#7/ }).click();
+    await expect(ask(page)).toContainText('disabled');
+    await press(ask(page), 'Read fields');
+    await expect.poll(() => sent[0]?.body).toMatchObject({ template: 7, from_webui: true });
+  });
+
+  test('stops on a permission change before starting a chosen template', async ({
+    page,
+    expectedMessages,
+  }) => {
+    expectedMessages.push(/403/);
+    const sent = await enable(page);
+    await select(page, three);
+    await choose(page, name);
+    await ask(page).getByRole('combobox', { name: 'Template' }).fill('Boiler');
+    await page.getByRole('option', { name: 'Boiler service' }).click();
+    await page.route('**/api/ocr_templates/7/', (route) =>
+      route.fulfill({ status: 403, json: { detail: 'Access changed' } }),
+    );
+    await page.route('**/api/ocr_templates/?**', (route) =>
+      route.fulfill({ json: { count: 0, results: [], next: null } }),
+    );
+    await press(ask(page), 'Read fields');
+    await expect(ask(page).getByRole('alert')).toBeVisible();
+    await expect(ask(page).getByRole('button', { name: 'Read fields' })).toBeDisabled();
+    await press(ask(page), 'Cancel');
+    await bar(page).getByRole('button', { name: 'Actions', exact: true }).click();
+    await expect(inMenu(page, 'Read again …')).toBeVisible();
+    await expect(inMenu(page, name)).toHaveCount(0);
+    expect(sent).toEqual([]);
+  });
+
+  for (const old of [true, false]) {
+    test(`hides the action ${old ? 'on an older server' : 'without visible templates'}`, async ({ page }) => {
+      await enable(page, old ? [form] : [], !old);
+      await select(page, three);
+      await bar(page).getByRole('button', { name: 'Actions', exact: true }).click();
+      await expect(inMenu(page, 'Read again …')).toBeVisible();
+      await expect(inMenu(page, name)).toHaveCount(0);
+    });
+  }
+
+  test('keeps unsaved entries on cancellation and reads a chosen older version', async ({ page }) => {
+    const sent = await enable(page);
+    await page.route(`**/api/documents/${first}/?**`, async (route) => {
+      const doc = await (await route.fetch()).json();
+      const original = doc.versions[0];
+      doc.versions = [
+        { ...original, id: 901, is_root: false, version_label: 'Report', version_index: 1 },
+        { ...original, id: first, version_label: 'Report', is_root: true },
+      ];
+      await route.fulfill({ json: doc });
+    });
+    await page.goto(`documents/${first}/details`);
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Unsaved words');
+    const open = async () => {
+      await page.getByRole('button', { name: 'Actions', exact: true }).click();
+      await inMenu(page, name).click();
+    };
+    await open();
+    const warning = page.getByRole('alertdialog', { name: 'Use the saved document?' });
+    await press(warning, 'Cancel');
+    await expect(title).toHaveValue('Unsaved words');
+    expect(sent).toEqual([]);
+    await open();
+    await press(warning, 'Continue');
+    await ask(page).getByRole('combobox', { name: 'File version' }).fill('Report');
+    await expect(page.getByRole('option', { name: /Report.*#901/ })).toBeVisible();
+    await page.getByRole('option', { name: /Report.*#101/ }).click();
+    await press(ask(page), 'Read fields');
+    await expect
+      .poll(() => sent)
+      .toEqual([{ path: `documents/${first}/run-zone-ocr/?version=${first}`, body: { from_webui: true } }]);
+    await expect(page.getByText('No template matched this document.')).toBeVisible();
+    await expect(title).toHaveValue('Unsaved words');
+  });
+});
 
 test.describe('running a workflow', () => {
   const name = 'Run a workflow …';

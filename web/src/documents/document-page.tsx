@@ -61,7 +61,7 @@ import { PrintButton } from '../viewer/print.tsx';
 import { addressOfList } from '../views/address.ts';
 import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
-import { useManualWorkflows } from './bulk/manual.ts';
+import { useFormChoices, useManualWorkflows } from './bulk/manual.ts';
 import type { ReadOneProps } from './bulk/read-one.tsx';
 import { useListAddress } from './display.ts';
 import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveMessages } from './document-form.tsx';
@@ -419,7 +419,14 @@ function DocumentView({
           onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
         />
         {!isGone && may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
-        {!isGone && <MoreMenu document={document} mayChange={mayChange} />}
+        {!isGone && (
+          <MoreMenu
+            document={document}
+            mayChange={mayChange}
+            hasDraft={form.isChanged || notes.hasDraft}
+            isSaving={form.isSaving}
+          />
+        )}
         {!isGone && (
           <DeleteButton
             document={document}
@@ -567,15 +574,27 @@ function DownloadMenu({ document }: { document: Document }) {
 
 const loadMail = async () => (await import('./mail-dialog.tsx')).MailDialog;
 const loadRunOne = async () => (await import('./bulk/run-workflow.tsx')).RunOne;
+const loadForm = async () => (await import('./bulk/run-zones.tsx')).ReadForm;
 const loadReadOne = async () => (await import('./bulk/read-one.tsx')).ReadOne;
 
 /** What nobody needs often. */
-function MoreMenu({ document, mayChange }: { document: Document; mayChange: boolean }) {
+function MoreMenu({
+  document,
+  mayChange,
+  hasDraft,
+  isSaving,
+}: {
+  document: Document;
+  mayChange: boolean;
+  hasDraft: boolean;
+  isSaving: boolean;
+}) {
   const { text } = useLanguage();
   const mayMail = canMail(useMyself());
   const actions = useRef<HTMLButtonElement>(null);
   const workflows = useManualWorkflows();
-  const [asks, setAsks] = useState<'mail' | 'read' | 'workflow'>();
+  const forms = useFormChoices();
+  const [asks, setAsks] = useState<'mail' | 'read' | 'workflow' | 'zones'>();
   const close = () => setAsks(undefined);
   // An open dialog stays when a right goes away, so that the user can read what the server says.
   if (!mayChange && !mayMail && !asks) return null;
@@ -584,16 +603,31 @@ function MoreMenu({ document, mayChange }: { document: Document; mayChange: bool
       <MenuOf
         aria-label={text('bulk-more')}
         button={<IconButton ref={actions} label={text('bulk-more')} icon={<MoreIcon />} />}
-        onAction={(id) => setAsks(id === 'workflow' || id === 'mail' ? id : 'read')}
+        onAction={(id) => setAsks(id === 'workflow' || id === 'mail' || id === 'zones' ? id : 'read')}
       >
         {mayMail && <Action id="mail">{text('send-by-mail')}</Action>}
         {mayChange && <Action id="read">{text('read-again')}</Action>}
+        {mayChange && forms.length > 0 && (
+          <Action id="zones" isDisabled={isSaving}>
+            {text('zones-run')}
+          </Action>
+        )}
         {mayChange && workflows.length > 0 && (
           <Action id="workflow" isDisabled={!document.user_access?.share}>
             {text('run-workflow')}
           </Action>
         )}
       </MenuOf>
+      {asks === 'zones' && (
+        <LaterDialog
+          load={loadForm}
+          document={document}
+          choices={mayChange ? forms : []}
+          hasDraft={hasDraft}
+          isOpen
+          onClose={close}
+        />
+      )}
       {asks === 'workflow' && (
         <LaterDialog load={loadRunOne} document={document} choices={workflows} isOpen onClose={close} />
       )}

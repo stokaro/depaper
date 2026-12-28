@@ -615,6 +615,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         assert_eq!(settings.remove("trash_cleanup_enabled").unwrap(), true);
         assert_eq!(settings.remove("time_zone").unwrap(), "UTC");
         assert_eq!(settings.remove("public_address").unwrap(), Value::Null);
+        assert_eq!(settings.remove("zone_ocr").unwrap(), true);
         assert_eq!(
             settings.remove("workflow_parts").unwrap(),
             json!({ "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 6] })

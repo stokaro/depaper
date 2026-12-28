@@ -14,6 +14,145 @@ const RIGHTS: [&str; 5] = [
     "view_document",
 ];
 
+const MANY: &str = "/api/documents/run_zone_ocr/";
+
+#[tokio::test]
+async fn read_zones_only_for_documents_the_caller_can_edit_and_templates_they_can_see() {
+    let server = Server::new(TestDatabase::create(System::Sqlite).await).await;
+    let edit = ["view_document", "change_document", "view_ocrtemplate"];
+    let anna = server.user("anna", &edit).await;
+    let ben = server.user("ben", &RIGHTS).await;
+    let admin = server.superuser("admin").await;
+    let db = &server.test.database;
+    let id = common::NewDocument {
+        owner: Some(anna.id),
+        ..Default::default()
+    }
+    .insert(db)
+    .await;
+    let other = common::NewDocument {
+        owner: Some(ben.id),
+        ..Default::default()
+    }
+    .insert(db)
+    .await;
+    let one = |id| format!("/api/documents/{id}/run-zone-ocr/");
+    let skipped = json!({"result":"skipped","reason":"no_template"});
+    assert_eq!(anna.send("POST", &one(id), json!({})).await.ok(), &skipped);
+    assert_eq!(anna.send("POST", &one(other), json!({})).await.status, 404);
+    assert_eq!(ben.send("POST", &one(other), json!({})).await.status, 403);
+    anna.send("POST", MANY, json!({"documents":[4711]}))
+        .await
+        .wrong(&["documents"]);
+    let wrong = format!("{}?version={other}", one(id));
+    assert_eq!(anna.send("POST", &wrong, json!({})).await.status, 404);
+    let shared = admin
+        .send(
+            "PATCH",
+            &format!("/api/documents/{other}/"),
+            json!({"set_permissions":grants(&[anna.id],&[])}),
+        )
+        .await;
+    shared.ok();
+    assert_eq!(anna.send("POST", &one(other), json!({})).await.status, 403);
+    assert_eq!(
+        anna.send("POST", MANY, json!({"documents":[id,other]}))
+            .await
+            .status,
+        403
+    );
+    let mut definition = form();
+    definition["enabled"] = false.into();
+    let template = ben.create(LIST, definition).await;
+    let chosen = json!({"template":template["id"]});
+    let batch = json!({"documents":[id],"template":template["id"], "from_webui":true});
+    for (url, body) in [(one(id), chosen.clone()), (MANY.to_owned(), batch.clone())] {
+        anna.send("POST", &url, body).await.wrong(&["template"]);
+    }
+    let share = json!({"set_permissions":grants(&[anna.id],&[])});
+    ben.send("PATCH", &path(&template), share).await.ok();
+    assert_eq!(anna.send("POST", &one(id), json!({})).await.ok(), &skipped);
+    for (url, body) in [(one(id), chosen), (MANY.to_owned(), batch)] {
+        let task = anna.send("POST", &url, body).await;
+        assert_eq!(task.ok()["result"], "OK");
+        assert!(task.json["task_id"].is_string());
+    }
+}
+
+const TRY: &str = "/api/ocr_templates/test-zone/";
+
+#[tokio::test]
+async fn a_preview_needs_both_rights_and_hides_other_peoples_documents() {
+    let server = Server::new(TestDatabase::create(System::Sqlite).await).await;
+    let anna = server.user("anna", &RIGHTS).await;
+    let ben = server.user("ben", &RIGHTS).await;
+    let id = common::NewDocument {
+        owner: Some(anna.id),
+        ..common::NewDocument::titled("Letter")
+    }
+    .insert(&server.test.database)
+    .await;
+    let page = |id| format!("{LIST}document-page-image/{id}/1/");
+    let input = |id: i64| json!({"document":id, "zone":{"width":2,"height":3}});
+    for (name, right) in [("cam", "view_document"), ("dan", "view_ocrtemplate")] {
+        let user = server.user(name, &[right]).await;
+        assert_eq!(user.get(&page(id)).await.status, 403);
+        assert_eq!(user.send("POST", TRY, input(id)).await.status, 403);
+    }
+    let hidden = ben.get(&page(id)).await;
+    let unknown = ben.get(&page(4711)).await;
+    assert_eq!(hidden.status, 404);
+    assert_eq!(unknown.status, 404);
+    assert_eq!(hidden.json, unknown.json);
+    let hidden = ben.send("POST", TRY, input(id)).await;
+    let unknown = ben.send("POST", TRY, input(4711)).await;
+    hidden.wrong(&["document"]);
+    unknown.wrong(&["document"]);
+    assert_eq!(hidden.json, unknown.json);
+    let test = async |url: String| anna.send("POST", &url, input(id)).await;
+    for version in ["4711", "invalid"] {
+        assert_eq!(test(format!("{TRY}?version={version}")).await.status, 404);
+    }
+    assert_eq!(
+        anna.get(&format!("{LIST}document-page-image/{id}/0/"))
+            .await
+            .status,
+        404
+    );
+}
+
+#[tokio::test]
+async fn a_test_needs_a_document_and_a_rectangle_without_a_name_or_a_target() {
+    let server = Server::new(TestDatabase::create(System::Sqlite).await).await;
+    let anna = server.user("anna", &RIGHTS).await;
+    for extra in [
+        json!({"page": 0}),
+        json!({"page": -2}),
+        json!({"date_format":"invalid"}),
+        json!({"validation_regex":"["}),
+    ] {
+        let mut zone = json!({"width":2, "height":2});
+        zone.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        anna.send("POST", TRY, json!({"document":4711, "zone":zone}))
+            .await
+            .wrong(&["zone"]);
+    }
+    anna.send("POST", TRY, json!({}))
+        .await
+        .wrong(&["document", "zone"]);
+    for zone in [
+        json!({}),
+        json!({"width":1,"height":2}),
+        json!({"width":2,"height":1}),
+    ] {
+        anna.send("POST", TRY, json!({"document":4711, "zone":zone}))
+            .await
+            .wrong(&["zone"]);
+    }
+}
+
 fn form() -> Value {
     json!({"name":"Bank","source_width":100,"source_height":80,"zones":[rectangle()]})
 }

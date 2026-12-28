@@ -242,7 +242,7 @@ Before [#439](https://github.com/stokaro/depaper/issues/439), Depaper had its ow
 | Image to PDF without OCR | img2pdf | **replaced** by own code |
 | PDF objects and metadata | pikepdf | **replaced** by own code |
 | HEIC pictures | pillow-heif with libheif | **replaced** by the crate `craft-heif` of ArtCraft with the decoder `heic-rs`, linked. Both are written in Rust and contain no libheif. See [office-files.md](office-files.md#heic-pictures) for the reasons. |
-| Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
+| Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. A zone takes the first result. Splitting a stack at barcodes belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
 | Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. Chinese, Japanese and Korean signs come from the files of Droid Sans Fallback. The files of the font are also there for PDFs without their fonts. |
 | Text and metadata of office files | separate service | **replaced** by `depaper-office` with Uturis and ArtCraft (#116), see [office-files.md](office-files.md) |
@@ -496,7 +496,7 @@ This is a technical summary and not legal advice.
 | `resvg`, `usvg`, `tiny-skia` | 0.51.0, 0.51.0, 0.12.0 | MIT or Apache-2.0, `tiny-skia` BSD-3-Clause | linked through Uturis, draw a logo in the format SVG. They need `arrayref` under the BSD-2-Clause license. |
 | Droid Sans Fallback | 8.1.0r7 | Apache-2.0 | two files from the Debian package `fonts-droid-fallback`, 7.5 MB, for PDFs without their fonts |
 | `file` | 5.48 | BSD-2-Clause style | program, own build |
-| ZXing-C++ | not chosen yet | Apache-2.0 | later, with #193 |
+| ZXing-C++ | 2.3.0 | Apache-2.0 | `ZXingReader` with its bundled libzueci (BSD-3-Clause) and the image headers of stb (MIT). Only the reader is built. |
 
 Whoever publishes the image must:
 

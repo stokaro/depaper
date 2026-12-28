@@ -131,6 +131,7 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "email_enabled": own.mail.is_configured(),
         // Workflows can have more, and a client has to say that it does not run.
         "workflow_parts": { "triggers": RUNNING_PARTS.triggers, "actions": RUNNING_PARTS.actions },
+        "zone_ocr": true,
         // For the addresses that users give to others. The one in the browser of a
         // user can be good only at home.
         "public_address": public_address(&own.proxy),

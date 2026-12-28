@@ -63,6 +63,7 @@ These notes group the decisions in the [API comparison](../comparison/difference
 - Set a port from 1 to 65535. Treat the response from a mail connection test as plain text. When deleting processed mail records, look for a JSON error on `mail_ids` if the list is invalid. [#119](https://github.com/stokaro/depaper/issues/119) [#120](https://github.com/stokaro/depaper/issues/120) [#124](https://github.com/stokaro/depaper/issues/124)
 - On a mail rule, a PUT without `action_parameter` keeps its value. An existing account can be sent back even if it is no longer selectable. New assignments require visible labels. Keep age and order at or below 32,767. Limit folder names and keywords to 256 characters and choose a supported Apple Mail flag color. [#121](https://github.com/stokaro/depaper/issues/121)
 - Deleting a workflow removes its triggers and actions at the same time. [#127](https://github.com/stokaro/depaper/issues/127)
+- Check `settings.zone_ocr` before offering to read fields from a saved document. Earlier builds could store templates without running them. [#739](https://github.com/stokaro/depaper/issues/739)
 - Check `settings.workflow_parts` in the UI settings response before relying on an imported rule. It lists the triggers and actions the server runs. The editor also shows stored rules that can run only in part. [#168](https://github.com/stokaro/depaper/issues/168)
 
 ## Administration

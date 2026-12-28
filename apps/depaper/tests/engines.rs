@@ -43,6 +43,577 @@ use serde_json::{Value, json};
 
 const PDF: &str = "application/pdf";
 
+#[tokio::test]
+async fn the_form_editor_tests_the_zone_on_the_shown_file_without_changing_it() {
+    use common::{NewDocument, NewFile};
+    use depaper_core::OcrZone;
+
+    let importer = importer().await;
+    let imports = importer.imports();
+    let test = &importer.test;
+    let entry = NewDocument {
+        file: NewFile {
+            mime_type: "image/png".into(),
+            has_archive_file: true,
+            ..Default::default()
+        },
+        ..NewDocument::titled("Keep this title")
+    };
+    let id = entry.insert(&test.database).await;
+    let write = |folder, suffix: &str, data: &[u8]| {
+        let path = imports
+            .media()
+            .folder(folder)
+            .join(format!("{id:07}.{suffix}"));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, data).unwrap();
+        path
+    };
+    let png = depaper_test_documents::barcode_label();
+    let pdf = sample("producer-cairo.pdf");
+    let first = write(Folder::Originals, "png", &png);
+    let shown = write(Folder::ArchiveFiles, "pdf", &pdf);
+    let actor = &test.system;
+    let page = imports.ocr_page(actor, id, None, 1).await.unwrap();
+    assert_eq!(page.media_type, "image/jpeg");
+    let zone = OcrZone {
+        width: 1150,
+        height: 124,
+        y: 83,
+        source_width: Some(1240),
+        source_height: Some(1754),
+        transform: "uppercase".into(),
+        ocr_language: "eng".into(),
+        validation_regex: "OTHER".into(),
+        ..OcrZone::default()
+    };
+    let read = async |zone| imports.test_ocr_zone(actor, id, None, zone).await.unwrap();
+    let result = read(zone.clone()).await;
+    assert_eq!(
+        result.raw_text.as_deref(),
+        Some("Marlowe Street Boiler Service")
+    );
+    assert_eq!(
+        result.value.as_deref(),
+        Some("MARLOWE STREET BOILER SERVICE")
+    );
+    assert_eq!(result.regex_match, Some(false));
+    let missing = read(OcrZone {
+        page: Some(9),
+        ..zone
+    })
+    .await;
+    assert!(missing.raw_text.is_none() && missing.value.is_none() && missing.regex_match.is_none());
+    assert_eq!(importer.document(actor, id).await.title, entry.title);
+    assert_eq!(fs::read(first).unwrap(), png);
+    assert_eq!(fs::read(shown).unwrap(), pdf);
+}
+
+#[tokio::test]
+async fn read_form_values_from_the_archive_when_there_is_one() {
+    use depaper_core::{
+        CustomField, CustomFieldInput, CustomValue, DataType, LabelInput, OcrTemplate,
+        OcrTemplateInput, OcrZone,
+    };
+    use depaper_processing::Stop;
+
+    let importer = importer().await;
+    let imports = importer.imports();
+    let test = &importer.test;
+    let field = test
+        .archive
+        .create::<CustomField>(
+            &test.system,
+            CustomFieldInput {
+                name: Some("Report".into()),
+                data_type: Some(DataType::String),
+                ..Default::default()
+            },
+            Default::default(),
+        )
+        .await
+        .unwrap()
+        .shown()
+        .unwrap()
+        .object;
+    let name = OcrZone {
+        name: "Label".into(),
+        target: "title".into(),
+        x: 0,
+        y: 40,
+        width: 535,
+        height: 57,
+        ocr_language: "eng".into(),
+        transform: "uppercase".into(),
+        validation_regex: "MARLOWE .+ SERVICE".into(),
+        ..Default::default()
+    };
+    let part = OcrZone {
+        name: "Text".into(),
+        target: "custom_field".into(),
+        custom_field_id: Some(field.id),
+        transform: "none".into(),
+        validation_regex: String::new(),
+        ..name.clone()
+    };
+    let absent = OcrZone {
+        name: "Number".into(),
+        target: "asn".into(),
+        page: Some(9),
+        ..name.clone()
+    };
+    let form = test
+        .archive
+        .create::<OcrTemplate>(
+            &test.system,
+            OcrTemplateInput {
+                label: LabelInput {
+                    name: Some("Letter".into()),
+                    ..Default::default()
+                },
+                source_width: Some(595),
+                source_height: Some(842),
+                zones: Some(vec![name, part, absent]),
+                ..Default::default()
+            },
+            Default::default(),
+        )
+        .await
+        .unwrap()
+        .shown()
+        .unwrap()
+        .object;
+    let pdf = importer.file("letter.pdf", &sample("producer-cairo.pdf"));
+    let other = importer.file("letter.txt", b"A different original.");
+    let stop = Stop::new();
+    let values = form
+        .read_zones(&imports, &other, "text/plain", Some(&pdf), &stop)
+        .await
+        .unwrap();
+    assert_eq!(
+        values.title.as_deref(),
+        Some("MARLOWE STREET BOILER SERVICE")
+    );
+    assert_eq!(
+        values.fields.get(&field.id),
+        Some(&CustomValue::Text("Marlowe Street Boiler Service".into()))
+    );
+    assert_eq!(values.serial, None);
+    let from_pdf = form
+        .read_zones(&imports, &pdf, PDF, None, &stop)
+        .await
+        .unwrap();
+    assert_eq!(from_pdf, values);
+    let from_text = form
+        .read_zones(&imports, &other, "text/plain", None, &stop)
+        .await
+        .unwrap();
+    assert_eq!(from_text, Default::default());
+    assert_eq!(fs::read(&other).unwrap(), b"A different original.");
+    assert_eq!(fs::read(&pdf).unwrap(), sample("producer-cairo.pdf"));
+}
+
+async fn boiler_form(importer: &Importer, enabled: bool) -> (i64, i64) {
+    use depaper_core::{
+        CustomField, CustomFieldInput, DataType, LabelInput, MatchAlgorithm, OcrTemplate,
+        OcrTemplateInput, OcrZone,
+    };
+    let test = &importer.test;
+    let field = test
+        .create::<CustomField>(CustomFieldInput {
+            name: Some("Report".into()),
+            data_type: Some(DataType::String),
+            ..Default::default()
+        })
+        .await
+        .object
+        .id;
+    let title = OcrZone {
+        name: "Heading".into(),
+        target: "title".into(),
+        x: 0,
+        y: 40,
+        width: 535,
+        height: 57,
+        ocr_language: "eng".into(),
+        transform: "uppercase".into(),
+        ..Default::default()
+    };
+    let report = OcrZone {
+        name: "Text".into(),
+        target: "custom_field".into(),
+        custom_field_id: Some(field),
+        transform: "none".into(),
+        ..title.clone()
+    };
+    let number = OcrZone {
+        name: "Customer".into(),
+        target: "asn".into(),
+        x: 180,
+        y: 94,
+        width: 34,
+        height: 23,
+        transform: "numeric".into(),
+        ..title.clone()
+    };
+    let form = test
+        .create::<OcrTemplate>(OcrTemplateInput {
+            label: LabelInput {
+                name: Some("Boiler".into()),
+                match_text: Some("Marlowe".into()),
+                match_algorithm: Some(MatchAlgorithm::AnyWord),
+                ..Default::default()
+            },
+            is_enabled: Some(enabled),
+            source_width: Some(595),
+            source_height: Some(842),
+            zones: Some(vec![title, report, number]),
+            ..Default::default()
+        })
+        .await;
+    (form.object.label.id, field)
+}
+
+const HEADING: &str = "MARLOWE STREET BOILER SERVICE";
+
+#[tokio::test]
+async fn form_zones_on_import_fill_only_missing_values() {
+    use depaper_core::{
+        CustomValue, Workflow, WorkflowActionInput, WorkflowInput, WorkflowTriggerInput,
+    };
+    let report = "Marlowe Street Boiler Service";
+    for (given, value) in [
+        (None, None),
+        (Some("My title"), None),
+        (Some(""), None),
+        (None, Some("From the sender")),
+    ] {
+        let importer = importer().await;
+        let (_, field) = boiler_form(&importer, true).await;
+        let tag = importer.test.tag("Recognized", None).await;
+        let mut trigger = WorkflowTriggerInput::default();
+        trigger.kind = Some(2);
+        trigger.is_for_every_file = true;
+        trigger.filter_custom_field_query = Some(Some(json!([field, "exact", report]).to_string()));
+        let mut action = WorkflowActionInput::default();
+        action.kind = Some(1);
+        action.references = vec![("assign_tags", vec![tag])];
+        importer
+            .test
+            .create::<Workflow>(WorkflowInput {
+                name: Some("Tag imports".into()),
+                triggers: Some(vec![trigger]),
+                actions: Some(vec![action]),
+                ..Default::default()
+            })
+            .await;
+        let working = importer.start().await;
+        let values = ImportValues {
+            title: given.map(str::to_owned),
+            custom_fields: vec![(field, json!(value))],
+            ..Default::default()
+        };
+        let task = working
+            .upload(
+                &Actor::system(),
+                "form.pdf",
+                &sample("producer-cairo.pdf"),
+                values,
+            )
+            .await
+            .unwrap();
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        assert_eq!(
+            document.title,
+            given.filter(|s| !s.is_empty()).unwrap_or(HEADING)
+        );
+        assert_eq!(document.custom_fields.len(), 1);
+        assert_eq!(
+            document.custom_fields[0].value,
+            Some(CustomValue::Text(value.unwrap_or(report).into()))
+        );
+        assert_eq!(
+            document.tags,
+            if value.is_none() { vec![tag] } else { vec![] }
+        );
+        working.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn form_zones_keep_other_values_if_the_number_is_claimed_before_commit() {
+    for race in [false, true] {
+        let importer = importer().await;
+        let working = importer.start().await;
+        let first = import_document(&importer, &working, "other.txt", b"The other document").await;
+        boiler_form(&importer, true).await;
+        if race {
+            // The import reads the form before it reserves an ID for the new file.
+            importer.test.sql(&format!(
+                "CREATE TRIGGER reserve_number AFTER UPDATE OF last_document_id ON depaper_installation BEGIN
+                     UPDATE depaper_documents SET archive_serial_number=40713 WHERE id={};
+                 END",first.id
+            )).await;
+        }
+        let after = import_document(
+            &importer,
+            &working,
+            "form.pdf",
+            &sample("producer-cairo.pdf"),
+        )
+        .await;
+        assert_eq!(after.archive_serial_number, (!race).then_some(40713));
+        assert_eq!(after.title, HEADING);
+        assert_eq!(after.custom_fields.len(), 1);
+        working.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn form_zones_of_a_new_version_change_the_main_document() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    let before = import_document(&importer, &working, "old.pdf", &sample("text.pdf")).await;
+    boiler_form(&importer, true).await;
+    assert_ne!(before.title, HEADING);
+    let target = ImportTarget::Version {
+        document: before.id,
+        label: None,
+    };
+    let task = working
+        .upload(
+            &Actor::system(),
+            "form.pdf",
+            &sample("producer-cairo.pdf"),
+            target,
+        )
+        .await
+        .unwrap();
+    let record = importer.end_of(&task).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    let after = importer.document(&Actor::system(), before.id).await;
+    assert_eq!(after.title, HEADING);
+    assert_eq!(after.custom_fields.len(), 1);
+    working.stop().await;
+}
+
+#[tokio::test]
+async fn form_zones_by_hand_can_use_a_disabled_template_and_skip_unchanged_values() {
+    let importer = importer().await;
+    let (form, _) = boiler_form(&importer, false).await;
+    let working = importer.start().await;
+    let before = import_document(
+        &importer,
+        &working,
+        "form.pdf",
+        &sample("producer-cairo.pdf"),
+    )
+    .await;
+    let permissions = ["change_document"];
+    let (user, _) = importer.test.user("clara", &permissions).await;
+    let actor = importer.test.actor(user).await;
+    let imports = importer.imports();
+    let run = async |choice| {
+        imports
+            .run_zone_ocr(&actor, before.id, None, choice, Trigger::ApiUpload)
+            .await
+            .unwrap()
+    };
+    assert!(run(None).await.is_none());
+    let mut previous = None;
+    for _ in 0..2 {
+        let task = run(Some(form)).await.unwrap();
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        let after = importer.document(&Actor::system(), before.id).await;
+        assert_eq!(after.title, HEADING);
+        assert_eq!(after.custom_fields.len(), 1);
+        if let Some(time) = previous {
+            assert_eq!(after.modified_at, time);
+        }
+        previous = Some(after.modified_at);
+    }
+    working.stop().await;
+}
+
+#[tokio::test]
+async fn form_zones_require_an_author_who_can_edit_and_a_reader_who_can_see_the_form() {
+    use depaper_core::{Grants, GrantsInput, HoldersInput, OcrTemplate, SharingInput};
+    for (share, edit, group) in [
+        (false, true, false),
+        (true, false, false),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let importer = importer().await;
+        let test = &importer.test;
+        let (reader, _) = test
+            .user(
+                "reader",
+                &["view_document", "view_ocrtemplate", "add_document"],
+            )
+            .await;
+        let (author, _) = test
+            .user("author", &["view_document", "change_document"])
+            .await;
+        let (id, _) = boiler_form(&importer, true).await;
+        let mut grants = Grants::default();
+        if group {
+            let editors = test.group("editors", &[]).await;
+            test.join(author, &[editors]).await;
+            grants.change.groups.push(editors);
+        } else if edit {
+            grants.change.users.push(author);
+        } else {
+            grants.view.users.push(author);
+        }
+        let sharing = SharingInput {
+            owner: Some(Some(author)),
+            grants: share.then_some(GrantsInput {
+                view: HoldersInput {
+                    users: Some(vec![reader]),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+        };
+        let open = test
+            .archive
+            .open::<OcrTemplate>(&test.system, id)
+            .await
+            .unwrap();
+        open.save(Default::default(), sharing, Default::default())
+            .await
+            .unwrap();
+        let working = importer.start().await;
+        let values = ImportValues {
+            owner_id: Some(reader),
+            grants,
+            ..Default::default()
+        };
+        let task = working
+            .upload(
+                &Actor::system(),
+                "form.pdf",
+                &sample("producer-cairo.pdf"),
+                values,
+            )
+            .await
+            .unwrap();
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        let doc = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), doc).await;
+        assert_eq!(
+            document.title == HEADING,
+            share && edit,
+            "share {share}, edit {edit}, group {group}"
+        );
+        working.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn form_zones_that_are_discarded_do_not_redirect_the_import_task() {
+    use depaper_core::{Workflow, WorkflowActionInput, WorkflowInput, WorkflowTriggerInput};
+    let importer = importer().await;
+    let test = &importer.test;
+    let (form, field) = boiler_form(&importer, true).await;
+    let (other, _) = test.user("other", &["view_document"]).await;
+    let mut trigger = WorkflowTriggerInput::default();
+    trigger.kind = Some(2);
+    trigger.is_for_every_file = true;
+    trigger.filter_custom_field_query = Some(Some(
+        json!([field, "exact", "Marlowe Street Boiler Service"]).to_string(),
+    ));
+    let mut action = WorkflowActionInput::default();
+    action.kind = Some(1);
+    action.references = vec![("assign_owner", vec![other])];
+    test.create::<Workflow>(WorkflowInput {
+        name: Some("Send reports".into()),
+        triggers: Some(vec![trigger]),
+        actions: Some(vec![action]),
+        ..Default::default()
+    })
+    .await;
+    // Simulate a change between reading the page and the final check.
+    test.sql(&format!(
+        "CREATE TRIGGER stale AFTER INSERT ON depaper_documents WHEN NEW.owner_id = {other} BEGIN
+        UPDATE depaper_ocr_templates SET is_enabled = 0 WHERE id = {form};
+        END"
+    ))
+    .await;
+    let working = importer.start().await;
+    let file = importer.file("statement.pdf", &sample("producer-cairo.pdf"));
+    let record = importer.end_of(&working.consume(&file).await).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    assert_eq!(test.owners("depaper_documents").await, [None]);
+    assert_eq!(record.owner, None);
+    let doc = importer
+        .document(
+            &Actor::system(),
+            record.result["document_id"].as_i64().unwrap(),
+        )
+        .await;
+    assert!(doc.custom_fields.is_empty());
+    assert_eq!(doc.title, "statement");
+    working.stop().await;
+}
+
+#[tokio::test]
+async fn form_zones_with_a_broken_rule_do_not_report_a_successful_batch() {
+    let importer = importer().await;
+    let test = &importer.test;
+    let (id, _) = boiler_form(&importer, true).await;
+    let (editor, _) = test
+        .user(
+            "editor",
+            &["change_document", "view_document", "view_ocrtemplate"],
+        )
+        .await;
+    let actor = test.actor(editor).await;
+    test.sql(&format!(
+        "UPDATE depaper_ocr_templates SET match_text='(',match_algorithm=4 WHERE id={id}"
+    ))
+    .await;
+    let working = importer.start().await;
+    let document = import_document(
+        &importer,
+        &working,
+        "form.pdf",
+        &sample("producer-cairo.pdf"),
+    )
+    .await;
+    assert_eq!(document.title, "form");
+    let edit = BulkEdit {
+        method: "run_zone_ocr",
+        action: BulkAction::ReadZones {
+            template: None,
+            version: None,
+        },
+        trigger: Trigger::ApiUpload,
+    };
+    let selection = DocumentSelection::Ids(vec![document.id]);
+    let task = test
+        .archive
+        .start_bulk_edit(&actor, &selection, &edit)
+        .await
+        .unwrap();
+    let record = importer.end_of(&task).await;
+    assert_eq!(record.status, "failure", "{record:?}");
+    let one = working
+        .imports
+        .run_zone_ocr(&actor, document.id, None, None, Trigger::ApiUpload)
+        .await
+        .unwrap();
+    let one = one.expect("no definite answer from the rule");
+    assert_eq!(importer.end_of(&one).await.status, "failure");
+    working.stop().await;
+}
+
 async fn importer() -> Importer {
     with_engines(Importer::new(TestDatabase::create(System::Sqlite).await).await)
 }

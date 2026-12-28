@@ -1176,12 +1176,13 @@ test_has_the_tools_and_their_licenses() {
         set -euo pipefail
         fail() { echo "FAILED: $*" >&2; exit 1; }
         for tool in awk bash curl date diff file find gosu grep gunzip gzip id ps ptah qpdf sed sh \
-            stat tar tesseract tini xargs; do
+            stat tar tesseract tini xargs ZXingReader; do
             path=$(PATH=/usr/local/lib/depaper:$PATH command -v $tool) || fail "$tool is missing"
         done
         [ "$(tesseract --list-langs | tail -n +2 | sort | tr "\n" " ")" = \
             "deu eng fra ita osd spa " ] || fail "wrong languages"
         [ "$(qpdf --show-crypto)" = native ] || fail "qpdf uses other cryptography"
+        [ "$(ZXingReader -version)" = "ZXingReader 2.3.0" ] || fail "wrong barcode reader"
 
         # The build compares the texts with image/license-texts.txt.
         cd /usr/share/licenses/depaper

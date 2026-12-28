@@ -1964,6 +1964,34 @@ export const dialogs: Record<string, DialogView> = {
   'read-question': fromActions(2, 'Read again', (page) =>
     expect(page.getByText('Nobody can stop this after it has begun')).toBeVisible(),
   ),
+  'zones-unsaved': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await asUser(page, { ofServer: { zone_ocr: true } });
+      await page.route('**/api/ocr_templates/?**', (route) =>
+        route.fulfill({
+          json: { count: 1, results: [{ id: 7, name: 'Boiler service', enabled: true }], next: null },
+        }),
+      );
+      await page.goto('documents/101/details');
+      await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
+      return page.getByRole('button', { name: 'Actions', exact: true });
+    },
+    open: fromMenu('Read form fields'),
+  },
+  'zones-question': fromActions(
+    2,
+    'Read form fields',
+    (page) => expect(page.getByRole('combobox', { name: 'Template' })).toBeVisible(),
+    async (page) => {
+      await asUser(page, { ofServer: { zone_ocr: true } });
+      await page.route('**/api/ocr_templates/?**', (route) =>
+        route.fulfill({
+          json: { count: 1, results: [{ id: 7, name: 'Boiler service', enabled: true }], next: null },
+        }),
+      );
+    },
+  ),
   'run-question': fromActions(
     2,
     'Run a workflow',

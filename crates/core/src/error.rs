@@ -146,6 +146,9 @@ pub enum Error {
     #[error("the automatic matching is not known here; it needs PAPERLESS_SECRET_KEY")]
     NoAutomaticMatching,
 
+    #[error("could not evaluate a rule for an OCR template")]
+    OcrRule,
+
     #[error(
         "there is nothing to learn from, because no document in the archive is without an inbox \
          tag; an inbox tag says that nobody has checked the document yet"
