@@ -296,6 +296,7 @@ texts! {
     "name-too-long-for-picture" => NameTooLongForPicture,
     "link-unknown" => LinkUnknown,
     "last-way-to-sign-in" => LastWayToSignIn,
+    "last-provider" => LastProvider,
 
     // Custom fields.
     "field-name-taken" => FieldNameTaken,

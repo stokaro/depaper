@@ -463,6 +463,7 @@ name-too-long-for-picture = Your user name is too long for a QR code.
 # A linked account is one at another service, with which the user can sign in.
 link-unknown = You have no linked account with this number.
 last-way-to-sign-in = You can sign in to your account only with this one. Set a password first.
+last-provider = Keep this account connected. Password sign-in is disabled in the web interface.
 
 ## The API: custom fields
 

@@ -182,6 +182,7 @@ async fn unlink(call: Call, body: Body<WhichLink>) -> Result<Json<i64>, Failure>
     let WhichLink(link) = body.read(&call.request).await?;
     let link = link.unwrap_or_default();
     let archive = &call.request.state.archive;
-    archive.unlink(&call.actor, link).await?;
+    let password_sign_in = !call.request.state.settings.sign_in.disable_passwords;
+    archive.unlink(&call.actor, link, password_sign_in).await?;
     Ok(Json(link))
 }

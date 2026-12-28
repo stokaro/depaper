@@ -360,6 +360,7 @@ second-factor-protected = Nur ein Superuser kann den zweiten Faktor eines andere
 name-too-long-for-picture = Ihr Benutzername ist zu lang für einen QR-Code.
 link-unknown = Sie haben kein verknüpftes Konto mit dieser Nummer.
 last-way-to-sign-in = Nur damit können Sie sich anmelden. Legen Sie zuerst ein Passwort fest.
+last-provider = Lassen Sie dieses Konto verbunden. Die Anmeldung mit Passwort ist in der Weboberfläche deaktiviert.
 
 ## The API: custom fields
 

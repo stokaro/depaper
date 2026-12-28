@@ -40,10 +40,10 @@ The dialog shows connected accounts only when the server offers identity provide
 - **Was a stranger in the account? Then set a new password and create a new token.** The password alone does not end an app of the stranger.
 - **A new password counts at once.** A request that was signed in before it, and arrives at the account after it, changes nothing and gets 401. The same is true for an account that somebody turns off.
 - **A new mail address waits for its confirmation.** The server sends a link to it, if it [can send mail](settings.md#new-accounts-and-forgotten-passwords). Nobody has to use the link for the next sign-in, so a typing mistake shuts nobody out. But until then, nobody knows whose address it is. So the first new password over a link in a mail also removes the token.
-- **The last way to sign in stays.** A user without a password cannot remove the only link. The answer is 400 and says to set a password first.
+- **The last way to sign in stays.** When [password sign-in](settings.md#sign-in) is available, a user without a password must set one before removing the only link. With `PAPERLESS_DISABLE_REGULAR_LOGIN=true`, even a user with a password must keep the last link. The API returns 400 and explains why under `id`. This also applies to links from a takeover. Sign-in through a provider is still planned.
 
 ## Differences from paperless-ngx v3.6.3
 
 - `fields` and `has_auth_token` are new.
-- The last link of a user without a password cannot be removed.
+- The last link stays if the user has no usable password or the web interface does not allow password sign-in.
 - `disconnect_social_account` without a number, or with a wrong one, gives 400 with the reason as JSON.
