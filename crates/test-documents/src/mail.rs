@@ -1,4 +1,4 @@
-//! A mail of a shop, written line by line.
+//! Invented messages for rendering and import tests.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -14,6 +14,11 @@ pub const ONLY_HTML: &str = "Htmlword";
 /// It was sent on 3 February 2026 at 11:05 in Berlin.
 #[must_use]
 pub fn order() -> Vec<u8> {
+    // Keep the original placeholder and size for the renderer tests.
+    order_with_attachment(&[b'%'; 1590])
+}
+
+fn order_with_attachment(invoice: &[u8]) -> Vec<u8> {
     let header = [
         "From: =?utf-8?q?B=C3=BCrobedarf_Beispiel?= <shop@example.test>",
         "To: Erika Beispiel <erika@example.test>, scans@example.test",
@@ -78,12 +83,58 @@ td.price {{ text-align: right }}
         "Content-Transfer-Encoding: base64",
         "Content-Disposition: attachment; filename=invoice.pdf",
         "",
-        &base64(&[b'%'; 1590]),
+        &base64(invoice),
         "--outer--",
         "",
     ];
     let mail = format!("{}\n\n{}", header.join("\n"), parts.join("\n"));
     mail.replace('\n', "\r\n").into_bytes()
+}
+
+/// Mail for a file import, including a real PDF and a sealed message with
+/// no key. The date on the second cabinet message is deliberately unreadable.
+#[must_use]
+pub fn samples() -> [(&'static str, Vec<u8>); 4] {
+    let plain = |color: &str, date: &str| {
+        format!(
+            "From: Store <store@example.test>\r\n\
+                 To: Archive <archive@example.test>\r\n\
+                 Subject: Cabinet check\r\n\
+                 Date: {date}\r\n\
+                 Message-ID: <{color}@example.test>\r\n\
+                 MIME-Version: 1.0\r\n\
+                 Content-Type: text/plain; charset=us-ascii\r\n\r\n\
+                 {color} cabinet on the second floor.\r\n"
+        )
+        .into_bytes()
+    };
+    let data = include_str!("../files/mail/envelope.b64")
+        .lines()
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    let sealed = format!(
+        "From: Lockers <lockers@example.test>\r\n\
+                          To: Archive <archive@example.test>\r\n\
+                          Subject: Locker assignment\r\n\
+                          Date: Thu, 05 Feb 2026 10:00:00 +0000\r\n\
+                          Message-ID: <sealed@example.test>\r\n\
+                          MIME-Version: 1.0\r\n\
+                          Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\n\
+                          Content-Transfer-Encoding: base64\r\n\r\n\
+                          {data}\r\n"
+    );
+    [
+        (
+            "plain.eml",
+            plain("Blue", "Wed, 04 Feb 2026 10:00:00 +0000"),
+        ),
+        (
+            "order.eml",
+            order_with_attachment(&crate::text_base_fonts().1),
+        ),
+        ("broken-date.eml", plain("Green", "not a date")),
+        ("sealed.eml", sealed.into_bytes()),
+    ]
 }
 
 /// In lines of 76 letters, as mails have it.
