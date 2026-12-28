@@ -2432,6 +2432,42 @@ fn an_office_file_needs_no_more_than_its_limit_of_memory() {
     assert!(is_right || cfg!(not(target_os = "linux")), "{error}");
 }
 
+/// A talk with many photos can be larger than the memory for its conversion. The readers of
+/// these files take one part after the other.
+#[test]
+fn a_file_of_opendocument_is_not_in_the_memory_as_a_whole() {
+    let folder = folder("office-large-file");
+    const SIZE: usize = 128 << 20;
+    // Nobody needs this part, and it does not get smaller in a ZIP file.
+    let mut random = Random(5);
+    let bytes = (0..SIZE / 8).flat_map(|_| {
+        random.below(1);
+        random.0.to_le_bytes()
+    });
+    let photo: Vec<u8> = bytes.collect();
+    let processing = processing(|_, limits| limits.memory = 96 << 20);
+    for (name, media_type, document) in [
+        ("talk.odp", ODP, open::odp()),
+        ("drawing.odg", ODG, open::odg()),
+        ("table.ods", ODS, open::ods()),
+    ] {
+        let mut parts = document.parts;
+        parts.push(("Pictures/unused.jpg".into(), photo.clone()));
+        let file = folder.join(name);
+        std::fs::write(&file, pack(&parts)).unwrap();
+        assert!(std::fs::metadata(&file).unwrap().len() > SIZE as u64);
+        let stop = Stop::default();
+        let found = processing.identify(&file, name, true, &stop).unwrap();
+        assert_eq!(found.media_type, media_type);
+        let office = processing.office(&file, media_type, &stop);
+        let office = office.unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(lost(&document.shown, &office.text), [""; 0], "{name}");
+        let files = [(file, media_type.to_owned())];
+        let properties = processing.properties(&files, &TimeZone::UTC, &stop);
+        assert!(!properties.unwrap().remove(0).unwrap().is_empty(), "{name}");
+    }
+}
+
 /// The system does this when the computer has no memory left. Nobody knows then
 /// whether the file or the computer is the reason.
 #[test]
