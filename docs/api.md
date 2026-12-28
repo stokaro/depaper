@@ -2,7 +2,7 @@
 
 The [operation index](api-operations.md) lists the methods, paths and response codes in this version. A running server describes its own version at `/api/schema/view/`. Download the description as JSON at `/api/schema/?format=json` or as YAML at `/api/schema/?format=yaml`.
 
-See [clients tested with an upload](clients.md) for the versions, checks and limitations of five integrations.
+See [clients tested with an upload](clients.md) for the versions, checks and limitations of seven integrations.
 
 ## Make a request
 
