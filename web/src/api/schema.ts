@@ -753,6 +753,38 @@ export interface paths {
         patch: operations["mail_rules_partial_update"];
         trace?: never;
     };
+    "/api/ocr_templates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ocr_templates_list"];
+        put?: never;
+        post: operations["ocr_templates_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ocr_templates/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ocr_templates_retrieve"];
+        put: operations["ocr_templates_update"];
+        post?: never;
+        delete: operations["ocr_templates_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["ocr_templates_partial_update"];
+        trace?: never;
+    };
     "/api/processed_mail/": {
         parameters: {
             query?: never;
@@ -2730,6 +2762,138 @@ export interface components {
             note: string;
         };
         NothingRequest: Record<string, never>;
+        OcrTemplate: {
+            /** @description Format strings by target name or custom field ID. */
+            combine_formats: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created: string;
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            is_insensitive: boolean;
+            match: string;
+            /** Format: int32 */
+            matching_algorithm: number;
+            name: string;
+            owner: number | null;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            /** Format: int64 */
+            sample_document: number | null;
+            /** Format: int32 */
+            source_height: number;
+            /** Format: int32 */
+            source_width: number;
+            /** Format: date-time */
+            updated: string;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+                view: boolean;
+            };
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+            zones: components["schemas"]["OcrZone"][];
+        };
+        OcrTemplateRequest: {
+            combine_formats?: {
+                [key: string]: unknown;
+            };
+            enabled?: boolean;
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5;
+            name: string;
+            owner?: number | null;
+            sample_document?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            source_height: number;
+            source_width: number;
+            /** @description Replaces every zone. Leave this out to keep the zones and their IDs. */
+            zones?: {
+                custom_field?: number | null;
+                date_format?: string;
+                height: number;
+                name: string;
+                ocr_language?: string;
+                order?: number;
+                page?: number | null;
+                /** @enum {string} */
+                target?: "custom_field" | "title" | "asn" | "created";
+                /** @enum {string} */
+                transform?: "none" | "strip" | "uppercase" | "lowercase" | "numeric" | "strip_punctuation" | "date" | "qr_code";
+                validation_regex?: string;
+                width: number;
+                x: number;
+                y: number;
+                zone_source_height?: number | null;
+                zone_source_width?: number | null;
+            }[];
+        };
+        OcrZone: {
+            /** Format: int64 */
+            custom_field: number | null;
+            date_format: string;
+            /** Format: int32 */
+            height: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            ocr_language: string;
+            /** Format: int32 */
+            order: number;
+            /**
+             * Format: int32
+             * @description Null and 1 mean the first page, -1 means the last.
+             */
+            page: number | null;
+            /** @enum {string} */
+            target: "custom_field" | "title" | "asn" | "created";
+            /** @enum {string} */
+            transform: "none" | "strip" | "uppercase" | "lowercase" | "numeric" | "strip_punctuation" | "date" | "qr_code";
+            validation_regex: string;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            /** Format: int32 */
+            zone_source_height: number | null;
+            /** Format: int32 */
+            zone_source_width: number | null;
+        };
         PaginatedCorrespondentList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -2804,6 +2968,16 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["MailRule"][];
+        };
+        PaginatedOcrTemplateList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["OcrTemplate"][];
         };
         PaginatedProcessedMailList: {
             /** @description The IDs of all pages, in version 9 only */
@@ -3198,6 +3372,59 @@ export interface components {
                 };
             };
             stop_processing?: boolean;
+        };
+        PatchedOcrTemplateRequest: {
+            combine_formats?: {
+                [key: string]: unknown;
+            };
+            enabled?: boolean;
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5;
+            name?: string;
+            owner?: number | null;
+            sample_document?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            source_height?: number;
+            source_width?: number;
+            /** @description Replaces every zone. Leave this out to keep the zones and their IDs. */
+            zones?: {
+                custom_field?: number | null;
+                date_format?: string;
+                height: number;
+                name: string;
+                ocr_language?: string;
+                order?: number;
+                page?: number | null;
+                /** @enum {string} */
+                target?: "custom_field" | "title" | "asn" | "created";
+                /** @enum {string} */
+                transform?: "none" | "strip" | "uppercase" | "lowercase" | "numeric" | "strip_punctuation" | "date" | "qr_code";
+                validation_regex?: string;
+                width: number;
+                x: number;
+                y: number;
+                zone_source_height?: number | null;
+                zone_source_width?: number | null;
+            }[];
         };
         PatchedProfileInputRequest: {
             email?: string;
@@ -8969,6 +9196,280 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MailRule"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ocr_templates_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of name, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOcrTemplateList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ocr_templates_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OcrTemplateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OcrTemplateRequest"];
+                "multipart/form-data": components["schemas"]["OcrTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrTemplate"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ocr_templates_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrTemplate"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ocr_templates_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OcrTemplateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OcrTemplateRequest"];
+                "multipart/form-data": components["schemas"]["OcrTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrTemplate"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ocr_templates_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ocr_templates_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedOcrTemplateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedOcrTemplateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedOcrTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrTemplate"] | {
                         id: number;
                     };
                 };

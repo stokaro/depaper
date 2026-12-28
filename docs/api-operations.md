@@ -86,6 +86,12 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/mail_rules/{id}/` | GET | Yes | 200 |
 | `/api/mail_rules/{id}/` | PATCH | Yes | 200 |
 | `/api/mail_rules/{id}/` | PUT | Yes | 200 |
+| `/api/ocr_templates/` | GET | Yes | 200 |
+| `/api/ocr_templates/` | POST | Yes | 201 |
+| `/api/ocr_templates/{id}/` | DELETE | Yes | 204 |
+| `/api/ocr_templates/{id}/` | GET | Yes | 200 |
+| `/api/ocr_templates/{id}/` | PATCH | Yes | 200 |
+| `/api/ocr_templates/{id}/` | PUT | Yes | 200 |
 | `/api/processed_mail/` | GET | Yes | 200 |
 | `/api/processed_mail/bulk_delete/` | POST | Yes | 200 |
 | `/api/processed_mail/{id}/` | GET | Yes | 200 |

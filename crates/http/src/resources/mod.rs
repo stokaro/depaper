@@ -11,6 +11,7 @@ mod label;
 mod logs;
 pub(crate) mod mail_accounts;
 mod mail_rules;
+mod ocr_templates;
 mod processed_mails;
 mod profile;
 mod saved_views;
@@ -34,8 +35,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use depaper_core::{
-    Correspondent, CustomField, DocumentType, Group, MailAccount, MailRule, SavedView, StoragePath,
-    Tag, User, Workflow, WorkflowAction, WorkflowTrigger,
+    Correspondent, CustomField, DocumentType, Group, MailAccount, MailRule, OcrTemplate, SavedView,
+    StoragePath, Tag, User, Workflow, WorkflowAction, WorkflowTrigger,
 };
 
 use crate::State;
@@ -72,6 +73,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .resource::<SavedView>()
         .resource::<MailAccount>()
         .resource::<MailRule>()
+        .resource::<OcrTemplate>()
         .resource::<Workflow>()
         .resource::<WorkflowTrigger>()
         .resource::<WorkflowAction>()

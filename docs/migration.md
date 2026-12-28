@@ -231,6 +231,12 @@ If you go back to paperless-ngx:
 
 On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
 
+## OCR templates
+
+Depaper keeps your templates and their zones. You can list and edit them through `/api/ocr_templates/`. Previewing a zone and reading values from a document are still planned ([#203](https://github.com/stokaro/depaper/issues/203)).
+
+Transfer a template before deleting its owner. Depaper blocks the deletion to keep a private template from becoming public. On MariaDB, the combined field formats of a template must fit in 65,535 bytes of JSON, including quotes and escapes.
+
 ## Workflows
 
 **Your workflows come along, and Depaper runs them for new documents and after changes.** The triggers "consumption started", "document added" and "document updated" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.

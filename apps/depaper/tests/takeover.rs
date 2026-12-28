@@ -494,6 +494,7 @@ fn is_known(path: &str) -> bool {
         "groups",
         "mail_accounts",
         "mail_rules",
+        "ocr_templates",
         "processed_mail",
         "saved_views",
         "share_links",

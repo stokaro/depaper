@@ -342,6 +342,7 @@ impl Editable for CustomField {
         lock_documents(change.connection, documents.clone()).await?;
         lose_value(change, (self.id, &self.name), documents).await?;
         saved_view::forget_field(change.connection, self.id).await?;
+        crate::ocr_template::forget_field(change.connection, self.id).await?;
         workflow::before_deletion(change, Self::KIND, vec![self.id]).await
     }
 }
