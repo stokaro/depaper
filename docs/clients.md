@@ -1,0 +1,75 @@
+# Clients tested with an upload
+
+On December 28, 2026, we ran the following releases against paperless-ngx v3.6.3, then against a development build of Depaper. We used version 10 of the API and a fresh archive for every run. The [version trial](../trials/client-versions/README.md) checks what the programs do with different server version numbers.
+
+| Client | Reference | Depaper | Additional checks |
+| --- | --- | --- | --- |
+| [pypaperless 6.0.4](https://pypi.org/project/pypaperless/6.0.4/) | Passed | Passed | Added a note, set a custom field and read a saved view created through the API. |
+| [paperless-ngx-mcp 3.6.1](https://www.npmjs.com/package/paperless-ngx-mcp/v/3.6.1) | Passed | Passed | Added a note, set a custom field, created a saved view with a filter and read all three back. |
+| [paperless-cli 2.1.4](https://crates.io/crates/paperless-cli/2.1.4) | Passed | Passed | Found the upload in the task list and checked the original on disk. |
+
+Each trial obtained a token with a test account. The client listed documents, uploaded an invented service report, waited for the import task, found the word `Marlowe` and downloaded the original. The bytes matched. Each client changed the title and read it back. We checked task polling. These trials do not cover browser notifications, restricted accounts or mobile applications.
+
+## What to watch for
+
+- When the MCP client receives an empty list of filters for a new view, it leaves out `filter_rules`. The reference refuses that request with HTTP 400. Give it a filter, for example rule 20 with value `Marlowe`. The Python trial sends an explicit empty list directly through the API before reading the view with the library.
+- Depaper sorts saved views without regard to case. The reference can put `Open invoices` before `all contracts`. Look up a view by its ID.
+- We used the command line on the loopback address. A trial over plain HTTP with a container name failed in the client before it listed documents. Use the local address below for the disposable test.
+
+## Repeat a trial
+
+Use an empty, disposable server and a test administrator. Each run leaves the document and its changes there. **Never point these trials at an archive you use.** Run each program against its own fresh server. Disconnect the test environment from the internet after installing the clients.
+
+From the repository root, make the [sample files](../crates/test-documents/README.md) once. The following commands assume a new directory and an existing `target` folder.
+
+```sh
+cargo run --locked -p depaper-test-documents -- target/client-samples
+```
+
+Install the clients in a disposable environment. We used Python 3.13, Node.js 24 and the Rust toolchain of the repository.
+
+```sh
+python3.13 -m venv target/client-env
+. target/client-env/bin/activate
+python -m pip install --only-binary=:all: pypaperless==6.0.4
+npm install --prefix target/client-env --ignore-scripts paperless-ngx-mcp@3.6.1
+cargo install --locked --root target/client-env paperless-cli@2.1.4
+export PATH="$PWD/target/client-env/node_modules/.bin:$PWD/target/client-env/bin:$PATH"
+```
+
+Set `TEST_PASSWORD` in the environment to the temporary password. Replace the port and user in **one** of these commands. The programs keep the token out of command arguments and print the steps.
+
+```sh
+python trials/clients/check_python.py http://127.0.0.1:8000 admin target/client-samples/text-base-fonts.pdf
+node trials/clients/check_tools.mjs http://127.0.0.1:8000 admin target/client-samples/text-base-fonts.pdf
+python trials/clients/check_command.py http://127.0.0.1:8000 admin target/client-samples/text-base-fonts.pdf
+```
+
+The [Python](../trials/clients/check_python.py), [MCP](../trials/clients/check_tools.mjs) and [command line](../trials/clients/check_command.py) trials print `All checks passed` at the end. Discard the test archive and unset `TEST_PASSWORD`. The [comparison suite](comparison.md) replays [representative requests](../comparison/cases/clients.yaml) in the shared test archive without installing the clients.
+
+## Document counters
+
+On December 28, 2026, we also checked two read-only clients on Linux arm64 with Python 3.13. We used one fresh paperless-ngx v3.6.3 archive first, then a fresh Depaper development build. We uploaded the same `text-base-fonts.pdf` through the API. Both archives went from zero documents to one.
+
+| Client | Reference | Depaper |
+| --- | --- | --- |
+| [prometheus-paperless-exporter 0.0.10](https://github.com/hansmi/prometheus-paperless-exporter/releases/tag/v0.0.10) | Both document counts were 1, no warnings | Both document counts were 1, no warnings |
+| [Home Assistant 2026.12.3](https://www.home-assistant.io/integrations/paperless_ngx/) | Setup succeeded, 1 document | Setup succeeded, 1 document |
+
+- The exporter ran with its default collectors. A local scrape gave 31 distinct names beginning with `paperless_` on both servers. We checked `paperless_documents` and `paperless_statistics_documents_total`. The character totals differed, 1,129 on v3.6.3 and 1,124 on Depaper. The test checks the number of documents even when the extracted text differs.
+- On both servers we saw seven sensors. They covered documents, inbox, total and available storage, database, Redis and the last archive check. The inbox was `unknown`, the archive check showed `warning` and the database and Redis showed `ok`. This was a fresh archive with no inbox tag and no completed archive check. The [earlier version trial](decisions/reported-version.md) used simulated replies.
+- The clients ran on a private network without internet access. We skipped remote version checks and notifications. No public Prometheus server or existing Home Assistant account is needed.
+
+### Repeat the monitor trial
+
+Use an isolated network with a fresh test archive named `reference` on port 8000 and a fresh Home Assistant 2026.12.3 named `home` on port 8123. Keep the ports private. The trial creates the first Home Assistant user and saves a test API token there. Discard both installations after each run.
+
+1. Prepare the same sample PDF as above. Use an empty archive, a test administrator and English recognition with `PAPERLESS_OCR_MODE=skip` and `PAPERLESS_OCR_OUTPUT_TYPE=pdf`.
+2. In a separate test environment, check the published exporter archive against the checksums in the release, then install the executable in `PATH`. Use Python 3.13. Join only the test network.
+3. Set `TEST_PASSWORD` to the temporary archive password. Run the [trial](../trials/clients/check_monitors.py) from the repository root. Replace `admin` with the test account name if necessary.
+
+```sh
+python3 trials/clients/check_monitors.py http://reference:8000 admin target/client-samples/text-base-fonts.pdf http://home:8123
+```
+
+Look for `All checks passed`. The script starts the exporter on the loopback address, reads the two counts and stops the exporter. It then checks that the new Home Assistant integration reports one document and a working database. Unset `TEST_PASSWORD` and discard the test data before repeating with the other server.

@@ -2,6 +2,8 @@
 
 The [operation index](api-operations.md) lists the methods, paths and response codes in this version. A running server describes its own version at `/api/schema/view/`. Download the description as JSON at `/api/schema/?format=json` or as YAML at `/api/schema/?format=yaml`.
 
+See [clients tested with an upload](clients.md) for the versions, checks and limitations of five integrations.
+
 ## Make a request
 
 Start with the public address of your archive. Keep the path prefix if you use a [reverse proxy](reverse-proxy.md). For example, an archive at `https://docs.example.com/archive` has the document list at `https://docs.example.com/archive/api/documents/`.
