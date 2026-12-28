@@ -42,8 +42,13 @@ pub(crate) async fn begin(
     state: &State,
     user: &PasswordOnly,
     to: &Destination,
+    provider: Option<(&str, &str)>,
 ) -> Result<Option<Response>, depaper_core::Error> {
-    let Some(key) = state.archive.start_second_step(user).await? else {
+    let Some(key) = state
+        .archive
+        .wait_for_client_code(depaper_core::LoginClient::Browser, user, provider)
+        .await?
+    else {
         return Ok(None);
     };
     let mut answer = redirect(&to.after(state, ADDRESS));

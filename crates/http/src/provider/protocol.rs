@@ -13,11 +13,11 @@ use openidconnect::core::{
     CoreTokenIntrospectionResponse, CoreTokenType,
 };
 use openidconnect::{
-    AccessTokenHash, AdditionalClaims, AuthType, AuthorizationCode, Client, ClientId, ClientSecret,
-    CsrfToken, EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest,
-    HttpResponse, IdTokenFields, IssuerUrl, Nonce, OAuth2TokenResponse, PkceCodeChallenge,
-    PkceCodeVerifier, RedirectUrl, Scope, StandardErrorResponse, StandardTokenResponse,
-    TokenResponse, UserInfoClaims,
+    AccessToken, AccessTokenHash, AdditionalClaims, AuthType, AuthorizationCode, Client, ClientId,
+    ClientSecret, CsrfToken, EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet,
+    HttpRequest, HttpResponse, IdToken, IdTokenFields, IssuerUrl, Nonce, NonceVerifier,
+    OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope,
+    StandardErrorResponse, StandardTokenResponse, TokenResponse, UserInfoClaims,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,6 +28,8 @@ struct Extra(BTreeMap<String, Value>);
 
 impl AdditionalClaims for Extra {}
 
+type Identity =
+    IdToken<Extra, CoreGenderClaim, CoreJweContentEncryptionAlgorithm, CoreJwsSigningAlgorithm>;
 type Fields = IdTokenFields<
     Extra,
     EmptyExtraTokenFields,
@@ -58,21 +60,21 @@ type Service = Client<
 // Keep provider responses, addresses, tokens and errors out of the log.
 type Failure = &'static str;
 
-pub(super) struct Connection {
+pub(crate) struct Connection {
     issuer: String,
     service: Service,
     client: reqwest::Client,
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Proof {
+pub(crate) struct Proof {
     issuer: String,
     nonce: String,
     verifier: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Person {
+pub(crate) struct Person {
     pub subject: String,
     pub name: Option<String>,
     pub email: Option<String>,
@@ -114,6 +116,10 @@ async fn send(client: reqwest::Client, request: HttpRequest) -> std::io::Result<
 
 impl Connection {
     pub async fn discover(provider: &Provider, callback: &str) -> Result<Self, Failure> {
+        Self::connect(provider, Some(callback)).await
+    }
+
+    async fn connect(provider: &Provider, callback: Option<&str>) -> Result<Self, Failure> {
         let issuer = IssuerUrl::new(provider.issuer.clone()).map_err(|_| "invalid issuer")?;
         let secure = issuer.url().scheme() == "https";
         let client = reqwest::Client::builder()
@@ -151,15 +157,20 @@ impl Connection {
             None if post => AuthType::RequestBody,
             _ => AuthType::BasicAuth,
         };
-        let callback =
-            RedirectUrl::new(callback.to_owned()).map_err(|_| "invalid return address")?;
-        let service = Service::from_provider_metadata(
+        let secret = callback
+            .filter(|_| !provider.secret.expose().is_empty())
+            .map(|_| ClientSecret::new(provider.secret.expose().to_owned()));
+        let mut service = Service::from_provider_metadata(
             metadata,
             ClientId::new(provider.client_id.clone()),
-            Some(ClientSecret::new(provider.secret.expose().to_owned())),
+            secret,
         )
-        .set_auth_type(auth)
-        .set_redirect_uri(callback);
+        .set_auth_type(auth);
+        if let Some(callback) = callback {
+            let callback =
+                RedirectUrl::new(callback.to_owned()).map_err(|_| "invalid return address")?;
+            service = service.set_redirect_uri(callback);
+        }
         Ok(Self {
             issuer,
             service,
@@ -222,9 +233,57 @@ impl Connection {
         let token = tokens
             .id_token()
             .ok_or("provider did not send an ID token")?;
+        self.verify(
+            settings,
+            provider,
+            token,
+            Some(tokens.access_token()),
+            &Nonce::new(proof.nonce),
+        )
+        .await
+    }
+
+    /// The app has its own registered callback. It exchanges its code
+    /// directly and must not submit an ID token bound to a browser visit.
+    pub async fn from_app(
+        settings: &SignIn,
+        provider: &Provider,
+        encoded: &str,
+        access: Option<&str>,
+    ) -> Result<Person, Failure> {
+        let token = encoded
+            .parse::<Identity>()
+            .map_err(|_| "invalid ID token")?;
+        let access = access.map(|s| AccessToken::new(s.to_owned()));
+        let service = Self::connect(provider, None).await?;
+        service
+            .verify(
+                settings,
+                provider,
+                &token,
+                access.as_ref(),
+                |nonce: Option<&Nonce>| {
+                    if nonce.is_some() {
+                        return Err("this visit requires a nonce".into());
+                    }
+                    Ok(())
+                },
+            )
+            .await
+    }
+
+    async fn verify(
+        &self,
+        settings: &SignIn,
+        provider: &Provider,
+        token: &Identity,
+        access: Option<&AccessToken>,
+        nonce: impl NonceVerifier,
+    ) -> Result<Person, Failure> {
+        let request = |request| send(self.client.clone(), request);
         let check = self.service.id_token_verifier();
         let claims = token
-            .claims(&check, &Nonce::new(proof.nonce))
+            .claims(&check, nonce)
             .map_err(|_| "invalid ID token")?;
         if claims
             .authorized_party()
@@ -234,7 +293,7 @@ impl Connection {
         }
         if let Some(expected) = claims.access_token_hash() {
             let actual = AccessTokenHash::from_token(
-                tokens.access_token(),
+                access.ok_or("no access token")?,
                 token.signing_alg().map_err(|_| "invalid signing method")?,
                 token
                     .signing_key(&check)
@@ -257,20 +316,24 @@ impl Connection {
                     .any(|trusted| trusted == method.as_str())
             })
         });
-        let info: Option<UserInfoClaims<Extra, CoreGenderClaim>> =
-            if provider.fetch_userinfo && self.service.user_info_url().is_some() {
-                let read = self
-                    .service
-                    .user_info(tokens.access_token().clone(), Some(subject.clone()))
-                    .map_err(|_| "invalid user information endpoint")?;
-                Some(
-                    read.request_async(&request)
-                        .await
-                        .map_err(|_| "invalid user information")?,
-                )
-            } else {
-                None
-            };
+        let info: Option<UserInfoClaims<Extra, CoreGenderClaim>> = if provider.fetch_userinfo
+            && self.service.user_info_url().is_some()
+            && let Some(access) = access
+        {
+            // A public client can present just the signed identity. A
+            // browser code exchange always supplies the access token.
+            let read = self
+                .service
+                .user_info(access.clone(), Some(subject.clone()))
+                .map_err(|_| "invalid user information endpoint")?;
+            Some(
+                read.request_async(&request)
+                    .await
+                    .map_err(|_| "invalid user information")?,
+            )
+        } else {
+            None
+        };
         let user = info
             .as_ref()
             .map(serde_json::to_value)

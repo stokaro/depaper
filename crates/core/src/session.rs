@@ -6,7 +6,10 @@
 //! see `account.rs`. The purpose is a part of the hash. So the key of one never
 //! works as the key of the other.
 
+mod client;
 mod provider;
+
+pub use client::{LoginClient, LoginMethods};
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -32,9 +35,12 @@ pub const SECOND_STEP: Duration = Duration::from_secs(10 * 60);
 /// What a key in the browser is good for.
 #[derive(Clone, Copy)]
 pub(crate) enum Purpose<'a> {
-    Session,
-    SecondStep,
-    ProviderCode(&'a crate::Secret),
+    Session(LoginClient, Option<&'a LoginMethods>),
+    SecondStep(
+        LoginClient,
+        Option<&'a LoginMethods>,
+        Option<&'a crate::Secret>,
+    ),
     Provider {
         challenge: &'a str,
     },
@@ -79,25 +85,30 @@ impl Archive {
         actor: &Actor,
         age: Duration,
     ) -> Result<Option<String>, Error> {
-        self.start(actor, age, Purpose::Session).await
+        self.start(actor, age, LoginClient::Browser.session()).await
     }
 
     /// Remembers a user who has given the right password, and returns the value
     /// for the cookie. It is no session, and opens nothing. The result is
     /// nothing for the same reason as in `start_session`.
     pub async fn start_second_step(&self, user: &PasswordOnly) -> Result<Option<String>, Error> {
-        let purpose = user
-            .1
-            .as_ref()
-            .map_or(Purpose::SecondStep, Purpose::ProviderCode);
+        let purpose = Purpose::SecondStep(LoginClient::Browser, None, user.1.as_ref());
         self.start(user.actor(), SECOND_STEP, purpose).await
     }
 
     /// The name of the user who has to give a code, or nothing if this sign-in
     /// is over.
     pub async fn second_step(&self, key: &str) -> Result<Option<String>, Error> {
+        self.client_second_step(LoginClient::Browser, key).await
+    }
+
+    pub async fn client_second_step(
+        &self,
+        client: LoginClient,
+        key: &str,
+    ) -> Result<Option<String>, Error> {
         let mut connection = self.database().connection().await?;
-        let Some(user) = self.waiting(&mut connection, key).await? else {
+        let Some(user) = self.waiting(&mut connection, key, client).await? else {
             return Ok(None);
         };
         let actor = Actor::of_user(&mut connection, user).await?;
@@ -112,17 +123,29 @@ impl Archive {
         code: &str,
         age: Duration,
     ) -> Result<CodeCheck, Error> {
-        repeated(|| self.try_to_finish(key, code, age)).await
+        self.finish_client_code(LoginClient::Browser, key, code, age)
+            .await
+    }
+
+    pub async fn finish_client_code(
+        &self,
+        client: LoginClient,
+        key: &str,
+        code: &str,
+        age: Duration,
+    ) -> Result<CodeCheck, Error> {
+        repeated(|| self.try_to_finish(client, key, code, age)).await
     }
 
     async fn try_to_finish(
         &self,
+        client: LoginClient,
         key: &str,
         code: &str,
         age: Duration,
     ) -> Result<CodeCheck, Error> {
         let mut transaction = self.database().begin().await?;
-        let Some(user) = self.waiting(&mut transaction, key).await? else {
+        let Some(user) = self.waiting(&mut transaction, key, client).await? else {
             return Ok(CodeCheck::Over);
         };
         let provider = key.starts_with(PROVIDER_CODE);
@@ -134,22 +157,25 @@ impl Archive {
         if lock_account(&mut transaction, user, lock).await?.is_none() {
             return Ok(CodeCheck::Over);
         }
+        let mut methods = self
+            .login_methods(&mut transaction, key, client.step())
+            .await?;
         // Another request could end this sign-in before the lock. The row can be
         // deleted only once, so there is one session.
-        if !self
-            .use_up(&mut transaction, key, Purpose::SecondStep)
-            .await?
-        {
+        if !self.use_up(&mut transaction, key, client.step()).await? {
             return Ok(CodeCheck::Over);
         }
-        let is_right = second_factor::use_code(&mut transaction, user, code).await?
-            || second_factor::use_recovery_code(&mut transaction, user, code).await?;
-        if !is_right {
+        let totp = second_factor::use_code(&mut transaction, user, code).await?;
+        if !totp && !second_factor::use_recovery_code(&mut transaction, user, code).await? {
             // Without a commit, the row of this sign-in stays.
             return Ok(CodeCheck::Wrong);
         }
+        if let Some(methods) = &mut methods {
+            methods.second = Some(now());
+            methods.recovery = !totp;
+        }
         let lost_admin = if provider {
-            let hash = self.key_hash(key, Purpose::SecondStep);
+            let hash = self.key_hash(key, client.step());
             let Some(details) = self.consume_provider_step(&mut transaction, hash).await? else {
                 return Ok(CodeCheck::Over);
             };
@@ -161,7 +187,12 @@ impl Archive {
             false
         };
         let key = self
-            .insert_session(&mut transaction, user, age, Purpose::Session)
+            .insert_session(
+                &mut transaction,
+                user,
+                age,
+                Purpose::Session(client, methods.as_ref()),
+            )
             .await?;
         transaction.commit().await?;
         if lost_admin {
@@ -172,10 +203,14 @@ impl Archive {
 
     /// The user has canceled the sign-in.
     pub async fn end_second_step(&self, key: &str) -> Result<(), Error> {
-        self.end(key, Purpose::SecondStep).await?;
+        self.end_client_code(LoginClient::Browser, key).await
+    }
+
+    pub async fn end_client_code(&self, client: LoginClient, key: &str) -> Result<(), Error> {
+        self.end(key, client.step()).await?;
         if key.starts_with(PROVIDER_CODE) {
             let mut connection = self.database().writer().await?;
-            self.consume_provider_step(&mut connection, self.key_hash(key, Purpose::SecondStep))
+            self.consume_provider_step(&mut connection, self.key_hash(key, client.step()))
                 .await?;
         }
         Ok(())
@@ -183,8 +218,13 @@ impl Archive {
 
     /// The user of a sign-in that waits for the code. If somebody has turned the
     /// second factor off in the meantime, there is no code to wait for.
-    async fn waiting(&self, connection: &mut Connection, key: &str) -> Result<Option<i64>, Error> {
-        match self.holder(connection, key, Purpose::SecondStep).await? {
+    async fn waiting(
+        &self,
+        connection: &mut Connection,
+        key: &str,
+        client: LoginClient,
+    ) -> Result<Option<i64>, Error> {
+        match self.holder(connection, key, client.step()).await? {
             Some(user) if second_factor::is_required(connection, user).await? => Ok(Some(user)),
             _ => Ok(None),
         }
@@ -236,20 +276,37 @@ impl Archive {
             .take();
         connection.execute(&old).await?;
         let mut key = random_text()?;
-        if let Purpose::ProviderCode(details) = purpose {
+        if let Purpose::SecondStep(_, _, Some(details)) = purpose {
             key.insert_str(0, PROVIDER_CODE);
             self.save_provider_step(connection, self.key_hash(&key, purpose), details)
                 .await?;
         }
         let age = i64::try_from(age.as_micros()).unwrap_or(i64::MAX);
+        let methods = match purpose {
+            Purpose::Session(_, methods) | Purpose::SecondStep(_, methods, _) => methods,
+            _ => None,
+        }
+        .map(|methods| {
+            serde_json::to_string(methods).expect("login methods contain only simple values")
+        });
         let insert = Query::insert()
             .into_table(Alias::new("depaper_sessions"))
-            .columns(["key_hash", "user_id", "created_at", "expires_at"].map(Alias::new))
+            .columns(
+                [
+                    "key_hash",
+                    "user_id",
+                    "created_at",
+                    "expires_at",
+                    "login_methods",
+                ]
+                .map(Alias::new),
+            )
             .values_panic([
                 self.key_hash(&key, purpose).into(),
                 user.into(),
                 now().into(),
                 now().saturating_add(age).into(),
+                methods.into(),
             ])
             .take();
         connection.execute(&insert).await?;
@@ -260,7 +317,10 @@ impl Archive {
     /// may not sign in anymore.
     pub async fn by_session(&self, key: &str) -> Result<Option<Actor>, Error> {
         let mut connection = self.database().connection().await?;
-        match self.holder(&mut connection, key, Purpose::Session).await? {
+        match self
+            .holder(&mut connection, key, LoginClient::Browser.session())
+            .await?
+        {
             Some(user) => Actor::of_user(&mut connection, user).await,
             None => Ok(None),
         }
@@ -300,7 +360,7 @@ impl Archive {
     }
 
     pub async fn end_session(&self, key: &str) -> Result<(), Error> {
-        self.end(key, Purpose::Session).await
+        self.end_client_session(LoginClient::Browser, key).await
     }
 
     async fn end(&self, key: &str, purpose: Purpose<'_>) -> Result<(), Error> {
@@ -326,13 +386,15 @@ impl Archive {
 
     /// The name of a session in [`users`].
     pub(crate) fn session_hash(&self, key: &str) -> String {
-        self.key_hash(key, Purpose::Session)
+        self.key_hash(key, LoginClient::Browser.session())
     }
 
     fn key_hash(&self, key: &str, purpose: Purpose<'_>) -> String {
         let purpose = match purpose {
-            Purpose::Session => "session",
-            Purpose::SecondStep | Purpose::ProviderCode(_) => "second step",
+            Purpose::Session(LoginClient::Browser, _) => "session",
+            Purpose::Session(LoginClient::App, _) => "app session",
+            Purpose::SecondStep(LoginClient::Browser, ..) => "second step",
+            Purpose::SecondStep(LoginClient::App, ..) => "app second step",
             Purpose::Provider { challenge } => &format!("identity provider {challenge}"),
             Purpose::NewPassword { address } => &format!("new password {address}"),
         };

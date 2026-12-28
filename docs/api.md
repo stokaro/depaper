@@ -10,6 +10,8 @@ Start with the public address of your archive. Keep the path prefix if you use a
 
 The examples below are read-only requests. You can open each path in a browser where you have signed in. A client can also send its API token in the `Authorization` header with the word `Token` and a space before the value. Keep the token out of URLs and logs.
 
+See [Sign in from an application](application-sign-in.md) for the JSON sign-in methods, session headers and second step.
+
 A list has a `count` and a page of `results`. Follow `next` until it is null. A user sees only objects they may read. For the examples, suppose the user can see documents called *Travel invoice* and *Ticket* and tags called *Travel* and *Home*.
 
 ## Find a document by title

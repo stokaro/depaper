@@ -16,6 +16,7 @@ use tokio::net::TcpListener;
 use url::Url;
 
 pub struct Provider {
+    public: bool,
     issuer: String,
     responses: Arc<Mutex<BTreeMap<String, Value>>>,
     key: CoreEdDsaPrivateSigningKey,
@@ -34,6 +35,14 @@ impl Provider {
     }
 
     pub async fn with_issuer(slash: bool) -> Self {
+        Self::serve(slash, false).await
+    }
+
+    pub async fn public() -> Self {
+        Self::serve(false, true).await
+    }
+
+    async fn serve(slash: bool, public: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let issuer = format!("http://{}", listener.local_addr().unwrap());
         let published = if slash {
@@ -45,7 +54,7 @@ impl Provider {
             .unwrap()
             .serialize_pem();
         let key = CoreEdDsaPrivateSigningKey::from_ed25519_pem(&pem, None).unwrap();
-        let discovery = json!({
+        let mut discovery = json!({
             "issuer": published, "authorization_endpoint": format!("{issuer}/authorize"),
             "token_endpoint": format!("{issuer}/token"), "jwks_uri": format!("{issuer}/keys"),
             "userinfo_endpoint": format!("{issuer}/about"),
@@ -53,6 +62,9 @@ impl Provider {
             "id_token_signing_alg_values_supported": ["EdDSA"],
             "token_endpoint_auth_methods_supported": ["client_secret_post"]
         });
+        if public {
+            discovery["token_endpoint_auth_methods_supported"] = json!(["none"]);
+        }
         let keys = json!({"keys": [key.as_verification_key()]});
         let responses = Arc::new(Mutex::new(BTreeMap::<String, Value>::new()));
         let pending = Arc::clone(&responses);
@@ -63,7 +75,11 @@ impl Provider {
                 .collect();
             let response = pending.lock().unwrap().remove(&fields["code"]).unwrap();
             assert_eq!(fields["client_id"], "archive");
-            assert_eq!(fields["client_secret"], "invented-client-secret");
+            if public {
+                assert!(!fields.contains_key("client_secret"));
+            } else {
+                assert_eq!(fields["client_secret"], "invented-client-secret");
+            }
             assert_eq!(response["callback"], fields["redirect_uri"]);
             assert_eq!(
                 response["challenge"],
@@ -86,6 +102,7 @@ impl Provider {
             .route("/about", get(about));
         let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         Self {
+            public,
             issuer: published,
             responses,
             key,
@@ -99,16 +116,21 @@ impl Provider {
         } else {
             self.issuer.clone()
         };
+        let secret = if self.public {
+            ""
+        } else {
+            "invented-client-secret"
+        };
         json!({"openid_connect":{
             "OAUTH_PKCE_ENABLED":true,
             "APPS":[{"provider_id":"mill", "name":"The mill", "client_id":"archive",
-                     "secret":"invented-client-secret", "settings":{"server_url":server}}]
+                     "secret":secret, "settings":{"server_url":server}}]
         }})
         .to_string()
     }
 
     /// Issue a response for the given browser visit.
-    pub fn answer(&self, address: &str, changes: Value) -> String {
+    pub fn answer(&self, address: &str, mut changes: Value) -> String {
         let url = Url::parse(address).unwrap();
         assert_eq!(
             url.origin().ascii_serialization(),
@@ -121,13 +143,28 @@ impl Provider {
         assert_eq!(fields["client_id"], "archive");
         assert!(!address.contains("invented-client-secret"));
         let callback = Url::parse(&fields["redirect_uri"]).unwrap();
+        if changes.get("nonce").is_none() {
+            changes["nonce"] = json!(fields["nonce"]);
+        }
+        let code = uuid::Uuid::new_v4().simple().to_string();
+        self.responses.lock().unwrap().insert(
+            code.clone(),
+            json!({
+                "id_token":self.sign(changes),
+                "challenge":fields["code_challenge"], "callback":fields["redirect_uri"]
+            }),
+        );
+        format!("{}?code={code}&state={}", callback.path(), fields["state"])
+    }
+
+    pub fn sign(&self, changes: Value) -> String {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_secs();
         let mut claims = json!({
             "iss":self.issuer, "sub":"001", "aud":"archive", "iat":now, "exp":now+300,
-            "nonce":fields["nonce"], "groups":["other"], "preferred_username":"Pat",
+            "groups":["other"], "preferred_username":"Pat",
             "email":"pat@example.test", "amr":["pwd"]
         });
         for (name, value) in changes.as_object().unwrap() {
@@ -139,14 +176,6 @@ impl Provider {
             .key
             .sign(&CoreJwsSigningAlgorithm::EdDsa, jwt.as_bytes())
             .unwrap();
-        let code = uuid::Uuid::new_v4().simple().to_string();
-        self.responses.lock().unwrap().insert(
-            code.clone(),
-            json!({
-                "id_token":format!("{jwt}.{}", URL_SAFE_NO_PAD.encode(signature)),
-                "challenge":fields["code_challenge"], "callback":fields["redirect_uri"]
-            }),
-        );
-        format!("{}?code={code}&state={}", callback.path(), fields["state"])
+        format!("{jwt}.{}", URL_SAFE_NO_PAD.encode(signature))
     }
 }

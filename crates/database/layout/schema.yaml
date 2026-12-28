@@ -142,6 +142,8 @@ tables:
       user_id: { type: BIGINT, not_null: true, foreign: depaper_users(id), on_delete: CASCADE }
       created_at: { type: BIGINT, not_null: true }
       expires_at: { type: BIGINT, not_null: true }
+      # Methods and times for a client that asks how it signed in. No credentials.
+      login_methods: { type: TEXT }
     indexes:
       depaper_sessions_user: { fields: [user_id] }
       depaper_sessions_expiry: { fields: [expires_at] }

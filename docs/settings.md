@@ -413,11 +413,11 @@ Set `PAPERLESS_SOCIALACCOUNT_PROVIDERS` to a JSON object. Prefer a private file 
 | `SCOPE` | List of scopes. The default is `openid`, `profile` and `email`. |
 | `OAUTH_PKCE_ENABLED` | Set to `true` for a provider that uses PKCE. The default is `false`. |
 
-Each entry in `APPS` needs a unique `provider_id`, a display `name`, a `client_id`, a `secret` and a `settings` object. Keep each ID with the same issuer after a move. An account link identifies the person by this ID and the subject from the provider. Register the callback under `/accounts/oidc/{provider_id}/login/callback/` at the public address of the archive, including any path prefix.
+Each entry in `APPS` needs a unique `provider_id`, a display `name`, a `client_id`, a `secret` and a `settings` object. For a public client, set `secret` to the empty string, set `OAUTH_PKCE_ENABLED` to `true` and omit `settings.token_auth_method`. Keep each ID with the same issuer after a move. An account link identifies the person by this ID and the subject from the provider. Register the callback under `/accounts/oidc/{provider_id}/login/callback/` at the public address of the archive, including any path prefix.
 
 Use the issuer's HTTPS address or its discovery address ending in `/.well-known/openid-configuration` for `settings.server_url`. Reserve HTTP for an isolated test. The address must have no credentials, query or fragment. The optional `settings.token_auth_method` can be `client_secret_basic` or `client_secret_post`. The user identifier is `sub`. Set `settings.fetch_userinfo` to `false` to rely on the signed ID token alone.
 
-If another service in `PAPERLESS_APPS` also has provider settings, Depaper stops at startup. Other modules with no matching provider settings give a warning. See the [decision about Python services](decisions/python-services.md). A browser visit to a provider expires after ten minutes. All servers that handle the visit need the same database, provider settings and `PAPERLESS_SECRET_KEY`. The browser and the profile support OpenID Connect. The JSON sign-in routes for applications under `/api/auth/headless/` are still planned.
+If another service in `PAPERLESS_APPS` also has provider settings, Depaper stops at startup. Other modules with no matching provider settings give a warning. See the [decision about Python services](decisions/python-services.md). A browser visit to a provider expires after ten minutes. All servers that handle the visit need the same database, provider settings and `PAPERLESS_SECRET_KEY`. The browser and the profile support OpenID Connect. Applications can also [sign in over JSON](application-sign-in.md).
 
 | Setting | Default | Effect |
 | --- | --- | --- |

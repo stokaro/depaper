@@ -138,7 +138,7 @@ pub use search::{
     SearchText, name_for_search,
 };
 pub use secret::Secret;
-pub use session::{CodeCheck, SECOND_STEP};
+pub use session::{CodeCheck, LoginClient, LoginMethods, SECOND_STEP};
 pub use share_link::{
     LinkDetails, LinkState, LinkTime, LinkedFile, ShareLink, ShareLinkInput, SharedFile, Visited,
 };

@@ -309,6 +309,27 @@ on_every_system! {
         assert!(test.database.connection().await.unwrap().fetch_optional::<(String, String)>(&read).await.unwrap().is_none());
     }
 
+    async fn only_a_current_app_session_can_issue_a_token(test: TestDatabase) {
+        use depaper_core::LoginClient::App;
+        let test = Test::new(test).await;
+        let archive = &test.archive;
+        let (anna, _) = test.user("anna", &[]).await;
+        let actor = test.actor(anna).await;
+        let begin = async || archive.start_client_session(App,&actor,HOUR,None).await.unwrap().unwrap();
+        let key = begin().await;
+        let cookie = start_session(&test,anna,60).await;
+        assert!(archive.token_for_app(&actor,&cookie).await.unwrap().is_none());
+        assert!(archive.token_for_app(&actor,&key).await.unwrap().is_some());
+        archive.end_client_session(App,&key).await.unwrap();
+        assert!(archive.token_for_app(&actor,&key).await.unwrap().is_none());
+        let next = begin().await;
+        let password = Some(NewPassword::new(random_password()));
+        test.change::<User>(anna, UserInput { password, ..Default::default() }).await;
+        let current = test.actor(anna).await;
+        assert!(archive.token_for_app(&current,&next).await.unwrap().is_none());
+        assert!(archive.client_session(App,&next).await.unwrap().is_none());
+    }
+
     async fn a_session_ends(test: TestDatabase) {
         let test = Test::new(test).await;
         let archive = &test.archive;
