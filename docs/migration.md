@@ -64,7 +64,13 @@ An update of paperless-ngx was interrupted, or somebody changed the tables. Star
 
 **A trial with a copy still uses your real mailbox.** The copy has your mail accounts and their rules. Depaper would take the new mails ten minutes after the start at the latest, and delete, move or mark them on the mail server as the rules say. Then your paperless-ngx never gets them. Set `PAPERLESS_EMAIL_TASK_CRON=disable` for the trial, and start no fetch by hand in the copy. If you want to try a rule there, give the account in the copy another mailbox first. `depaper migrate` and the first start say in a warning how many accounts the server is going to read, and each later start says it too.
 
-If you have start scripts in `/custom-cont-init.d`, try them with an empty archive before you change the image. The image of Depaper has another `bash`, and no `apt-get`. [Own scripts](image.md#own-scripts) has the command, and the list of differences. If a script does not work, or if you do not want to look for differences, take [the image on Debian](image.md#the-image-on-debian) for the switch.
+### Test startup scripts
+
+If you use `/custom-cont-init.d`, review the scripts before starting the trial. A script runs with the container user's rights and can read its settings. Use a copy of the scripts, separate test credentials and an empty archive for the [first test](image.md#own-scripts). Then start the trial with the backup copy. Check the log and verify each script's result, even if the server started. A warning does not stop the script, and a failed script need not stop the server.
+
+The default image runs `bash` scripts with OSH. In particular, `exec > >(tee file)` can prevent startup. The last part of a pipeline can change the current directory or end the script. An exit trap inside a subshell can be skipped. Variables such as `BASH_COMMAND` and `EPOCHSECONDS` can be empty, and some forms of `sed` change the text differently. Check the [full list and replacements](image.md#own-scripts). Build [the Debian image](image.md#the-image-on-debian) if you need Bash, Debian tools such as `apt-get`, or scripts that you cannot adapt and retest.
+
+### Stop the old service
 
 Never run paperless-ngx and Depaper at the same time on the same data. Each start and each command of Depaper stops if it notices that the old container runs. Only `depaper old-database report` and `ignore` work then too, because they do not touch its data. It looks for a lock on `celerybeat-schedule.db` in the data folder, which paperless-ngx v3.6.3 keeps open the whole time. So it does not notice the old container in these cases:
 
@@ -192,7 +198,7 @@ Depaper imports all types of office files that paperless-ngx imports with the tw
 
 ## Settings and differences
 
-Check the first-start log and [settings reference](settings.md#messages-at-the-start) before relying on an option. Depaper lists configured options with no effect. The [settings catalog](settings-without-effect.md) lists the options that this revision knows and why they have no effect. The [API comparison](../comparison/differences.yaml) records differences for scripts and clients, with reasons and issue numbers. The sections below explain differences in daily use.
+Check the first-start log and [settings reference](settings.md#messages-at-the-start) before relying on an option. Depaper lists configured options with no effect. The [settings catalog](settings-without-effect.md) lists the options that this revision knows and why they have no effect. Before reconnecting scripts or clients, check the [API changes by operation](migration-api.md). The sections below explain differences in daily use.
 
 API errors use JSON. Failed tasks give a reason and omit the internal traceback. A request to create or change an object may return only its ID to an account that can make the change but cannot see the object. Depaper refuses to delete users who still own documents or other records. Give their objects to another owner before deleting them, or set the users inactive.
 
