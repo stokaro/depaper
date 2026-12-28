@@ -1,6 +1,6 @@
 //! Gives the events to the open connections of this server.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::ready;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +10,7 @@ use tokio::time::sleep;
 
 use super::journal::Journal;
 use super::{Event, LiveMessage, reader};
-use crate::{Archive, Error, reasons, session};
+use crate::{Actor, Archive, Error, reasons, session};
 
 /// How often the hub looks for events of other servers, and for sessions that
 /// are over.
@@ -44,6 +44,7 @@ pub(super) struct Hub {
 
 #[derive(Debug)]
 struct Place {
+    wants_imports: bool,
     /// The hash of the key of the session.
     session: String,
     batches: mpsc::Sender<Batch>,
@@ -54,6 +55,7 @@ struct Place {
 #[derive(Debug)]
 pub struct Listener {
     user: i64,
+    panel: Option<(Archive, String)>,
     batches: mpsc::Receiver<Batch>,
     /// The batch that goes out now, and how much of it is out.
     batch: Batch,
@@ -72,6 +74,21 @@ pub enum ListenerEnd {
 }
 
 impl Listener {
+    /// The panel can miss the end of an older import while reconnecting.
+    /// These IDs select only records that this session may read now.
+    pub async fn lookup_imports(&self, ids: Vec<String>) -> Result<Option<LiveMessage>, Error> {
+        let Some((archive, session)) = &self.panel else {
+            return Ok(None);
+        };
+        let mut connection = archive.database().connection().await?;
+        let Some(actor) = Actor::of_user(&mut connection, self.user).await? else {
+            return Ok(None);
+        };
+        let tasks = super::imports::records(&mut connection, &actor, self.user, Some(ids)).await?;
+        let users = session::users(&mut connection, std::slice::from_ref(session)).await?;
+        Ok((users.get(session) == Some(&self.user)).then_some(tasks))
+    }
+
     pub fn user(&self) -> i64 {
         self.user
     }
@@ -87,7 +104,11 @@ impl Listener {
                 end = &mut self.end => return Err(end.unwrap_or(ListenerEnd::ServerStops)),
                 Some(message) = ready(message) => {
                     self.sent += 1;
-                    return Ok(message);
+                    return Ok(match (self.panel.is_some(), message) {
+                        (false, LiveMessage::ImportTasks(_)) => continue,
+                        (false, LiveMessage::OwnImport(import)) => LiveMessage::Import(import),
+                        (_, message) => message,
+                    });
                 }
                 Some(batch) = self.batches.recv() => {
                     self.batch = batch;
@@ -120,6 +141,15 @@ impl Archive {
     /// Opens a connection for the session with this key, for everything that
     /// happens from now on. The result is nothing without such a session.
     pub async fn listen(&self, key: &str) -> Result<Option<Listener>, Error> {
+        self.subscribe(key, false).await
+    }
+
+    /// The upload panel also receives the current state of its own imports.
+    pub async fn listen_with_imports(&self, key: &str) -> Result<Option<Listener>, Error> {
+        self.subscribe(key, true).await
+    }
+
+    async fn subscribe(&self, key: &str, wants_imports: bool) -> Result<Option<Listener>, Error> {
         let session = self.session_hash(key);
         // The hub takes both in this order too. Otherwise the two could wait for
         // each other.
@@ -137,14 +167,30 @@ impl Archive {
         let (batches, receiver) = mpsc::channel(WAITING);
         let (end, ended) = oneshot::channel();
         hub.places.push(Place {
-            session,
+            wants_imports,
+            session: session.clone(),
             batches,
             end: Some(end),
         });
+        drop(hub);
+        // Start listening before the first read so a change during it still arrives.
+        let mut batch = Batch::default();
+        if wants_imports {
+            let Some(actor) = Actor::of_user(&mut connection, user).await? else {
+                return Ok(None);
+            };
+            let tasks = super::imports::records(&mut connection, &actor, user, None).await?;
+            let users = session::users(&mut connection, std::slice::from_ref(&session)).await?;
+            if users.get(&session) != Some(&user) {
+                return Ok(None);
+            }
+            batch = [tasks].into();
+        }
         Ok(Some(Listener {
             user,
+            panel: wants_imports.then(|| (self.clone(), session)),
             batches: receiver,
-            batch: Batch::default(),
+            batch,
             sent: 0,
             end: ended,
         }))
@@ -203,14 +249,22 @@ async fn run(archive: Archive, mut journal: Journal) {
 async fn look(archive: &Archive, journal: &mut Journal) -> Result<bool, Error> {
     let mut connection = archive.database().connection().await?;
     let page = journal.read(&mut connection).await?;
-    let sessions: Vec<_> = {
+    let (sessions, panels): (Vec<_>, BTreeSet<_>) = {
         // A connection that opens after this moment gets the later events.
         let hub = archive.live().0.hub.lock().await;
         let places = hub.places.iter().filter(|place| !place.is_over());
-        places.map(|place| place.session.clone()).collect()
+        let panels = places.clone().filter(|place| place.wants_imports);
+        (
+            places.map(|place| place.session.clone()).collect(),
+            panels.map(|place| place.session.clone()).collect(),
+        )
     };
     let users = session::users(&mut connection, &sessions).await?;
-    let batches = batches(&mut connection, &users, &page.events).await?;
+    let panels = panels
+        .iter()
+        .filter_map(|session| users.get(session).copied())
+        .collect();
+    let batches = batches(&mut connection, &users, &panels, &page.events).await?;
     // Nothing fails from here on, so nobody gets a message twice.
     drop(connection);
     let mut hub = archive.live().0.hub.lock().await;
@@ -235,6 +289,7 @@ async fn look(archive: &Archive, journal: &mut Journal) -> Result<bool, Error> {
 async fn batches(
     connection: &mut depaper_database::Connection,
     users: &BTreeMap<String, i64>,
+    panels: &BTreeSet<i64>,
     events: &[Event],
 ) -> Result<BTreeMap<i64, Batch>, Error> {
     let mut batches = BTreeMap::new();
@@ -244,7 +299,9 @@ async fn batches(
     let documents = reader::Documents::of(connection, events).await?;
     for user in users.values() {
         if !batches.contains_key(user) {
-            let of_user = documents.messages(connection, *user, events).await?;
+            let of_user = documents
+                .messages(connection, *user, events, panels.contains(user))
+                .await?;
             batches.insert(*user, of_user.into());
         }
     }
@@ -264,6 +321,7 @@ mod tests {
             let message = LiveMessage::DocumentsDeleted(vec![1]);
             let mut listener = Listener {
                 user: 1,
+                panel: None,
                 batches: receiver,
                 batch: [message.clone(), message.clone()].into(),
                 sent: 0,

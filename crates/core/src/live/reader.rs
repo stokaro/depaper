@@ -87,6 +87,7 @@ impl Documents {
         connection: &mut Connection,
         user: i64,
         events: &[Event],
+        wants_imports: bool,
     ) -> Result<Vec<LiveMessage>, Error> {
         let Some(actor) = Actor::of_user(connection, user).await? else {
             return Ok(Vec::new());
@@ -107,10 +108,18 @@ impl Documents {
             actor,
         };
         let mut told = BTreeSet::new();
-        let messages = events
+        let mut messages: Vec<_> = events
             .iter()
-            .flat_map(|event| reader.messages(self, event, &mut told));
-        Ok(messages.collect())
+            .flat_map(|event| reader.messages(self, event, &mut told))
+            .collect();
+        if wants_imports
+            && !messages.is_empty()
+            && let Some(tasks) =
+                super::imports::imports(connection, &reader.actor, user, &messages).await?
+        {
+            messages.push(tasks);
+        }
+        Ok(messages)
     }
 }
 
@@ -183,7 +192,15 @@ impl Reader {
         told: &mut BTreeSet<i64>,
     ) -> Vec<LiveMessage> {
         let message = match event {
-            Event::Import(import) => self.import(documents, import).map(LiveMessage::Import),
+            Event::Import(import) => self.import(documents, import).map(|shown| {
+                // Check the sender before the document's current owner replaces
+                // the one at import. Do not reveal the sender to a new owner.
+                if import.sender.or(import.audience.owner) == Some(self.user) {
+                    LiveMessage::OwnImport(shown)
+                } else {
+                    LiveMessage::Import(shown)
+                }
+            }),
             Event::DocumentsChanged { ids } => {
                 let changed = ids.iter().filter(|id| told.insert(**id));
                 let changed = changed.filter_map(|id| self.changed(documents, *id));
