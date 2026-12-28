@@ -91,7 +91,6 @@ export const pages: MainPage[] = [
     icon: LinkIcon,
     group: 'manage',
     rights: ['view_sharelink', 'view_sharelinkbundle'],
-    planned: 219,
     hides: 'share_links',
   },
   {

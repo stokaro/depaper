@@ -36,8 +36,7 @@ too-many-attempts =
 
 signed-out = You are signed out.
 # A share link lets somebody without an account see a document.
-share-link-missing = This share link is not valid. Ask the sender for a new one.
-share-link-expired = This share link has expired. Ask the sender for a new one.
+share-link-missing = This share link does not work. Ask the sender for a new one.
 # The user gave the right password, but not the code of the app in time.
 sign-in-over = This sign-in is over. Enter your password again.
 # Below it is the link "Create the first account".

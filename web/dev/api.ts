@@ -22,6 +22,7 @@ import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { createProfile } from './profile.ts';
 import { sendMail } from './send-documents.ts';
+import { createShares } from './shares.ts';
 import { statisticsOf } from './statistics.ts';
 import { systemStatus } from './status.ts';
 import { suggestionsFor } from './suggestions.ts';
@@ -155,6 +156,7 @@ function createOne(archive: Archive): Api {
   const notes = createNotes(archive);
   const bulk = createBulkChanges(archive, imports, trash);
   const tasks = createTasks(archive);
+  const shares = createShares(archive);
   const answerProfile = createProfile(archive);
   const configuration = createConfiguration();
   const listen: Listen = (cookies, send, panel, lookup) => {
@@ -198,6 +200,14 @@ function createOne(archive: Archive): Api {
     }
     if (resource && isMailResource(resource))
       return answerMail(archive, resource, id, action, request, rightsOf(request), listAnswer);
+    if (resource === 'share_links' || resource === 'share_link_bundles') {
+      const [one, reader] = [id || undefined, rightsOf(request)];
+      const answer =
+        resource === 'share_links'
+          ? await shares.links(one, request, reader)
+          : await shares.bundles(one, action, request, reader);
+      return answer instanceof Response ? answer : listAnswer(answer, url);
+    }
     if (resource === 'custom_fields')
       return answerFields(archive, id ? Number(id) : undefined, request, listAnswer);
     if (resource === 'profile') return answerProfile(request, id || undefined, userOf(request));
@@ -323,6 +333,7 @@ function createOne(archive: Archive): Api {
     if (file) return file;
     const part = await notes.answer(document, { id: reader, rights }, action, request);
     if (part) return part;
+    if (action === 'share_links') return shares.ofDocument(document, { id: reader, rights });
     const may = accessOf(document, reader, rights);
     if (action === 'suggestions') {
       return may.change ? json(suggestionsFor(document, archive)) : forbidden();
@@ -353,6 +364,7 @@ function createOne(archive: Archive): Api {
     const asks = (name: string) => url.searchParams.get(name) === 'true';
     return json({
       ...answered,
+      user_can_change: accessOf(document, reader, rights && ['change_document']).change,
       ...(asks('full_perms') && { permissions: shared }),
       ...(asks('user_access') && { user_access: accessOf(document, reader, rights) }),
     });

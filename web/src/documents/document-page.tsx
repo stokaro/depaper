@@ -36,6 +36,7 @@ import {
   DownIcon,
   DownloadIcon,
   ForwardIcon,
+  LinkIcon,
   MoreIcon,
   PeopleIcon,
   TrashIcon,
@@ -50,6 +51,7 @@ import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { Tabs } from '../parts/tabs.tsx';
+import type { ShareDialogProps } from '../shares/share-dialog.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
@@ -415,6 +417,7 @@ function DocumentView({
           isAsked={section === 'permissions'}
           onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
         />
+        {!isGone && may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
         {!isGone && <MoreMenu document={document} mayChange={mayChange} />}
         {!isGone && (
           <DeleteButton
@@ -600,6 +603,25 @@ function MoreMenu({ document, mayChange }: { document: Document; mayChange: bool
           if (actions.current) actions.current.focus();
           else focusContent();
         }}
+      />
+    </>
+  );
+}
+
+const loadShares = async () => (await import('../shares/share-dialog.tsx')).ShareDialog;
+
+/** Opens the dialog with the links for people without an account. */
+function ShareButton(props: Pick<ShareDialogProps, 'document' | 'title'>) {
+  const { text } = useLanguage();
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton label={text('share-title')} icon={<LinkIcon />} onPress={() => setOpen(true)} />
+      <LaterDialog<ShareDialogProps>
+        {...props}
+        load={loadShares}
+        isOpen={isOpen}
+        onClose={() => setOpen(false)}
       />
     </>
   );

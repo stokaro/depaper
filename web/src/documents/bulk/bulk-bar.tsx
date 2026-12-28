@@ -49,6 +49,7 @@ const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialo
 const loadMailDialog = async () => (await import('../mail-dialog.tsx')).MailDialog;
 const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;
 const loadDownloadDialog = async () => (await import('./download-dialog.tsx')).DownloadDialog;
+const loadBundleDialog = async () => (await import('../../shares/bundle-dialog.tsx')).BundleDialog;
 const loadDeleteQuestion = async () => (await import('./delete-question.tsx')).DeleteQuestion;
 
 /** The kinds that a user can add here, besides custom fields. */
@@ -87,6 +88,7 @@ interface Wish {
 
 const actionTexts = {
   download: 'download-selected',
+  share: 'bundle-share',
   access: 'access',
   mail: 'send-by-mail',
   turn: 'turn',
@@ -184,6 +186,7 @@ export function BulkBar({
   const refusals: Record<PageAction, string | undefined> = {
     // Whoever can see a document can have its files.
     download: oldDay,
+    share: oldDay ?? (chosen.isAll && known.length !== count ? text('bundle-on-page') : undefined),
     access: refusal ?? (hasForeign ? text('bulk-not-owner') : undefined),
     // Nobody needs the right to change a document for this.
     mail: oldDay ?? (count > mostMailed ? text('mail-too-many', { count: mostMailed }) : undefined),
@@ -192,10 +195,12 @@ export function BulkBar({
     read: refusal,
     delete: refusal ?? whyNoDeletion(),
   };
-  const pageActions = (Object.keys(refusals) as PageAction[]).filter((id) => {
+  const isOffered = (id: PageAction) => {
     if (id === 'mail') return canMail(myself);
+    if (id === 'share') return may(myself, 'add_sharelinkbundle');
     return canChange || id === 'download';
-  });
+  };
+  const pageActions = (Object.keys(refusals) as PageAction[]).filter(isOffered);
 
   const [plan, setPlan] = useState<Plan>(noPlan);
   const [creating, setCreating] = useState<{ kind: BulkMenuName; name: string }>();
@@ -231,6 +236,7 @@ export function BulkBar({
   if (open && !target && now) sending.setTarget(now);
   /** The question is about the documents that are in the list now, and not about their number. */
   const isListing =
+    open?.type !== 'share' &&
     !!target?.chosen.isAll &&
     !target.ids &&
     (open?.type === 'wish' ? open.isShown : open !== undefined && open.type !== 'download');
@@ -598,6 +604,22 @@ export function BulkBar({
           count={target?.count ?? count}
           isOpen
           change={other}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'share' && (
+        <LaterDialog
+          load={loadBundleDialog}
+          count={target?.count ?? count}
+          ids={
+            target &&
+            (target.chosen.isAll
+              ? target.shown?.filter((id) => isChosen(target.chosen, id))
+              : [...target.chosen.ids])
+          }
+          titles={titles}
+          isOpen
           onClose={close}
           onFocusLost={focusOpener}
         />

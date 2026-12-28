@@ -310,6 +310,10 @@ Single-document links keep their addresses. Two rules can affect downloads.
 
 A verified ZIP keeps its original address and bytes. Moving documents to the trash or changing permissions does not revoke a finished ZIP. To end access, delete the bundle.
 
+As a superuser, follow these steps in the web interface. Open **Share links**, then **Several documents**. A blocked ZIP shows why Depaper could not verify it. Choose **Pack again** to review the current document or version IDs. If you want everyone with the original address to have those files, choose **Rebuild and publish**. This may publish newer versions. Cancel to leave the link blocked. If the list is empty, the link cannot be reopened until it has a document to share.
+
+You can also use the API.
+
 1. As a superuser, request `GET /api/share_link_bundles/?bundle_details=true`. Look for a failed bundle with `last_error.exception_type` set to `QuarantinedBundle`. The start log gives its ID. The original URL returns 503 while blocked.
 2. Check its current documents. A file can be missing, unreadable or impossible to match to the remaining documents and versions. Depaper keeps a readable suspect ZIP in a private file named `depaper-quarantine-bundle-<id>-*` in the data directory. Keep this directory private. Exports exclude that copy. The old installation keeps its original file, so restarting it can expose the deleted document again.
 3. To publish the current documents, request `POST /api/share_link_bundles/<id>/rebuild/`. This can publish newer versions. The creator must still have access. Wait for `ready` before using the same address. You can also leave the bundle blocked or delete it. Depaper never republishes a quarantined ZIP automatically.

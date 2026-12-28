@@ -21,7 +21,7 @@ export async function copyText(text: string): Promise<void> {
  * so the clipboard gets the promise and not the text.
  */
 export async function copyLater(text: Promise<string>): Promise<void> {
-  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard) return copyText(await text);
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return copyText(await text);
   const content = text.then((found) => new Blob([found], { type: 'text/plain' }));
   await navigator.clipboard.write([new ClipboardItem({ 'text/plain': content })]);
 }
