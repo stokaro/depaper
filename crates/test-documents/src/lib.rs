@@ -21,6 +21,7 @@ pub mod mail;
 pub mod office;
 pub mod old_sheet;
 pub mod open;
+pub mod page_samples;
 mod pdf;
 mod profile;
 mod raster;

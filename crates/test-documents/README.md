@@ -36,6 +36,57 @@ These are 700 letters of 60 senders, with 30 wrong characters in 1,000. The 1 is
 
 The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 
+## Page order and scan resolution
+
+Create two more PDFs outside the ordinary set. Give the command a new directory with an existing parent.
+
+```sh
+cargo run --locked -p depaper-test-documents --example page_samples -- target/page-samples
+```
+
+- `register.pdf` is a 300-page inspection register. The label on page 1 is `Room-001`. The last is `Room-300`. Check the sequence to catch a duplicate or a missing page even when the page count is right.
+- `slips.pdf` is the same five by three inch note scanned four times, with no text layer. The images have 500 × 300, 1,000 × 600, 1,500 × 900 and 3,000 × 1,800 pixels. These give 100, 200, 300 and 600 dpi in order. Look for order number `48213` on every page.
+
+Both should import. Neither has a date or a barcode. The accompanying `facts.json` lists the expected words and their positions on every page.
+
+On December 28, 2026, an upload to the version 10 API of paperless-ngx v3.6.3 and one to a Depaper development build gave all 300 room labels in order. For the scans, both read the order number four times and reported four pages with English recognition. The reference needed `PAPERLESS_OCR_OUTPUT_TYPE=pdf` on this test system. With its default output type, it reported an error running Ghostscript for both the four scans and the single control scan `scan-gray.pdf`. Depaper read the four scans with its default output type.
+
+## Text and CSV uploads
+
+Run this from the checkout with a new destination. The directory must have an existing parent.
+
+```sh
+cargo run --locked -p depaper-test-documents --example text_uploads -- target/text-uploads
+```
+
+The example writes 13 invented files and a list in `facts.json`. Read the bytes from `file` and use `upload` only as the multipart file name. Never join `upload` to a directory. Two uploads differ only in case, two contain path separators and one has a name of exactly 255 UTF-8 bytes. The local names are distinct lowercase ASCII names.
+
+Each file represents one page with no barcodes. `bytes` counts the original bytes. `contains` is text in the source encoding, including an end marker for the large file. `date` is the date printed in the source, or null if there is none. `accept` says whether the import should succeed. The text found by a server can differ from the source.
+
+### Observed imports
+
+On December 28, 2026, both paperless-ngx v3.6.3 and a Depaper development build received the same files in empty test archives with English as the recognition language. For each row, send one `document` to `POST /api/documents/post_document/` with API version 10 and no title or date. Wait for the task and read the document. For a refused upload, check the HTTP response instead.
+
+Both servers accepted 12 files, completed all 12 tasks and reported `text/plain` for the stored documents. Both refused `nul.txt` with HTTP 400. “Upload day” below means that the server used the day of the test.
+
+| File | Result on both servers unless noted |
+| --- | --- |
+| `english.txt` | `April.txt`, March 14, 2025 |
+| `german.txt` | `april.txt`, upload day |
+| `french.txt` | Spaces in the name stayed, upload day |
+| `czech.txt` | Accents and the emoji stayed, upload day |
+| `russian.txt` | Only `spring.txt` stayed after the forward slash, upload day |
+| `arabic.txt` | Only `meter.txt` stayed after the backslash, upload day |
+| `chinese.txt` | All 255 bytes of the name stayed. Depaper read March 14, 2025. The reference used the upload day. |
+| `japanese.txt` | The name stayed. Depaper read March 14, 2025. The reference used the upload day. |
+| `table.csv` | The UTF-8 accents stayed. |
+| `legacy.txt` | Both Windows-1252 characters outside ASCII became replacement characters in the text. |
+| `legacy.csv` | The accented letter and both euro signs became replacement characters in the text. |
+| `nul.txt` | Refused because the text contains a NUL byte. |
+| `large.txt` | The text had 4,200,018 characters and included the last line. |
+
+All eight dated examples kept their original sentence in the extracted text. Depaper recognizes [dates with year, month and day markers](../../docs/imports.md#the-date-on-the-paper) even with English selected. The encoding tests describe extracted text only. Keep the original bytes for any later decoding test.
+
 ## Archives for speed tests
 
 Create the same test data for the two servers with one command. The last argument must be a new directory. Its parent must exist.
