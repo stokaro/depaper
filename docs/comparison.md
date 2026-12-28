@@ -1,6 +1,6 @@
 # Comparison with paperless-ngx
 
-`comparison/` holds a suite that sends the same requests to paperless-ngx v3.6.3, called the reference here, and to Depaper, and shows the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, the documented commands, and the files in the media and export folders. It uses nothing from inside either program, except for the [missing endpoints](#endpoints-that-do-not-exist-yet) of Depaper. So an implementer may write cases and run them.
+The suite in `comparison/` sends the same requests to paperless-ngx v3.6.3 (the reference) and to Depaper, then reports the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, documented commands and files in the media and export folders. Implementers can [add cases](#add-a-case) and run them without opening the [source of the reference](#no-source-of-the-reference).
 
 ```sh
 cargo xtask compare                       # Depaper against the recorded answers, without Docker
