@@ -82,6 +82,54 @@ fn a_spaced_dash_is_not_a_minus_sign() {
 }
 
 #[test]
+fn two_numbers_in_one_box_cannot_replace_the_integer() {
+    let mut lot = OcrZone {
+        target: "custom_field".into(),
+        custom_field_id: Some(3),
+        ..zone("Lot")
+    };
+    let fields = BTreeMap::from([(3, Definition::new(3, DataType::Integer))]);
+    let change = |part: &OcrZone, line| {
+        assemble(
+            std::slice::from_ref(part),
+            &[read(part, line)],
+            &Default::default(),
+            &fields,
+            DateOrder::DMY,
+        )
+        .fields
+    };
+    for transform in ["none", "strip", "numeric"] {
+        lot.transform = transform.into();
+        for line in ["Lot 4 of 7", "4/7", "4 7", "4\n7", "4–7", "4 of 700"] {
+            assert!(change(&lot, line).is_empty(), "{transform} on {line:?}");
+        }
+        assert_eq!(change(&lot, "Lot 47")[&3].json(), serde_json::json!(47));
+    }
+    let other = OcrZone {
+        name: "Total".into(),
+        ..lot.clone()
+    };
+    let readings = [read(&lot, "4"), read(&other, "7")];
+    let formats = serde_json::Map::from_iter([("3".into(), "{Lot}{Total}".into())]);
+    let joined = assemble(
+        &[lot.clone(), other],
+        &readings,
+        &formats,
+        &fields,
+        DateOrder::DMY,
+    );
+    assert_eq!(joined.fields[&3].json(), serde_json::json!(47));
+
+    lot.ocr_language = "fra+eng".into();
+    assert!(change(&lot, "Lot 4 of 700").is_empty());
+    assert!(change(&lot, "4 7").is_empty());
+    for text in ["4 700", "4\u{a0}700", "4\u{202f}700"] {
+        assert_eq!(change(&lot, text)[&3].json(), serde_json::json!(4700));
+    }
+}
+
+#[test]
 fn the_transform_comes_before_validation() {
     let mut number = zone("Number");
     number.transform = "numeric".into();

@@ -19,6 +19,7 @@ With the keyboard, open **Zones** and choose **Add zone**. Focus the rectangle a
 - Use **Last page** for a total on forms of different lengths.
 - For a date like `2026-03-17`, choose **Read a date** and enter `%Y-%m-%d` under **Date format**.
 - For a four-digit code, keep only the code inside the rectangle. Choose **Numeric** and enter `^\d{4}$` under **Validation pattern**. Test a five-digit example too. A pattern checks the whole result. It cannot pick the right number out of several numbers.
+- If a box reads `Lot 4 of 7`, Depaper leaves the field unchanged. Even **Numeric** refuses to turn those two numbers into `47`, which paperless-ngx v3.6.3 can do. A space can separate groups of thousands when the first language allows it, as in French `4 700`. To combine two values on purpose, draw two boxes and give the field a format such as `{row}{column}`.
 - If two zones go to the same field, give them distinct names. Under **Template**, use **Combine zones** to arrange them, for example `{Company name} / {Report number}`. Otherwise the zone order decides.
 - If the sample is unavailable, choose another document you can view. If a custom field was deleted, choose another destination for that zone before replacing the zones.
 
