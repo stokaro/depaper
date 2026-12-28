@@ -142,7 +142,7 @@ export function createApi(): Api {
   };
   return {
     answer: (request) => apiFor(request.headers.get('Cookie')).answer(request),
-    listen: (cookies, send) => apiFor(cookies).listen(cookies, send),
+    listen: (cookies, send, panel, lookup) => apiFor(cookies).listen(cookies, send, panel, lookup),
   };
 }
 
@@ -155,10 +155,28 @@ function createOne(archive: Archive): Api {
   const bulk = createBulkChanges(archive, imports, trash);
   const tasks = createTasks(archive);
   const answerProfile = createProfile(archive);
-  const listen: Listen = (cookies, send) => {
-    const { id: reader } = rightsWith(cookies);
+  const listen: Listen = (cookies, send, panel, lookup) => {
+    const { id: reader, rights } = rightsWith(cookies);
+    const mayRead = !rights || rights.includes('view_paperlesstask');
+    const owner = userWith(cookies);
+    if (panel)
+      lookup((ids) => {
+        const tasks = imports.tasks(new URLSearchParams({ owner: String(owner) }));
+        const data = mayRead
+          ? tasks
+              .filter((task) => ids.includes(task.task_id))
+              .map(({ id, task_id, status, input_data, result_data }) => ({
+                id,
+                task_id,
+                status,
+                input_data,
+                result_data,
+              }))
+          : null;
+        send({ type: 'import_lookup', data });
+      });
     const stops = [
-      imports.listen(userWith(cookies), send),
+      imports.listen(owner, send, panel, mayRead),
       trash.listen(reader, send),
       bulk.listen(reader, send),
     ];
