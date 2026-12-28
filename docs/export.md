@@ -89,6 +89,8 @@ An export without archive files or thumbnails (`-na`, `-nt`) works too. The last
 
 ## Who can read it
 
+Before choosing a destination, compare [what is readable in an export, the database and a copy of the server volumes](security.md#which-copies-need-protection).
+
 **An export has passwords that everybody can read who gets its files:** those of mail accounts and workflows, keys for other services, and the secrets of authenticator apps. The passwords of users are only there as hashes. Encryption with `--passphrase` is planned with [#213](https://github.com/stokaro/depaper/issues/213), and until then this option is an error.
 
 So all files and folders of an export belong to the user of the server, and nobody else on this computer can read them. A file that another program has written with other rights keeps them until its content changes. The rights do not help on a disk that has none, such as an SMB share, and not against somebody who gets the disk.
