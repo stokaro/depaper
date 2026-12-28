@@ -12,6 +12,7 @@ import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
 import { createConfiguration } from './configuration.ts';
 import { answerFields } from './fields.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
+import { answerForms } from './forms.ts';
 import { createImports } from './imports.ts';
 import { answerLabels, changeMany, isLabelKind } from './labels.ts';
 import { filtered, selectionData, sorted, withHit, wordsWith } from './list.ts';
@@ -199,6 +200,8 @@ function createOne(archive: Archive): Api {
       const number = id ? Number(id) : undefined;
       return answerAccounts(archive, resource, number, action, request, rightsOf(request), listAnswer);
     }
+    if (resource === 'ocr_templates')
+      return answerForms(archive, id || undefined, request, rightsOf(request), listAnswer);
     if (resource === 'workflows')
       return answerWorkflows(archive, id || undefined, request, rightsOf(request), listAnswer);
     if (resource && isMailResource(resource))

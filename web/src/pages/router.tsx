@@ -87,6 +87,9 @@ const ready: Record<string, RouteObject> = {
   mail: {
     lazy: async () => ({ Component: (await import('../mail/mail-page.tsx')).MailPage }),
   },
+  'ocr-templates': {
+    lazy: async () => ({ Component: (await import('../forms/forms-page.tsx')).FormsPage }),
+  },
   workflows: {
     lazy: async () => ({ Component: (await import('../workflows/workflows-page.tsx')).WorkflowsPage }),
   },

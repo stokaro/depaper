@@ -115,6 +115,22 @@ impl Resource for OcrTemplate {
 }
 
 impl EditableResource for OcrTemplate {
+    const CHECKS_CHANGES: bool = true;
+
+    fn expected_fields(&self) -> Map<String, Value> {
+        let mut fields = label::expected_fields(&self.label);
+        let zones: Vec<ZoneJson> = self.zones.iter().cloned().map(Into::into).collect();
+        fields.extend([
+            ("zones".into(), serde_json::json!(zones)),
+            ("source_width".into(), self.source_width.into()),
+            ("source_height".into(), self.source_height.into()),
+            ("sample_document".into(), self.sample_document_id.into()),
+            ("enabled".into(), self.is_enabled.into()),
+            ("combine_formats".into(), Value::Object(self.formats())),
+        ]);
+        fields
+    }
+
     fn input(fields: &mut Fields<'_>) -> OcrTemplateInput {
         OcrTemplateInput {
             label: label::input_without_automatic(fields),

@@ -301,11 +301,15 @@ export const olderCopiesQuery = (ids: readonly number[]) =>
   });
 
 /** Documents with these words in the title. The answer is short, because the user reads it in a small list. */
-export const titleSearchQuery = (words: string) =>
+export const titleSearchQuery = (words: string, withDate = false) =>
   queryOptions({
-    queryKey: [lists, 'title-search', words],
+    queryKey: [lists, 'title-search', words, ...(withDate ? ['created'] : [])],
     queryFn: async ({ signal }) => {
-      const query = { title_search: words, page_size: 25, fields: 'id,title,user_can_change' };
+      const query = {
+        title_search: words,
+        page_size: 25,
+        fields: withDate ? 'id,title,user_can_change,created' : 'id,title,user_can_change',
+      };
       return body(await api.GET('/api/documents/', { params: { query }, signal }));
     },
     placeholderData: keepPreviousData,

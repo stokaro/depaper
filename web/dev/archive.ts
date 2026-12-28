@@ -124,6 +124,7 @@ export interface Archive {
   users: User[];
   mail: MailData;
   automation: WorkflowData;
+  forms: Schemas['OcrTemplate'][];
   views: Schemas['SavedView'][];
 }
 
@@ -248,6 +249,7 @@ export function createArchive(count = 10_000): Archive {
     ...createAccounts(),
     mail: createMail(),
     automation: createWorkflows(),
+    forms: [],
     tags,
     customFields: fieldDefinitions.map(([name, data_type], index) => ({
       id: index + 1,
