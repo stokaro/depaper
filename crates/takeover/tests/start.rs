@@ -682,15 +682,16 @@ async fn a_full_disk_never_harms_the_old_data() {
     old.start_fails(&["free space"]).await;
     fs::remove_file(log).unwrap();
 
-    // What an earlier attempt left can also be only in the second file. The
-    // next attempt fills it again, so there is enough space.
-    // The free space must be less than the 1.6 MB that the check wants without these
-    // files. Together with them, it has to leave room for the empty tables of all
-    // migrations, about 0.9 MB, and for their second file. If the disk is full here
-    // after a new migration, take a larger number.
+    // The free space alone must be too little for the check. Together with
+    // the space reclaimed from an earlier attempt it must fit all migrations
+    // and their journal. Check both cases with the same free space.
+    let room = 1_450_000;
+    fill(directory.path(), room);
+    old.start_fails(&["free space"]).await;
+    fs::remove_file(directory.path().join("filler")).unwrap();
     let log = directory.path().join("depaper.sqlite3-wal");
     fs::write(&log, vec![0; size as usize]).unwrap();
-    fill(directory.path(), 1_200_000);
+    fill(directory.path(), room);
     old.start().await.unwrap().close().await;
 
     // Another program fills the disk at different moments after the check.
