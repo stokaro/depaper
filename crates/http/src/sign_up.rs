@@ -72,7 +72,7 @@ impl Offer {
     }
 }
 
-fn rules(state: &State) -> SignUpRules<'_> {
+pub(crate) fn rules(state: &State) -> SignUpRules<'_> {
     let (accounts, sign_in) = (&state.settings.accounts, &state.settings.sign_in);
     SignUpRules {
         // A session after the form would go around the setting.
@@ -139,7 +139,7 @@ async fn sign_up(state: &Arc<State>, request: Request) -> Response {
         return page.answer(StatusCode::OK, Some(mistake)).await;
     }
     match state.archive.sign_up(new, rules(state)).await {
-        Ok(Some(account)) => finish(state, &visitor, account, &page.to).await,
+        Ok(Some(account)) => finish(state, &visitor, account, &page.to, None).await,
         // Somebody else was faster.
         Ok(None) => page.closed().await,
         Err(Error::Invalid(problems)) => {
@@ -156,28 +156,22 @@ pub(crate) async fn finish(
     visitor: &Visitor,
     account: NewAccount,
     to: &Destination,
+    method: Option<(&str, &str)>,
 ) -> Response {
-    let id = account.actor.user_id().unwrap_or_default();
-    match account.is_first {
-        true => tracing::info!("a visitor has created the first account, user {id}"),
-        false => tracing::info!("a visitor has signed up, user {id}"),
-    }
-    for group in &account.missing_groups {
-        tracing::warn!(
-            "user {id} did not join the group `{}` of PAPERLESS_ACCOUNT_DEFAULT_GROUPS, because \
-             there is no such group",
-            escaped(group)
-        );
-    }
-    let must_confirm = state.account_mail.needs_confirmation() && account.confirmation.is_some();
-    if let Some(waiting) = account.confirmation {
-        send_confirmation(state, &visitor.visit, visitor.headers(), waiting).await;
-    }
-    if must_confirm {
+    if notify(state, &visitor.visit, visitor.headers(), &account).await {
         return confirm_first(state, visitor.headers()).await;
     }
     let age = state.settings.sign_in.session_age;
-    match state.archive.start_session(&account.actor, age).await {
+    match state
+        .archive
+        .start_client_session(
+            depaper_core::LoginClient::Browser,
+            &account.actor,
+            age,
+            method,
+        )
+        .await
+    {
         Ok(Some(key)) => Session { key }.answer(state, visitor.headers(), to),
         // Somebody has changed the account already.
         Ok(None) => redirect(&sign_in::start(state)),
@@ -362,4 +356,30 @@ async fn link_over(state: &State, visitor: &Visitor) -> Response {
         false => StatusCode::OK,
     };
     page.answer(state, visitor.headers(), status).await
+}
+
+/// Apply the same mail and confirmation policy to HTML and JSON registrations.
+pub(crate) async fn notify(
+    state: &Arc<State>,
+    visit: &Visit,
+    headers: &HeaderMap,
+    account: &NewAccount,
+) -> bool {
+    let id = account.actor.user_id().unwrap_or_default();
+    match account.is_first {
+        true => tracing::info!("a visitor has created the first account, user {id}"),
+        false => tracing::info!("a visitor has signed up, user {id}"),
+    }
+    for group in &account.missing_groups {
+        tracing::warn!(
+            "user {id} did not join the group `{}` of PAPERLESS_ACCOUNT_DEFAULT_GROUPS, because \
+             there is no such group",
+            escaped(group)
+        );
+    }
+    let must_confirm = state.account_mail.needs_confirmation() && account.confirmation.is_some();
+    if let Some(waiting) = &account.confirmation {
+        send_confirmation(state, visit, headers, waiting.clone()).await;
+    }
+    must_confirm
 }

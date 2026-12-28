@@ -215,16 +215,30 @@ impl Archive {
     /// new password can remove the token, and the old one must not bring it
     /// back.
     pub async fn token_for(&self, actor: &Actor) -> Result<Option<String>, Error> {
-        repeated(|| self.try_token_for(actor)).await
+        repeated(|| self.try_token_for(actor, None)).await
     }
 
-    async fn try_token_for(&self, actor: &Actor) -> Result<Option<String>, Error> {
+    /// An application login requires both the account and its new session.
+    pub async fn token_for_app(&self, actor: &Actor, key: &str) -> Result<Option<String>, Error> {
+        repeated(|| self.try_token_for(actor, Some(key))).await
+    }
+
+    async fn try_token_for(
+        &self,
+        actor: &Actor,
+        app_session: Option<&str>,
+    ) -> Result<Option<String>, Error> {
         let Some((user, checked)) = actor.account() else {
             return Ok(None);
         };
         let mut transaction = self.database().begin().await?;
         let current = lock_account(&mut transaction, user, LockType::Share).await?;
         if current.is_none_or(|current| current != checked) {
+            return Ok(None);
+        }
+        if let Some(key) = app_session
+            && !self.lock_app_session(&mut transaction, key, user).await?
+        {
             return Ok(None);
         }
         let token = token(&mut transaction, user).await?;

@@ -20,7 +20,8 @@ pub struct Provider {
     pub id: String,
     pub name: String,
     pub client_id: String,
-    pub secret: Password,
+    /// Public clients authenticate with PKCE and have no client secret.
+    pub secret: Option<Password>,
     pub issuer: String,
     /// A discovery address can describe an issuer with or without a final slash.
     pub discovery_address: bool,
@@ -143,11 +144,20 @@ fn read(config: &Json) -> Result<Vec<Provider>, &'static str> {
                 );
             }
         };
+        // A public registration explicitly supplies an empty secret. It
+        // can only use PKCE and must not ask for password authentication.
+        let secret = match app["secret"].as_str() {
+            Some("") if pkce && authentication.is_none() => None,
+            _ => Some(Password::new(required(
+                &app["secret"],
+                "needs a secret for each confidential app",
+            )?)),
+        };
         providers.push(Provider {
             id: id.into(),
             name: required(&app["name"], "needs a name for each app")?.into(),
             client_id: required(&app["client_id"], "needs a client_id for each app")?.into(),
-            secret: Password::new(required(&app["secret"], "needs a secret for each app")?),
+            secret,
             issuer: issuer.into(),
             discovery_address: server.ends_with(DISCOVERY),
             authentication,

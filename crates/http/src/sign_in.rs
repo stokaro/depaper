@@ -396,13 +396,16 @@ async fn check_form(state: &Arc<State>, request: Request) -> Response {
         Ok(PasswordCheck::Right(actor)) => {
             state.sign_in_limit.forget(&account);
             let age = state.settings.sign_in.session_age;
-            let key = state.archive.start_session(&actor, age).await;
+            let key = state
+                .archive
+                .start_client_session(depaper_core::LoginClient::Browser, &actor, age, None)
+                .await;
             let key = key.map(|key| key.map(|key| Session { key }));
             key.map(|session| session.map(|session| session.answer(state, headers, &attempt.to)))
         }
         Ok(PasswordCheck::NeedsCode(user)) => {
             // Only the code starts the count again.
-            second_step::begin(state, &user, &attempt.to).await
+            second_step::begin(state, &user, &attempt.to, None).await
         }
         Ok(PasswordCheck::Inactive) => {
             return redirect(&format!("{}{INACTIVE}", state.base()));
@@ -428,21 +431,33 @@ pub(crate) struct Session {
 
 impl Session {
     pub fn answer(self, state: &State, headers: &HeaderMap, to: &Destination) -> Response {
-        let Some(token) = random_text() else {
+        let mut answer = go_to(to);
+        if self
+            .set_cookies(state, headers, answer.headers_mut())
+            .is_err()
+        {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        };
+        }
+        answer
+    }
+
+    pub fn set_cookies(
+        &self,
+        state: &State,
+        headers: &HeaderMap,
+        added: &mut HeaderMap,
+    ) -> Result<(), depaper_core::Error> {
+        let token = random_text().ok_or(depaper_core::Error::NoRandomNumbers)?;
         let sign_in = &state.settings.sign_in;
         let age = sign_in.remember.then_some(sign_in.session_age);
         let cookies = &state.cookies;
-        let mut answer = go_to(to);
-        let added = answer.headers_mut();
         added.append(SET_COOKIE, cookies.new_csrf_token(&token));
         added.append(SET_COOKIE, cookies.new_session(&self.key, age));
         added.append(SET_COOKIE, cookies.signed_in());
         if cookies.second_step(headers).is_some() {
             added.append(SET_COOKIE, cookies.no_second_step());
         }
-        answer
+        Ok(())
     }
 }
 
@@ -477,13 +492,7 @@ async fn sign_out(state: &State, request: Request) -> Response {
         added.append(SET_COOKIE, cookies.no_session());
     }
     // Somebody can also leave between the password and the code.
-    // A pending visit to an identity provider ends at sign-out too.
-    if cookies.provider_signup(headers).is_some() {
-        added.append(SET_COOKIE, cookies.set_provider_signup(None));
-    }
-    if cookies.provider(headers).is_some() {
-        added.append(SET_COOKIE, cookies.no_provider());
-    }
+    cancel_provider(state, headers, added);
     if let Some(key) = cookies.second_step(headers) {
         if let Err(error) = state.archive.end_second_step(key).await {
             return server_problem(state, headers, error.into());
@@ -491,4 +500,15 @@ async fn sign_out(state: &State, request: Request) -> Response {
         added.append(SET_COOKIE, cookies.no_second_step());
     }
     answer
+}
+
+pub(crate) fn cancel_provider(state: &State, headers: &HeaderMap, added: &mut HeaderMap) {
+    let cookies = &state.cookies;
+    // A pending visit to an identity provider ends at sign-out too.
+    if cookies.provider_signup(headers).is_some() {
+        added.append(SET_COOKIE, cookies.set_provider_signup(None));
+    }
+    if cookies.provider(headers).is_some() {
+        added.append(SET_COOKIE, cookies.no_provider());
+    }
 }

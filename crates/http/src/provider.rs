@@ -1,7 +1,7 @@
 //! Browser visits to an OpenID Connect service. A direct visit asks for
 //! confirmation. A link needs the same signed-in session at both ends.
 
-mod protocol;
+pub(crate) mod protocol;
 mod signup;
 
 use std::sync::Arc;
@@ -274,15 +274,21 @@ async fn complete(
         };
     }
     let rules = rules(state);
+    let method = Some((provider.id.as_str(), person.subject.as_str()));
     let session = match state.archive.provider_sign_in(identity, rules).await {
         Ok(PasswordCheck::Right(actor)) => {
             let key = state
                 .archive
-                .start_session(&actor, settings.session_age)
+                .start_client_session(
+                    depaper_core::LoginClient::Browser,
+                    &actor,
+                    settings.session_age,
+                    method,
+                )
                 .await;
             key.map(|value| value.map(|key| Session { key }.answer(state, headers, &to)))
         }
-        Ok(PasswordCheck::NeedsCode(user)) => second_step::begin(state, &user, &to).await,
+        Ok(PasswordCheck::NeedsCode(user)) => second_step::begin(state, &user, &to, method).await,
         Ok(PasswordCheck::Inactive) => return redirect(&format!("{}{INACTIVE}", state.base())),
         Ok(PasswordCheck::Unconfirmed(waiting)) => {
             return sign_up::ask_again(state, &visitor.visit, headers, waiting).await;
@@ -299,11 +305,31 @@ async fn complete(
     }
 }
 
-fn rules(state: &State) -> ProviderRules<'_> {
+pub(crate) fn rules(state: &State) -> ProviderRules<'_> {
     let settings = &state.settings.sign_in;
     ProviderRules {
         sync_groups: settings.sync_groups,
         superuser_group: settings.superuser_group.as_deref(),
         staff_group: settings.staff_group.as_deref(),
     }
+}
+
+pub(crate) async fn register(
+    state: &State,
+    provider: &Provider,
+    person: &protocol::Person,
+    name: &str,
+    email: &str,
+) -> Result<Option<depaper_core::NewAccount>, depaper_core::Error> {
+    let settings = &state.settings.sign_in;
+    let mut groups = state.settings.accounts.default_groups.clone();
+    groups.extend_from_slice(&settings.provider_groups);
+    let signup = depaper_core::SignUpRules {
+        is_open: settings.provider_sign_up,
+        groups: &groups,
+    };
+    state
+        .archive
+        .sign_up_with_provider(name, email, signup, person.identity(provider), rules(state))
+        .await
 }

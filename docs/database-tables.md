@@ -20,7 +20,7 @@ The last column has the main issues that build on the table.
 | `depaper_user_preferences` | Settings of the web interface, one JSON object for each user | #29, #58 |
 | `depaper_user_email_addresses` | Addresses that a user has confirmed or has to confirm | #75, #79 |
 | `depaper_api_tokens` | The API token of a user | #24, #79 |
-| `depaper_sessions` | Sessions of the web interface | #24, #28 |
+| `depaper_sessions` | Sessions and pending local codes. The JSON login records which steps succeeded and when. | #24, #28, #851 |
 | `depaper_provider_sign_ins` | Short-lived sign-in requests. The browser has the random key, the database has its hash and the encrypted details. A request can be used once. | #77, #838 |
 | `depaper_second_factors` | Authenticator app and recovery codes | #76 |
 | `depaper_social_accounts` | Accounts at an identity provider that belong to a user | #77 |

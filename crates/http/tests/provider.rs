@@ -360,3 +360,214 @@ async fn an_existing_address_always_requires_a_separate_account() {
         );
     }
 }
+
+const APP_LOGIN: &str = "/api/auth/headless/app/v1/auth/provider/token";
+
+#[tokio::test]
+async fn an_application_uses_the_same_checks_and_throttle_as_other_clients() {
+    let service = Provider::start().await;
+    let server = linked(&service).await;
+    for (client, changes, expected) in [
+        ("other", json!({}), 400),
+        ("archive", json!({"aud":"other"}), 400),
+        ("archive", json!({"iss":"https://other.example.test"}), 400),
+        ("archive", json!({"exp":1}), 400),
+        ("archive", json!({"nonce":"browser-visit"}), 400),
+        ("archive", json!({}), 429),
+    ] {
+        let form = json!({
+            "provider":"mill", "process":"login",
+            "token":{"client_id":client,"id_token":service.sign(changes),"access_token":"sample"}
+        });
+        let result = server.post(APP_LOGIN, &form).send().await;
+        assert_eq!(result.status.as_u16(), expected);
+        assert!(result.cookies().is_empty());
+        assert!(!result.text.contains("invented-client-secret"));
+        assert!(result.json.get("meta").is_none());
+    }
+}
+
+#[tokio::test]
+async fn an_application_can_use_its_registered_provider() {
+    let service = Provider::start().await;
+    let server = linked(&service).await;
+    let form = json!({
+        "provider":"mill", "process":"login",
+        "token":{"client_id":"archive","id_token":service.sign(json!({})),"access_token":"sample"}
+    });
+    let result = server.post(APP_LOGIN, &form).send().await;
+    assert_eq!(result.status.as_u16(), 200);
+    assert!(result.cookies().is_empty());
+    let data = &result.ok()["data"];
+    assert_eq!(data["user"]["username"], "anna");
+    assert_eq!(data["methods"][0]["method"], "socialaccount");
+    assert_eq!(data["methods"][0]["provider"], "mill");
+    assert!(result.ok()["meta"]["access_token"].is_string());
+}
+
+#[tokio::test]
+async fn an_app_checks_the_local_code_for_a_linked_account() {
+    let service = Provider::start().await;
+    let server = linked(&service).await;
+    let app = common::App::random();
+    server
+        .test
+        .sql(&format!(
+            "INSERT INTO depaper_second_factors (user_id, kind, secret, created_at) \
+        SELECT id, 'totp', '{{\"secret\":\"{}\"}}', 0 FROM depaper_users WHERE username='anna'",
+            app.secret()
+        ))
+        .await;
+    let form = json!({
+        "provider":"mill","process":"login",
+        "token":{"client_id":"archive","id_token":service.sign(json!({})),"access_token":"sample"}
+    });
+    let pending = server.post(APP_LOGIN, &form).send().await;
+    assert_eq!(pending.status.as_u16(), 401);
+    assert!(pending.json["meta"].get("access_token").is_none());
+    let partial = pending.json["meta"]["session_token"].as_str().unwrap();
+    let result = server
+        .post(
+            "/api/auth/headless/app/v1/auth/2fa/authenticate",
+            &json!({"code":app.code(1)}),
+        )
+        .header("x-session-token", partial)
+        .send()
+        .await;
+    assert_eq!(result.status.as_u16(), 200);
+    assert!(result.ok()["meta"]["access_token"].is_string());
+    let methods = &result.ok()["data"]["methods"];
+    assert_eq!(methods[0]["provider"], "mill");
+    assert_eq!(methods[1]["type"], "totp");
+}
+
+#[tokio::test]
+async fn a_browser_can_start_a_provider_visit_with_the_application_form() {
+    let service = Provider::start().await;
+    let server = linked(&service).await;
+    let browser = Browser::new(&server);
+    browser.get("/api/auth/headless/browser/v1/config").await;
+    let token = browser.cookie("csrftoken").unwrap();
+    let route = "/api/auth/headless/browser/v1/auth/provider/redirect";
+    let mut fields = vec![
+        ("provider", "mill"),
+        ("process", "login"),
+        ("callback_url", "/documents/41"),
+    ];
+    let refused = browser
+        .send(browser.request("POST", route).form(&fields))
+        .await;
+    assert_eq!(refused.status.as_u16(), 403);
+    fields.push(("csrfmiddlewaretoken", &token));
+    let redirect = browser
+        .send(browser.request("POST", route).form(&fields))
+        .await;
+    let callback = service.answer(redirect.leads_to(), json!({}));
+    let result = browser.get(&callback).await;
+    assert_eq!(result.leads_to(), "/documents/41");
+    assert!(browser.cookie("sessionid").is_some());
+    let status = browser
+        .get("/api/auth/headless/browser/v1/auth/session")
+        .await;
+    assert_eq!(status.ok()["data"]["methods"][0]["provider"], "mill");
+}
+
+#[tokio::test]
+async fn an_app_can_establish_a_new_identity_only_if_permitted() {
+    let service = Provider::start().await;
+    let form = json!({"provider":"mill", "process":"login",
+        "token":{"client_id":"archive","id_token":service.sign(json!({})),"access_token":"sample"}
+    });
+    let server = signup(
+        &service,
+        &[
+            AUTOMATIC,
+            ("PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS", "false"),
+        ],
+    )
+    .await;
+    let refused = server.post(APP_LOGIN, &form).send().await;
+    assert_eq!(refused.status.as_u16(), 403);
+    assert!(server.test.archive.is_new().await.unwrap());
+    let server = signup(&service, &[AUTOMATIC]).await;
+    let registered = server.post(APP_LOGIN, &form).send().await;
+    assert_eq!(registered.status.as_u16(), 200);
+    assert_eq!(registered.ok()["data"]["user"]["username"], "Pat");
+    assert_eq!(
+        registered.ok()["data"]["user"]["has_usable_password"],
+        false
+    );
+    assert_eq!(registered.ok()["data"]["methods"][0]["uid"], "001");
+    assert!(registered.ok()["meta"]["access_token"].is_string());
+}
+
+#[tokio::test]
+async fn ending_a_browser_sign_in_cancels_the_provider_visit() {
+    let service = Provider::start().await;
+    let server = linked(&service).await;
+    let browser = Browser::new(&server);
+    let callback = service.answer(&begin(&browser).await, json!({}));
+    let csrf = browser.cookie("csrftoken").unwrap();
+    let end = browser
+        .send(
+            browser
+                .request("DELETE", "/api/auth/headless/browser/v1/auth/session")
+                .header("x-csrftoken", csrf),
+        )
+        .await;
+    assert_eq!(end.status.as_u16(), 401);
+    assert_eq!(browser.get(&callback).await.leads_to(), FAILED);
+    assert!(browser.cookie("sessionid").is_none());
+}
+
+#[tokio::test]
+async fn a_provider_request_reports_each_required_field() {
+    let service = Provider::start().await;
+    let server = linked(&service).await;
+    let answer = server.post(APP_LOGIN, &json!({})).send().await;
+    assert_eq!(answer.status.as_u16(), 400);
+    let errors = answer.json["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["param"].as_str().unwrap(), e["code"].as_str().unwrap()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        errors,
+        [
+            ("provider", "required"),
+            ("process", "required"),
+            ("token", "required"),
+            ("token", "invalid_token")
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_public_client_with_pkce_does_not_need_a_secret() {
+    let service = Provider::public().await;
+    let server = linked(&service).await;
+    let form = json!({"provider":"mill", "process":"login",
+        "token":{"client_id":"archive","id_token":service.sign(json!({})),"access_token":"sample"}
+    });
+    let signed = server.post(APP_LOGIN, &form).send().await;
+    assert_eq!(signed.status.as_u16(), 200);
+    let browser = Browser::new(&server);
+    let config = browser.get("/api/auth/headless/browser/v1/config").await;
+    assert_eq!(config.ok()["data"]["account"]["login_methods"], json!([]));
+    let callback = service.answer(&begin(&browser).await, json!({}));
+    assert_eq!(browser.get(&callback).await.leads_to(), "/documents/41");
+}
+
+#[tokio::test]
+async fn the_public_client_can_send_a_signed_identity_alone() {
+    let service = Provider::public().await;
+    let server = linked(&service).await;
+    let form = json!({"provider":"mill", "process":"login",
+        "token":{"client_id":"archive","id_token":service.sign(json!({}))}
+    });
+    let signed = server.post(APP_LOGIN, &form).send().await;
+    assert_eq!(signed.status.as_u16(), 200);
+    assert_eq!(signed.ok()["data"]["user"]["username"], "anna");
+    assert_eq!(signed.ok()["data"]["methods"][0]["uid"], "001");
+}

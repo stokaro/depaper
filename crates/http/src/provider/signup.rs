@@ -9,11 +9,11 @@ use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
 use depaper_config::Provider;
-use depaper_core::{Error, Secret, SignUpRules};
+use depaper_core::{Error, Secret};
 use serde::{Deserialize, Serialize};
 
+use super::failed;
 use super::protocol::Person;
-use super::{failed, rules};
 use crate::api::is_mail_address;
 use crate::forms::{Mistake, Visitor, form};
 use crate::pages::{Field, FieldKind, Page, server_problem};
@@ -234,20 +234,16 @@ impl Offer {
             .account_mail
             .count_client(visitor.visit.client)
             .map_err(Mistake::of_no_field)?;
-        let settings = &state.settings.sign_in;
-        let mut groups = state.settings.accounts.default_groups.clone();
-        groups.extend_from_slice(&settings.provider_groups);
-        let signup = SignUpRules {
-            is_open: settings.provider_sign_up,
-            groups: &groups,
-        };
-        let identity = self.person.identity(provider);
-        let result = state
-            .archive
-            .sign_up_with_provider(name, email, signup, identity, rules(state))
-            .await;
+        let result = super::register(state, provider, &self.person, name, email).await;
         match result {
-            Ok(Some(account)) => Ok(sign_up::finish(state, visitor, account, to).await),
+            Ok(Some(account)) => Ok(sign_up::finish(
+                state,
+                visitor,
+                account,
+                to,
+                Some((&provider.id, &self.person.subject)),
+            )
+            .await),
             Ok(None) => Ok(failed(state, "identity already in use")),
             Err(Error::Invalid(problems)) => Err(Mistake::of_input(problems)),
             Err(error) => Ok(visitor.failed(state, error)),

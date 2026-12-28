@@ -127,7 +127,7 @@ fn openid_needs_both_the_module_and_the_provider_settings() {
     assert_eq!(first.id, "mill");
     assert_eq!(first.name, "The mill");
     assert_eq!(first.client_id, "archive");
-    assert_eq!(first.secret.expose(), "invented-key");
+    assert_eq!(first.secret.as_ref().unwrap().expose(), "invented-key");
     assert_eq!(first.issuer, "https://identity.example.org/accounts");
     assert_eq!(first.scopes, ["openid", "email"]);
     assert!(first.pkce && first.fetch_userinfo);
@@ -146,6 +146,15 @@ fn openid_needs_both_the_module_and_the_provider_settings() {
     let first = &loaded.settings.unwrap().sign_in.providers[0];
     assert!(!first.pkce);
     assert_eq!(first.scopes, ["openid", "profile", "email"]);
+    let without_secret = one.replace("invented-key", "");
+    assert!(
+        load_text(&[(APPS, OPENID), (PROVIDERS, &without_secret)])
+            .settings
+            .is_err()
+    );
+    let public = without_secret.replace(r#""APPS""#, r#""OAUTH_PKCE_ENABLED":true,"APPS""#);
+    let public = settings(&[(APPS, OPENID), (PROVIDERS, &public)]);
+    assert!(public.sign_in.providers[0].secret.is_none());
 }
 
 /// A directory for the files that a test names.

@@ -9,6 +9,7 @@ mod connections;
 mod cookies;
 mod forms;
 mod front;
+mod headless;
 mod home_screen;
 mod limit;
 mod live;
@@ -391,6 +392,7 @@ fn router_for(state: &Arc<State>) -> Router {
         .route(live::PATH, any(live))
         .route("/fetch/{name}/{id}", get(old))
         .merge(sign_in::router(state))
+        .merge(headless::router(state))
         .merge(provider::router(state))
         .merge(second_step::router(state))
         .merge(account_pages::router(state))
