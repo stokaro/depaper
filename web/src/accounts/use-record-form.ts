@@ -210,6 +210,7 @@ export function useRecordForm<Fields extends object, Stored extends { id: number
     /** The reason why the last save has not worked. Each one is another object. */
     failure: error,
     isSaving: save.isPending,
+    isSending: () => isSending.current,
     save: () => {
       if (!draft || isSending.current) return;
       isSending.current = true;

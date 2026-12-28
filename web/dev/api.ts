@@ -20,6 +20,7 @@ import { linesOf, logNames } from './logs.ts';
 import { answerMail, isMailResource } from './mail.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
+import { createProfile } from './profile.ts';
 import { sendMail } from './send-documents.ts';
 import { statisticsOf } from './statistics.ts';
 import { systemStatus } from './status.ts';
@@ -154,6 +155,7 @@ function createOne(archive: Archive): Api {
   const notes = createNotes(archive);
   const bulk = createBulkChanges(archive, imports, trash);
   const tasks = createTasks(archive);
+  const answerProfile = createProfile(archive);
   const configuration = createConfiguration();
   const listen: Listen = (cookies, send, panel, lookup) => {
     const { id: reader, rights } = rightsWith(cookies);
@@ -198,6 +200,7 @@ function createOne(archive: Archive): Api {
       return answerMail(archive, resource, id, action, request, rightsOf(request), listAnswer);
     if (resource === 'custom_fields')
       return answerFields(archive, id ? Number(id) : undefined, request, listAnswer);
+    if (resource === 'profile') return answerProfile(request, id || undefined, userOf(request));
     if (resource === 'ui_settings') {
       const id = userOf(request);
       if (request.method === 'POST') {
@@ -206,7 +209,8 @@ function createOne(archive: Archive): Api {
         return json({ success: true });
       }
       const settings = { ...stored.get(id), ...serverSettings, ...configuration.appearance(id) };
-      return json({ user: { ...user, id }, settings, permissions });
+      const { first_name, last_name } = archive.users.find((one) => one.id === id) ?? user;
+      return json({ user: { ...user, id, first_name, last_name }, settings, permissions });
     }
     if (resource === 'config') return configuration.answer(userOf(request), request);
     if (resource === 'tasks') {

@@ -83,10 +83,6 @@ signed-in-as = Angemeldet als { $name }
 account = Ihr Konto
 account-user-name = Benutzername
 account-name = Name
-account-kind = Art
-account-administrator = Administrator
-account-user = Benutzer
-account-planned = Name und Passwort können Sie hier noch nicht ändern. Ein Administrator kann das für Sie tun.
 
 ## Keys
 
@@ -2592,6 +2588,59 @@ mail-records-deleted =
         [one] { $count } Eintrag ist gelöscht.
        *[other] { $count } Einträge sind gelöscht.
     }
+
+## The own account
+
+profile-fixed-name = Nur ein Administrator kann ihn ändern.
+profile-links = Verknüpfte Konten
+profile-connect = { $provider } verbinden
+profile-connect-save = Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie ein Konto verknüpfen.
+profile-disconnect-from = { $provider } trennen
+profile-disconnect = Trennen
+profile-disconnect-ask = Die Verbindung von { $name } mit { $provider } trennen? Danach können Sie sich nicht mehr mit diesem Konto anmelden.
+profile-disconnected = Die Verbindung zum Konto ist getrennt.
+profile-last-link = Legen Sie ein Passwort fest, bevor Sie Ihr einziges Konto trennen.
+profile-email-hint = Links für ein neues Passwort gehen an diese Adresse.
+profile-email-again = E-Mail-Adresse noch einmal
+profile-password-hint = Lassen Sie das Feld leer, um das jetzige zu behalten.
+profile-password-again = Passwort noch einmal
+profile-differs = Das ist nicht dasselbe wie oben.
+profile-password-token = Ihr API-Token gilt weiter. Wenn jemand Fremdes in Ihrem Konto war, erstellen Sie vor dem Speichern auch ein neues Token.
+profile-password-saved = Ihr neues Passwort ist gespeichert. Melden Sie sich jetzt damit an.
+token = API-Token
+token-hint = Apps und Skripte benutzen Ihr Konto mit diesem Text statt mit dem Passwort. Wer ihn hat, kann alles tun, was Sie tun können.
+token-present = Ihr Token
+token-hidden = Es ist verborgen.
+token-none = Sie haben noch kein Token. Manche Apps legen eines an, wenn Sie sich dort anmelden.
+token-show = Zeigen
+token-hide = Verbergen
+token-copy = Kopieren
+token-copied = Das Token ist in der Zwischenablage.
+token-not-copied = Das Token ließ sich nicht kopieren. Zeigen Sie es an, und kopieren Sie es von Hand.
+token-create = Token anlegen
+token-renew = Neues Token anlegen
+token-renew-ask = Das jetzige Token gilt dann sofort nicht mehr. Jede App und jedes Skript damit muss sich neu anmelden.
+token-renewed = Das neue Token gilt jetzt.
+factor = Zweiter Schritt der Anmeldung
+factor-hint = Nach dem Passwort fragt die Anmeldung nach einem Code aus einer App auf Ihrem Telefon. Ein gestohlenes Passwort reicht dann nicht.
+factor-is-off = Er ist aus. Zum Anmelden reicht das Passwort.
+factor-begin = Einrichten
+factor-scan = Öffnen Sie eine Authenticator-App auf Ihrem Telefon, und scannen Sie dieses Bild.
+factor-picture = QR-Code mit dem Schlüssel für die App. Derselbe Schlüssel steht darunter als Text.
+factor-by-hand = Oder tippen Sie diesen Schlüssel in die App:
+factor-secret = Schlüssel
+factor-code = Code aus der App
+factor-code-hint = Sechs Ziffern. Die App zeigt alle 30 Sekunden einen neuen Code.
+factor-wrong-code = Dieser Code stimmt nicht, und es hat sich nichts geändert. Warten Sie auf den nächsten, und prüfen Sie die Uhr Ihres Telefons.
+factor-turn-on = Einschalten
+factor-codes = Wiederherstellungscodes
+factor-codes-only-now = Der zweite Schritt ist an. Sichern Sie diese Codes jetzt. Niemand kann sie Ihnen noch einmal zeigen.
+factor-codes-help = Ohne Ihr Telefon kommen Sie mit jedem dieser Codes einmal hinein. Bewahren Sie sie woanders auf als das Telefon.
+factor-codes-done = Ich habe sie gesichert
+factor-codes-lost = Der zweite Schritt ist an, aber Ihre Wiederherstellungscodes sind nicht angekommen. Schalten Sie ihn aus, und richten Sie ihn neu ein, um neue zu bekommen.
+factor-is-on = Er ist an. Die Anmeldung fragt nach dem Passwort nach einem Code.
+factor-turn-off = Ausschalten
+factor-turn-off-ask = Danach reicht das Passwort zum Anmelden. Ihre Wiederherstellungscodes gelten nicht mehr.
 
 ## Der Zustand des Servers (#174)
 

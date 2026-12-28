@@ -35,27 +35,6 @@
   overflow-wrap: anywhere;
 }
 
-.facts {
-  display: grid;
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-}
-
-.facts > div {
-  display: grid;
-  grid-template-columns: minmax(6rem, 1fr) 2fr;
-  gap: var(--space-4);
-  align-items: baseline;
-}
-
-.facts dt {
-  color: var(--ink-soft);
-}
-
-.facts dd {
-  margin: 0;
-}
-
 @media (width < 48rem) {
   .name {
     display: none;
