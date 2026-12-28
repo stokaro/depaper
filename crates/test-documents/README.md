@@ -2,6 +2,16 @@
 
 Synthetic documents for the tests of Depaper: digital PDFs, scans, pictures, three damaged files and PDFs with rare constructs. The text is invented, so no test needs a real letter.
 
+To create all the small sets in one run, use a new directory and run the following command at the repository root. In addition to the usual build tools it needs OpenSSL and qpdf.
+
+```sh
+sh crates/test-documents/make-samples.sh target/import-examples
+```
+
+Look in `ordinary` for the PDFs, pictures and office files. The [import catalog](imports.md) gives the expected results, page counts and dates for each ordinary PDF and picture. The other five directories are named after the examples below. Upload the documents only. The JSON files describe them. Keep the two PDFs with a signature or password out of byte comparisons between runs. For thousands of records use the [separate archive generator](#archives-for-speed-tests).
+
+To make just the ordinary set, use this command.
+
 ```sh
 cargo run -p depaper-test-documents -- <folder>
 ```
