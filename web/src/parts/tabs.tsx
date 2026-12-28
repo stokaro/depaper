@@ -56,6 +56,13 @@ export function Tabs({ label, children }: { label: string; children: ReactNode }
       className={styles.tabs}
       aria-label={label}
       tabIndex={-1}
+      onClickCapture={(event) => {
+        // WebKit can focus the navigation instead of the link. A dialog about
+        // unsaved changes must return to the link. Wait until after the tap.
+        if (document.activeElement === event.currentTarget && event.target instanceof Element) {
+          event.target.closest('a')?.focus({ preventScroll: true });
+        }
+      }}
       onFocus={(event) => {
         // A tap can focus the navigation before the click. Do not move the link under the finger.
         if (event.target.matches('a:focus-visible')) showOpen(event.currentTarget);

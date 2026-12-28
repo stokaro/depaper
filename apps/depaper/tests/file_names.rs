@@ -488,20 +488,20 @@ async fn a_name_that_is_refused_at_the_last_moment_becomes_the_default_name() {
     let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
     importer.settings.names = rules("{{ title }}");
     let media = MediaStore::open(&importer.path("media")).unwrap();
+    // After allocating a number the import still needs a write transaction to
+    // read the workflows. It runs the template only after that transaction.
+    let naming = importer.path("naming");
+    importer.before_programs(&format!(
+        "if [ \"$2\" = '{}' ]; then touch '{}'; fi",
+        depaper_file_names::TASK,
+        naming.display()
+    ));
     let working = importer.start().await;
     let database = &importer.test.database;
-    let table = || Alias::new("depaper_installation");
-    let last = || Alias::new("last_document_id");
 
     let lock = media.lock(Duration::from_secs(5)).unwrap();
     let task = send(&working, "a.txt", titled("Rent")).await;
-    let number = Query::select().column(last()).from(table()).take();
-    until("a number for the document", async || {
-        let mut connection = database.connection().await.unwrap();
-        let (number,): (i64,) = connection.fetch_one(&number).await.unwrap();
-        number == 1
-    })
-    .await;
+    until("the template for the file name", async || naming.exists()).await;
     let transaction = database.begin().await.unwrap();
     drop(lock);
     let originals = importer.path("media/documents/originals");
