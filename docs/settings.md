@@ -43,7 +43,7 @@ A line that Depaper cannot read has no effect. The log has its number.
 
 ## Application configuration
 
-Administrators change some settings while the server runs. Depaper keeps them in its database, and a takeover brings the ones of paperless-ngx along. The API has them at `/api/config/`. The page of the web interface for them is planned.
+Administrators change some settings while the server runs. Depaper keeps them in its database, and a takeover brings the ones of paperless-ngx along. The API has them at `/api/config/`, and the web interface has the page "Configuration" for them.
 
 - A saved value wins over all variables. `false` is a value too. `null` removes the value, and then the variable counts again.
 - A change applies to the next document and the next page. No restart is needed.
@@ -59,6 +59,44 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
 | `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
 
+### Which value counts
+
+A setting can have a value in three places, and an administrator should not have to guess. So the page says below each field which value counts now and where it comes from. The API has the same in `settings_in_use`, an addition of Depaper. It has an entry for each of the 45 settings:
+
+| Field | Meaning |
+| --- | --- |
+| `variable` | The environment variable that belongs to the setting. |
+| `has_effect` | `false` if Depaper only stores the setting, for a function that is planned. The next two fields are `null` then. |
+| `source` | `configuration` for a value that is saved here, `environment` for the variable, `default`, or `user_args` if an option decides |
+| `value` | What the next document or the next page gets. |
+
+- Saved options take the place of all options in `PAPERLESS_OCR_USER_ARGS`. They override individual settings, except that an explicit pixel limit takes precedence over `max_image_mpixels`.
+- For `pages`, a number counts pages from the start. Text identifies specific pages, starting at page 1. For example, `3` means the first three pages and `"3"` means only page 3. A list such as `"1-3,7,9-"` includes page 9 and all later pages. A null value means all pages.
+- A variable with a [wrong value that does not stop the start](#values) does not count. The page names it, and `source` is `default`.
+- A saved value that Depaper does not know does not count either. Only an old installation can have one.
+- `value` is always `null` for `user_args`, because an option can contain a password. For the logo, only `source` says something.
+- The answer needs `view_applicationconfiguration`, like all of `/api/config/`.
+
+### Text recognition
+
+A change counts for new documents. The others keep their text and their archive file until somebody [reads them again](documents.md#reading-a-document-again).
+
+| Setting | Variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `mode` | `PAPERLESS_OCR_MODE` | `auto` | When Depaper reads the picture of a page. `auto`: if the file has no usable text. `redo`: always, and visible text stays. `force`: always, and each page becomes a picture. `off`: never. |
+| `language` | `PAPERLESS_OCR_LANGUAGE` | `eng` | Codes of Tesseract with `+` between them, such as `deu+eng`. The first one has the most weight. |
+| `pages` | `PAPERLESS_OCR_PAGES` | all | Only so many pages from the first one are read. |
+| `archive_file_generation` | `PAPERLESS_ARCHIVE_FILE_GENERATION` | `auto` | `auto`: an archive file for pictures and for files without usable text. `always` and `never` are the others. |
+| `output_type` | `PAPERLESS_OCR_OUTPUT_TYPE` | `pdfa` | The format of the archive file: `pdf`, `pdfa-1`, `pdfa-2` or `pdfa-3`. `pdfa` is the same as `pdfa-2`. |
+| `color_conversion_strategy` | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | the colors stay | `Gray` makes an archive file without colors. With all other values, the colors stay. |
+| `deskew` | `PAPERLESS_OCR_DESKEW` | `true` | Tilted pages become level. |
+| `rotate_pages` | `PAPERLESS_OCR_ROTATE_PAGES` | `true` | Pages that lie on the side or upside down are turned. |
+| `rotate_pages_threshold` | `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD` | `12` | How sure Tesseract must be about the direction before a page is turned. |
+| `unpaper_clean` | `PAPERLESS_OCR_CLEAN` | `clean` | Dots and dark borders go away: `clean` only for the recognition, `clean-final` also in the archive file, `none` never. |
+| `image_dpi` | `PAPERLESS_OCR_IMAGE_DPI` | none | The resolution of a picture that does not say its own. |
+| `max_image_pixels` | `PAPERLESS_OCR_MAX_IMAGE_PIXELS` | 100 million | A picture with more pixels gives a warning, and one with more than twice this number is refused. The variable can be 0 for no limit. |
+| `user_args` | `PAPERLESS_OCR_USER_ARGS` | none | More options as a JSON object, with the names of OCRmyPDF. Depaper knows a list of them, and the log names the ones without an effect. |
+
 `image_dpi` has the same limits as `PAPERLESS_OCR_IMAGE_DPI`, from 1 to 9600. If an old installation has saved another value, or a word that Depaper does not know, the variable counts, and the log of each import has a warning.
 
 A language without data for Tesseract can be saved, because only an import finds out. The import of a scan then fails, and the reason names the language.
@@ -67,11 +105,62 @@ A language without data for Tesseract can be saved, because only an import finds
 
 The title stands in the bar above every page, in the browser window, on the page for the sign-in, and under the icon when somebody puts Depaper on a home screen. A saved title wins over `PAPERLESS_APP_TITLE`.
 
-The logo is a JPEG, PNG, GIF or SVG file. Depaper looks at the content and not at the name. It writes JPEG and PNG files again without their metadata. `PAPERLESS_MAX_IMAGE_PIXELS` is the limit for the size of the picture.
+The logo is a JPEG, PNG, GIF or SVG file. The page saves it at once, without the button "Save". Depaper looks at the content and not at the name. It writes JPEG and PNG files again without their metadata. `PAPERLESS_MAX_IMAGE_PIXELS` is the limit for the size of the picture.
 
 Depaper draws an SVG file itself, and stores a PNG file with 2,000 pixels on the longest side. So no browser ever loads the drawing, and the name of the logo ends with `.png`. A drawing with a script, an event handler, embedded HTML or a link to another file or server is refused, and so is one that needs more than 10 seconds or too much memory. If the server does not have the font of a text, the text gets another one. To keep its look, let the drawing program export the text as paths.
 
 The file is in the folder `logo` of the media folder. A new logo deletes the last one that Depaper stored. A logo from the takeover, and a file that another program has put there, stays. Without a saved logo, `PAPERLESS_APP_LOGO` can name a file in this folder, such as `/logo/company.svg`. Depaper does not check this file, and it does not follow links. If the file is not there, the title stands in its place. Everybody who can reach the server can load the logo at `/logo/`, because the sign-in page shows it.
+
+### External OCR
+
+Depaper stores these values for [external OCR](https://github.com/stokaro/depaper/issues/200). It does not send documents to a service yet. Such a service would receive complete documents.
+
+| Variable | Purpose |
+| --- | --- |
+| `PAPERLESS_REMOTE_OCR_ENGINE` | Select the service. |
+| `PAPERLESS_REMOTE_OCR_ENDPOINT` | Address of the service. |
+| `PAPERLESS_REMOTE_OCR_API_KEY` | Key for access to the service. |
+| `PAPERLESS_REMOTE_OCR_MODE` | Send all documents or only the documents a workflow selects. |
+
+### Barcodes
+
+Depaper stores these settings for [barcode recognition](https://github.com/stokaro/depaper/issues/193). They have no effect on imports yet.
+
+| Variable | Purpose |
+| --- | --- |
+| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | Look for barcodes when importing a document. |
+| `PAPERLESS_CONSUMER_BARCODE_STRING` | Recognize a separator sheet by this text. |
+| `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | Keep separator sheets in the resulting files. |
+| `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | Read barcodes in TIFF files. |
+| `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | Enlarge a page for recognition. |
+| `PAPERLESS_CONSUMER_BARCODE_DPI` | Resolution for reading barcodes. |
+| `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | Limit the number of pages to search. |
+| `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | Read archive serial numbers from barcodes. |
+| `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | Text before an archive serial number. |
+| `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | Assign tags from barcodes. |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | Associate barcode patterns with tag names. |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | Split a document at a tag barcode. |
+| `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | Save the text of the barcodes. |
+
+### AI
+
+Depaper stores these settings for [AI features](https://github.com/stokaro/depaper/issues/209). They have no effect yet. An external service would receive document text. Changing the embedding model would require rebuilding the index.
+
+| Variable | Purpose |
+| --- | --- |
+| `PAPERLESS_AI_ENABLED` | Enable the AI features. |
+| `PAPERLESS_AI_LLM_BACKEND` | Type of language model service. |
+| `PAPERLESS_AI_LLM_ENDPOINT` | Address of the language model service. |
+| `PAPERLESS_AI_LLM_API_KEY` | Key for access to the language model. |
+| `PAPERLESS_AI_LLM_MODEL` | Name of the language model. |
+| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Maximum size of the context for the model. |
+| `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | Language of the response. |
+| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | How long to wait for a response. |
+| `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | Type of service for the search index. |
+| `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | Address of that service. |
+| `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | Key for access to that service. |
+| `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | Name of the model that represents text as numbers. |
+| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Size of the sections of text for the index. |
 
 ## Values
 

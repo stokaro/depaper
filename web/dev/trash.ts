@@ -17,6 +17,8 @@ export const serverSettings = {
   trash_cleanup_enabled: true,
   auditlog_enabled: true,
   email_enabled: true,
+  app_title: null,
+  app_logo: null,
   time_zone: 'UTC',
   depaper_version: '0.1.0',
 };

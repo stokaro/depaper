@@ -5,10 +5,13 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use axum::Json;
-use depaper_core::{Action, CONFIGURATION, ConfigurationInput, Form, Kind, NewLogo, Right};
+use depaper_core::{
+    Action, CONFIGURATION, ConfigurationInput, Form, InUse, Kind, NewLogo, Right, ValueSource,
+    has_effect, variable,
+};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Number, Value, json};
 
 use crate::api::{
     Body, Call, Deleted, Endpoint, Failure, FieldKind, Fields, Input, Permission, changed_schema,
@@ -30,7 +33,7 @@ impl JsonSchema for Configuration {
         "ApplicationConfiguration".into()
     }
 
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+    fn json_schema(schemas: &mut SchemaGenerator) -> Schema {
         let mut properties = Map::new();
         properties.insert("id".into(), json!({ "type": "integer" }));
         for (name, form) in CONFIGURATION {
@@ -53,10 +56,53 @@ impl JsonSchema for Configuration {
                                 environment or in the configuration file",
             }),
         );
+        properties.insert(
+            "settings_in_use".into(),
+            json!({
+                "type": "object",
+                "additionalProperties": schemas.subschema_for::<SettingInUse>(),
+                "description": "Only Depaper has this. For each setting above, which value \
+                                counts now and where it comes from",
+            }),
+        );
         let names: Vec<_> = properties.keys().cloned().collect();
         let schema = json!({ "type": "object", "required": names, "properties": properties });
         Schema::try_from(schema).unwrap_or_default()
     }
+}
+
+#[derive(Clone, Copy, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Source {
+    Configuration,
+    Environment,
+    Default,
+    UserArgs,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(inline)]
+enum Plain {
+    Truth(bool),
+    Number(Number),
+    Text(String),
+}
+
+/// What the next document or the next page gets
+#[derive(Serialize, JsonSchema)]
+struct SettingInUse {
+    /// The environment variable that counts if nothing is saved
+    variable: String,
+    /// False if Depaper only stores the setting, for a function that comes later. The two
+    /// fields below are null then
+    has_effect: bool,
+    /// `configuration` for a value that is saved here, `environment`, `default`, or `user_args`
+    /// for an option in `user_args`, which wins over the setting
+    source: Option<Source>,
+    /// Null if there is no value, and for `user_args` and `app_logo`. The options can have the
+    /// password of a service
+    value: Option<Plain>,
 }
 
 fn description(form: Form) -> Option<&'static str> {
@@ -187,7 +233,15 @@ async fn shown(call: &Call) -> Result<Configuration, Failure> {
     let state = &call.request.state;
     let mut object = Map::new();
     object.insert("id".into(), ID.into());
-    for (name, value) in state.archive.configuration(&call.actor).await? {
+    let has = |names: &[String], name: &str| names.iter().any(|one| one == name);
+    let settings = &state.settings;
+    let is_set =
+        |name: &str| has(&settings.variables, name) && !has(&settings.without_effect, name);
+    let snapshot = state
+        .imports
+        .configuration_in_use(&call.actor, is_set)
+        .await?;
+    for (name, value) in snapshot.values {
         let value = match (name, value) {
             (LOGO, Value::String(path)) => logo_address(call, &path)?.into(),
             (_, value) => value,
@@ -196,7 +250,52 @@ async fn shown(call: &Call) -> Result<Configuration, Failure> {
     }
     let variables = state.settings.variables.clone();
     object.insert("externally_configured_variables".into(), variables.into());
+    let title = object["app_title"]
+        .as_str()
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned);
+    let title = title.or_else(|| settings.app_title.clone());
+    let effective = in_use(&snapshot.in_use, title, settings.app_logo.is_some());
+    object.insert("settings_in_use".into(), effective);
     Ok(Configuration(object))
+}
+
+fn in_use(found: &BTreeMap<&str, InUse>, title: Option<String>, has_logo: bool) -> Value {
+    let settings = CONFIGURATION.map(|(name, _)| {
+        let InUse { source, value } = match found.get(name) {
+            Some(found) => found.clone(),
+            None => InUse {
+                source: ValueSource::Default,
+                value: Value::Null,
+            },
+        };
+        // An empty variable is set and names nothing.
+        let is_empty = match name {
+            "app_title" => title.is_none(),
+            LOGO => !has_logo,
+            _ => false,
+        };
+        let source = match source {
+            ValueSource::Configuration => Source::Configuration,
+            ValueSource::Environment if !is_empty => Source::Environment,
+            ValueSource::Environment | ValueSource::Default => Source::Default,
+            ValueSource::Arguments => Source::UserArgs,
+        };
+        let setting = SettingInUse {
+            variable: variable(name),
+            has_effect: has_effect(name),
+            source: has_effect(name).then_some(source),
+            value: match value {
+                _ if name == "app_title" => title.clone().map(Plain::Text),
+                Value::Bool(value) => Some(Plain::Truth(value)),
+                Value::Number(value) => Some(Plain::Number(value)),
+                Value::String(value) => Some(Plain::Text(value)),
+                _ => None,
+            },
+        };
+        (name.to_owned(), json!(setting))
+    });
+    Value::Object(settings.into_iter().collect())
 }
 
 async fn current_logo(call: &Call) -> Result<Option<String>, Failure> {

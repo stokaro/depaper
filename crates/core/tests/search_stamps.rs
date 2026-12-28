@@ -252,6 +252,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "FieldQuery::fits",
     "Imports::add",
     "Imports::change_configuration",
+    "Imports::configuration_in_use",
     "Imports::file_facts",
     "Imports::properties",
     "Imports::queue",

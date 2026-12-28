@@ -7,6 +7,7 @@
 
 mod effect;
 mod fields;
+mod in_use;
 mod logo;
 
 use std::collections::BTreeMap;
@@ -24,8 +25,9 @@ use crate::object::repeated;
 use crate::secret::{Place, Secret, is_sealed};
 use crate::{Action, Actor, Archive, Error, Imports, Kind, Problems, Right};
 pub(crate) use effect::{Effect, Saved};
-pub use fields::{CONFIGURATION, Form};
+pub use fields::{CONFIGURATION, Form, has_effect, variable};
 use fields::{LOGO, New};
+pub use in_use::{ConfigurationSnapshot, InUse, ValueSource, rejects_all_options};
 use logo::OwnLogo;
 
 const TABLE: &str = "depaper_configuration";
@@ -98,12 +100,7 @@ impl Archive {
     /// a mask.
     pub async fn configuration(&self, actor: &Actor) -> Result<Vec<(&'static str, Value)>, Error> {
         actor.require(right(Action::View))?;
-        let Saved(saved) = self.saved_configuration().await?;
-        let shown = CONFIGURATION.map(|(name, form)| {
-            let stored = saved.get(name);
-            (name, stored.map_or(Value::Null, |text| form.shown(text)))
-        });
-        Ok(shown.into())
+        Ok(self.saved_configuration().await?.shown())
     }
 
     pub(crate) async fn saved_configuration(&self) -> Result<Saved, Error> {

@@ -90,6 +90,8 @@ pub struct Settings {
     pub keeps_history: bool,
     /// The names of the variables that are set.
     pub variables: Vec<String>,
+    /// The ones of them with a wrong value that does not count.
+    pub without_effect: Vec<String>,
     pub accounts: Accounts,
     /// The server for outgoing mail.
     pub mail: MailSettings,
@@ -161,6 +163,10 @@ impl Settings {
     /// Takes over what the server needs. The files of the web interface, the
     /// jobs and the trash are no settings, so the caller adds them.
     pub fn new(settings: &depaper_config::Settings) -> Result<Self, Problems> {
+        let mut without_effect = settings.without_effect.clone();
+        if depaper_core::rejects_all_options(&settings.ocr.user_arguments) {
+            without_effect.push("PAPERLESS_OCR_USER_ARGS".into());
+        }
         Ok(Self {
             secret_key: settings.secret_key()?.clone(),
             proxy: settings.proxy.clone(),
@@ -174,6 +180,7 @@ impl Settings {
             empties_trash: matches!(settings.trash_schedule, Schedule::At(_)),
             keeps_history: settings.keeps_history,
             variables: settings.variables.clone(),
+            without_effect,
             accounts: settings.accounts.clone(),
             mail: settings.mail.clone(),
             mailboxes: Mailboxes::new(

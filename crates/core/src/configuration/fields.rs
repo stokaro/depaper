@@ -109,6 +109,34 @@ pub const CONFIGURATION: [(&str, Form); 45] = [
     ("llm_request_timeout", COUNT),
 ];
 
+/// The environment variable that counts if nothing is saved.
+pub fn variable(name: &str) -> String {
+    let (prefix, name) = match name {
+        "archive_file_generation" | "app_title" | "app_logo" | "ai_enabled" => ("", name),
+        "unpaper_clean" => ("OCR_", "clean"),
+        "barcodes_enabled" => ("CONSUMER_", "enable_barcodes"),
+        "barcode_enable_tiff_support" => ("CONSUMER_", "barcode_tiff_support"),
+        "barcode_enable_asn" => ("CONSUMER_", "enable_asn_barcode"),
+        "barcode_asn_prefix" => ("CONSUMER_", "asn_barcode_prefix"),
+        "barcode_enable_tag" => ("CONSUMER_", "enable_tag_barcode"),
+        "barcode_tag_mapping" => ("CONSUMER_", "tag_barcode_mapping"),
+        "barcode_tag_split" => ("CONSUMER_", "tag_barcode_split"),
+        "barcode_store_values" => ("CONSUMER_", "store_barcode_values"),
+        _ if name.starts_with("barcode_") => ("CONSUMER_", name),
+        _ if name.starts_with("remote_ocr_") => ("", name),
+        _ if name.starts_with("llm_") => ("AI_", name),
+        _ => ("OCR_", name),
+    };
+    format!("PAPERLESS_{prefix}{}", name.to_ascii_uppercase())
+}
+
+/// Whether Depaper uses the setting. It stores the others for a function that comes later,
+/// so that a takeover loses nothing.
+pub fn has_effect(name: &str) -> bool {
+    let later = ["barcode", "remote_ocr_", "ai_", "llm_"];
+    !later.iter().any(|beginning| name.starts_with(beginning))
+}
+
 /// What the API shows in place of a secret.
 const MASK: &str = "**********";
 

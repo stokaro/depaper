@@ -72,7 +72,10 @@ pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use automatic::{AutomaticMatching, Trained, Training};
-pub use configuration::{CONFIGURATION, ConfigurationInput, Form, NewLogo};
+pub use configuration::{
+    CONFIGURATION, ConfigurationInput, ConfigurationSnapshot, Form, InUse, NewLogo, ValueSource,
+    has_effect, rejects_all_options, variable,
+};
 pub use correspondent::Correspondent;
 pub use custom_field::{CustomField, CustomFieldInput, DataType};
 pub use depaper_database::DatePart;

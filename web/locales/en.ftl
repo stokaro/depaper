@@ -2187,6 +2187,162 @@ notify-done-hint = It is in the list behind the bell. Nothing appears on the pag
 notify-failed = Tell me when a file could not be added
 notify-failed-hint = A message appears on the page at once.
 
+## Application configuration
+
+# Name of the list of its parts, for screen readers.
+config-parts = Parts of the configuration
+config-ocr = Text recognition
+config-barcodes = Barcodes
+# Artificial intelligence.
+config-ai = AI
+# $right is the name of a permission in the API and must not be translated.
+config-read-only = You can see the configuration, but not change it. Ask an administrator for the permission to change the application configuration ({ $right }).
+# To a user who has left the page before the answer of the server came.
+config-saved = The configuration is saved.
+# $fields is a list of fields. The button to save does not work until they are right.
+config-incomplete = Complete these fields first, then you can save: { $fields }
+# $fields is a list of fields. The reasons stand at the fields.
+config-refused = Nothing was saved. The server does not take these fields: { $fields }
+# A field with the name of its group, because two groups can have a field with the same name.
+config-field-of = { $group }: { $field }
+# $action is the name of a button, for example "Read again".
+config-counts-for-new = A change here counts for new documents. To use it for documents in the archive too, mark them in the list and choose “{ $action }”.
+
+# A choice in a list: nothing is saved on this page.
+config-not-set = Not set here
+# Button that takes the saved value away, so that another one counts.
+config-reset = Do not set here
+config-reset-one = Do not set here: { $field }
+config-on = On
+config-off = Off
+config-none = nothing
+config-no-limit = no limit
+
+# The next ones stand below a field and say which value counts now, and why. $variable is an environment variable.
+config-now-here = Now: { $value }, saved here.
+config-now-outside = Now: { $value }, from { $variable }.
+config-now-default = Now: { $value }, the default.
+# $field is another field on this page.
+config-now-options = Now: { $value }. An entry in “{ $field }” decides this, and not this field.
+# The name of the variable must not be translated.
+config-now-options-outside = Now: { $value }. An entry in PAPERLESS_OCR_USER_ARGS decides this, and not this field.
+config-options-here = The options here count.
+config-options-outside = The options in { $variable } count. This page does not show them, because they can contain a password.
+config-ignored = The saved value has no effect, because Depaper does not know it.
+config-wins = { $variable } is set too. The value here wins.
+config-options-win = { $variable } is also set. The OCR options take precedence.
+config-outside-wrong = { $variable } is set to a wrong value, which has no effect. The log of the server says what it must be.
+config-set-outside = { $variable } is set on the server. A value here wins.
+
+config-from = The number must be { $first } or more.
+config-between = The number must be from { $first } to { $last }.
+# $example is a text for a program.
+config-json-wrong = This is not JSON. An example: { $example }
+config-json-object = This must be a JSON object with curly brackets. An example: { $example }
+config-json-texts = Each value must be a text in quotation marks. An example: { $example }
+
+config-title = Title
+config-title-hint = In the bar at the top, in the browser window and on the page for the sign-in.
+config-title-none = Depaper
+config-logo = Logo
+# Description of the picture for screen readers.
+config-logo-present = The present logo
+config-logo-none = There is no logo.
+config-logo-outside = This logo comes from { $variable }. A file from this page wins over it.
+config-logo-hint = A JPEG, PNG, GIF or SVG file. It is saved at once, without the button “Save”. Everybody who can open the page for the sign-in sees it.
+config-logo-choose = Choose a logo
+config-logo-sending = Sending …
+config-logo-remove = Remove the logo
+config-logo-saved = The logo is saved.
+config-logo-removed = The logo is removed.
+# $reason comes from the server.
+config-logo-refused = Nothing was changed. { $reason }
+
+config-reading = Reading
+config-mode = Read the text from the picture of a page
+config-mode-auto = If the file has no text
+config-mode-redo = Always, and keep the text that is visible
+config-mode-force = Always, and make each page a picture
+config-mode-off = Never
+config-languages = Languages
+config-languages-hint = Codes of Tesseract, for example deu+eng. The import of a scan fails if the server has no data for a language.
+config-pages = Read only the first pages
+config-pages-hint = The number of pages. The other pages stay without text recognition.
+config-pages-all = all pages
+config-pages-selection = page selection { $value }
+config-archive-file = Archive file
+config-archive = Make an archive file
+config-archive-auto = For pictures and files without text
+config-archive-always = Always
+config-archive-never = Never
+config-output = Format
+config-output-hint = PDF/A is made for storage over many years.
+config-colors = Colors
+config-colors-keep = Keep the colors
+config-colors-gray = Gray
+config-scans = Scans
+config-deskew = Straighten tilted pages
+config-rotate = Turn pages that lie on the side or upside down
+config-rotate-from = How sure the direction must be
+config-rotate-from-hint = With a smaller number, Depaper turns more pages, and more of them wrongly.
+config-clean = Remove dots and dark borders
+config-clean-none = No
+config-clean-reading = Only for the text recognition
+config-clean-final = Also in the archive file
+config-dpi = Resolution of pictures
+config-dpi-hint = In dots per inch, for a picture that does not say its own.
+config-pixels = Largest picture
+config-pixels-hint = In pixels. Depaper refuses a file with a picture of more than twice this number.
+config-more = More options
+config-options = Options as JSON
+config-options-hint = Use OCRmyPDF option names. Options override individual settings, except that an explicit pixel limit takes precedence over max_image_mpixels.
+
+# A service on the internet that reads the text of scans.
+config-remote = External text recognition
+config-remote-note = Depaper does not send documents to this service yet. When enabled, external text recognition would send entire documents.
+config-service = Service
+config-address = Address
+config-key = API key
+config-key-stored = A key is saved, and nobody can read it again. Type another one to replace it.
+config-key-goes = The saved key goes away when you save.
+config-key-hidden = A key needs something else than asterisks.
+config-remote-mode = Send documents
+config-remote-mode-hint = With “Only for a workflow”, nothing leaves the server until a workflow asks for it.
+config-remote-always = All that need text recognition
+config-remote-workflow = Only for a workflow
+
+config-separators = Separate documents in a stack
+config-separator = Begin a new document at each separator page
+config-separator-text = Text of the barcode on a separator page
+config-separator-keep = Keep the separator pages
+config-barcode-search = Search for barcodes
+config-barcode-tiff = Also in TIFF files
+config-barcode-upscale = Enlarge the page by this factor
+config-barcode-dpi = Resolution of the page in dots per inch
+config-barcode-pages = Look only at the first pages
+config-asn-group = Archive serial number
+config-asn = Take the number from a barcode
+config-asn-prefix = Beginning of such a barcode
+config-tag-group = Tags
+config-tags = Add tags from barcodes
+config-tag-mapping = Which barcode gives which tag
+config-tag-mapping-hint = A JSON object with a regular expression and the name of a tag for each kind of barcode.
+config-tag-split = Begin a new document at a barcode with a tag
+config-barcode-contents = Contents of barcodes
+config-barcode-values = Keep the contents with the document
+
+config-llm = Language model
+config-llm-note = Depaper does not send document text to a model yet. An external model would receive that text.
+config-ai-on = Use a language model
+config-model = Model
+config-context = Longest text for the model, in tokens
+config-timeout = Seconds until a request ends
+config-answer-language = Language of the answers
+# For the search by meaning. A model turns texts into numbers for it.
+config-embedding = Search by meaning
+config-embedding-note = Depaper does not build a search index with this model yet. Changing models would require rebuilding the index. An external model would receive document text.
+config-chunk = Length of a part of a text, in tokens
+
 ## Preview
 
 viewer = Pages of the document

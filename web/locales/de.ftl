@@ -1895,6 +1895,144 @@ notify-done-hint = Die Meldung steht in der Liste hinter der Glocke. Auf der Sei
 notify-failed = Melden, wenn eine Datei nicht aufgenommen werden konnte
 notify-failed-hint = Eine Meldung erscheint sofort auf der Seite.
 
+## Anwendungskonfiguration
+
+config-parts = Teile der Konfiguration
+config-ocr = Texterkennung
+config-barcodes = Barcodes
+config-ai = KI
+config-read-only = Sie können die Konfiguration sehen, aber nicht ändern. Bitten Sie einen Administrator um das Recht, die Anwendungskonfiguration zu ändern ({ $right }).
+config-saved = Die Konfiguration ist gespeichert.
+config-incomplete = Vervollständigen Sie zuerst diese Felder, dann können Sie speichern: { $fields }
+config-refused = Es wurde nichts gespeichert. Der Server nimmt diese Felder nicht an: { $fields }
+config-field-of = { $group }: { $field }
+config-counts-for-new = Eine Änderung hier gilt für neue Dokumente. Damit sie auch für Dokumente im Archiv gilt, markieren Sie diese in der Liste und wählen Sie „{ $action }“.
+
+config-not-set = Hier nicht festgelegt
+config-reset = Hier nicht festlegen
+config-reset-one = Hier nicht festlegen: { $field }
+config-on = Ein
+config-off = Aus
+config-none = nichts
+config-no-limit = keine Grenze
+
+config-now-here = Jetzt: { $value }, hier gespeichert.
+config-now-outside = Jetzt: { $value }, aus { $variable }.
+config-now-default = Jetzt: { $value }, die Voreinstellung.
+config-now-options = Jetzt: { $value }. Das entscheidet ein Eintrag in „{ $field }“ und nicht dieses Feld.
+config-now-options-outside = Jetzt: { $value }. Das entscheidet ein Eintrag in PAPERLESS_OCR_USER_ARGS und nicht dieses Feld.
+config-options-here = Die Optionen hier gelten.
+config-options-outside = Die Optionen in { $variable } gelten. Diese Seite zeigt sie nicht, weil sie ein Passwort enthalten können.
+config-ignored = Der gespeicherte Wert hat keine Wirkung, weil Depaper ihn nicht kennt.
+config-wins = { $variable } ist auch gesetzt. Es gilt der Wert von hier.
+config-options-win = Auch { $variable } ist gesetzt. Die OCR-Optionen haben Vorrang.
+config-outside-wrong = { $variable } hat einen falschen Wert, der keine Wirkung hat. Im Protokoll des Servers steht, wie er sein muss.
+config-set-outside = { $variable } ist auf dem Server gesetzt. Ein Wert von hier geht vor.
+
+config-from = Die Zahl muss mindestens { $first } sein.
+config-between = Die Zahl muss zwischen { $first } und { $last } liegen.
+config-json-wrong = Das ist kein JSON. Ein Beispiel: { $example }
+config-json-object = Das muss ein JSON-Objekt mit geschweiften Klammern sein. Ein Beispiel: { $example }
+config-json-texts = Jeder Wert muss ein Text in Anführungszeichen sein. Ein Beispiel: { $example }
+
+config-title = Titel
+config-title-hint = In der Leiste oben, im Fenster des Browsers und auf der Seite für die Anmeldung.
+config-title-none = Depaper
+config-logo = Logo
+config-logo-present = Das jetzige Logo
+config-logo-none = Es gibt kein Logo.
+config-logo-outside = Dieses Logo kommt aus { $variable }. Eine Datei von dieser Seite geht vor.
+config-logo-hint = Eine JPEG-, PNG-, GIF- oder SVG-Datei. Sie wird sofort gespeichert, ohne die Schaltfläche „Speichern“. Alle, die die Seite für die Anmeldung öffnen können, sehen sie.
+config-logo-choose = Logo auswählen
+config-logo-sending = Wird gesendet …
+config-logo-remove = Logo entfernen
+config-logo-saved = Das Logo ist gespeichert.
+config-logo-removed = Das Logo ist entfernt.
+config-logo-refused = Es wurde nichts geändert. { $reason }
+
+config-reading = Lesen
+config-mode = Den Text aus dem Bild einer Seite lesen
+config-mode-auto = Wenn die Datei keinen Text hat
+config-mode-redo = Immer, und sichtbaren Text behalten
+config-mode-force = Immer, und jede Seite zu einem Bild machen
+config-mode-off = Nie
+config-languages = Sprachen
+config-languages-hint = Kürzel von Tesseract, zum Beispiel deu+eng. Der Import eines Scans schlägt fehl, wenn der Server für eine Sprache keine Daten hat.
+config-pages = Nur die ersten Seiten lesen
+config-pages-hint = Die Anzahl der Seiten. Die anderen Seiten bleiben ohne Texterkennung.
+config-pages-all = alle Seiten
+config-pages-selection = Seitenauswahl { $value }
+config-archive-file = Archivdatei
+config-archive = Eine Archivdatei erstellen
+config-archive-auto = Für Bilder und Dateien ohne Text
+config-archive-always = Immer
+config-archive-never = Nie
+config-output = Format
+config-output-hint = PDF/A ist für die Aufbewahrung über viele Jahre gemacht.
+config-colors = Farben
+config-colors-keep = Farben behalten
+config-colors-gray = Grau
+config-scans = Scans
+config-deskew = Schiefe Seiten gerade ausrichten
+config-rotate = Seiten drehen, die auf der Seite liegen oder auf dem Kopf stehen
+config-rotate-from = Wie sicher die Richtung sein muss
+config-rotate-from-hint = Mit einer kleineren Zahl dreht Depaper mehr Seiten, und mehr davon falsch.
+config-clean = Punkte und dunkle Ränder entfernen
+config-clean-none = Nein
+config-clean-reading = Nur für die Texterkennung
+config-clean-final = Auch in der Archivdatei
+config-dpi = Auflösung von Bildern
+config-dpi-hint = In Punkten pro Zoll, für ein Bild, das selbst keine nennt.
+config-pixels = Größtes Bild
+config-pixels-hint = In Pixeln. Depaper lehnt eine Datei ab, die ein Bild mit mehr als dem Doppelten hat.
+config-more = Weitere Optionen
+config-options = Optionen als JSON
+config-options-hint = Verwenden Sie die Optionsnamen von OCRmyPDF. Die Optionen haben Vorrang vor den einzelnen Einstellungen. Eine ausdrücklich gesetzte Pixelgrenze hat jedoch Vorrang vor max_image_mpixels.
+
+config-remote = Externe Texterkennung
+config-remote-note = Depaper sendet noch keine Dokumente an diesen Dienst. Bei aktivierter externer Texterkennung würde der Dienst vollständige Dokumente erhalten.
+config-service = Dienst
+config-address = Adresse
+config-key = API-Schlüssel
+config-key-stored = Ein Schlüssel ist gespeichert, und niemand kann ihn wieder lesen. Geben Sie einen anderen ein, um ihn zu ersetzen.
+config-key-goes = Der gespeicherte Schlüssel wird entfernt, wenn Sie speichern.
+config-key-hidden = Ein Schlüssel braucht etwas anderes als Sternchen.
+config-remote-mode = Dokumente senden
+config-remote-mode-hint = Mit „Nur für einen Workflow“ verlässt nichts den Server, bis ein Workflow es verlangt.
+config-remote-always = Alle, die eine Texterkennung brauchen
+config-remote-workflow = Nur für einen Workflow
+
+config-separators = Dokumente in einem Stapel trennen
+config-separator = Bei jeder Trennseite ein neues Dokument beginnen
+config-separator-text = Text des Barcodes auf einer Trennseite
+config-separator-keep = Die Trennseiten behalten
+config-barcode-search = Suche nach Barcodes
+config-barcode-tiff = Auch in TIFF-Dateien
+config-barcode-upscale = Die Seite um diesen Faktor vergrößern
+config-barcode-dpi = Auflösung der Seite in Punkten pro Zoll
+config-barcode-pages = Nur auf den ersten Seiten suchen
+config-asn-group = Archivnummer
+config-asn = Die Nummer aus einem Barcode übernehmen
+config-asn-prefix = Anfang eines solchen Barcodes
+config-tag-group = Schlagwörter
+config-tags = Schlagwörter aus Barcodes hinzufügen
+config-tag-mapping = Welcher Barcode welches Schlagwort ergibt
+config-tag-mapping-hint = Ein JSON-Objekt mit einem regulären Ausdruck und dem Namen eines Schlagworts für jede Art von Barcode.
+config-tag-split = Bei einem Barcode mit einem Schlagwort ein neues Dokument beginnen
+config-barcode-contents = Inhalte von Barcodes
+config-barcode-values = Die Inhalte beim Dokument aufbewahren
+
+config-llm = Sprachmodell
+config-llm-note = Depaper sendet noch keinen Dokumenttext an ein Modell. Ein externes Modell würde diesen Text erhalten.
+config-ai-on = Ein Sprachmodell verwenden
+config-model = Modell
+config-context = Längster Text für das Modell, in Tokens
+config-timeout = Sekunden, bis eine Anfrage endet
+config-answer-language = Sprache der Antworten
+config-embedding = Suche nach Bedeutung
+config-embedding-note = Depaper erstellt noch keinen Suchindex mit diesem Modell. Ein Modellwechsel würde einen Neuaufbau des Index erfordern. Ein externes Modell würde Dokumenttext erhalten.
+config-chunk = Länge eines Textteils, in Tokens
+
 ## Preview
 
 viewer = Seiten des Dokuments
