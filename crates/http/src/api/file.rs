@@ -67,6 +67,14 @@ pub(crate) struct StoredFile {
 /// 200 with a file, 206 with a part of it, or 304.
 pub(crate) struct FileAnswer(Response);
 
+impl FileAnswer {
+    /// A page for the editor has no file name.
+    pub fn unnamed(mut self) -> Self {
+        self.0.headers_mut().remove(CONTENT_DISPOSITION);
+        self
+    }
+}
+
 impl Answer for FileAnswer {
     const STATUS: StatusCode = StatusCode::OK;
     const MEDIA_TYPE: &'static str = "*/*";

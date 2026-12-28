@@ -55,7 +55,7 @@ async function askForNotes(taskId: string): Promise<Notes | undefined> {
 
 /** What the notices about an operation need. */
 export interface Sent {
-  kind: 'change' | 'turn' | 'join' | 'delete' | 'read' | 'workflow';
+  kind: 'change' | 'turn' | 'join' | 'delete' | 'read' | 'workflow' | 'zones';
   count: number;
   /** The documents, if the page knows them. */
   documents?: readonly number[] | undefined;
@@ -65,7 +65,12 @@ export interface Sent {
 
 export const sentOf = ({ kind }: Work, count: number): Sent => ({
   kind:
-    kind === 'turn' || kind === 'join' || kind === 'delete' || kind === 'read' || kind === 'workflow'
+    kind === 'turn' ||
+    kind === 'join' ||
+    kind === 'delete' ||
+    kind === 'read' ||
+    kind === 'workflow' ||
+    kind === 'zones'
       ? kind
       : 'change',
   count,
@@ -78,6 +83,7 @@ const waitingTexts = {
   delete: 'delete-waiting',
   read: 'read-waiting',
   workflow: 'run-waiting',
+  zones: 'zones-waiting',
 } as const;
 export const failedTexts = {
   change: 'bulk-failed',
@@ -86,6 +92,7 @@ export const failedTexts = {
   delete: 'delete-failed',
   read: 'read-failed',
   workflow: 'run-failed',
+  zones: 'zones-failed',
 } as const;
 export const lostTexts = {
   change: 'bulk-unanswered',
@@ -94,6 +101,7 @@ export const lostTexts = {
   delete: 'delete-unanswered',
   read: 'read-unanswered',
   workflow: 'run-unanswered',
+  zones: 'zones-unanswered',
 } as const;
 const unsureTexts = { turn: 'turn-ended', join: 'join-ended' } as const;
 const unknownTexts = {
@@ -103,6 +111,7 @@ const unknownTexts = {
   delete: 'delete-unknown',
   read: 'read-unknown',
   workflow: 'run-unknown',
+  zones: 'zones-unknown',
 } as const;
 
 /** Milliseconds. Nobody tells about the end, so the list loads once more after a time. */
@@ -195,6 +204,8 @@ export function createOperations(app: App): Operations<Sent> {
         });
         return;
       }
+      if (kind === 'zones')
+        return void notify({ kind: 'good', text: text('zones-done'), ...taskLink(taskId) }, { isKept: true });
       if (kind === 'workflow')
         return void notify({ kind: 'good', text: text('run-done'), ...taskLink(taskId) }, { isKept: true });
       if (kind === 'read') return void followReadings(app, taskId, count, loadLists);

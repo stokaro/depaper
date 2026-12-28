@@ -116,6 +116,22 @@ A value from the source wins over a value that the import finds itself.
 
 The server checks the values when the source gives them, and refuses a wrong one at once. A tag or another object can be deleted while the file waits. The document is more important, so it comes without this value, and the log has a warning. If another document got the archive serial number in the meantime, the import fails and names the number. If the user is deleted, a superuser gets the task and the document.
 
+### OCR templates
+
+For a form with a fixed layout, an OCR template says which parts of a page hold the title, date, archive serial number or values of custom fields. Depaper reads the archive PDF if there is one, otherwise the original PDF or picture. A text zone needs its languages in Tesseract. A barcode zone needs `ZXingReader`.
+
+On import, Depaper tries the enabled templates whose text rules match. The document owner must be able to see the template. The template owner must be able to edit the document. An ownerless document can use any matching template whose owner may edit it. A template without an owner runs automatically only on documents without an owner.
+
+The templates run in name order. The first value for each field wins. On a new document, values from the sender or from a rule at the start of the import take precedence. An empty custom field can still get a value. A number already in use, even in the trash, is skipped. Workflows for added documents see the result. A failure to read a form does not prevent the import.
+
+Use the [API](api.md) to review a template before running it on stored documents.
+
+- `GET /api/ocr_templates/document-page-image/{doc_id}/{page}/` returns the page, starting at 1. `POST /api/ocr_templates/test-zone/` with `document` and `zone` returns the text, the transformed value and the result of the pattern check. Neither request changes the document.
+- `POST /api/documents/{id}/run-zone-ocr/` starts a task or reports that no template matches. All three requests accept `?version=` with the ID of a file version.
+- `POST /api/documents/run_zone_ocr/` takes a document selection. Each document uses its newest version. A failed document makes the task fail, but the other documents can still get their values.
+
+**A manual run can replace existing values.** An unreadable or empty zone never clears a field. Supply the ID of a visible template in `template` to use it even if it is disabled or its text rule does not match. Otherwise the automatic rules apply and the caller must also be able to see the template.
+
 ### The date on the paper
 
 Among the first three usable dates, Depaper prefers a letter heading, such as a date after a place and comma, a date label or a date alone near the top. It gives less weight to dates of birth, orders and payments. Without a clue it takes the first date. The labels are available for English, French, German, Spanish, Italian, Portuguese, Dutch and Russian. A letter from last year gets the date of last year, also if it was scanned today.
@@ -156,7 +172,7 @@ The same rule applies when only the matching version is in the trash. A new task
 `POST /api/documents/{id}/update_version/` takes a file and a `version_label`, and answers with a task like the upload of a new document. The import is the same up to the last transaction. This one locks the document, gives the version the next number, and makes it the newest one. The older files stay where they are, and nobody writes to them. The name of the new file ends with `_v2`, `_v3` and so on. [documents.md](documents.md#versions) says which parts of the document change then.
 
 - The user needs the permissions to add and to change documents, and the right to change this one. The server checks them before it takes the file, and again in the last transaction. If the document is in the trash then, or the user may not change it anymore, the task fails, and the file stays, see [the file after a failure](#the-file-after-a-failure).
-- Title, date, tags, owner and all other values of the document stay. The inbox tags do not come back.
+- The values of the document stay, except for fields read by [OCR templates](#ocr-templates). A value from a new version replaces the old value on the main document. The inbox tags do not come back.
 - A file that the archive has already follows the rules in [the same file again](#the-same-file-again). By default it becomes a version, also if an older version of the same document has the same content.
 - Two files for the same document at the same moment both become versions. The one whose import ends last is the newest one.
 - An [`Idempotency-Key`](#send-a-file-again) is for the file and its document together. The same key with the same file for another document is 422, because the version would be missing there.

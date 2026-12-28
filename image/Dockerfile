@@ -49,9 +49,30 @@ RUN set -eu; \
         --disable-lrziplib >/dev/null; \
     make -j "$(nproc)" LDFLAGS=-all-static >/dev/null; \
     strip src/file
+# Decode only. Use the same headers on both platforms and never fetch code
+# during configuration. ZXingReader uses stb for the gray crop from Depaper.
+ADD --checksum=sha256:297080faa833ae46ffc651ef15c2ef224b9318a907166405b93b5509bc5ceb45 \
+    https://codeload.github.com/zxing-cpp/zxing-cpp/legacy.tar.gz/d6068bcebeb8fd9f0d35a99b00d202be86a14dbe zxing.tar.gz
+ADD --checksum=sha256:135db7963bb9f16e8823d3cd55806698e02590d7c6faf413bd267df2a6511ee2 \
+    https://codeload.github.com/nothings/stb/legacy.tar.gz/21866938dc8288aec83f31bb02e655a0d3847cd7 stb.tar.gz
+RUN --network=none set -eu; \
+    mkdir zxing stb; \
+    tar -xzf zxing.tar.gz -C zxing --strip-components 1; \
+    tar -xzf stb.tar.gz -C stb --strip-components 1; \
+    cmake -S zxing -B reader -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+        -DZXING_WRITERS=OFF -DFETCHCONTENT_SOURCE_DIR_STB="$PWD/stb" \
+        -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DCMAKE_EXE_LINKER_FLAGS=-static; \
+    cmake --build reader --parallel "$(nproc)" --target ZXingReader; \
+    strip reader/example/ZXingReader; \
+    reader/example/ZXingReader -version
 RUN set -eu; \
     licenses=/out/usr/share/licenses/depaper; \
     mkdir -p /out/usr/local/bin /out/usr/local/share/misc $licenses/qpdf $licenses/file; \
+    mkdir -p $licenses/zxing; \
+    mv reader/example/ZXingReader /out/usr/local/bin/; \
+    cp zxing/LICENSE $licenses/zxing/; \
+    cp stb/LICENSE $licenses/zxing/stb.txt; \
+    sed -n '/Copyright (c) 2008-2009/,/See https:/p' zxing/core/src/libzueci/zueci.c | sed 's/^ *//' >$licenses/zxing/utf8.txt; \
     mv tesseract/tesseract out/qpdf/qpdf file/src/file /out/usr/local/bin/; \
     mv file/magic/magic.mgc /out/usr/local/share/misc/; \
     mv tesseract/tesseract.LICENSES $licenses/tesseract; \
@@ -65,6 +86,9 @@ RUN set -eu; \
         echo "tesseract 5.5.6 https://github.com/tesseract-ocr/tesseract"; \
         echo "leptonica 1.87.0 https://github.com/DanBloomberg/leptonica"; \
         echo "qpdf 12.4.4 https://github.com/qpdf/qpdf"; \
+        echo "zxing 2.3.0 https://github.com/zxing-cpp/zxing-cpp"; \
+        echo "libzueci 1.0.1 https://github.com/zxing-cpp/zxing-cpp/tree/v2.3.0/core/src/libzueci"; \
+        echo "stb 21866938dc8288aec83f31bb02e655a0d3847cd7 https://github.com/nothings/stb"; \
         echo "libjpeg-turbo $(version libjpeg-turbo-static) https://libjpeg-turbo.org"; \
         echo "zlib $(version zlib-static) https://zlib.net"; \
         echo "file 5.48 https://www.darwinsys.com/file/"; \

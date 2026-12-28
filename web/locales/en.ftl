@@ -776,6 +776,33 @@ send-by-mail = Send by e-mail …
 turn = Turn the pages …
 join = Join …
 read-again = Read again …
+zones-run = Read form fields …
+zones-question =
+    { $count ->
+        [one] Read form fields on { $count } document?
+       *[other] Read form fields on { $count } documents?
+    }
+zones-template = Template
+zones-match = All matching templates
+zones-version = File version
+zones-original = Original file
+zones-version-name = Version { $number }
+zones-replace = The server reads the latest file. Recognized values replace existing entries on the document.
+zones-replace-one = Values from this file replace existing entries on the main document.
+zones-force = This template will run even if its rule does not match.
+zones-disabled = This template is disabled. It will run once, even if its rule does not match.
+zones-changed = The template is no longer available as shown. Close this dialog and check again.
+zones-unsaved = Use the saved document?
+zones-draft = You have unsaved changes. The server will use the saved document. Your edits will stay open for review.
+zones-continue = Continue
+zones-confirm = Read fields
+zones-skipped = No template matched this document.
+zones-waiting = The server is reading form fields.
+zones-done = The server finished reading form fields.
+zones-failed = The server could not finish reading form fields. Check which documents changed before trying again.
+zones-unanswered = The server did not answer. Check whether the task started before trying again.
+zones-unknown = The server received the request. Check the document fields later.
+
 run-workflow = Run a workflow …
 run-not-owner = Only the owner can run a workflow on a document that belongs to someone.
 run-question =

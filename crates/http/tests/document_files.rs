@@ -178,6 +178,40 @@ async fn a_name_works_in_every_browser() {
 }
 
 #[tokio::test]
+async fn the_ocr_editor_gets_the_selected_picture_only() {
+    let server = server().await;
+    let anna = server
+        .user("anna", &["view_document", "view_ocrtemplate"])
+        .await;
+    let db = &server.test.database;
+    let entry = of_type("image/png");
+    let id = entry.insert(db).await;
+    let version = entry.file.insert_version(db, id).await;
+    let other = entry.insert(db).await;
+    for file in [id, version, other] {
+        store(
+            &server,
+            &format!("originals/{file:07}.png"),
+            format!("picture {file}"),
+        );
+    }
+    let base = format!("/api/ocr_templates/document-page-image/{id}");
+    for (query, expected) in [(String::new(), version), (format!("?version={id}"), id)] {
+        let page = anna.get(&format!("{base}/1/{query}")).await;
+        page.ok();
+        assert_eq!(page.content, format!("picture {expected}").as_bytes());
+        assert!(page.headers.get("content-disposition").is_none());
+        assert_eq!(page.header("content-type"), "image/png");
+    }
+    for path in ["2/".to_owned(), format!("1/?version={other}")] {
+        assert_eq!(anna.get(&format!("{base}/{path}")).await.status, 404);
+    }
+    let body = json!({"document":id,"zone":{"width":2,"height":3}});
+    let url = format!("/api/ocr_templates/test-zone/?version={other}");
+    assert_eq!(anna.send("POST", &url, body).await.status, 404);
+}
+
+#[tokio::test]
 async fn a_client_chooses_a_version() {
     let server = server().await;
     let admin = server.superuser("admin").await;

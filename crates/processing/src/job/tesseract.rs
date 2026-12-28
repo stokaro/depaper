@@ -80,7 +80,24 @@ pub struct Scanned<'a> {
     pub dpi: f32,
 }
 
+pub fn write_gray(image: &GrayImage, path: &std::path::Path) -> Result<()> {
+    let mut file = std::fs::File::create(path)?;
+    write!(file, "P5\n{} {}\n255\n", image.width(), image.height())?;
+    file.write_all(image.as_raw())?;
+    Ok(())
+}
+
 impl Scanned<'_> {
+    /// One block, with the time limit of the surrounding zone process.
+    pub fn block(&self, image: &GrayImage) -> Result<String> {
+        match self.tesseract(image, &["-l", self.languages, "--psm", "6"])? {
+            Answer::Text(text) => Ok(text),
+            Answer::Refused | Answer::TookTooLong => {
+                Err(Error::answer("tesseract", "could not read the zone"))
+            }
+        }
+    }
+
     pub fn recognize(&self, image: &GrayImage) -> Result<Recognized> {
         let answer = self.tesseract(image, &["-l", self.languages, "--psm", "3", "tsv"])?;
         match answer {
@@ -109,9 +126,7 @@ impl Scanned<'_> {
 
     fn write(&self, image: &GrayImage) -> Result<PathBuf> {
         let path = self.context.file(&format!("page-{}.pgm", self.page));
-        let mut file = std::fs::File::create(&path)?;
-        write!(file, "P5\n{} {}\n255\n", image.width(), image.height())?;
-        file.write_all(image.as_raw())?;
+        write_gray(image, &path)?;
         Ok(path)
     }
 

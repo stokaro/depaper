@@ -105,7 +105,7 @@ impl Opened<'_, Document> {
         let mut transaction = self.archive.database().begin().await?;
         let mut change = self.archive.change(&mut transaction, self.actor);
         let version = reading.details.version;
-        change_document(&mut change, id, version, input, sharing).await?;
+        change_document(&mut change, id, version, input, sharing, None).await?;
         // Also if nothing is different: somebody has saved the document.
         let this = these(change.connection.system(), &[id]);
         start_later(change.connection, this).await?;
@@ -141,7 +141,28 @@ pub(crate) async fn change_whole(
 ) -> Result<(), Error> {
     let list = input.custom_fields.iter().flatten();
     let linked = Linked::in_values(list.map(|(field, value)| (*field, value)));
-    change_document(change, id, None, (input, &linked), sharing).await
+    change_document(change, id, None, (input, &linked), sharing, None).await
+}
+
+/// Keep the user's rights and history. Only values produced by the chosen
+/// template may add a field that the user cannot pick from the field list.
+pub(crate) async fn change_from_form(
+    change: &mut Change<'_>,
+    id: i64,
+    input: &DocumentInput,
+    recognized: &crate::OcrValues,
+) -> Result<(), Error> {
+    let list = input.custom_fields.iter().flatten();
+    let linked = Linked::in_values(list.map(|(field, value)| (*field, value)));
+    change_document(
+        change,
+        id,
+        None,
+        (input, &linked),
+        &SharingInput::default(),
+        Some(recognized),
+    )
+    .await
 }
 
 /// Changes a document in the transaction of the caller, with all rules. Whoever
@@ -153,6 +174,7 @@ pub(super) async fn change_document(
     version: Option<i64>,
     (input, linked): (&DocumentInput, &Linked),
     sharing: &SharingInput,
+    recognized: Option<&crate::OcrValues>,
 ) -> Result<(), Error> {
     let actor = change.actor;
     let list = input.custom_fields.as_deref();
@@ -188,7 +210,15 @@ pub(super) async fn change_document(
     if let Some(list) = list {
         let connection = &mut *change.connection;
         let list = (list, linked);
-        let read = custom_field::read_list(connection, actor, &old, list, &fields, &mut problems);
+        let read = custom_field::read_list(
+            connection,
+            actor,
+            &old,
+            list,
+            &fields,
+            recognized,
+            &mut problems,
+        );
         custom_fields = read.await?;
     }
     problems.into_result(())?;

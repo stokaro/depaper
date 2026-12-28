@@ -212,17 +212,36 @@ export type Work =
   | PageChange
   | { kind: 'delete' }
   | { kind: 'read' }
+  | { kind: 'zones'; template: number | null; single?: { id: number; version: number | null } }
   | { kind: 'workflow'; workflow: number; usesFilters: boolean };
 
 /**
  * The work has a task, or nothing has begun because the user has seen another selection or other tags.
  * `documents` are the ones in the request.
  */
-export type Started = { taskId: string; documents?: readonly number[] } | Again;
+export type Started = { taskId: string; documents?: readonly number[] } | { skipped: true } | Again;
 
 /** Starts the work on exactly these documents, and returns the number of its task. */
-async function start(documents: number[], work: Exclude<Work, { kind: 'join' }>): Promise<string> {
+async function start(
+  documents: number[],
+  work: Exclude<Work, { kind: 'join' }>,
+): Promise<string | undefined> {
   const all = { documents, from_webui: true };
+  if (work.kind === 'zones') {
+    const choice = work.template === null ? {} : { template: work.template };
+    if (work.single) {
+      const { id, version } = work.single;
+      const query = version === null ? {} : { version };
+      const result = body(
+        await api.POST('/api/documents/{id}/run-zone-ocr/', {
+          params: { path: { id }, query },
+          body: { ...choice, from_webui: true },
+        }),
+      );
+      return 'task_id' in result ? result.task_id : undefined;
+    }
+    return body(await api.POST('/api/documents/run_zone_ocr/', { body: { ...all, ...choice } })).task_id;
+  }
   if (work.kind === 'turn') {
     const { degrees } = work;
     return body(await api.POST('/api/documents/rotate/', { body: { ...all, degrees } })).task_id;
@@ -259,7 +278,7 @@ export async function startWork(
 ): Promise<Started> {
   if (work.kind === 'join') return { taskId: await startJoin(work) };
   const { isAll } = target.chosen;
-  const hasCounts = !['turn', 'delete', 'read', 'access', 'workflow'].includes(work.kind);
+  const hasCounts = !['turn', 'delete', 'read', 'access', 'workflow', 'zones'].includes(work.kind);
   const askAgain = async (again: Again): Promise<Again> =>
     hasCounts ? { ...again, counts: await countsOf(target, answerLimit()) } : again;
   const isSame = isAll && target.ids && (await stateNow(target)) === target.state;
@@ -273,7 +292,8 @@ export async function startWork(
   if (other) return askAgain({ ...now, ...other });
   onSend?.(documents);
   try {
-    return { taskId: await start(documents, work), documents };
+    const taskId = await start(documents, work);
+    return taskId === undefined ? { skipped: true } : { taskId, documents };
   } catch (error) {
     const isRefused = error instanceof RequestError && ['refused', 'missing'].includes(error.kind);
     if (!isRefused) throw error;

@@ -46,7 +46,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
     .map(|endpoint| endpoint.formats(&[ANY]))
 }
 
-pub(super) fn version_parameter() -> Parameter {
+pub(crate) fn version_parameter() -> Parameter {
     let text = "The ID of a version. Without it, the newest one counts.";
     Parameter::number("version", text)
 }
@@ -70,10 +70,14 @@ pub(crate) fn from_old_address(
 
 /// The numbers of the document and of the version that the client asks for.
 pub(super) fn numbers(call: &Call) -> Result<(i64, Option<i64>), Failure> {
+    Ok((call.request.id()?, version_id(call)?))
+}
+
+pub(crate) fn version_id(call: &Call) -> Result<Option<i64>, Failure> {
     let version = call.request.query.get("version");
     let version = version.filter(|version| !version.is_empty());
     let version = version.map(|version| digits(version).ok_or_else(Failure::not_found));
-    Ok((call.request.id()?, version.transpose()?))
+    version.transpose()
 }
 
 /// The version that the client asks for. This checks all rights, so nothing

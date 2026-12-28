@@ -1,5 +1,8 @@
 //! The entrance: what the rest of Depaper calls.
 
+mod zone;
+pub use zone::{ZoneArea, ZonePage, ZoneReader};
+
 use std::cell::Cell;
 use std::fs::File;
 use std::path::{Path, PathBuf};

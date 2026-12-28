@@ -8,7 +8,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update --quiet
 # Depaper itself needs these. The languages after the first five are for tests.
 apt-get install --yes --quiet --no-install-recommends \
-    curl file qpdf tesseract-ocr \
+    curl file qpdf tesseract-ocr zxing-cpp-tools \
     tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-spa \
     tesseract-ocr-ara tesseract-ocr-chi-sim tesseract-ocr-heb tesseract-ocr-jpn
 # The free fonts for PDFs that only name their fonts, and for office files.

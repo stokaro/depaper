@@ -4262,6 +4262,124 @@
         ],
         "type": "object"
       },
+      "OcrZoneTestRequest": {
+        "properties": {
+          "document": {
+            "type": "integer"
+          },
+          "zone": {
+            "properties": {
+              "custom_field": {
+                "nullable": true,
+                "type": "integer"
+              },
+              "date_format": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "name": {
+                "maxLength": 128,
+                "type": "string"
+              },
+              "ocr_language": {
+                "maxLength": 32,
+                "type": "string"
+              },
+              "order": {
+                "type": "integer"
+              },
+              "page": {
+                "nullable": true,
+                "type": "integer"
+              },
+              "target": {
+                "enum": [
+                  "custom_field",
+                  "title",
+                  "asn",
+                  "created"
+                ],
+                "type": "string"
+              },
+              "transform": {
+                "enum": [
+                  "none",
+                  "strip",
+                  "uppercase",
+                  "lowercase",
+                  "numeric",
+                  "strip_punctuation",
+                  "date",
+                  "qr_code"
+                ],
+                "type": "string"
+              },
+              "validation_regex": {
+                "maxLength": 256,
+                "type": "string"
+              },
+              "width": {
+                "type": "integer"
+              },
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "zone_source_height": {
+                "nullable": true,
+                "type": "integer"
+              },
+              "zone_source_width": {
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "width",
+              "height"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "document",
+          "zone"
+        ],
+        "type": "object"
+      },
+      "OcrZoneTestResult": {
+        "properties": {
+          "raw_text": {
+            "nullable": true,
+            "type": "string"
+          },
+          "regex": {
+            "type": "string"
+          },
+          "regex_match": {
+            "description": "Absent text or an empty expression gives null.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "value": {
+            "description": "The transformed text, even if the expression rejects it.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_text",
+          "value",
+          "regex",
+          "regex_match"
+        ],
+        "type": "object"
+      },
       "PaginatedCorrespondentList": {
         "properties": {
           "all": {
@@ -7652,6 +7770,60 @@
         "required": [
           "degrees"
         ],
+        "type": "object"
+      },
+      "RunZoneOcrBulkRequest": {
+        "properties": {
+          "all": {
+            "description": "With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "expected_count": {
+            "description": "Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
+            "type": "object"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "template": {
+            "description": "Run this template even if disabled. Omit it to use matching templates.",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RunZoneOcrRequest": {
+        "properties": {
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "template": {
+            "description": "Run this template even if disabled. Omit it to use matching templates.",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "Saved": {
@@ -11816,6 +11988,28 @@
           "include_document"
         ],
         "type": "object"
+      },
+      "ZoneOcrResult": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/BulkEditStarted"
+          },
+          {
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "result": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "result",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
       }
     },
     "securitySchemes": {
@@ -15733,6 +15927,67 @@
         ]
       }
     },
+    "/api/documents/run_zone_ocr/": {
+      "post": {
+        "operationId": "documents_run_zone_ocr_run_zone_ocr_bulk",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunZoneOcrBulkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/selection_data/": {
       "post": {
         "operationId": "documents_selection_data_selection_data",
@@ -16895,6 +17150,94 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RootDocument"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/run-zone-ocr/": {
+      "post": {
+        "operationId": "documents_run-zone-ocr_run_zone_ocr",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The ID of a version. Without it, the newest one counts.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunZoneOcrRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/RunZoneOcrRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/RunZoneOcrRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneOcrResult"
                 }
               }
             },
@@ -19289,6 +19632,178 @@
                       "type": "object"
                     }
                   ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
+        ]
+      }
+    },
+    "/api/ocr_templates/document-page-image/{doc_id}/{page}/": {
+      "get": {
+        "operationId": "ocr_templates_document-page-image_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The ID of a version. Without it, the newest one counts.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "206": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A part of the file"
+          },
+          "304": {
+            "description": "The copy of the client is still current"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
+        ]
+      }
+    },
+    "/api/ocr_templates/test-zone/": {
+      "post": {
+        "operationId": "ocr_templates_test-zone_create",
+        "parameters": [
+          {
+            "description": "The ID of a version. Without it, the newest one counts.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrZoneTestRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrZoneTestRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrZoneTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrZoneTestResult"
                 }
               }
             },

@@ -20,6 +20,7 @@ usr/local/lib/depaper/ptah | ptah | MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-
 usr/local/lib/depaper/libpdfium.so | pdfium | Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND FTL AND IJG AND LicenseRef-AGG AND MIT AND MIT-Modern-Variant AND Unicode-3.0 AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
 
 usr/local/bin/tesseract | tesseract + leptonica + musl | Apache-2.0 AND BSD-2-Clause AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/local/bin/ZXingReader | zxing + libzueci + stb + musl | Apache-2.0 AND BSD-3-Clause AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
 usr/local/bin/qpdf | qpdf + libjpeg-turbo + zlib + musl | Apache-2.0 AND BSD-3-Clause AND IJG AND MIT AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
 usr/local/bin/file | file + musl | BSD-2-Clause-Darwin AND MIT AND GPL-3.0-or-later WITH GCC-exception-3.1
 usr/local/share/misc/magic.mgc | file | BSD-2-Clause-Darwin

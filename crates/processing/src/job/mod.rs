@@ -48,6 +48,7 @@ mod text_picture;
 mod tree;
 mod viewer;
 mod words;
+mod zone;
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -81,6 +82,8 @@ const REQUEST: &str = "request.json";
 const ANSWER: &str = "answer.json";
 pub const ARCHIVE: &str = "archive.pdf";
 pub const PICTURE: &str = "picture.webp";
+pub const GRAY: &str = "page.gray";
+pub const FORM_PAGE: &str = "form.jpg";
 pub const LOGO: &str = "logo";
 /// The pages of an office file or a mail.
 pub const DRAWN: &str = "drawn.pdf";
@@ -106,6 +109,17 @@ pub struct Request {
 pub enum Task {
     /// Only for a PDF.
     Facts,
+    FormPage(i32),
+    ZonePage {
+        source: Source,
+        page: i32,
+        pixels: Option<u64>,
+    },
+    Zone {
+        size: (u32, u32),
+        area: [u32; 4],
+        reader: crate::ZoneReader,
+    },
     Convert {
         source: Source,
         reading: Reading,
@@ -134,7 +148,9 @@ pub enum Task {
     /// Looks at the parts of a file that is perhaps an office file.
     Recognize,
     /// Reads an office file and draws it as a PDF.
-    Office { kind: depaper_office::Kind },
+    Office {
+        kind: depaper_office::Kind,
+    },
     /// The same for a mail.
     Mail {
         layout: depaper_office::MailLayout,
@@ -166,6 +182,7 @@ pub enum Answer {
     Converted(Converted),
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
+    Zone(String),
     Properties(Vec<Property>),
     /// Nothing for another file.
     Recognized(Option<depaper_office::Recognized>),
@@ -180,10 +197,13 @@ pub enum Answer {
 impl Task {
     pub fn is_for_a_pdf(&self) -> bool {
         match self {
-            Self::Facts => true,
-            Self::Convert { source, .. } | Self::Picture { source, .. } => *source == Source::Pdf,
+            Self::Facts | Self::FormPage(_) => true,
+            Self::Convert { source, .. }
+            | Self::Picture { source, .. }
+            | Self::ZonePage { source, .. } => *source == Source::Pdf,
             // PDFium has no part in these.
             Self::Properties
+            | Self::Zone { .. }
             | Self::OfficeProperties
             | Self::MailProperties { .. }
             | Self::Recognize
@@ -341,6 +361,13 @@ fn work() -> Result<Answer> {
     let viewer = || Viewer::load(&request.programs.pdfium, &request.programs.fonts);
     match request.task {
         Task::Facts => document::facts(&viewer()?, &context, input).map(Answer::Facts),
+        Task::FormPage(page) => zone::preview(&context, input, page),
+        Task::ZonePage {
+            source,
+            page,
+            pixels,
+        } => zone::draw(&context, input, source, page, pixels),
+        Task::Zone { size, area, reader } => zone::read(&context, input, size, area, reader),
         Task::Convert {
             source,
             reading,

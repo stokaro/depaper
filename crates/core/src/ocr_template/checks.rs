@@ -26,39 +26,43 @@ pub(super) fn zones(template: &OcrTemplate, problems: &mut Problems) {
         if !template.replace_zones {
             continue;
         }
-        if z.page.is_some_and(|page| page < -1 || page == 0) {
-            wrong("page", Text::OcrZonePage);
-        }
-        if z.target != "custom_field" && z.custom_field_id.is_some() {
-            wrong("custom_field", Text::OcrField);
-        }
-        if z.ocr_language.trim().is_empty() || Languages::parse(&z.ocr_language).is_err() {
-            wrong(
-                "ocr_language",
-                Text::WrongRecognitionLanguage {
-                    language: z.ocr_language.clone(),
-                },
-            );
-        }
-        if !z.date_format.is_empty() && !reads_a_date(&z.date_format) {
-            wrong("date_format", Text::OcrDateFormat);
-        }
-        if !z.validation_regex.is_empty()
-            && let Err(error) = depaper_matching::check(&z.validation_regex)
-        {
-            wrong(
-                "validation_regex",
-                Text::WrongExpression {
-                    reason: error.to_string(),
-                },
-            );
-        }
+        zone(z, &mut wrong);
         names.insert(&z.name);
     }
     if outside && problems.is_empty() {
         problems.add("zones", Text::OcrOutsidePage);
     } else if template.replace_zones && names.len() != template.zones.len() && problems.is_empty() {
         problems.add("zones", Text::OcrDuplicateZone);
+    }
+}
+
+pub(super) fn zone(z: &OcrZone, mut wrong: impl FnMut(&'static str, Text)) {
+    if z.page.is_some_and(|page| page < -1 || page == 0) {
+        wrong("page", Text::OcrZonePage);
+    }
+    if z.target != "custom_field" && z.custom_field_id.is_some() {
+        wrong("custom_field", Text::OcrField);
+    }
+    if z.ocr_language.trim().is_empty() || Languages::parse(&z.ocr_language).is_err() {
+        wrong(
+            "ocr_language",
+            Text::WrongRecognitionLanguage {
+                language: z.ocr_language.clone(),
+            },
+        );
+    }
+    if !z.date_format.is_empty() && !reads_a_date(&z.date_format) {
+        wrong("date_format", Text::OcrDateFormat);
+    }
+    if !z.validation_regex.is_empty()
+        && let Err(error) = depaper_matching::check(&z.validation_regex)
+    {
+        wrong(
+            "validation_regex",
+            Text::WrongExpression {
+                reason: error.to_string(),
+            },
+        );
     }
 }
 

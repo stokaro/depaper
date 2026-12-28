@@ -5,6 +5,20 @@ import { may } from '../../pages/table.ts';
 import { useMyself } from '../../start/app.tsx';
 import { triggers } from '../../workflows/triggers.ts';
 
+/** Older servers can store a template without being able to run it. */
+export function useFormChoices() {
+  const myself = useMyself();
+  const enabled =
+    myself.settings.zone_ocr === true && may(myself, 'change_document') && may(myself, 'view_ocrtemplate');
+  const forms = useQuery({
+    enabled,
+    queryKey: ['ocr-templates', 'run'],
+    queryFn: () =>
+      allPages(async (page) => body(await api.GET('/api/ocr_templates/', { params: { query: page } }))),
+  });
+  return enabled && !forms.isError ? (forms.data ?? []) : [];
+}
+
 /** The action is absent on older servers and for users without the rights to run it. */
 export function useManualWorkflows() {
   const myself = useMyself();

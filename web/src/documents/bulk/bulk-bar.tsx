@@ -36,7 +36,7 @@ import {
   type Plan,
 } from './change.ts';
 import { saveFiles } from './download.ts';
-import { useManualWorkflows } from './manual.ts';
+import { useFormChoices, useManualWorkflows } from './manual.ts';
 import { mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
 import { selectionQuery, titlesOf, wholeListQuery } from './request.ts';
@@ -49,6 +49,7 @@ const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialo
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
 const loadMailDialog = async () => (await import('../mail-dialog.tsx')).MailDialog;
 const loadRunWorkflow = async () => (await import('./run-workflow.tsx')).RunWorkflow;
+const loadRunZones = async () => (await import('./run-zones.tsx')).RunZones;
 const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;
 const loadDownloadDialog = async () => (await import('./download-dialog.tsx')).DownloadDialog;
 const loadBundleDialog = async () => (await import('../../shares/bundle-dialog.tsx')).BundleDialog;
@@ -97,10 +98,11 @@ const actionTexts = {
   join: 'join',
   read: 'read-again',
   workflow: 'run-workflow',
+  zones: 'zones-run',
   delete: 'delete-selected',
 } as const;
 
-/** The actions of the last menu. Zone recognition follows in #739. */
+/** The actions of the last menu. */
 type PageAction = keyof typeof actionTexts;
 
 /** What stands above the page. Without a question, a dialog for a wish appears only if something goes wrong. */
@@ -187,6 +189,7 @@ export function BulkBar({
   };
   const canChange = may(myself, 'change_document');
   const workflows = useManualWorkflows();
+  const forms = useFormChoices();
   const refusals: Record<PageAction, string | undefined> = {
     // Whoever can see a document can have its files.
     download: oldDay,
@@ -197,11 +200,13 @@ export function BulkBar({
     turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
     join: refusal ?? whyNoJoin(),
     read: refusal,
+    zones: refusal,
     workflow: refusal ?? (hasForeign ? text('run-not-owner') : undefined),
     delete: refusal ?? whyNoDeletion(),
   };
   const isOffered = (id: PageAction) => {
     if (id === 'workflow') return workflows.length > 0;
+    if (id === 'zones') return forms.length > 0;
     if (id === 'mail') return canMail(myself);
     if (id === 'share') return may(myself, 'add_sharelinkbundle');
     return canChange || id === 'download';
@@ -653,6 +658,20 @@ export function BulkBar({
           error={sending.error}
           change={other}
           onSend={(join) => sending.send(join, { ...target, count: join.order.length })}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'zones' && (
+        <LaterDialog
+          load={loadRunZones}
+          choices={forms}
+          count={target?.count ?? count}
+          isOpen
+          isBusy={isBusy || !!refusal}
+          error={sending.error}
+          change={other}
+          onRun={(template) => target && sending.send({ kind: 'zones', template }, target)}
           onClose={close}
           onFocusLost={focusOpener}
         />

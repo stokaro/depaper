@@ -106,8 +106,40 @@ pub struct NoDate;
 ///
 /// The text is no such date.
 pub fn read(text: &str, order: DateOrder, languages: &Languages) -> Result<Date, NoDate> {
-    let reading = scan::Reading { order, languages };
+    let reading = scan::Reading {
+        order,
+        languages,
+        needs_day: false,
+    };
     reading.whole(text.trim()).ok_or(NoDate)
+}
+
+/// Read a complete printed date in an OCR zone. A future date is meaningful
+/// here. A month without a day, or a short year in prose, is too ambiguous.
+/// Callers try any explicit format before using this fallback.
+#[must_use]
+pub fn in_zone(text: &str, order: DateOrder, languages: &Languages) -> Option<Date> {
+    let end = text.char_indices().nth(256).map_or(text.len(), |(i, _)| i);
+    let text = text[..end].trim();
+    if let Some(date) = scan::year_first_in_zone(text) {
+        return Some(date);
+    }
+    let reading = scan::Reading {
+        order,
+        languages,
+        needs_day: true,
+    };
+    let mut scan = scan::Scan::new(text, reading);
+    while let Pause::Found(date, start, end) = scan.go_on() {
+        let span = &text[start..end];
+        let full_year = span
+            .split(|c: char| !c.is_ascii_digit())
+            .any(|part| part.len() == 4);
+        if date.year() >= 1900 && (full_year || span == text) {
+            return Some(date);
+        }
+    }
+    None
 }
 
 /// Which dates count.
@@ -126,6 +158,12 @@ pub struct DateSearch {
 }
 
 impl DateSearch {
+    /// Use the same numeric order for a date in an OCR zone as for the whole page.
+    #[must_use]
+    pub fn order(&self) -> DateOrder {
+        self.order
+    }
+
     #[must_use]
     pub fn new(order: DateOrder, languages: Languages, rules: Rules) -> Self {
         Self {
@@ -155,6 +193,7 @@ impl DateSearch {
         let reading = scan::Reading {
             order: self.order,
             languages: &self.languages,
+            needs_day: false,
         };
         let mut scan = scan::Scan::new(text, reading);
         std::iter::from_fn(move || {
@@ -175,6 +214,7 @@ impl DateSearch {
         let reading = scan::Reading {
             order: self.order,
             languages: &self.languages,
+            needs_day: false,
         };
         let mut scan = scan::Scan::new(text, reading);
         let mut best = None;

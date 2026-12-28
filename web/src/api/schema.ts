@@ -369,6 +369,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/run_zone_ocr/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_run_zone_ocr_run_zone_ocr_bulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/selection_data/": {
         parameters: {
             query?: never;
@@ -507,6 +523,22 @@ export interface paths {
         get: operations["documents_root_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/run-zone-ocr/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_run-zone-ocr_run_zone_ocr"];
         delete?: never;
         options?: never;
         head?: never;
@@ -763,6 +795,38 @@ export interface paths {
         get: operations["ocr_templates_list"];
         put?: never;
         post: operations["ocr_templates_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ocr_templates/document-page-image/{doc_id}/{page}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ocr_templates_document-page-image_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ocr_templates/test-zone/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ocr_templates_test-zone_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2948,6 +3012,36 @@ export interface components {
             /** Format: int32 */
             zone_source_width: number | null;
         };
+        OcrZoneTestRequest: {
+            document: number;
+            zone: {
+                custom_field?: number | null;
+                date_format?: string;
+                height: number;
+                name?: string;
+                ocr_language?: string;
+                order?: number;
+                page?: number | null;
+                /** @enum {string} */
+                target?: "custom_field" | "title" | "asn" | "created";
+                /** @enum {string} */
+                transform?: "none" | "strip" | "uppercase" | "lowercase" | "numeric" | "strip_punctuation" | "date" | "qr_code";
+                validation_regex?: string;
+                width: number;
+                x?: number;
+                y?: number;
+                zone_source_height?: number | null;
+                zone_source_width?: number | null;
+            };
+        };
+        OcrZoneTestResult: {
+            raw_text: string | null;
+            regex: string;
+            /** @description Absent text or an empty expression gives null. */
+            regex_match: boolean | null;
+            /** @description The transformed text, even if the expression rejects it. */
+            value: string | null;
+        };
         PaginatedCorrespondentList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -4028,6 +4122,28 @@ export interface components {
              * @enum {string}
              */
             source_mode?: "latest_version" | "explicit_selection";
+        };
+        RunZoneOcrBulkRequest: {
+            /** @description With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs. */
+            all?: boolean;
+            documents?: number[];
+            excluded_documents?: number[];
+            /** @description Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it. */
+            expected_count?: number | null;
+            /** @description The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
+            filters?: {
+                [key: string]: unknown;
+            };
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description Run this template even if disabled. Omit it to use matching templates. */
+            template?: number | null;
+        };
+        RunZoneOcrRequest: {
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description Run this template even if disabled. Omit it to use matching templates. */
+            template?: number | null;
         };
         Saved: {
             success: boolean;
@@ -5431,6 +5547,10 @@ export interface components {
             url: string;
             /** @description Whether `params` are the content, and not `body` */
             use_params: boolean;
+        };
+        ZoneOcrResult: components["schemas"]["BulkEditStarted"] | {
+            reason: string;
+            result: string;
         };
     };
     responses: never;
@@ -7375,6 +7495,48 @@ export interface operations {
             };
         };
     };
+    documents_run_zone_ocr_run_zone_ocr_bulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunZoneOcrBulkRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_selection_data_selection_data: {
         parameters: {
             query?: never;
@@ -8039,6 +8201,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RootDocument"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "documents_run-zone-ocr_run_zone_ocr": {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunZoneOcrRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RunZoneOcrRequest"];
+                "multipart/form-data": components["schemas"]["RunZoneOcrRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneOcrResult"];
                 };
             };
             /** @description The request has no success */
@@ -9408,6 +9619,113 @@ export interface operations {
                     "application/json": components["schemas"]["OcrTemplate"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ocr_templates_document-page-image_retrieve": {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                doc_id: number;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description A part of the file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The copy of the client is still current */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ocr_templates_test-zone_create": {
+        parameters: {
+            query?: {
+                /** @description The ID of a version. Without it, the newest one counts. */
+                version?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OcrZoneTestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OcrZoneTestRequest"];
+                "multipart/form-data": components["schemas"]["OcrZoneTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrZoneTestResult"];
                 };
             };
             /** @description The request has no success */

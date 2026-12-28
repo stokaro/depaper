@@ -114,7 +114,9 @@ useKeys(text('title-documents'), [
 - **A button says why it does nothing.** `RefusableButton` can have the focus, and its reason belongs to its description. The page knows only the documents that it shows, so the server can still refuse a change, and the dialog has its reason then.
 - `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialogs of the menu "Actions" always appear.
 
-The menu "Actions" has the download, a share link for the selection, the access, [sending by e-mail](#documents-in-an-e-mail), the two operations that make new PDF files (`rotate/` and `merge/`), reading again and deleting. An action whose server part is not built is not in the menu. Workflows and zones follow with #433.
+The menu "Actions" has the download, a share link for the selection, the access, [sending by e-mail](#documents-in-an-e-mail), the two operations that make new PDF files (`rotate/` and `merge/`), reading again, running a workflow, reading form fields and deleting. The server tells the client which actions it supports.
+
+"Read form fields" uses matching templates unless you choose a template to run once. It can replace values on the main document. A selection uses the newest file of each document. On a document page, you can pick an older version. The dialog asks before using a saved document with unsaved edits. See [OCR templates](../docs/imports.md#ocr-templates).
 
 - **An entry that cannot work has its reason above the entries**, before the user has chosen anything in a dialog. For example, the server makes at most 10,000 new files for one request.
 - **The end of the operation is not the end of the work.** The new files then wait for their import, and the list of the uploads shows them. What the operation left out is only in the result of its task, so `useSending()` asks for it. Old documents that stay after all are in the result of the last import, `originals_kept`, and the uploads tell about them with a notification. A user without the right to see tasks gets neither.

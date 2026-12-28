@@ -121,6 +121,23 @@ impl Runner {
         Self { own, limit, stop }
     }
 
+    /// Validate a transformed zone in the same child process and time limits
+    /// as a matching rule. An invalid expression or a timeout rejects the value.
+    #[must_use]
+    pub fn fits(&self, pattern: &str, text: &str) -> bool {
+        let end = self.limit.in_all.map(|time| Instant::now() + time);
+        let Ok(mut expression) = translate(pattern, false, has_turkish(text)) else {
+            return false;
+        };
+        // Anchor after translation so that flags at the start keep their scope.
+        // The extra group cannot change the numbers of backreferences.
+        expression.source = format!(r"\A(?:{})\z", expression.source);
+        let mut findings = [Finding::NotTried];
+        self.search_each(text, vec![(0, expression)], &mut findings, end)
+            .is_ok()
+            && matches!(findings, [Finding::Is(true)])
+    }
+
     fn start(&self, text: &str) -> Result<Worker, ProcessError> {
         let mut process = self.try_to_start(text);
         for _ in 1..STARTS {

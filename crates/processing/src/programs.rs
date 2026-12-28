@@ -16,6 +16,7 @@ pub struct Programs {
     pub file: PathBuf,
     pub qpdf: PathBuf,
     pub tesseract: PathBuf,
+    pub zxing: PathBuf,
     /// The library file of PDFium.
     pub pdfium: PathBuf,
     /// The folder with the languages of Tesseract, if it is not the usual one.
@@ -57,6 +58,7 @@ impl Programs {
             file: search("file"),
             qpdf: search("qpdf"),
             tesseract: search("tesseract"),
+            zxing: search("ZXingReader"),
             pdfium: match path("DEPAPER_PDFIUM") {
                 Some(library) => absolute(library),
                 None => search(&library),
@@ -77,6 +79,7 @@ impl Programs {
             &self.file,
             &self.qpdf,
             &self.tesseract,
+            &self.zxing,
             &self.pdfium,
         ];
         let data = self.language_data.iter().chain(&self.fonts);
@@ -101,6 +104,11 @@ impl Programs {
                 "tesseract",
                 &self.tesseract,
                 "scans and pictures cannot be imported",
+            ),
+            (
+                "ZXingReader",
+                &self.zxing,
+                "barcodes in OCR zones cannot be read",
             ),
             (
                 "pdfium",

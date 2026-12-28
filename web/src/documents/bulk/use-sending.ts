@@ -121,6 +121,11 @@ export function useSending(onStarted: () => void, onAnswer = () => {}) {
     },
     onSuccess: (started, job) => {
       onAnswer();
+      if ('skipped' in started) {
+        notify({ kind: 'info', text: app.language.current().text('zones-skipped') });
+        if (isHere(job)) onStarted();
+        return;
+      }
       if ('taskId' in started) {
         running.start(started.taskId, {
           ...sentOf(job.work, job.target.count),

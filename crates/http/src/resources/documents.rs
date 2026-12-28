@@ -9,6 +9,7 @@ mod filters;
 mod history;
 mod metadata;
 mod notes;
+mod ocr;
 mod pages;
 mod search;
 mod selection;
@@ -179,7 +180,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 25] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 27] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -209,6 +210,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 25] {
     let notes = notes::endpoint();
     let history = history::endpoint();
     let [bulk, delete, reprocess] = bulk::endpoints();
+    let [ocr, ocr_bulk] = ocr::endpoints();
     let files = bulk_download::endpoint();
     let [rotate, edit, unlock, merge, join] = pages::endpoints();
     let [send, send_one] = email::endpoints();
@@ -230,6 +232,8 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 25] {
         bulk,
         delete,
         reprocess,
+        ocr,
+        ocr_bulk,
         rotate,
         edit,
         unlock,

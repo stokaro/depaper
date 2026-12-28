@@ -44,6 +44,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/remove_password/` | POST | Yes | 200 |
 | `/api/documents/reprocess/` | POST | Yes | 200 |
 | `/api/documents/rotate/` | POST | Yes | 200 |
+| `/api/documents/run_zone_ocr/` | POST | Yes | 200 |
 | `/api/documents/selection_data/` | POST | Yes | 200 |
 | `/api/documents/{id}/` | DELETE | Yes | 204 |
 | `/api/documents/{id}/` | GET | Yes | 200 |
@@ -58,6 +59,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/{id}/notes/` | POST | Yes | 200 |
 | `/api/documents/{id}/preview/` | GET | Yes | 200, 206, 304 |
 | `/api/documents/{id}/root/` | GET | Yes | 200 |
+| `/api/documents/{id}/run-zone-ocr/` | POST | Yes | 200 |
 | `/api/documents/{id}/share_links/` | GET | Yes | 200 |
 | `/api/documents/{id}/suggestions/` | GET | Yes | 200, 304 |
 | `/api/documents/{id}/thumb/` | GET | Yes | 200, 206, 304 |
@@ -88,6 +90,8 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/mail_rules/{id}/` | PUT | Yes | 200 |
 | `/api/ocr_templates/` | GET | Yes | 200 |
 | `/api/ocr_templates/` | POST | Yes | 201 |
+| `/api/ocr_templates/document-page-image/{doc_id}/{page}/` | GET | Yes | 200, 206, 304 |
+| `/api/ocr_templates/test-zone/` | POST | Yes | 200 |
 | `/api/ocr_templates/{id}/` | DELETE | Yes | 204 |
 | `/api/ocr_templates/{id}/` | GET | Yes | 200 |
 | `/api/ocr_templates/{id}/` | PATCH | Yes | 200 |

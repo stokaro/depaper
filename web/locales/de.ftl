@@ -645,6 +645,33 @@ send-by-mail = Per E-Mail senden …
 turn = Seiten drehen …
 join = Zusammenfügen …
 read-again = Neu einlesen …
+zones-run = Formularfelder lesen …
+zones-question =
+    { $count ->
+        [one] Formularfelder in { $count } Dokument lesen?
+       *[other] Formularfelder in { $count } Dokumenten lesen?
+    }
+zones-template = Vorlage
+zones-match = Alle passenden Vorlagen
+zones-version = Dateiversion
+zones-original = Originaldatei
+zones-version-name = Version { $number }
+zones-replace = Der Server liest die neueste Datei. Erkannte Werte ersetzen vorhandene Einträge im Dokument.
+zones-replace-one = Werte aus dieser Datei ersetzen vorhandene Einträge im Hauptdokument.
+zones-force = Die Vorlage wird auch angewendet, wenn ihre Regel nicht zutrifft.
+zones-disabled = Diese Vorlage ist deaktiviert. Sie wird einmal angewendet, auch wenn ihre Regel nicht zutrifft.
+zones-changed = Die Vorlage ist in dieser Form nicht mehr verfügbar. Schließen Sie diesen Dialog und prüfen Sie die Vorlage erneut.
+zones-unsaved = Gespeichertes Dokument verwenden?
+zones-draft = Sie haben ungespeicherte Änderungen. Der Server verwendet das gespeicherte Dokument. Ihre Eingaben bleiben zur Prüfung geöffnet.
+zones-continue = Weiter
+zones-confirm = Felder lesen
+zones-skipped = Für dieses Dokument wurde keine passende Vorlage gefunden.
+zones-waiting = Der Server liest die Formularfelder.
+zones-done = Der Server hat das Lesen der Formularfelder abgeschlossen.
+zones-failed = Der Server konnte nicht alle Formularfelder lesen. Prüfen Sie vor einem neuen Versuch, welche Dokumente geändert wurden.
+zones-unanswered = Der Server hat nicht geantwortet. Prüfen Sie vor einem neuen Versuch, ob die Aufgabe gestartet wurde.
+zones-unknown = Der Server hat die Anfrage erhalten. Prüfen Sie die Felder später.
+
 run-workflow = Arbeitsablauf ausführen …
 run-not-owner = Gehört ein Dokument jemandem, kann nur der Eigentümer dafür einen Arbeitsablauf starten.
 run-question =

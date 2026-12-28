@@ -267,6 +267,11 @@
   issue: 96
   reason: A client that shows the address of a share link needs the public address of the server, and only the server knows it. It is null without PAPERLESS_URL.
 - case: ui_settings/*
+  field: body.settings.zone_ocr
+  depaper: true
+  issue: 739
+  reason: Clients need to know whether the server can run a template on stored documents. Earlier versions could only store templates.
+- case: ui_settings/*
   field: body.settings.workflow_parts
   depaper: {triggers: [1, 2, 3, 4, 5], actions: [1, 2, 6]}
   issue: 168

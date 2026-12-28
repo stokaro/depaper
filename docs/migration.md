@@ -233,7 +233,7 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 ## OCR templates
 
-Depaper keeps your templates and their zones. You can list and edit them through `/api/ocr_templates/`. Previewing a zone and reading values from a document are still planned ([#203](https://github.com/stokaro/depaper/issues/203)).
+Depaper keeps your templates and their zones. Enabled templates can fill in fields on new documents and replace values when a document gets a new version. Moving the archive does not run the templates on its existing files. You can [preview a zone or run a template](imports.md#ocr-templates) through the API.
 
 Transfer a template before deleting its owner. Depaper blocks the deletion to keep a private template from becoming public. On MariaDB, the combined field formats of a template must fit in 65,535 bytes of JSON, including quotes and escapes.
 

@@ -20,6 +20,7 @@ use crate::access::not_allowed;
 use crate::label::lock_these;
 use crate::live::Event;
 use crate::object::repeated;
+use crate::ocr_template::{ReadZones, check_choice};
 use crate::persistence::{GaveUp, Tries, persist};
 use crate::workflow::run::ByHand;
 use crate::{
@@ -54,6 +55,12 @@ pub enum BulkAction {
     Delete,
     /// Each of them gets a task of its own, which reads it again.
     ReadAgain,
+    /// Read zones on the selected version of one document or on the latest
+    /// version of every document in a selection.
+    ReadZones {
+        template: Option<i64>,
+        version: Option<i64>,
+    },
     /// One workflow runs for each of them.
     RunWorkflow {
         workflow: i64,
@@ -72,6 +79,7 @@ enum Action {
     Delete,
     ReadAgain,
     RunWorkflow(ByHand),
+    ReadZones(ReadZones),
 }
 
 impl Action {
@@ -85,14 +93,16 @@ impl Action {
         match self {
             Self::Change => input.access(),
             Self::Delete => Access::Delete,
-            Self::ReadAgain => Access::Change,
+            Self::ReadAgain | Self::ReadZones(_) => Access::Change,
             Self::RunWorkflow(_) => Access::Share,
         }
     }
 
     fn kind(self) -> TaskKind {
         match self {
-            Self::Change | Self::ReadAgain | Self::RunWorkflow(_) => TaskKind::BulkUpdate,
+            Self::Change | Self::ReadAgain | Self::RunWorkflow(_) | Self::ReadZones(_) => {
+                TaskKind::BulkUpdate
+            }
             Self::Delete => TaskKind::BulkDelete,
         }
     }
@@ -142,6 +152,13 @@ impl Archive {
             BulkAction::Change(input) => (Action::Change, BulkInput::clone(input)),
             BulkAction::Delete => (Action::Delete, BulkInput::default()),
             BulkAction::ReadAgain => (Action::ReadAgain, BulkInput::default()),
+            BulkAction::ReadZones { template, version } => (
+                Action::ReadZones(ReadZones {
+                    template: *template,
+                    version: *version,
+                }),
+                BulkInput::default(),
+            ),
             BulkAction::RunWorkflow {
                 workflow,
                 uses_filters,
@@ -165,6 +182,12 @@ impl Archive {
                     }
                     Action::RunWorkflow(by_hand) => {
                         by_hand.check(connection, &actor, &documents).await?;
+                    }
+                    Action::ReadZones(run) => {
+                        actor
+                            .require_all(connection, Access::Change, Kind::Document, &documents)
+                            .await?;
+                        check_choice(connection, &actor, run.template).await?;
                     }
                     Action::Delete | Action::ReadAgain => {
                         let access = action.access(&input);
@@ -223,8 +246,8 @@ fn assignment(task: &Task) -> Option<Assignment> {
 /// Does the work of a task, or nothing of it. The change and the end of the
 /// record are one transaction, so the work cannot happen twice.
 ///
-/// A workflow is the exception: it writes one document after the other, because its templates
-/// and expressions need time.
+/// A workflow or an OCR task writes one document at a time. Drawing a page
+/// and running a regular expression must not hold locks on other documents.
 pub(crate) async fn run(imports: &Imports, task: &Running) -> Result<Outcome, Failure> {
     let archive = imports.archive();
     let Some(assignment) = assignment(task) else {
@@ -234,8 +257,11 @@ pub(crate) async fn run(imports: &Imports, task: &Running) -> Result<Outcome, Fa
              another version has written it. Start the operation again.",
         ));
     };
-    if let Action::RunWorkflow(by_hand) = assignment.action {
-        return run_workflow(imports, task, &assignment, by_hand).await;
+    if matches!(
+        assignment.action,
+        Action::RunWorkflow(_) | Action::ReadZones(_)
+    ) {
+        return run_each(imports, task, &assignment).await;
     }
     let linked = bulk::linked_in(&assignment.input);
     let method = &assignment.method;
@@ -265,18 +291,32 @@ pub(crate) async fn run(imports: &Imports, task: &Running) -> Result<Outcome, Fa
     Err(failure)
 }
 
-async fn run_workflow(
+async fn run_each(
     imports: &Imports,
     task: &Running,
     assignment: &Assignment,
-    by_hand: ByHand,
 ) -> Result<Outcome, Failure> {
     let archive = imports.archive();
     let documents = BTreeSet::from_iter(assignment.documents.iter().copied());
     let documents: Vec<_> = documents.into_iter().collect();
-    let numbers = by_hand
-        .run(imports, task, assignment.user, &documents)
-        .await?;
+    let numbers = match assignment.action {
+        Action::RunWorkflow(by_hand) => {
+            by_hand
+                .run(imports, task, assignment.user, &documents)
+                .await?
+        }
+        Action::ReadZones(run) => {
+            run.run(
+                imports,
+                task,
+                assignment.user,
+                assignment.address,
+                &documents,
+            )
+            .await?
+        }
+        _ => unreachable!("only a workflow or OCR runs one document at a time"),
+    };
     let numbers = public_values(&assignment.method, assignment.documents.len())
         .into_iter()
         .fold(numbers, |outcome, (name, value)| outcome.with(&name, value));
@@ -334,7 +374,7 @@ async fn attempt(
     } = assignment;
     match action {
         Action::Change => bulk::change_all(&mut change, documents, input, linked).await?,
-        Action::RunWorkflow(_) => unreachable!("it is not one transaction"),
+        Action::RunWorkflow(_) | Action::ReadZones(_) => unreachable!("it is not one transaction"),
         Action::Delete | Action::ReadAgain => {
             let connection = &mut *change.connection;
             lock_these(connection, documents).await?;
@@ -398,13 +438,16 @@ pub(crate) fn message(task: &Task, user: i64, method: &str, end: BulkEnd) -> Eve
     }
 }
 
-/// Only a manual run can have committed earlier documents before the interruption.
+/// A run that saves each document can have committed earlier changes.
 pub(crate) fn explain(task: &Task, cause: Cause) -> Failure {
-    let manual = assignment(task).is_some_and(|job| matches!(job.action, Action::RunWorkflow(_)));
-    let detail = if manual {
-        "The workflow may have already changed some documents. Check them before starting it again."
-    } else {
-        "Nothing was changed."
+    let detail = match assignment(task).map(|job| job.action) {
+        Some(Action::RunWorkflow(_)) => {
+            "The workflow may have already changed some documents. Check them before starting it again."
+        }
+        Some(Action::ReadZones(_)) => {
+            "OCR may have already changed some documents. Check them before starting it again."
+        }
+        _ => "Nothing was changed.",
     };
     let message = format!("{} {detail}", cause.message(task));
     Failure::new(cause.error_type(), message)
