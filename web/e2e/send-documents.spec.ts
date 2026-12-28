@@ -182,7 +182,11 @@ test.describe('a mail that does not leave', () => {
         if (ready || !fields?.includes('archived_file_name')) return route.continue();
         if (answer === 'failure') {
           // Leave the retry to the user. Background recovery can otherwise replace the button during the click.
-          return route.fulfill({ status: 500, headers: { 'Retry-After': '60' }, json: { detail: 'No answer.' } });
+          return route.fulfill({
+            status: 500,
+            headers: { 'Retry-After': '60' },
+            json: { detail: 'No answer.' },
+          });
         }
         const response = await route.fetch();
         const body = await response.json();
