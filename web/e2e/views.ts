@@ -1781,6 +1781,55 @@ export const dialogs: Record<string, DialogView> = {
       await expect(page.getByRole('alertdialog')).toContainText('moves every document to the trash');
     },
   },
+  'new-ocr-template': {
+    opener: async (page) => {
+      await page.goto('ocr-templates');
+      return page.getByRole('button', { name: 'New OCR template' });
+    },
+    open: async (page, button) => {
+      await button.press('Enter');
+      await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+    },
+  },
+  'edit-ocr-template': {
+    opener: async (page) => {
+      await ownArchive(page);
+      const data = {
+        name: 'House bills',
+        owner: 1,
+        source_width: 800,
+        source_height: 1000,
+        zones: [
+          {
+            id: 1,
+            x: 50,
+            y: 100,
+            width: 340,
+            height: 50,
+            page: 1,
+            order: 0,
+            target: 'title',
+            name: 'Number',
+            custom_field: null,
+            transform: 'strip',
+            ocr_language: 'eng',
+            date_format: '',
+            validation_regex: '',
+            zone_source_width: 800,
+            zone_source_height: 1000,
+          },
+        ],
+      };
+      expect((await page.request.post('api/ocr_templates/', { data })).ok()).toBe(true);
+      await page.goto('ocr-templates');
+      return page.getByRole('button', { name: 'House bills', exact: true });
+    },
+    open: async (page, button) => {
+      await button.press('Enter');
+      await page.getByRole('tab', { name: 'Zones', exact: true }).press('Enter');
+      await expect(page.getByRole('textbox', { name: 'Zone name' })).toHaveValue('Number');
+    },
+  },
   'new-workflow': {
     opener: async (page) => {
       await page.goto('workflows');

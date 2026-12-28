@@ -28,6 +28,10 @@
   width: min(100%, 46rem);
 }
 
+.preview {
+  width: min(100%, 96rem);
+}
+
 @keyframes appear {
   from {
     opacity: 0;
@@ -56,6 +60,10 @@
 .content {
   display: grid;
   gap: var(--space-3);
+}
+
+.preview .content {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .actions {

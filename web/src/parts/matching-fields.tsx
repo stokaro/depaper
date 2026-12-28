@@ -12,8 +12,10 @@ export function MatchingFields({
   value,
   onChange,
   reasons = {},
+  allowAutomatic = true,
 }: {
   value: Matching;
+  allowAutomatic?: boolean;
   onChange: <Field extends keyof Matching>(field: Field, value: Matching[Field]) => void;
   /** The words of the server, by the names of the fields. */
   reasons?: Readonly<Partial<Record<string, string>>>;
@@ -29,11 +31,13 @@ export function MatchingFields({
         groups={[
           {
             title: '',
-            options: matchingRules.map(({ id, name, help }) => ({
-              id: String(id),
-              label: text(name),
-              note: text(help),
-            })),
+            options: matchingRules
+              .filter(({ id }) => allowAutomatic || id !== 6)
+              .map(({ id, name, help }) => ({
+                id: String(id),
+                label: text(name),
+                note: text(help),
+              })),
           },
         ]}
         hint={rule && text(rule.help)}

@@ -36,6 +36,8 @@ export interface FieldDialogProps {
   onClose: () => void;
   /** Runs when a new field is there and all lists know it. It does not run after "Cancel". */
   onCreated?: (id: number) => void;
+  /** Some callers can use only certain types of new fields. */
+  allowsType?: (type: DataType) => boolean;
 }
 
 /** Creates or changes a custom field. It knows nothing about the page behind it. */
@@ -48,7 +50,7 @@ const typeOptions = Object.keys(typeNames) as DataType[];
 
 const titles = { create: { title: 'new-field' }, change: { title: 'edit-field' } } as const;
 
-function OpenDialog({ id, suggested = '', onClose, onCreated }: FieldDialogProps) {
+function OpenDialog({ id, suggested = '', onClose, onCreated, allowsType }: FieldDialogProps) {
   const { text } = useLanguage();
   const formId = useId();
   const { language } = useApp();
@@ -140,7 +142,9 @@ function OpenDialog({ id, suggested = '', onClose, onCreated }: FieldDialogProps
               groups={[
                 {
                   title: text('field-kind'),
-                  options: typeOptions.map((id) => ({ id, label: text(typeNames[id]) })),
+                  options: typeOptions
+                    .filter((id) => !allowsType || allowsType(id))
+                    .map((id) => ({ id, label: text(typeNames[id]) })),
                 },
               ]}
               hint={text('field-kind-hint')}

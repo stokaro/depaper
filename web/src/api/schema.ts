@@ -2897,6 +2897,10 @@ export interface components {
                 [key: string]: unknown;
             };
             enabled?: boolean;
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_insensitive?: boolean;
             match?: string;
             /**
@@ -3492,6 +3496,10 @@ export interface components {
                 [key: string]: unknown;
             };
             enabled?: boolean;
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_insensitive?: boolean;
             match?: string;
             /**

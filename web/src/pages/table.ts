@@ -107,7 +107,6 @@ export const pages: MainPage[] = [
     icon: ZoneIcon,
     group: 'manage',
     rights: ['view_ocrtemplate'],
-    planned: 220,
     hides: 'ocr_templates',
   },
   {

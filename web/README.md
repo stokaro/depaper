@@ -385,6 +385,14 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - `TurnedOff` stands in the question before a label, a mail rule or a custom field goes away. The server turns off the workflows that filter by it.
 - The builder for queries about custom fields comes with [#218](https://github.com/stokaro/depaper/issues/218), here and for the list of documents. Until then, the condition is a text.
 
+### OCR templates
+
+`src/forms/` has the list and the [template editor](../docs/ocr-templates.md). Choose a sample by title, draw a rectangle on its page and pick the field for the result. A test reads the version on the screen. It changes no document. The sample can be replaced without losing the zones.
+
+- Use **Add zone** and the arrow keys to position a zone without a mouse. Shift moves it ten pixels. The number fields also set the size. Escape cancels a drag. **Pan page** lets a finger scroll an enlarged page.
+- Each zone keeps the size of its source page. Zoom affects only the display. Tests pass the original coordinates and source size to the server.
+- A rename leaves the zone IDs in place. A change to a zone sends the whole list with its previous values in `expected`. The server compares the list and the page dimensions under the lock before replacing it. On a conflict, keep the editor open so the user can copy the entries.
+
 ### Tags, correspondents and document types
 
 `src/attributes/` has their lists and their dialog. `kinds.ts` is the only file with the requests, so a new kind needs its entry there and in the tables of texts. A storage path has a template too, and `template-fields.tsx` asks the server for the name that it gives to a document. Only the server knows the language of the templates, so the interface checks nothing itself. `LabelDialog` creates or changes one label from any page, and knows nothing about it. It stays open if the user types something while it saves. After a new label, the next save then changes this label. So `onSaved` can run more than once. Load it with `LaterDialog`, as the fields of a document do.

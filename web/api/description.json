@@ -3907,6 +3907,11 @@
           "enabled": {
             "type": "boolean"
           },
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
+          },
           "is_insensitive": {
             "type": "boolean"
           },
@@ -5896,6 +5901,11 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
           },
           "is_insensitive": {
             "type": "boolean"

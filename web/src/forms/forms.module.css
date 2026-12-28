@@ -1,0 +1,247 @@
+.open {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  text-align: start;
+  cursor: pointer;
+}
+.open:hover {
+  text-decoration: underline;
+}
+.layout {
+  --zone-0: #1f589d;
+  --zone-1: #913765;
+  --zone-2: #11684e;
+  --zone-3: #884208;
+  --zone-4: #64379d;
+  --zone-5: #006374;
+  --zone-6: #99322a;
+  --zone-7: #565b16;
+  display: grid;
+  grid-template-columns: minmax(19rem, 0.8fr) minmax(0, 1.5fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.side,
+.sample,
+.panel,
+.group,
+.sizes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+.side,
+.sample {
+  max-height: calc(var(--visible-height, 100dvh) - 14rem);
+  min-height: min(20rem, 45dvh);
+  align-content: start;
+}
+.side {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.panel {
+  position: relative;
+  overflow: auto;
+  padding: var(--space-2);
+  scroll-padding-block: var(--space-3);
+}
+
+.tabs,
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.tabs {
+  border-bottom: 1px solid var(--line);
+}
+.tabs [role="tab"] {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  cursor: pointer;
+  font-weight: var(--weight-strong);
+}
+.tabs [data-selected] {
+  background: var(--manila);
+  color: var(--on-manila);
+}
+.tabs [data-focus-visible] {
+  outline: var(--focus);
+}
+.group {
+  border: 1px solid var(--line);
+  padding: var(--space-3);
+}
+.group legend,
+.result dt {
+  font-weight: var(--weight-strong);
+}
+.sizes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sizes input {
+  min-width: 0;
+}
+.result dd {
+  white-space: pre-wrap;
+  margin: 0 0 var(--space-2);
+}
+.dot {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid var(--edge);
+  flex-shrink: 0;
+}
+.row button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--ink);
+}
+.viewport {
+  overflow: auto;
+  border: 1px solid var(--line);
+  min-height: 10rem;
+  background: var(--line);
+  padding: var(--space-2);
+}
+.panel:focus-visible,
+.viewport:focus-visible {
+  outline: var(--focus);
+  outline-offset: -2px;
+}
+.sheet {
+  position: relative;
+  width: 100%;
+  background: white;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.sheet[data-pan="true"] {
+  touch-action: auto;
+  cursor: grab;
+}
+.sheet img {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.rectangle,
+.outline {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 2px solid;
+  border-radius: 0;
+  cursor: move;
+  background: transparent;
+  box-shadow:
+    0 0 0 1px white,
+    inset 0 0 0 1px white;
+}
+.rectangle[aria-pressed="true"] {
+  z-index: 2;
+  outline: 1px dashed black;
+  outline-offset: 1px;
+}
+.rectangle:focus-visible {
+  outline: 3px solid black;
+  outline-offset: 1px;
+}
+.sheet[data-pan="true"] .rectangle {
+  pointer-events: none;
+}
+.caption {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  color: white;
+  font-size: var(--text-small);
+  line-height: 1.4;
+  max-width: 100%;
+  padding-inline: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.outline {
+  border-color: black;
+  border-style: dashed;
+  pointer-events: none;
+}
+.rectangle [data-handle] {
+  position: absolute;
+  display: block;
+  width: 0.65rem;
+  height: 0.65rem;
+  background: white;
+  border: 1px solid black;
+  transform: translate(-50%, -50%);
+}
+[data-handle="n"] {
+  top: 0;
+  left: 50%;
+  cursor: n-resize;
+}
+[data-handle="ne"] {
+  top: 0;
+  left: 100%;
+  cursor: ne-resize;
+}
+[data-handle="e"] {
+  top: 50%;
+  left: 100%;
+  cursor: e-resize;
+}
+[data-handle="se"] {
+  top: 100%;
+  left: 100%;
+  cursor: se-resize;
+}
+[data-handle="s"] {
+  top: 100%;
+  left: 50%;
+  cursor: s-resize;
+}
+[data-handle="sw"] {
+  top: 100%;
+  left: 0;
+  cursor: sw-resize;
+}
+[data-handle="w"] {
+  top: 50%;
+  left: 0;
+  cursor: w-resize;
+}
+[data-handle="nw"] {
+  top: 0;
+  left: 0;
+  cursor: nw-resize;
+}
+@media (width < 56rem), (height < 34rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side,
+  .sample {
+    max-height: none;
+    min-height: 0;
+  }
+  .panel {
+    overflow: visible;
+  }
+  .viewport {
+    max-height: 70dvh;
+  }
+}

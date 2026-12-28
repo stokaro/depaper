@@ -124,7 +124,7 @@ On import, Depaper tries the enabled templates whose text rules match. The docum
 
 The templates run in name order. The first value for each field wins. On a new document, values from the sender or from a rule at the start of the import take precedence. An empty custom field can still get a value. A number already in use, even in the trash, is skipped. Workflows for added documents see the result. A failure to read a form does not prevent the import.
 
-Use the [API](api.md) to review a template before running it on stored documents.
+Use the [template editor](ocr-templates.md) or the [API](api.md) to review a template before running it on stored documents.
 
 - `GET /api/ocr_templates/document-page-image/{doc_id}/{page}/` returns the page, starting at 1. `POST /api/ocr_templates/test-zone/` with `document` and `zone` returns the text, the transformed value and the result of the pattern check. Neither request changes the document.
 - `POST /api/documents/{id}/run-zone-ocr/` starts a task or reports that no template matches. All three requests accept `?version=` with the ID of a file version.

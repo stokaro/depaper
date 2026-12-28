@@ -166,6 +166,24 @@ fn path(form: &Value) -> String {
 }
 
 on_every_system! {
+    async fn replacing_zones_checks_the_previous_list_under_the_lock(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let anna = server.user("anna", &RIGHTS).await;
+        let old = anna.create(LIST, form()).await;
+        let one = path(&old);
+        let expected = json!({"zones": old["zones"], "source_width": 100, "source_height": 80});
+        let mut zone = rectangle();
+        zone["x"] = 5.into();
+        let update = json!({"expected": expected, "zones": [zone]});
+        let saved = anna.send("PATCH", &one, update).await;
+        assert_ne!(saved.ok()["zones"], old["zones"]);
+        let stale = json!({"expected": expected, "zones": [], "name": "Changed"});
+        assert_eq!(anna.send("PATCH", &one, stale).await.status, 409);
+        assert_eq!(anna.get(&one).await.ok(), saved.ok());
+    }
+}
+
+on_every_system! {
     async fn replacing_the_zones_is_explicit_and_atomic(database: TestDatabase) {
         let server = Server::new(database).await;
         let anna = server.user("anna", &RIGHTS).await;

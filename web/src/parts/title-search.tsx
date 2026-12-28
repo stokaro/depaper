@@ -38,17 +38,19 @@ export function useTitleSearch(
   {
     without,
     needsChange = false,
+    withDate = false,
   }: {
     /** This document is not in the list. */
     without?: number | undefined;
     /** Offers only the documents that the user may change. A line below the list has the number of the others. */
     needsChange?: boolean;
+    withDate?: boolean;
   } = {},
 ): TitleSearch {
   const { text } = useLanguage();
   const wanted = typed?.text.trim() ?? '';
   const words = useCalm(wanted);
-  const search = useQuery({ ...titleSearchQuery(words), enabled: words.length >= leastLetters });
+  const search = useQuery({ ...titleSearchQuery(words, withDate), enabled: words.length >= leastLetters });
   const isLong = wanted.length >= leastLetters;
   const isOld = isLong && (words !== wanted || search.isPending || search.isPlaceholderData);
   const found = search.data;
@@ -61,8 +63,12 @@ export function useTitleSearch(
     () =>
       results
         ?.filter(({ user_can_change }) => !needsChange || user_can_change !== false)
-        .map(({ id, title }) => ({ id, name: title || text('untitled', { id: String(id) }) })),
-    [results, needsChange, text],
+        .map(({ id, title, created }) => ({
+          id,
+          name:
+            (title || text('untitled', { id: String(id) })) + (withDate && created ? ' · ' + created : ''),
+        })),
+    [results, needsChange, text, withDate],
   );
   const nothing = () => {
     if (!isLong) return text('links-type', { count: leastLetters });
