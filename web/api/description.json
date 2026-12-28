@@ -3741,6 +3741,447 @@
         "properties": {},
         "type": "object"
       },
+      "OcrTemplate": {
+        "properties": {
+          "combine_formats": {
+            "additionalProperties": true,
+            "description": "Format strings by target name or custom field ID.",
+            "type": "object"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "permissions": {
+            "description": "Only with `full_perms`",
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "view",
+              "change"
+            ],
+            "type": "object"
+          },
+          "sample_document": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "source_height": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_width": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
+          },
+          "user_can_change": {
+            "description": "Missing with `full_perms`",
+            "type": "boolean"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/OcrZone"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "match",
+          "matching_algorithm",
+          "is_insensitive",
+          "source_width",
+          "source_height",
+          "sample_document",
+          "enabled",
+          "combine_formats",
+          "created",
+          "updated",
+          "zones",
+          "owner"
+        ],
+        "type": "object"
+      },
+      "OcrTemplateRequest": {
+        "properties": {
+          "combine_formats": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "description": "* `0`: None\n* `1`: Any word\n* `2`: All words\n* `3`: Exact text\n* `4`: Regular expression\n* `5`: Fuzzy",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "sample_document": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "source_height": {
+            "type": "integer"
+          },
+          "source_width": {
+            "type": "integer"
+          },
+          "zones": {
+            "description": "Replaces every zone. Leave this out to keep the zones and their IDs.",
+            "items": {
+              "properties": {
+                "custom_field": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "date_format": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "height": {
+                  "type": "integer"
+                },
+                "name": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "ocr_language": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "order": {
+                  "type": "integer"
+                },
+                "page": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "target": {
+                  "enum": [
+                    "custom_field",
+                    "title",
+                    "asn",
+                    "created"
+                  ],
+                  "type": "string"
+                },
+                "transform": {
+                  "enum": [
+                    "none",
+                    "strip",
+                    "uppercase",
+                    "lowercase",
+                    "numeric",
+                    "strip_punctuation",
+                    "date",
+                    "qr_code"
+                  ],
+                  "type": "string"
+                },
+                "validation_regex": {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                },
+                "zone_source_height": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "zone_source_width": {
+                  "nullable": true,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "source_width",
+          "source_height"
+        ],
+        "type": "object"
+      },
+      "OcrZone": {
+        "properties": {
+          "custom_field": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "date_format": {
+            "type": "string"
+          },
+          "height": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ocr_language": {
+            "type": "string"
+          },
+          "order": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "page": {
+            "description": "Null and 1 mean the first page, -1 means the last.",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "target": {
+            "enum": [
+              "custom_field",
+              "title",
+              "asn",
+              "created"
+            ],
+            "type": "string"
+          },
+          "transform": {
+            "enum": [
+              "none",
+              "strip",
+              "uppercase",
+              "lowercase",
+              "numeric",
+              "strip_punctuation",
+              "date",
+              "qr_code"
+            ],
+            "type": "string"
+          },
+          "validation_regex": {
+            "type": "string"
+          },
+          "width": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "x": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "y": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "zone_source_height": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "zone_source_width": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "target",
+          "custom_field",
+          "page",
+          "x",
+          "y",
+          "width",
+          "height",
+          "zone_source_width",
+          "zone_source_height",
+          "ocr_language",
+          "transform",
+          "date_format",
+          "order",
+          "validation_regex"
+        ],
+        "type": "object"
+      },
       "PaginatedCorrespondentList": {
         "properties": {
           "all": {
@@ -4000,6 +4441,43 @@
           "results": {
             "items": {
               "$ref": "#/components/schemas/MailRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedOcrTemplateList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/OcrTemplate"
             },
             "type": "array"
           }
@@ -5288,6 +5766,183 @@
           },
           "stop_processing": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PatchedOcrTemplateRequest": {
+        "properties": {
+          "combine_formats": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "description": "* `0`: None\n* `1`: Any word\n* `2`: All words\n* `3`: Exact text\n* `4`: Regular expression\n* `5`: Fuzzy",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "sample_document": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "source_height": {
+            "type": "integer"
+          },
+          "source_width": {
+            "type": "integer"
+          },
+          "zones": {
+            "description": "Replaces every zone. Leave this out to keep the zones and their IDs.",
+            "items": {
+              "properties": {
+                "custom_field": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "date_format": {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "height": {
+                  "type": "integer"
+                },
+                "name": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "ocr_language": {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                "order": {
+                  "type": "integer"
+                },
+                "page": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "target": {
+                  "enum": [
+                    "custom_field",
+                    "title",
+                    "asn",
+                    "created"
+                  ],
+                  "type": "string"
+                },
+                "transform": {
+                  "enum": [
+                    "none",
+                    "strip",
+                    "uppercase",
+                    "lowercase",
+                    "numeric",
+                    "strip_punctuation",
+                    "date",
+                    "qr_code"
+                  ],
+                  "type": "string"
+                },
+                "validation_regex": {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                },
+                "zone_source_height": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "zone_source_width": {
+                  "nullable": true,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -18214,6 +18869,504 @@
         ],
         "tags": [
           "mail_rules"
+        ]
+      }
+    },
+    "/api/ocr_templates/": {
+      "get": {
+        "operationId": "ocr_templates_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of name, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedOcrTemplateList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
+        ]
+      },
+      "post": {
+        "operationId": "ocr_templates_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OcrTemplate"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
+        ]
+      }
+    },
+    "/api/ocr_templates/{id}/": {
+      "delete": {
+        "operationId": "ocr_templates_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
+        ]
+      },
+      "get": {
+        "operationId": "ocr_templates_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrTemplate"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
+        ]
+      },
+      "patch": {
+        "operationId": "ocr_templates_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedOcrTemplateRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedOcrTemplateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedOcrTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OcrTemplate"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
+        ]
+      },
+      "put": {
+        "operationId": "ocr_templates_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OcrTemplate"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ocr_templates"
         ]
       }
     },

@@ -545,6 +545,8 @@ async fn the_description_is_open_and_complete() {
             "/api/mail_accounts/{id}/process/",
             "/api/mail_rules/",
             "/api/mail_rules/{id}/",
+            "/api/ocr_templates/",
+            "/api/ocr_templates/{id}/",
             "/api/processed_mail/",
             "/api/processed_mail/bulk_delete/",
             "/api/processed_mail/{id}/",

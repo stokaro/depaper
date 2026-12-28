@@ -50,10 +50,21 @@ impl From<Label> for LabelJson {
 }
 
 pub(super) fn input(fields: &mut Fields<'_>) -> LabelInput {
+    with_algorithms(fields, &ALGORITHMS)
+}
+
+pub(super) fn input_without_automatic(fields: &mut Fields<'_>) -> LabelInput {
+    with_algorithms(fields, &ALGORITHMS[..6])
+}
+
+fn with_algorithms(
+    fields: &mut Fields<'_>,
+    algorithms: &[(i64, &'static str, MatchAlgorithm)],
+) -> LabelInput {
     LabelInput {
         name: fields.field("name").required().text(128),
         match_text: fields.field("match").text_or_empty(256),
-        match_algorithm: fields.field("matching_algorithm").choice(&ALGORITHMS),
+        match_algorithm: fields.field("matching_algorithm").choice(algorithms),
         match_ignores_case: fields.field("is_insensitive").boolean(),
     }
 }

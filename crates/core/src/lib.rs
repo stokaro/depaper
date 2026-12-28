@@ -32,6 +32,7 @@ mod matching;
 mod media;
 mod moves;
 mod object;
+mod ocr_template;
 mod pages;
 mod password;
 mod pattern;
@@ -115,6 +116,7 @@ pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Offsets, Opened, Order, Page, Reading,
     Selection, TextMatch, Written,
 };
+pub use ocr_template::{OcrTemplate, OcrTemplateInput, OcrZone};
 pub use pages::{
     FilePassword, Merge, PageChoice, PageEdit, PageOutput, PageRequest, SourceMode, VersionMerge,
 };

@@ -396,6 +396,13 @@ name-taken = An object with this name and this owner exists already.
 # Many objects get the same owner.
 names-taken = After this change, one owner would have two objects with the same name. Nothing was changed.
 # $reason comes from a library and is always English.
+ocr-outside-page = Keep the whole zone inside the page.
+ocr-duplicate-zone = Give each zone a different name.
+ocr-field = Only a custom field zone can name a field. Choose a field other than a selection or a document link.
+ocr-zone-page = Enter a page number from 1 or use -1 for the last page.
+ocr-format-key = Give a format only for a field that a zone fills in.
+ocr-formats-too-long = The formats together must fit in 65,535 bytes of JSON in MariaDB.
+ocr-date-format = Enter a format with a day, a month and a year, for example %m/%d/%Y.
 wrong-expression = This is not a regular expression that Depaper can use: { $reason }
 wrong-color = A color has the form #RRGGBB, for example #a6cee3.
 # Templates decide where the files of documents are stored. $reason is always English.

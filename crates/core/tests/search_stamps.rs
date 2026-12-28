@@ -19,9 +19,10 @@ use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
     DocumentInput, DocumentType, Editable, Error, Group, GroupInput, LabelSelection, MailAccount,
-    MailAccountInput, MailRule, MailRuleInput, NewPassword, NoteInput, SavedView, SavedViewInput,
-    Secret, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, User, UserInput, Workflow,
-    WorkflowAction, WorkflowActionInput, WorkflowInput, WorkflowTrigger, WorkflowTriggerInput,
+    MailAccountInput, MailRule, MailRuleInput, NewPassword, NoteInput, OcrTemplate,
+    OcrTemplateInput, SavedView, SavedViewInput, Secret, SharingInput, StoragePath,
+    StoragePathInput, Tag, TagInput, User, UserInput, Workflow, WorkflowAction,
+    WorkflowActionInput, WorkflowInput, WorkflowTrigger, WorkflowTriggerInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -657,6 +658,18 @@ async fn every_change_of_a_document_has_a_stamp() {
     let group = test.group("group", &[]).await;
     let bank = test.create::<Correspondent>(named("Bank")).await;
     let bank = bank.object.label.id;
+    let template = |name| OcrTemplateInput {
+        label: named(name),
+        source_width: Some(200),
+        source_height: Some(100),
+        ..Default::default()
+    };
+    let form = test
+        .create::<OcrTemplate>(template("Form"))
+        .await
+        .object
+        .label
+        .id;
     let invoice = test.document_type("Invoice", SharingInput::default()).await;
     let shelf = storage_path(test).await;
     let parent = test.tag("Parent", None).await;
@@ -870,6 +883,21 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::delete Group",
             delete::<Group>(test, group),
+            no_document,
+        ),
+        (
+            "Archive::create OcrTemplate",
+            create::<OcrTemplate>(test, template("New form")),
+            no_document,
+        ),
+        (
+            "Opened::save OcrTemplate",
+            save::<OcrTemplate>(test, form, template("Changed form")),
+            no_document,
+        ),
+        (
+            "Archive::delete OcrTemplate",
+            delete::<OcrTemplate>(test, form),
             no_document,
         ),
         (

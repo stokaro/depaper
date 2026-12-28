@@ -305,6 +305,13 @@ unknown-mail-color = Diese Farbe gibt es in Apple Mail nicht. Es gibt: { $colors
 
 name-taken = Ein Objekt mit diesem Namen und diesem Eigentümer gibt es schon.
 names-taken = Nach dieser Änderung hätte ein Eigentümer zwei Objekte mit demselben Namen. Es wurde nichts geändert.
+ocr-outside-page = Die ganze Zone muss auf die Seite passen.
+ocr-duplicate-zone = Geben Sie jeder Zone einen anderen Namen.
+ocr-field = Nur eine Zone für ein eigenes Feld darf ein Feld angeben. Wählen Sie weder eine Auswahl noch einen Dokumentverweis.
+ocr-zone-page = Geben Sie eine Seitenzahl ab 1 ein oder -1 für die letzte Seite.
+ocr-format-key = Geben Sie nur für ein Feld, das eine Zone ausfüllt, ein Format an.
+ocr-formats-too-long = Die Formate dürfen zusammen als JSON in MariaDB höchstens 65.535 Bytes belegen.
+ocr-date-format = Geben Sie ein Format mit Tag, Monat und Jahr ein, zum Beispiel %d.%m.%Y.
 wrong-expression = Das ist kein regulärer Ausdruck, den Depaper verwenden kann: { $reason }
 wrong-color = Eine Farbe hat die Form #RRGGBB, zum Beispiel #a6cee3.
 wrong-template = Diese Vorlage kann nicht verwendet werden: { $reason }
