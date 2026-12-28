@@ -36,6 +36,23 @@ These are 700 letters of 60 senders, with 30 wrong characters in 1,000. The 1 is
 
 The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 
+## Archives for speed tests
+
+Create the same test data for the two servers with one command. The last argument must be a new directory. Its parent must exist.
+
+```sh
+cargo run --locked -p depaper-test-documents --example sample_archive -- 20000 target/sample-20000
+```
+
+Choose `1000`, `20000` or `100000`. The output is a directory in the export format of v3.6.3. It includes a manifest, UTF-8 originals and WebP thumbnails. A run with 20,000 documents needs about 410 MiB for the export alone. Wait for the final count. If a run fails, use a fresh directory for the next run.
+
+1. Prepare an empty, disposable installation for each server. Keep each data and media directory separate. Make the same export available to each server.
+2. Run `document_importer` on the directory. For example, with Depaper and the test installation's settings, run `depaper document_importer target/sample-20000`. Allow time for the search index to catch up before timing searches.
+3. Use the [password command](../../docs/commands.md) in each test installation to set a local password for each account. Neither account has a usable password in the export. Neither is an administrator.
+4. Compare the document counts. `sample-owner` owns every document. `sample-reader` can view exactly ten, evenly spaced through the list. For 20,000 documents their IDs are 2,000, 4,000 and so on through 20,000.
+
+Each document has three of the 100 tags. Dates cover twelve months. The originals use 128 invented letters with a different reference number at the end of each file. A thumbnail shows the beginning of the letter. This set tests lists, search and permissions. Use the individual scans above to measure OCR.
+
 ## Files that are not made by code
 
 `fonts/` has two fonts of the [Liberation Fonts](https://github.com/liberationfonts/liberation-fonts) 2.1.5 under the SIL Open Font License 1.1, see `fonts/LICENSE`. They are only used here and are not a part of the program.

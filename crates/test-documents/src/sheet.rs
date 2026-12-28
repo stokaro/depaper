@@ -154,7 +154,7 @@ pub(crate) fn width_of(text: &str, typeface: Typeface, size: f32) -> f32 {
     units * size / font.units_per_em().expect("the font has a size")
 }
 
-fn wrap(text: &str, typeface: Typeface, size: f32, width: f32) -> Vec<String> {
+pub(crate) fn wrap(text: &str, typeface: Typeface, size: f32, width: f32) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split_whitespace() {
         let line = lines.last_mut().expect("there is always a line");

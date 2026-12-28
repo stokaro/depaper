@@ -22,6 +22,28 @@ pub struct Letter {
     pub text: String,
 }
 
+impl Letter {
+    /// A small WebP preview of the beginning of the letter for document lists.
+    pub fn thumbnail(&self) -> Vec<u8> {
+        use crate::sheet::{A4, Sheet, Typeface, wrap};
+        let mut sheet = Sheet::blank(A4);
+        let lines = self
+            .text
+            .lines()
+            .flat_map(|line| wrap(line, Typeface::Sans, 14.0, A4.0 - 80.0));
+        for (number, line) in lines.take(38).enumerate() {
+            sheet.add(
+                Typeface::Sans,
+                14.0,
+                40.0,
+                52.0 + number as f32 * 20.0,
+                &line,
+            );
+        }
+        crate::images::webp(&crate::raster::Picture::of(&sheet, 30))
+    }
+}
+
 /// What the letters of an archive have in common.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Archive {
