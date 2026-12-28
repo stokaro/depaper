@@ -7,7 +7,7 @@ import { notify } from '../notices/store.ts';
 import { Loading } from '../parts/loading.tsx';
 import type { App } from '../start/app.tsx';
 import { isConfigurationSection } from './configuration.ts';
-import { findDocument, findSerialNumber, findView, type Gone, leadToView } from './documents.ts';
+import type { Gone } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
 import { MissingPage } from './missing-page.tsx';
 import { isSettingsSection } from './settings.ts';
@@ -15,6 +15,19 @@ import { SignedInPage } from './signed-in-page.tsx';
 import { isOpen, olderAddresses, type Page, pages } from './table.ts';
 
 type Loader = (args: LoaderFunctionArgs) => Promise<Response | Gone | null> | Response | null;
+
+/** Only the addresses that need a document or saved view load their lookups. */
+const documents = () => import('./documents.ts');
+
+/** An older address of a saved view, for example `/documents?view=5`. */
+function leadToView({ request }: LoaderFunctionArgs) {
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get('view');
+  if (id === null) return null;
+  searchParams.delete('view');
+  const rest = searchParams.toString();
+  return replace(`/view/${encodeURIComponent(id)}${rest && `?${rest}`}`);
+}
 
 /** An address can have a query, such as the number of a page of a list. */
 const replaceKeepingQuery = (request: Request, target: string) =>
@@ -176,7 +189,7 @@ export function createRouter({ queries, myself: first, failure, language }: App)
   const view = { rights: ['view_document' as const], name: 'title-documents' as const, path: '' };
   const documentRoute = {
     lazy: async () => ({ Component: (await import('../documents/document-page.tsx')).DocumentPage }),
-    loader: guarded(view, (args) => findDocument(queries, args)),
+    loader: guarded(view, async (args) => (await documents()).findDocument(queries, args)),
   };
   const savedView: Page = {
     path: 'view',
@@ -186,7 +199,7 @@ export function createRouter({ queries, myself: first, failure, language }: App)
   };
   const viewRoute = {
     lazy: async () => ({ Component: (await import('../views/view-page.tsx')).ViewPage }),
-    loader: guarded(savedView, (args) => findView(queries, args)),
+    loader: guarded(savedView, async (args) => (await documents()).findView(queries, args)),
     shouldRevalidate: withoutFilters,
   };
 
@@ -210,7 +223,11 @@ export function createRouter({ queries, myself: first, failure, language }: App)
               { index: true, loader: () => replace('/dashboard') },
               ...routes,
               { path: 'documents/:id/:section?', ...documentRoute },
-              { path: 'asn/:number', loader: guarded(view, findSerialNumber), element: null },
+              {
+                path: 'asn/:number',
+                loader: guarded(view, async (args) => (await documents()).findSerialNumber(args)),
+                element: null,
+              },
               { path: 'view/:id', ...viewRoute },
               ...older,
               {

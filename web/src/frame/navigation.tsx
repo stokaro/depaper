@@ -1,8 +1,9 @@
-import { Fragment, type ReactNode, useId } from 'react';
+import { Fragment, type ReactNode, useId, useSyncExternalStore } from 'react';
 import { Button, Focusable } from 'react-aria-components';
 import { NavLink } from 'react-router';
 import { documentation } from '../address.ts';
 import { useListAddress } from '../documents/display.ts';
+import { hasOpen, subscribeToOpen } from '../documents/open/kept.ts';
 import {
   documentationIcon as DocumentationIcon,
   isOpen,
@@ -11,6 +12,7 @@ import {
   pages,
 } from '../pages/table.ts';
 import { Hint } from '../parts/hint.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { DownIcon, EditIcon, NarrowIcon } from '../parts/start-icons.tsx';
 import { useSaveOnTheSide } from '../preferences/save.ts';
 import { useApp, useMyself, usePreference } from '../start/app.tsx';
@@ -179,6 +181,8 @@ function Views({ narrow }: { narrow: boolean }) {
   );
 }
 
+const loadOpenList = async () => (await import('../documents/open/list-part.tsx')).OpenDocumentsList;
+
 /** The links to all pages that the user may open. `narrow` shows only their signs. */
 export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const { text } = useLanguage();
@@ -187,6 +191,7 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const list = useListAddress();
   const attention = useTasksNumber();
   const { depaper_version: version } = myself.settings;
+  const hasDocuments = useSyncExternalStore(subscribeToOpen, hasOpen);
   const visible = pages.filter(
     (page) => isOpen(page, myself) && !(page.hides && hidden.includes(page.hides)),
   );
@@ -230,6 +235,9 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
                 </li>
               )}
             </Group>
+            {id === 'work' && hasDocuments && (
+              <LaterPart load={loadOpenList} waiting={null} narrow={narrow} />
+            )}
             {views}
           </Fragment>
         );

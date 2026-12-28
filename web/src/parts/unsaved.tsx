@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type BlockerFunction, type Location, useBlocker } from 'react-router';
+import { basePath } from '../address.ts';
 import type { Translate } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { ActionButton } from './button.tsx';
@@ -15,15 +16,20 @@ export interface Leaving {
   isKept: (to: Location) => boolean;
   /** Tells whether it has worked. It is missing if the user may not save. */
   save?: (() => Promise<boolean>) | undefined;
+  /** Runs when the user leaves without saving. A form goes with its page, and other entries need this. */
+  drop?: () => void;
 }
 
-interface Unsaved {
+export interface Unsaved {
+  isDocument?: boolean;
   path: string;
   leaving?: { current: Leaving | undefined };
 }
 
 /** The forms with entries that the server does not have. */
 const unsaved = new Set<Unsaved>();
+export const hasUnsaved = () => unsaved.size > 0;
+export const hasOtherEntries = () => [...unsaved].some((one) => !one.isDocument);
 
 /**
  * Asks before entries get lost, whatever way the user leaves: a link, the back button, a reload or a closed
@@ -52,6 +58,12 @@ export function useUnsaved(isUnsaved: boolean, path: string, leaving?: Leaving):
   return forget;
 }
 
+/** The same for entries that belong to no page, such as the ones of an open document. */
+export function protect(entries: Unsaved): () => void {
+  unsaved.add(entries);
+  return () => unsaved.delete(entries);
+}
+
 /** For the end of the whole interface, when it loads again for another user. */
 export const forgetUnsaved = (): void => unsaved.clear();
 
@@ -65,7 +77,14 @@ export function UnsavedQuestion() {
   const wouldLose = useCallback<BlockerFunction>(({ nextLocation }) => lostAt(nextLocation).length > 0, []);
   const { state, location, proceed, reset } = useBlocker(wouldLose);
   const [isSaving, setSaving] = useState(false);
-  const lost = location ? lostAt(location) : [];
+  // The blocker receives a route. The pending location still includes the installation path.
+  const pathname = location?.pathname;
+  const lost =
+    location && pathname?.startsWith(basePath)
+      ? lostAt({ ...location, pathname: pathname.slice(basePath.length - 1) })
+      : location
+        ? lostAt(location)
+        : [];
   // Only one thing at a time has words of its own. For several, the common ones are right.
   const own = lost.length === 1 ? lost[0]?.leaving?.current : undefined;
   const saveAndLeave = async (save: () => Promise<boolean>) => {
@@ -75,6 +94,11 @@ export function UnsavedQuestion() {
     // The page says why it has failed.
     if (isSaved) proceed?.();
     else reset?.();
+  };
+
+  const leave = () => {
+    for (const { leaving } of lost) leaving?.current?.drop?.();
+    proceed?.();
   };
 
   useEffect(() => {
@@ -90,10 +114,10 @@ export function UnsavedQuestion() {
       isAlert
       title={own ? own.title(text) : text('unsaved-title')}
       isOpen={state === 'blocked'}
-      onClose={() => reset?.()}
+      onClose={isSaving ? undefined : () => reset?.()}
       actions={
         <>
-          <ActionButton main onPress={() => reset?.()}>
+          <ActionButton main isDisabled={isSaving} onPress={() => reset?.()}>
             {text('unsaved-stay')}
           </ActionButton>
           {own?.save && (
@@ -101,7 +125,7 @@ export function UnsavedQuestion() {
               {text(isSaving ? 'saving' : 'unsaved-save')}
             </ActionButton>
           )}
-          <ActionButton isDisabled={isSaving} onPress={() => proceed?.()}>
+          <ActionButton isDisabled={isSaving} onPress={leave}>
             {text('unsaved-leave')}
           </ActionButton>
         </>

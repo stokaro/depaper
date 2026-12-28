@@ -1,9 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery, myselfQuery } from '../api/queries.ts';
 import { may } from '../pages/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
+import { hasPosted, keepNote, keptNote, newestNote } from './open/entries.ts';
+import { subscribeToOpen } from './open/kept.ts';
+import { openDocument } from './open/list.ts';
 
 export type Note = Document['notes'][number];
 
@@ -16,9 +19,18 @@ export function useNotes(document: Document) {
   const myself = useMyself();
   const isOn = usePreference('notes_enabled');
   const queries = useQueryClient();
-  const [draft, setDraft] = useState('');
-  /** A note whose request got no answer. The server can have it or not. */
-  const [lost, setLost] = useState<{ note: string; newest: number }>();
+  // A second visit while a request is away sees the same text and the same pending request.
+  const [spaces, setSpaces] = useState('');
+  const draft = useSyncExternalStore(subscribeToOpen, () => keptNote(id)) || spaces;
+  const lost = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.entries?.noteAfter);
+  const isAdding = useIsMutating({ mutationKey: ['add-note', id] }) > 0;
+  const setDraft = (value: string) => {
+    setSpaces(value.trim() ? '' : value);
+    keepNote(id, value, document.modified);
+  };
+  useLayoutEffect(() => {
+    if (lost !== undefined && hasPosted(document, myself.user.id)) keepNote(id, '', document.modified);
+  }, [lost, document, myself.user.id, id]);
 
   /** `isPending` comes with the next drawing. Until then, a second press must not send the note again. */
   const isSending = useRef(false);
@@ -42,32 +54,26 @@ export function useNotes(document: Document) {
     ]);
 
   const add = useMutation({
+    mutationKey: ['add-note', id],
     mutationFn: async (note: string) => {
       const params = { path: { id } };
       return body(
         await api.POST('/api/documents/{id}/notes/', { params, body: { note, format: 'markdown' } }),
       );
     },
-    onMutate: () => setLost(undefined),
-    onSuccess: (next) => {
-      setDraft('');
+    onMutate: (note) => keepNote(id, note, document.modified),
+    onSuccess: (next, sent) => {
+      // A late answer may arrive after the author has left this document.
+      if (keptNote(id) === sent) keepNote(id, '', document.modified);
       take(next);
     },
     onError: (error, note) => {
       isSending.current = false;
-      if (!(error instanceof RequestError) || error.kind === 'away')
-        setLost({ note: note.trim(), newest: Math.max(0, ...notes.map((one) => one.id)) });
+      if (keptNote(id) === note && (!(error instanceof RequestError) || error.kind === 'away'))
+        keepNote(id, note, document.modified, newestNote(document));
       void load();
     },
   });
-
-  // The next answer of the server says whether it has the note.
-  const hasArrived = (one: Note) =>
-    one.id > (lost?.newest ?? 0) && one.note === lost?.note && one.user?.id === myself.user.id;
-  if (lost && notes.some(hasArrived)) {
-    setLost(undefined);
-    if (draft.trim() === lost.note) setDraft('');
-  }
 
   const mayChange = document.user_access?.change === true;
   const mayAdd = mayChange && may(myself, 'add_note');
@@ -82,15 +88,15 @@ export function useNotes(document: Document) {
     notes,
     draft,
     setDraft,
-    /** What is typed is lost if the user leaves. */
+    /** A text that is no note yet. */
     hasDraft,
     add: () => {
-      if (!draft.trim() || add.isPending || isSending.current) return;
+      if (!draft.trim() || isAdding || isSending.current) return;
       isSending.current = true;
       add.mutate(draft);
     },
-    isAdding: add.isPending,
-    isUnanswered: !!lost,
+    isAdding,
+    isUnanswered: lost !== undefined,
     error: add.error instanceof RequestError && add.error.kind !== 'away' ? add.error : undefined,
     take,
     load,

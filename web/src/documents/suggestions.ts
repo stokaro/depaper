@@ -1,6 +1,6 @@
 import type { Suggestions } from '../api/client.ts';
 import type { Names } from './names.ts';
-import type { OwnFields } from './use-document-form.ts';
+import type { OwnFields } from './save-document.ts';
 
 /** The fields that can have suggestions. */
 export type SuggestedField = 'created' | 'correspondent' | 'document_type' | 'storage_path' | 'tags';

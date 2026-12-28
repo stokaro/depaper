@@ -33,7 +33,11 @@ export const nameOfMyself = ({ user }: Myself): Person => ({
  * The users and groups that can get access. They are loaded while a form needs them. Somebody in `shown` can be
  * newer than these lists. So this asks for them once more before it calls somebody private.
  */
-export function usePeople(isNeeded = true, shown: readonly (Sharing | undefined)[] = []): People {
+export function usePeople(
+  isNeeded = true,
+  shown: readonly (Sharing | undefined)[] = [],
+  ownerOnPage?: number | null,
+): People {
   const myself = useMyself();
   const [seesUsers, seesGroups] = [may(myself, 'view_user'), may(myself, 'view_group')];
   const users = useQuery({ ...ownersQuery, enabled: isNeeded && seesUsers });
@@ -55,9 +59,12 @@ export function usePeople(isNeeded = true, shown: readonly (Sharing | undefined)
       for (const one of missing) asked.current.add(one);
       refetch();
     };
-    refresh(users, 'user', ({ owner, view_users, change_users }) => [owner, ...view_users, ...change_users]);
+    // The document page already refreshes the name of its owner after a live change.
+    refresh(users, 'user', ({ owner, view_users, change_users }) =>
+      [owner, ...view_users, ...change_users].filter((id) => id !== ownerOnPage),
+    );
     refresh(groups, 'group', ({ view_groups, change_groups }) => [...view_groups, ...change_groups]);
-  }, [isNeeded, shown, users, groups]);
+  }, [isNeeded, shown, users, groups, ownerOnPage]);
   const broken = [users, groups].filter(({ isError }) => isError);
   return {
     users: seesUsers ? users.data : null,

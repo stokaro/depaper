@@ -3,6 +3,7 @@ import { RequestError } from '../api/client.ts';
 import { canPass } from '../api/failure.ts';
 import { hasLostChange, serverState, setFailing, signedIn, subscribeToBack } from '../api/server-state.ts';
 import { myselfQuery } from '../api/start-queries.ts';
+import { forgetOpen, resumeOpen } from '../documents/open/kept.ts';
 import { notify } from '../notices/store.ts';
 import { forgetUnsaved } from '../parts/unsaved.tsx';
 import type { App } from './app.tsx';
@@ -18,13 +19,16 @@ export async function checkSession({ queries, myself, language }: App): Promise<
     const { user } = await queries.fetchQuery({ ...myselfQuery, staleTime: 0 });
     if (user.id !== myself.user.id) {
       forgetUnsaved();
+      forgetOpen();
       return location.reload();
     }
   } catch (error) {
+    if (error instanceof RequestError && error.kind === 'forbidden') forgetOpen();
     // Still no session, or no answer. The dialog stays.
     if (error instanceof RequestError) return;
     throw error;
   }
+  resumeOpen(myself.user.id);
   // Two reasons to look can come at the same time, for example the message of a tab and the focus.
   if (serverState() !== 'signed-out') return;
   signedIn();
@@ -65,6 +69,7 @@ export function watchServer(app: App): void {
   });
   tabs.addEventListener('message', ({ data }: MessageEvent<TabMessage>) => {
     if (data === 'signed-in') checkSession(app);
+    if (data === 'signed-out') forgetOpen();
     // A failure here is no reason for a message: the next change reads the preferences again.
     if (data === 'preferences-changed' && !failure) preferences.refresh().catch(() => {});
   });

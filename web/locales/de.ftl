@@ -159,6 +159,31 @@ unsaved-reason = Diese Seite hat Eingaben, die nicht gespeichert sind. Sie gehen
 unsaved-stay = Hier bleiben
 unsaved-leave = Verlassen und verwerfen
 unsaved-save = Speichern und verlassen
+
+# In diesem Tab geöffnete Dokumente.
+open-storage = Dieser Tab kann Ihre letzten Änderungen nicht speichern. Speichern Sie sie, bevor Sie die Seite neu laden oder verlassen.
+document-recover = Sie können Ihre ungespeicherten Eingaben noch kopieren
+open-list = Offene Dokumente
+open-close-all = Alle Dokumente schließen
+open-unsaved = { $title }, ungespeicherte Änderungen
+open-close = { $title } schließen
+open-ask = „{ $title }“ schließen?
+open-ask-all = Alle Dokumente schließen?
+open-ask-sign-out = Abmelden und alle Dokumente schließen?
+open-ask-oldest = Sie können { $count } Dokumente offen halten. Wenn Sie ein weiteres öffnen, schließen Sie das älteste und verwerfen dessen ungespeicherte Änderungen.
+open-ask-reason =
+    { $count ->
+        [one] Ein Dokument hat ungespeicherte Änderungen. Beim Schließen gehen sie verloren.
+       *[other] { $count } Dokumente haben ungespeicherte Änderungen. Beim Schließen gehen sie verloren.
+    }
+open-save = Speichern und schließen
+open-sign-out = Änderungen verwerfen und abmelden
+open-leave = Änderungen verwerfen und schließen
+open-not-saved = „{ $title }“ konnte nicht gespeichert werden. Ihre Änderungen sind noch in diesem Tab.
+document-changed = Dieses Dokument wurde geändert. Die aktuelle Fassung ist jetzt geöffnet.
+document-newer = Dieses Dokument wurde am { $time } geändert. Ihre ungespeicherten Änderungen sind noch da.
+document-load-newer = Eigene Änderungen verwerfen und neu laden
+
 signed-in-again = Sie sind wieder angemeldet.
 signed-in-unsaved = Sie sind wieder angemeldet. Ihre letzte Änderung wurde nicht gespeichert. Speichern Sie sie jetzt.
 title-signed-in = Sie sind angemeldet

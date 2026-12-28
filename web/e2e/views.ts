@@ -1839,13 +1839,48 @@ export const dialogs: Record<string, DialogView> = {
     },
     open: fromMenu('Save as a new view'),
   },
-  'unsaved-title': {
+  'open-ask': {
     opener: async (page) => {
       await document(page);
       await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
-      return page.getByRole('link', { name: /, to the dashboard$/ });
+      return page.getByRole('button', { name: 'Back to the list', exact: true });
     },
     open: press,
+  },
+  'open-ask-all': {
+    opener: async (page) => {
+      await page.goto('documents?sort=title');
+      await page.locator('[data-document]').first().getByRole('link').first().click();
+      await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
+      await page.getByRole('button', { name: 'Next document' }).click();
+      const menu = page.getByRole('button', { name: 'Open the navigation' });
+      if (await menu.isVisible()) await menu.click();
+      return page.getByRole('button', { name: 'Close all documents' });
+    },
+    open: async (page, opener) => {
+      await press(page, opener);
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Main navigation' })).toHaveCount(0);
+    },
+  },
+  'open-ask-sign-out': {
+    opener: async (page) => {
+      await document(page);
+      await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
+      return page.getByRole('button', { name: /your account/ });
+    },
+    open: fromMenu('Sign out'),
+  },
+  'unsaved-title': {
+    opener: async (page) => {
+      await asUser(page, { settings: {} });
+      await page.goto('settings/notifications');
+      await page
+        .getByRole('checkbox', { name: 'Tell me when a file could not be added', exact: true })
+        .press('Space');
+      return page.getByRole('button', { name: /your account/ });
+    },
+    open: fromMenu('Sign out'),
   },
   'signed-out': {
     opener: async (page) => {

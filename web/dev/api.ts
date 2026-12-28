@@ -290,14 +290,15 @@ function createOne(archive: Archive): Api {
     if (!id) {
       const { searchParams: query } = url;
       const seen = visible();
-      // Explicit lookups find the imported documents too. Ordinary lists use a fixed fixture.
+      // The title refresh for open documents must also find imports and viewer samples.
+      // Ordinary lists keep their fixed set of documents.
       const ids = new Set((query.get('id__in')?.split(',') ?? []).map(Number));
-      const imported = [...ids].flatMap((id) => {
+      const extra = [...ids].flatMap((id) => {
         if (archive.documents.some((document) => document.id === id)) return [];
-        const document = imports.document(id);
+        const document = imports.document(id) ?? sampleDocument(id);
         return document && accessOf(document, reader, rights).view ? [document] : [];
       });
-      const source = imported.length ? { ...seen, documents: [...seen.documents, ...imported] } : seen;
+      const source = extra.length ? { ...seen, documents: [...seen.documents, ...extra] } : seen;
       const found = sorted(archive, filtered(source, query), query.get('ordering') || '-created');
       // The start of the text is enough for a card.
       const cut = found.map((document) =>
@@ -346,6 +347,7 @@ function createOne(archive: Archive): Api {
       const refusal = change(archive, document, body, url);
       if (refusal) return refusal;
       notes.compare(before, document, { id: reader, rights });
+      bulk.tellChanged(document);
     }
     const { permissions: shared = nobody, ...answered } = document;
     const asks = (name: string) => url.searchParams.get(name) === 'true';

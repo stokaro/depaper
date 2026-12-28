@@ -57,6 +57,19 @@ const openLong = async (page: Page, request: APIRequestContext) => {
   return document;
 };
 
+test('a title refresh finds the preview without adding it to ordinary lists', async ({ request }) => {
+  const id = sample('picture');
+  const all = async (filter: string) => {
+    const response = await request.get(`api/documents/?fields=id,title&page_size=100${filter}`);
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const before = await all('');
+  const named = await all(`&id__in=${id}`);
+  expect(named.results).toMatchObject([{ id, title: 'A document with the file picture' }]);
+  expect((await all('')).count).toBe(before.count);
+});
+
 test.describe('the pages of a PDF', () => {
   test('has text that can be selected', async ({ page, request }) => {
     const { title } = await openLong(page, request);

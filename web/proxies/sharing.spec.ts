@@ -509,6 +509,11 @@ test('tags that the server keeps, and tags that come while the user edits, are n
     expect(answer.status()).toBe(200);
   };
   for (const pause of [0, 300, 3000]) {
+    // Reload keeps a draft. Finish the previous conflict before making another one.
+    if (pause > 0) {
+      await left.getByRole('button', { name: 'Keep all of them' }).click();
+      await expect(chip('Parent')).toBeVisible();
+    }
     await place(moved, null);
     await ben.archive.change(id, { tags: [parent, single, moved] });
     await page.reload();

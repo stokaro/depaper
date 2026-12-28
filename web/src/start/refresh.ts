@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { Document } from '../api/client.ts';
 import type { LiveMessage } from '../api/live.ts';
 import { dashboard, documentQuery, statistics, tasks, trash } from '../api/start-queries.ts';
+import { afterSave } from '../documents/open/updates.ts';
 import { progressFrom } from '../uploads/progress.ts';
 import { numbersChanged, untilNumbers, viewNumbers } from '../views/use-numbers.ts';
 import type { Live } from './live.ts';
@@ -66,10 +67,22 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
       }
       const changed = changedDocument(message);
       if (!changed) return;
-      const { queryKey } = documentQuery(changed.id);
-      const known = queries.getQueryData<Document>(queryKey);
-      // The page that has saved the change has the answer already.
-      if (known && Date.parse(known.modified) !== changed.modified) queries.invalidateQueries({ queryKey });
+      const query = documentQuery(changed.id);
+      const { queryKey } = query;
+      const check = () => {
+        const known = queries.getQueryData<Document>(queryKey);
+        if (known && Date.parse(known.modified) !== changed.modified)
+          void queries.invalidateQueries({ queryKey });
+      };
+      afterSave(changed.id, () => {
+        // Join an unfinished read. An invalidation on its own can be lost when that read completes.
+        if (queries.getQueryState(queryKey)?.fetchStatus === 'fetching')
+          void queries.fetchQuery({ ...query, staleTime: 0 }).then(
+            () => afterSave(changed.id, check),
+            () => {},
+          );
+        else check();
+      });
     },
     onChange: (isOpen) => {
       if (isOpen && wasOpen) {
