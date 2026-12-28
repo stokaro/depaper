@@ -39,9 +39,9 @@ use crate::renamer::RenamerCommand;
 use crate::sanity::SanityChecker;
 use crate::search::IndexCommand;
 
-/// All commands with an own name. `check`, `migrate` and `old-database` are in
-/// `main.rs`, because they do not work with the archive.
-const COMMANDS: [Entry; 19] = [
+/// Commands that work with an archive. Commands that need no archive,
+/// such as `invalidate_cachalot`, are in `main.rs`.
+const COMMANDS: [Entry; 18] = [
     here::<NewPassword>(),
     here::<NewSuperuser>(),
     here::<FromSettings>(),
@@ -58,7 +58,6 @@ const COMMANDS: [Entry; 19] = [
     missing("document_retagger", 192),
     here::<SanityChecker>(),
     here::<Thumbnails>(),
-    missing("invalidate_cachalot", 222),
     here::<MailFetcher>(),
     here::<PruneHistory>(),
 ];

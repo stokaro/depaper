@@ -718,6 +718,9 @@ test_runs_commands() {
     # The form of an installation without a container.
     contains "$(inside commands python3 manage.py document_index reindex 2>&1)" "index is complete"
     inside commands python3 manage.py migrate 2>/dev/null || fail "a second preparation fails"
+    output=$(inside commands python3 manage.py invalidate_cachalot 2>&1) ||
+        fail "invalidate_cachalot failed"
+    contains "$output" "nothing to clear"
     contains "$(inside commands python3 manage.py check 2>&1)" "the checks found no error"
     for name in changepassword document_consumer invalidate_cachalot; do
         contains "$(inside commands python3 manage.py "$name" --help)" "Usage: depaper $name"

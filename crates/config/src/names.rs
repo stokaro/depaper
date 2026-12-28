@@ -39,6 +39,8 @@ pub(crate) enum State {
     OfBroker,
     /// The same for the two services that converted office files.
     OfConverter,
+    /// Settings for the optional database read cache of an old installation.
+    OfReadCache,
     /// The setting never has an effect, and this text tells what to do.
     Replaced(&'static str),
 }
@@ -85,6 +87,18 @@ impl Setting {
             Check::Type(check) => check(text),
             Check::OneOf(values) if values.contains(&text) => Ok(()),
             Check::OneOf(values) => Err(unknown_choice(values)),
+        }
+    }
+}
+
+/// Validate existing configurations even though Depaper has no read cache.
+struct ReadCacheTtl;
+
+impl Value for ReadCacheTtl {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match i64::parse(text)? {
+            1..=31_536_000 => Ok(Self),
+            _ => Refusal::expected("a number of seconds from 1 to 31536000"),
         }
     }
 }
@@ -171,9 +185,9 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_DBSSLROOTCERT"),
     used("PAPERLESS_DBSSLCERT"),
     used("PAPERLESS_DBSSLKEY"),
-    planned("PAPERLESS_DB_READ_CACHE_ENABLED", 222).checked::<bool>(),
-    planned("PAPERLESS_READ_CACHE_TTL", 222).checked::<i64>(),
-    planned("PAPERLESS_READ_CACHE_REDIS_URL", 222),
+    Setting::new("PAPERLESS_DB_READ_CACHE_ENABLED", State::OfReadCache).checked::<bool>(),
+    Setting::new("PAPERLESS_READ_CACHE_TTL", State::OfReadCache).checked::<ReadCacheTtl>(),
+    Setting::new("PAPERLESS_READ_CACHE_REDIS_URL", State::OfReadCache),
     // Message broker
     of_broker("PAPERLESS_REDIS"),
     of_broker("PAPERLESS_REDIS_PREFIX"),

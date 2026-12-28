@@ -43,7 +43,7 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |
 | `PAPERLESS_CONVERT_MEMORY_LIMIT` | The document worker has its own memory limit. |
 | `PAPERLESS_CONVERT_TMPDIR` | The document worker creates a private directory for each job. |
-| `PAPERLESS_DB_READ_CACHE_ENABLED` | Planned in [#222](https://github.com/stokaro/depaper/issues/222). |
+| `PAPERLESS_DB_READ_CACHE_ENABLED` | Depaper has no database read cache. Restore scripts can still run [`invalidate_cachalot`](commands.md#commands-that-work). |
 | `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_COMPRESSION` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
 | `PAPERLESS_ENABLE_FLOWER` | Planned in [#223](https://github.com/stokaro/depaper/issues/223). |
@@ -64,8 +64,8 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_POST_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
 | `PAPERLESS_PRE_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
-| `PAPERLESS_READ_CACHE_REDIS_URL` | Planned in [#222](https://github.com/stokaro/depaper/issues/222). |
-| `PAPERLESS_READ_CACHE_TTL` | Planned in [#222](https://github.com/stokaro/depaper/issues/222). |
+| `PAPERLESS_READ_CACHE_REDIS_URL` | Depaper does not connect to a cache service. |
+| `PAPERLESS_READ_CACHE_TTL` | A whole number from 1 to 31536000 seconds. Depaper checks the value at startup and keeps no database read cache. |
 | `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_REDIS` | Depaper runs without a message broker. |
 | `PAPERLESS_REDIS_PREFIX` | Depaper runs without a message broker. |

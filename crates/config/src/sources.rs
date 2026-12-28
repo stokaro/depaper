@@ -254,6 +254,7 @@ impl Values {
     /// about names without an effect.
     pub fn check_names(&mut self) {
         let (mut unknown, mut planned) = (vec![], vec![]);
+        let mut read_cache = Vec::new();
         let (mut of_broker, mut of_converter, mut not_needed) = (vec![], vec![], vec![]);
         for (name, text) in &self.values {
             let Some(setting) = names::find(name) else {
@@ -268,6 +269,7 @@ impl Values {
                 State::NotNeeded => not_needed.push(setting.name),
                 State::OfBroker => of_broker.push(setting.name),
                 State::OfConverter => of_converter.push(setting.name),
+                State::OfReadCache => read_cache.push(setting.name),
                 State::Replaced(advice) => {
                     self.warnings
                         .push(format!("{name} has no effect, {advice}"));
@@ -312,6 +314,12 @@ impl Values {
                  these settings have no effect: {}; if no other program uses the two services, you \
                  can remove them and the settings",
                 of_converter.join(", ")
+            ));
+        }
+        if !read_cache.is_empty() {
+            self.notes.push(format!(
+                "Depaper has no database read cache. These settings have no effect: {}",
+                read_cache.join(", ")
             ));
         }
         if !not_needed.is_empty() {
