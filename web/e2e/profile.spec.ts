@@ -325,6 +325,37 @@ test('retry checks the second step without repeating the change', async ({ page 
   expect(changes).toBe(1);
 });
 
+test('a provider ID can differ from its label and server policy can disable passwords', async ({ page }) => {
+  await page.route('**/api/profile/?fields=*', async (route) => {
+    const response = await route.fetch();
+    const profile = await response.json();
+    const fields = new URL(route.request().url()).searchParams.get('fields') ?? '';
+    const policy = fields.includes('password_sign_in_enabled') ? { password_sign_in_enabled: false } : {};
+    await route.fulfill({
+      json: {
+        ...profile,
+        ...policy,
+        has_usable_password: true,
+        social_accounts: [
+          { id: 1, provider: 'office', name: 'Anna' },
+          { id: 2, provider: 'previous', name: 'Anna' },
+        ],
+      },
+    });
+  });
+  await page.route('**/api/profile/social_account_providers/', (route) =>
+    route.fulfill({
+      json: [{ name: 'The mill', login_url: '/paperless/accounts/oidc/office/login/?process=connect' }],
+    }),
+  );
+  await open(page);
+  const links = dialog(page).getByRole('region', { name: 'Connected accounts' });
+  await expect(links.getByRole('link')).toHaveCount(0);
+  await expect(button(links, /Disconnect.*The mill/)).toBeDisabled();
+  await expect(button(links, /Disconnect.*previous/)).toBeEnabled();
+  await expect(links).toContainText('Password sign-in is disabled');
+});
+
 test('connected accounts require confirmation and the last sign-in stays', async ({ page }) => {
   const accounts = [
     { id: 1, provider: 'Work', name: 'Anna' },

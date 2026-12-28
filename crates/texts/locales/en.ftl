@@ -18,6 +18,8 @@
 
 # Title of the page, and the text of its button.
 sign-in = Sign in
+sign-in-with = Sign in with { $name }
+link-service = Link my account to { $name }
 sign-in-lead = Enter your user name and your password.
 user-name = User name
 password = Password

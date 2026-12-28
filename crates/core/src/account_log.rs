@@ -12,6 +12,7 @@ pub(crate) enum Did {
     SetPassword,
     ChangeAddress,
     CreateToken,
+    AddLink,
     RemoveLink,
     TurnOffSecondFactor,
 }
@@ -23,6 +24,7 @@ pub(crate) fn tell(actor: &Actor, account: &str, did: Did) {
         Did::SetPassword => "set a new password",
         Did::ChangeAddress => "changed the mail address",
         Did::CreateToken => "created a new API token",
+        Did::AddLink => "linked an identity provider",
         Did::RemoveLink => "removed a link to an identity provider",
         Did::TurnOffSecondFactor => "turned off the second factor",
     };

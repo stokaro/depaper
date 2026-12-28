@@ -36,6 +36,33 @@ async fn status_with(server: &Server, token: &str) -> u16 {
 }
 
 #[tokio::test]
+async fn the_profile_lists_only_the_addresses_and_names_in_name_order() {
+    let identity = r#"{"openid_connect":{"APPS":[
+        {"provider_id":"yard","name":"Yard","client_id":"test","secret":"invented-key",
+         "settings":{"server_url":"https://identity.example.org/accounts"}},
+        {"provider_id":"oak","name":"Apple Tree","client_id":"test2","secret":"another-key",
+         "settings":{"server_url":"https://id.example.org"}}
+    ]}}"#;
+    let variables = [
+        (
+            "PAPERLESS_APPS",
+            "allauth.socialaccount.providers.openid_connect",
+        ),
+        ("PAPERLESS_SOCIALACCOUNT_PROVIDERS", identity),
+    ];
+    let server = Server::with(TestDatabase::create(System::Sqlite).await, &variables).await;
+    server.get(PROVIDERS).send().await.refused(401);
+    let anna = server.user("anna", &[]).await;
+    assert_eq!(
+        anna.get(PROVIDERS).await.ok(),
+        &json!([
+            {"name":"Apple Tree","login_url":"/accounts/oidc/oak/login/?process=connect"},
+            {"name":"Yard","login_url":"/accounts/oidc/yard/login/?process=connect"}
+        ])
+    );
+}
+
+#[tokio::test]
 async fn a_user_without_any_right_reads_and_changes_the_own_account() {
     let server = server().await;
     let anna = server.user("anna", &[]).await;
@@ -281,6 +308,42 @@ async fn a_user_removes_only_the_own_links() {
     );
 }
 
+#[tokio::test]
+async fn an_old_service_cannot_replace_the_last_working_one() {
+    let active = r#"{"openid_connect":{"APPS":[
+        {"provider_id":"mill","name":"The mill","client_id":"test","secret":"invented-key",
+         "settings":{"server_url":"https://identity.example.org/accounts"}}
+    ]}}"#;
+    let server = Server::with(
+        TestDatabase::create(System::Sqlite).await,
+        &[
+            (
+                "PAPERLESS_APPS",
+                "allauth.socialaccount.providers.openid_connect",
+            ),
+            ("PAPERLESS_SOCIALACCOUNT_PROVIDERS", active),
+            ("PAPERLESS_DISABLE_REGULAR_LOGIN", "true"),
+        ],
+    )
+    .await;
+    let user = server.user("anna", &[]).await;
+    for (id, provider) in [(1, "mill"), (2, "previous")] {
+        server.test.sql(&format!(
+            "INSERT INTO depaper_social_accounts (id, user_id, provider, provider_uid, details, linked_at) \
+             VALUES ({id}, {}, '{provider}', '001', '{{}}', 1)", user.id
+        )).await;
+    }
+    assert_eq!(user.send("POST", UNLINK, json!({"id":1})).await.status, 400);
+    assert_eq!(
+        user.send("POST", UNLINK, json!({"id":2})).await.ok(),
+        &json!(2)
+    );
+    assert_eq!(
+        user.get(PROFILE).await.ok()["social_accounts"][0]["provider"],
+        "mill"
+    );
+}
+
 on_every_system! {
     async fn disabling_password_sign_in_keeps_the_last_provider(database: TestDatabase) {
         let server = Server::with(database, &[("PAPERLESS_DISABLE_REGULAR_LOGIN", "true")]).await;
@@ -294,6 +357,9 @@ on_every_system! {
         }
         let profile = anna.get(PROFILE).await;
         assert_eq!(profile.ok()["has_usable_password"], true);
+        assert!(profile.ok().get("password_sign_in_enabled").is_none());
+        let asked = anna.get("/api/profile/?fields=password_sign_in_enabled").await;
+        assert_eq!(asked.ok(), &json!({ "password_sign_in_enabled": false }));
         let (one, two) = tokio::join!(
             anna.send("POST", UNLINK, json!({ "id": 1 })),
             anna.send("POST", UNLINK, json!({ "id": 2 })),

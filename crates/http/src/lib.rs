@@ -15,6 +15,7 @@ mod live;
 mod new_password;
 mod notices;
 mod pages;
+mod provider;
 mod random;
 mod requests;
 mod resources;
@@ -325,6 +326,9 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
     let account_mail = AccountMail::new(&settings);
     let archive = archive
         .with_secret_key(settings.secret_key.expose())
+        .with_provider_groups(
+            settings.sign_in.sync_groups && !settings.sign_in.providers.is_empty(),
+        )
         .with_confirmation(account_mail.needs_confirmation());
     let trash = settings.trash.take();
     let installation = &mut settings.installation;
@@ -387,6 +391,7 @@ fn router_for(state: &Arc<State>) -> Router {
         .route(live::PATH, any(live))
         .route("/fetch/{name}/{id}", get(old))
         .merge(sign_in::router(state))
+        .merge(provider::router(state))
         .merge(second_step::router(state))
         .merge(account_pages::router(state))
         .merge(sign_up::router(state))

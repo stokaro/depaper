@@ -61,6 +61,145 @@ async fn waits(test: &Test, key: &str) -> bool {
 }
 
 on_every_system! {
+    async fn a_provider_group_name_is_set_by_an_administrator(test: TestDatabase) {
+        use depaper_core::{Group, GroupInput, SharingDetails};
+        let test = Test::new(test).await;
+        let (id, _) = test.user("anna", &["view_group", "change_group"]).await;
+        let editor = test.actor(id).await;
+        let team = test.group("team", &["view_tag"]).await;
+        let rename = async |archive: &Archive, actor: &Actor, name: &str| {
+            let group = archive.open::<Group>(actor, team).await.unwrap();
+            let input = GroupInput { name: Some(name.into()), permissions: None };
+            group.save(input, SharingInput::default(), SharingDetails::default()).await.is_ok()
+        };
+        assert!(rename(&test.archive, &editor, "staff").await);
+        let archive = test.archive.clone().with_provider_groups(true);
+        assert!(rename(&archive, &editor, "staff").await);
+        assert!(!rename(&archive, &editor, "team").await);
+        assert!(rename(&archive, &Actor::system(), "team").await);
+    }
+
+    async fn a_provider_waits_for_the_code_before_changing_roles(test: TestDatabase) {
+        use depaper_core::{ProviderIdentity, ProviderRules};
+
+        let test = Test::new(test).await;
+        let archive = test.archive.clone().with_secret_key(&random_password());
+        let (user, _) = test.user("anna", &[]).await;
+        let actor = test.actor(user).await;
+        let app = App::turn_on(&test, user).await;
+        let groups = ["staff".to_owned()];
+        let identity = ProviderIdentity {
+            provider: "mill", subject: "id-1", name: None, groups: &groups, satisfies_mfa: false,
+        };
+        let rules = ProviderRules { staff_group: Some("staff"), ..Default::default() };
+        assert!(archive.link_provider(&actor, identity).await.unwrap());
+        let start = async || {
+            let PasswordCheck::NeedsCode(step) = archive.provider_sign_in(identity, rules).await.unwrap() else {
+                panic!("an authenticator code must be required");
+            };
+            archive.start_second_step(&step).await.unwrap().unwrap()
+        };
+        let key = start().await;
+        archive.end_second_step(&key).await.unwrap();
+        assert!(!test.actor(user).await.is_staff());
+        let key = start().await;
+        let link = archive.profile(&actor).await.unwrap().links[0].id;
+        archive.unlink(&actor, link, true, &["mill"]).await.unwrap();
+        assert!(matches!(archive.finish_second_step(&key, &app.code(0), HOUR).await.unwrap(), CodeCheck::Over));
+        assert!(!test.actor(user).await.is_staff());
+        assert!(archive.link_provider(&actor, identity).await.unwrap());
+        let key = start().await;
+        let code = async |value: &str| archive.finish_second_step(&key, value, HOUR).await.unwrap();
+        assert!(matches!(code("wrong").await, CodeCheck::Wrong));
+        assert!(!test.actor(user).await.is_staff());
+        let CodeCheck::Right(key) = code(&app.code(0)).await else { panic!("no session") };
+        assert!(archive.by_session(&key).await.unwrap().unwrap().is_staff());
+    }
+
+    async fn a_provider_refreshes_the_rights_of_the_linked_account(test: TestDatabase) {
+        use depaper_core::{ProviderIdentity, ProviderRules};
+
+        let test = Test::new(test).await;
+        let (anna, _) = test.user("anna", &[]).await;
+        let team = test.group("team", &["view_tag"]).await;
+        let local = test.group("local", &["change_tag"]).await;
+        test.change::<User>(anna, UserInput { groups: Some(vec![local]), ..Default::default() }).await;
+        test.sql(&format!(
+            "INSERT INTO depaper_social_accounts (user_id, provider, provider_uid, details, linked_at) \
+             VALUES ({anna}, 'mill', '001', '{{}}', 0)"
+        )).await;
+        let groups = ["team", "unknown", "team", "leaders"].map(String::from);
+        let mut identity = ProviderIdentity {
+            provider: "mill", subject: "001", name: Some("Alice"), groups: &groups, satisfies_mfa: false,
+        };
+        let mut rules = ProviderRules {
+            sync_groups: true, superuser_group: Some("admins"), staff_group: Some("leaders"),
+        };
+        let check = async |identity, rules| test.archive.provider_sign_in(identity, rules).await.unwrap();
+        for other in [
+            ProviderIdentity { provider: "oak", ..identity },
+            ProviderIdentity { subject: "1", ..identity },
+            ProviderIdentity { subject: "001 ", ..identity },
+        ] {
+            assert!(matches!(check(other, rules).await, PasswordCheck::Wrong));
+        }
+        let PasswordCheck::Right(actor) = check(identity, rules).await else { panic!("no sign-in") };
+        assert_eq!(actor.user_id(), Some(anna));
+        assert!(actor.is_staff() && !actor.is_superuser());
+        assert_eq!(actor.codes(), ["view_tag"]);
+        assert_eq!(test.archive.own_account(&actor).await.unwrap().groups, [team]);
+        test.change::<User>(anna, UserInput { groups: Some(vec![local]), ..Default::default() }).await;
+        let PasswordCheck::Right(actor) = check(identity, rules).await else { panic!("no sign-in") };
+        assert_eq!(test.archive.own_account(&actor).await.unwrap().groups, [team]);
+
+        let admins = ["admins".to_owned()];
+        identity.groups = &admins;
+        rules.sync_groups = false;
+        let PasswordCheck::Right(actor) = check(identity, rules).await else { panic!("no sign-in") };
+        assert!(actor.is_staff() && actor.is_superuser());
+        assert_eq!(test.archive.own_account(&actor).await.unwrap().groups, [team]);
+
+        let log = Log::start();
+        identity.groups = &[];
+        rules.sync_groups = true;
+        let PasswordCheck::Right(actor) = check(identity, rules).await else { panic!("no sign-in") };
+        assert!(!actor.is_staff() && !actor.is_superuser());
+        assert!(test.archive.own_account(&actor).await.unwrap().groups.is_empty());
+        assert_eq!(log.lines("createsuperuser").len(), 1);
+        test.change::<User>(anna, UserInput { is_active: Some(false), ..Default::default() }).await;
+        assert!(matches!(check(identity, rules).await, PasswordCheck::Inactive));
+    }
+
+    async fn a_provider_link_belongs_to_one_account_and_obeys_the_second_step(test: TestDatabase) {
+        use depaper_core::{ProviderIdentity, ProviderRules};
+
+        let test = Test::new(test).await;
+        let (anna, _) = test.user("anna", &[]).await;
+        let (ben, _) = test.user("ben", &[]).await;
+        let actor = test.actor(anna).await;
+        let other = test.actor(ben).await;
+        let mut identity = ProviderIdentity {
+            provider: "mill", subject: "3", name: Some("Pat"), groups: &[], satisfies_mfa: false,
+        };
+        let rules = ProviderRules::default();
+        let archive = &test.archive;
+        let (a, b) = tokio::join!(archive.link_provider(&actor, identity), archive.link_provider(&other, identity));
+        let linked = [a.unwrap(), b.unwrap()];
+        assert_ne!(linked[0], linked[1]);
+        let user = if linked[0] { anna } else { ben };
+        App::turn_on(&test, user).await;
+        let sign_in = async |person| archive.provider_sign_in(person, rules).await.unwrap();
+        assert!(matches!(sign_in(identity).await, PasswordCheck::NeedsCode(_)));
+        identity.satisfies_mfa = true;
+        let PasswordCheck::Right(known) = sign_in(identity).await else { panic!("no sign-in") };
+        assert_eq!(known.user_id(), Some(user));
+        let links = archive.profile(&known).await.unwrap().links;
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].name, "Pat");
+        archive.unlink(&known, links[0].id, true, &["mill"]).await.unwrap();
+        assert!(matches!(sign_in(identity).await, PasswordCheck::Wrong));
+    }
+
     async fn a_password_gives_the_actor_of_the_account(test: TestDatabase) {
         let test = Test::new(test).await;
         let (anna, password) = test.user("anna", &["view_tag"]).await;
@@ -130,6 +269,44 @@ on_every_system! {
         for wrong in [&one[1..], "", &one.to_uppercase()] {
             assert!(test.archive.by_token(wrong).await.unwrap().is_none(), "{wrong}");
         }
+    }
+
+    async fn a_provider_step_follows_the_browser_only_once(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let key = random_password();
+        let here = Archive::new(test.database.clone()).with_secret_key(&key);
+        let there = Archive::new(test.database.clone()).with_secret_key(&key);
+        let proof = depaper_core::Secret::new(random_password().repeat(4096));
+        let start = async || here.start_provider_step("mill:one", &proof).await.unwrap();
+        let cookie = start().await;
+        let read = Query::select()
+            .columns(["key_hash", "details"].map(Alias::new))
+            .from(Alias::new("depaper_provider_sign_ins"))
+            .take();
+        let stored: (String, String) = test.database.connection().await.unwrap().fetch_one(&read).await.unwrap();
+        assert_ne!(stored.0, cookie);
+        assert!(stored.1.starts_with("sealed:") && !stored.1.contains(proof.expose()));
+        assert!(there.by_session(&cookie).await.unwrap().is_none());
+        assert!(there.take_provider_step(&cookie, "mill:two").await.unwrap().is_none());
+        let (one, other) = tokio::join!(
+            here.take_provider_step(&cookie, "mill:one"),
+            there.take_provider_step(&cookie, "mill:one")
+        );
+        let answers = [one.unwrap(), other.unwrap()];
+        let mut found = answers.iter().flatten();
+        assert_eq!(found.next().unwrap().expose(), proof.expose());
+        assert!(found.next().is_none());
+        assert!(there.take_provider_step(&cookie, "mill:one").await.unwrap().is_none());
+
+        let cookie = start().await;
+        let expire = Query::update()
+            .table(Alias::new("depaper_provider_sign_ins"))
+            .value(Alias::new("expires_at"), 0_i64)
+            .take();
+        test.database.writer().await.unwrap().execute(&expire).await.unwrap();
+        assert!(there.take_provider_step(&cookie, "mill:one").await.unwrap().is_none());
+        there.remove_expired_sessions().await.unwrap();
+        assert!(test.database.connection().await.unwrap().fetch_optional::<(String, String)>(&read).await.unwrap().is_none());
     }
 
     async fn a_session_ends(test: TestDatabase) {

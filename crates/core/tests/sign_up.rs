@@ -421,7 +421,7 @@ on_every_system! {
                 assert!(matches!(result, Err(Error::SignInEnded)), "{:?}", result.is_ok());
             }
             assert!(matches!(archive.renew_token(&stranger).await, Err(Error::SignInEnded)));
-            assert!(matches!(archive.unlink(&stranger, 1, true).await, Err(Error::SignInEnded)));
+            assert!(matches!(archive.unlink(&stranger, 1, true, &[]).await, Err(Error::SignInEnded)));
             let result = archive.turn_on_second_factor(&stranger, "", "").await;
             assert!(matches!(result, Err(Error::SignInEnded)));
             let result = archive.turn_off_second_factor(&stranger).await;

@@ -635,14 +635,14 @@ async fn a_lost_lock_stops_the_takeover_on_mariadb() {
     a_lost_lock_stops_the_takeover(System::MariaDb, rows, end_lock).await;
 }
 
-/// An old installation on the disk with 4 MB that `tools/test-disks.sh mount`
-/// mounts. The directory ends with the first value.
+/// Put the destination on the 4 MiB disk from `tools/test-disks.sh mount`.
+/// Leave the source on its own disk so migrations and their journal can fit
+/// after we reclaim the space from an earlier attempt.
 async fn on_the_small_disk() -> (tempfile::TempDir, Installation) {
     let disk = env::temp_dir().join("depaper-test-disks/small");
     assert!(disk.exists(), "run tools/test-disks.sh mount");
     let directory = tempfile::tempdir_in(disk).unwrap();
     let mut old = Installation::empty(System::Sqlite).await;
-    old.places.data_directory = directory.path().into();
     old.places.database = DatabaseSettings::sqlite(directory.path().join("depaper.sqlite3"));
     old.add_old_database().await;
     (directory, old)
@@ -670,13 +670,13 @@ async fn a_full_disk_never_harms_the_old_data() {
     let size = fs::metadata(old.old_file()).unwrap().len();
     let before = fs::read(old.old_file()).unwrap();
 
-    // SQLite needs a little space to open the old database.
     fill(directory.path(), 200_000);
     refused(&old, &["free space", "MB"]).await;
+    assert!(!directory.path().join("depaper.sqlite3").exists());
     assert!(fs::read(old.old_file()).unwrap() == before);
 
     // The old container was killed, so new rows are only in the second file.
-    let log = directory.path().join("db.sqlite3-wal");
+    let log = old.places.data_directory.join("db.sqlite3-wal");
     fs::write(&log, vec![0; 100_000]).unwrap();
     fill(directory.path(), size + 50_000);
     old.start_fails(&["free space"]).await;
@@ -685,14 +685,18 @@ async fn a_full_disk_never_harms_the_old_data() {
     // The free space alone must be too little for the check. Together with
     // the space reclaimed from an earlier attempt it must fit all migrations
     // and their journal. Check both cases with the same free space.
-    let room = 1_450_000;
+    let room = size;
+    let reclaim = 2 << 20;
     fill(directory.path(), room);
+    let free = depaper_storage::free_space(directory.path()).unwrap();
     old.start_fails(&["free space"]).await;
     fs::remove_file(directory.path().join("filler")).unwrap();
     let log = directory.path().join("depaper.sqlite3-wal");
-    fs::write(&log, vec![0; size as usize]).unwrap();
+    fs::write(&log, vec![0; reclaim]).unwrap();
     fill(directory.path(), room);
+    assert_eq!(depaper_storage::free_space(directory.path()).unwrap(), free);
     old.start().await.unwrap().close().await;
+    assert!(fs::read(old.old_file()).unwrap() == before);
 
     // Another program fills the disk at different moments after the check.
     let mut failed = 0;
@@ -700,7 +704,7 @@ async fn a_full_disk_never_harms_the_old_data() {
         for suffix in ["", "-wal", "-shm"] {
             let _ = fs::remove_file(directory.path().join(format!("depaper.sqlite3{suffix}")));
         }
-        fill(directory.path(), size * 2);
+        fill(directory.path(), room + reclaim as u64);
         let folder = directory.path().to_owned();
         let other_program = std::thread::spawn(move || {
             let begun = Instant::now();

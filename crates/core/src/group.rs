@@ -111,12 +111,20 @@ impl Editable for Group {
 
     async fn save_parts(
         &self,
-        Change { connection, .. }: &mut Change<'_>,
+        change: &mut Change<'_>,
         id: i64,
-        _: Option<&Self>,
+        old: Option<&Self>,
     ) -> Result<(), Error> {
+        // A provider assigns groups by name. A rename could give the
+        // editor every permission of a group they do not belong to.
+        if change.provider_groups
+            && !change.actor.is_superuser()
+            && old.is_some_and(|group| group.name != self.name)
+        {
+            return Err(crate::access::not_allowed());
+        }
         let table = ("depaper_group_permissions", "group_id");
-        replace(connection, table, id, "code", &self.permissions).await
+        replace(change.connection, table, id, "code", &self.permissions).await
     }
 
     async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {

@@ -28,6 +28,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_ALLOWED_HOSTS` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_APPS` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_APP_LOGO` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_APP_TITLE` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_ARCHIVE_FILE_GENERATION` | [Application configuration](settings.md#application-configuration) |
@@ -110,6 +111,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_OCR_USER_ARGS` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_PORT` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_PROXY_SSL_HEADER` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_SANITY_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
 | `PAPERLESS_SCRATCH_DIR` | [Folders and logs](settings.md#folders-and-logs) |
 | `PAPERLESS_SEARCH_LANGUAGE` | [Search](settings.md#search) |
@@ -117,6 +119,15 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
 | `PAPERLESS_SESSION_COOKIE_AGE` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIALACCOUNT_PROVIDERS` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SOCIAL_AUTO_SIGNUP` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_STATIC_URL` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_THREADS_PER_WORKER` | [Imports](settings.md#imports) |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | [Imports](settings.md#imports) |

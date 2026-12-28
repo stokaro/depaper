@@ -146,6 +146,7 @@ pub use sharing::{
     Allowed, Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingDetails, SharingInput,
     SharingWay,
 };
+pub use sign_in::provider::{ProviderIdentity, ProviderRules};
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use statistics::{Characters, Inbox, Statistics};
 pub use storage_path::{StoragePath, StoragePathInput};

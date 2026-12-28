@@ -197,6 +197,7 @@ pub struct Change<'a> {
     /// Whether a custom field can change the names of the files of a document
     /// without a storage path.
     pub(crate) has_fields_in_names: bool,
+    pub(crate) provider_groups: bool,
 }
 
 impl<'a> Change<'a> {

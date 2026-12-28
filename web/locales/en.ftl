@@ -3098,6 +3098,7 @@ profile-disconnect = Disconnect
 profile-disconnect-ask = Disconnect { $name } from { $provider }? You will no longer be able to sign in with this account.
 profile-disconnected = The account is disconnected.
 profile-last-link = Set a password before disconnecting your only account.
+profile-passwords-off = Password sign-in is disabled. Connect another account before disconnecting this one.
 profile-email-hint = Links for a new password go to this address.
 # A second field appears after a change of the first one, so that a typing mistake shuts nobody out.
 profile-email-again = Mail address again

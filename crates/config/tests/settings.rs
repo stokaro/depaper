@@ -37,6 +37,117 @@ fn problem(variables: &[(&str, &str)]) -> String {
     load_text(variables).settings.unwrap_err().to_string()
 }
 
+const PROVIDERS: &str = "PAPERLESS_SOCIALACCOUNT_PROVIDERS";
+const APPS: &str = "PAPERLESS_APPS";
+const OPENID: &str = "allauth.socialaccount.providers.openid_connect";
+const PROVIDER: &str = r#"{"provider_id":"mill","name":"The mill","client_id":"archive",
+    "secret":"invented-key","settings":{"server_url":"https://identity.example.org/accounts"}}"#;
+
+#[test]
+fn a_python_worker_monitor_and_an_unknown_module_have_replacements() {
+    let loaded = load_text(&[("PAPERLESS_ENABLE_FLOWER", "1"), (APPS, "my_own_module")]);
+    assert!(loaded.settings.unwrap().sign_in.providers.is_empty());
+    let warnings = loaded.warnings.join(" ");
+    assert!(warnings.contains("PAPERLESS_APPS") && warnings.contains("OpenID Connect"));
+    assert!(warnings.contains("PAPERLESS_ENABLE_FLOWER") && warnings.contains("/api/tasks/"));
+}
+
+#[test]
+fn the_provider_rules_are_independent() {
+    let defaults = settings(&[]).sign_in;
+    assert!(!defaults.sync_groups);
+    assert_eq!(defaults.group_claim, "groups");
+    assert_eq!(defaults.trusted_methods, ["mfa"]);
+    assert!(defaults.staff_group.is_none() && defaults.superuser_group.is_none());
+    let custom = settings(&[
+        ("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS", "true"),
+        ("PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM", "teams"),
+        ("PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP", "site"),
+        ("PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP", "admins"),
+        ("PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR", "mfa, otp"),
+    ])
+    .sign_in;
+    assert!(custom.sync_groups);
+    assert_eq!(custom.group_claim, "teams");
+    assert_eq!(custom.staff_group.as_deref(), Some("site"));
+    assert_eq!(custom.superuser_group.as_deref(), Some("admins"));
+    assert_eq!(custom.trusted_methods, ["mfa", "otp"]);
+    let app = "allauth.socialaccount.providers.unknown";
+    let config = r#"{"unknown":{"APPS":[{"secret":"never-printed"}]}}"#;
+    let bad = load_text(&[(APPS, app), (PROVIDERS, config)]);
+    assert!(bad.settings.is_err());
+    assert!(!format!("{bad:?}").contains("never-printed"));
+}
+
+#[test]
+fn an_openid_callback_identifies_exactly_one_provider() {
+    for entries in [
+        format!("{PROVIDER},{PROVIDER}"),
+        PROVIDER.replace("mill", "../other"),
+        PROVIDER.replace("https://", "ftp://"),
+        PROVIDER.replace("https://", "https://invented-key@"),
+        PROVIDER.replace("/accounts", "/accounts#fragment"),
+        PROVIDER.replace("client_id", "no_client_id"),
+        PROVIDER.replace("server_url", "other_address"),
+    ] {
+        let json = format!(r#"{{"openid_connect":{{"APPS":[{entries}]}}}}"#);
+        let loaded = load_text(&[(APPS, OPENID), (PROVIDERS, &json)]);
+        assert!(!format!("{loaded:?}").contains("invented-key"));
+        assert!(loaded.settings.unwrap_err().to_string().contains(PROVIDERS));
+    }
+}
+
+#[test]
+fn openid_needs_both_the_module_and_the_provider_settings() {
+    let second = PROVIDER
+        .replace("mill", "yard")
+        .replace("/accounts", "/accounts/.well-known/openid-configuration")
+        .replace(
+            r#""settings":{"#,
+            r#""settings":{"token_auth_method":"client_secret_post","fetch_userinfo":false,"#,
+        );
+    let json = format!(
+        r#"{{"openid_connect":{{"APPS":[{PROVIDER},{second}],"OAUTH_PKCE_ENABLED":true,"SCOPE":["openid","email"]}}}}"#
+    );
+    for entry in [(APPS, OPENID), (PROVIDERS, json.as_str())] {
+        assert!(settings(&[entry]).sign_in.providers.is_empty());
+    }
+    let modules = format!("other.module, {OPENID}");
+    let from = Files::new();
+    let file = from.write("client.json", &json);
+    let loaded = load_text(&[
+        (APPS, &modules),
+        ("PAPERLESS_SOCIALACCOUNT_PROVIDERS_FILE", &file),
+    ]);
+    assert!(!format!("{loaded:?}").contains("invented-key"));
+    assert!(loaded.warnings.iter().any(|message| message.contains(APPS)));
+    let providers = loaded.settings.unwrap().sign_in.providers;
+    assert_eq!(providers.len(), 2);
+    let first = &providers[0];
+    assert_eq!(first.id, "mill");
+    assert_eq!(first.name, "The mill");
+    assert_eq!(first.client_id, "archive");
+    assert_eq!(first.secret.expose(), "invented-key");
+    assert_eq!(first.issuer, "https://identity.example.org/accounts");
+    assert_eq!(first.scopes, ["openid", "email"]);
+    assert!(first.pkce && first.fetch_userinfo);
+    assert_eq!(first.authentication, None);
+    assert_eq!(providers[1].id, "yard");
+    assert_eq!(providers[1].issuer, first.issuer);
+    assert_eq!(
+        providers[1].authentication,
+        Some(depaper_config::TokenAuth::Post)
+    );
+    assert!(!providers[1].fetch_userinfo);
+
+    let one = format!(r#"{{"openid_connect":{{"APPS":[{PROVIDER}]}}}}"#);
+    let loaded = load_text(&[(APPS, OPENID), (PROVIDERS, &one)]);
+    assert!(!format!("{loaded:?}").contains("invented-key"));
+    let first = &loaded.settings.unwrap().sign_in.providers[0];
+    assert!(!first.pkce);
+    assert_eq!(first.scopes, ["openid", "profile", "email"]);
+}
+
 /// A directory for the files that a test names.
 struct Files(TempDir);
 

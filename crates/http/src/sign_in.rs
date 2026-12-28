@@ -185,6 +185,13 @@ async fn show_form(state: &State, request: Request) -> Response {
         Ok(None) => {}
         Err(failure) => return server_problem(state, headers, failure),
     }
+    if state.settings.sign_in.redirect_to_provider
+        && query.get("loggedout").is_none()
+        && query.get(OVER).is_none()
+        && let Some(provider) = state.settings.sign_in.providers.first()
+    {
+        return crate::provider::begin(state, provider, &visit, &to, None).await;
+    }
     let mut notes = Vec::new();
     for (parameter, note) in [
         ("loggedout", Text::SignedOut),
@@ -246,10 +253,19 @@ impl Attempt<'_> {
             alarm,
             notes,
             links,
+            providers: state
+                .settings
+                .sign_in
+                .providers
+                .iter()
+                .map(|provider| crate::provider::form(state, provider, &self.to, &token, false))
+                .collect(),
             ..Page::new(Text::SignIn)
         };
         if state.settings.sign_in.disable_passwords {
-            page.lead = Some(Text::PasswordsOff);
+            if page.providers.is_empty() {
+                page.lead = Some(Text::PasswordsOff);
+            }
         } else {
             page.lead = Some(Text::SignInLead);
             page.form = Some(self.form(token, page.alarm.as_ref()));
@@ -461,6 +477,13 @@ async fn sign_out(state: &State, request: Request) -> Response {
         added.append(SET_COOKIE, cookies.no_session());
     }
     // Somebody can also leave between the password and the code.
+    // A pending visit to an identity provider ends at sign-out too.
+    if cookies.provider_signup(headers).is_some() {
+        added.append(SET_COOKIE, cookies.set_provider_signup(None));
+    }
+    if cookies.provider(headers).is_some() {
+        added.append(SET_COOKIE, cookies.no_provider());
+    }
     if let Some(key) = cookies.second_step(headers) {
         if let Err(error) = state.archive.end_second_step(key).await {
             return server_problem(state, headers, error.into());

@@ -185,8 +185,9 @@ impl Archive {
         actor: &Actor,
         link: i64,
         password_sign_in: bool,
+        providers: &[&str],
     ) -> Result<(), Error> {
-        repeated(|| self.try_to_unlink(actor, link, password_sign_in)).await?;
+        repeated(|| self.try_to_unlink(actor, link, password_sign_in, providers)).await?;
         tell(actor, actor.name().unwrap_or_default(), Did::RemoveLink);
         Ok(())
     }
@@ -196,15 +197,20 @@ impl Archive {
         actor: &Actor,
         link: i64,
         password_sign_in: bool,
+        providers: &[&str],
     ) -> Result<(), Error> {
         let mut transaction = self.database().begin().await?;
         // Two requests at the same moment could remove the last two.
         let (user, hash) = lock_own_account(&mut transaction, actor).await?;
         let links = links(&mut transaction, user).await?;
-        if !links.iter().any(|known| known.id == link) {
+        let Some(chosen) = links.iter().find(|known| known.id == link) else {
             return Err(Problems::one("id", Text::LinkUnknown).into());
-        }
-        if links.len() == 1 {
+        };
+        // A takeover can leave links to services no longer configured.
+        let active = |known: &Link| providers.contains(&known.provider.as_str());
+        let last_active =
+            active(chosen) && !links.iter().any(|other| other.id != link && active(other));
+        if links.len() == 1 || last_active {
             if !password_sign_in {
                 return Err(Problems::one("id", Text::LastProvider).into());
             }

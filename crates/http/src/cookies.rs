@@ -15,6 +15,9 @@ const LANGUAGE: &str = "django_language";
 /// The user has given the right password, and the code is missing.
 const SECOND_STEP: &str = "depaper_second_step";
 
+const PROVIDER: &str = "depaper_provider";
+const REGISTER: &str = "depaper_provider_signup";
+
 /// The link for a new password, without the start that every link has.
 const NEW_PASSWORD: &str = "depaper_new_password";
 
@@ -101,6 +104,31 @@ impl Cookies {
             return None;
         }
         self.new_language(code, base)
+    }
+
+    pub fn provider<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
+        read(headers, &format!("{}{PROVIDER}", self.prefix))
+    }
+
+    pub fn new_provider(&self, key: &str) -> HeaderValue {
+        self.write(PROVIDER, key, Some(depaper_core::SECOND_STEP), true)
+    }
+
+    pub fn no_provider(&self) -> HeaderValue {
+        self.write(PROVIDER, "", Some(Duration::ZERO), true)
+    }
+
+    pub fn provider_signup<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
+        read(headers, &format!("{}{REGISTER}", self.prefix))
+    }
+
+    pub fn set_provider_signup(&self, key: Option<&str>) -> HeaderValue {
+        let age = if key.is_some() {
+            depaper_core::SECOND_STEP
+        } else {
+            Duration::ZERO
+        };
+        self.write(REGISTER, key.unwrap_or_default(), Some(age), true)
     }
 
     /// The key of the sign-in that waits for a code.
