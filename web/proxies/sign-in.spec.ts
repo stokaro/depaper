@@ -219,7 +219,7 @@ test('the sign-in page has no violation of the accessibility rules', async ({ pa
       await page.goto(`${pages}/login/?loggedout=1`);
       expect(await violations(page)).toEqual([]);
       await page.getByRole('textbox', { name: 'User name' }).fill('nobody');
-      await page.getByLabel('Password').fill('wrong');
+      await page.getByLabel('Password', { exact: true }).fill('wrong');
       await page.getByRole('button', { name: 'Sign in' }).click();
       await expect(page.getByRole('alert')).toBeVisible();
       expect(await violations(page)).toEqual([]);

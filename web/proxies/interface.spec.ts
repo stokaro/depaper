@@ -300,12 +300,14 @@ test.describe('without scripts', () => {
     const user = await newUser(request, base, mine);
     await page.goto(`${base}/dashboard`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await expect(page.getByLabel('Passwort zeigen', { exact: true })).toBeHidden();
+    const password = page.getByLabel('Passwort', { exact: true });
     await page.getByLabel('Benutzername').fill(user.username);
-    await page.getByLabel('Passwort').fill('wrong');
+    await password.fill('wrong');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByLabel('Benutzername')).toHaveValue(user.username);
-    await page.getByLabel('Passwort').fill(user.password);
+    await password.fill(user.password);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${base}/dashboard`);
   });
