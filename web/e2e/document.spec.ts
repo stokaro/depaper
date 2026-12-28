@@ -571,9 +571,40 @@ test.describe('a document of the list that is gone', () => {
   };
 
   test('is left out by "next" and "previous", and the way back stays', async ({ page, request }) => {
+    await withoutLiveConnection(page);
     const ids = await openAt(page, request, [45, 46, 47, 48, 49].map(ownDocument), 1);
     await remove(request, ids[1], ids[2]);
+    // Even when the next file takes time, the page must start just one transition.
+    const expected = ids[3];
+    await page.evaluate((id) => {
+      const Original = window.Request;
+      window.Request = class extends Original {
+        constructor(input: RequestInfo | URL, init?: RequestInit) {
+          super(input, init);
+          if (new URL(this.url).pathname.endsWith(`/documents/${id}/details`)) {
+            const counter = document.documentElement.dataset;
+            counter.starts = String(Number(counter.starts ?? 0) + 1);
+          }
+        }
+      };
+    }, expected);
+    let resolve = () => {};
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    await page.route(requestsOf(expected), async (route) => {
+      await promise;
+      await route.continue();
+    });
+    const waiting = page.waitForRequest(requestsOf(expected));
     await next(page).click();
+    await waiting;
+    const starts = await page.evaluate(async () => {
+      for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+      return document.documentElement.dataset.starts;
+    });
+    resolve();
+    expect(starts).toBe('1');
     await opened(page, ids[3]);
     await expect(page.getByText(/^\W*2\W* of \W*3\W*$/)).toBeVisible();
     await page.goBack();

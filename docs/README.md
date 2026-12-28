@@ -15,6 +15,7 @@ Start with [one scan in an empty archive](first-steps.md). To try an existing in
 
 ## Administration
 
+- Review [what protects the archive](security.md) and [who can read each kind of backup](security.md#which-copies-need-protection).
 - [Build the image](image.md), [set up a reverse proxy](reverse-proxy.md) and [create the first administrator](settings.md#first-administrator).
 - Look up a [setting by name](settings-index.md). Check [which value counts](settings.md#which-value-counts) and [which names have no effect](settings-without-effect.md).
 - Plan [file names](file-names.md), [regular jobs](settings.md#regular-jobs) and [trash retention](trash.md#settings).
@@ -55,6 +56,7 @@ If a bookmark starts with `docs.paperless-ngx.com/`, look up the rest of the add
 | `usage/#running-a-workflow-manually` | [Run a workflow by hand](workflows.md#run-a-workflow-by-hand) |
 | `usage/#admin-status` | [System status](system-status.md) |
 | `configuration/#PAPERLESS_DATE_ORDER` | [Import settings](settings.md#imports) |
+| `configuration/#hosting-and-security` | [Access, sharing and backups](security.md) |
 | `configuration/#PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
 | `configuration/#PAPERLESS_DB_READ_CACHE_ENABLED` | [Settings without an effect](settings-without-effect.md) |
 | `administration/#backup` | [Make a backup](export.md#make-a-backup) |

@@ -2,6 +2,7 @@
 
 Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later. There is no release yet. Try this procedure with a copy of your archive before you consider switching real data.
 
+- Check [who can read each copy](security.md#which-copies-need-protection), including the old tables and the settings of the trial.
 - Use one backup of the database, data, and media from the same moment. Stop every writer before copying volumes.
 - Give the trial a separate, empty consumption folder. Depaper imports files in that folder on startup and removes them after a successful import.
 - Set `PAPERLESS_EMAIL_TASK_CRON=disable` in the trial. Leave manual mail fetching off too, because the copy uses the same mailboxes as the original installation.
