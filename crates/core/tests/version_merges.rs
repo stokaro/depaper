@@ -15,7 +15,8 @@ use depaper_core::{
     CustomField, CustomFieldInput, CustomValue, DataType, Document, DocumentDetails, DocumentInput,
     Error, NoteInput, SharingDetails, SharingInput,
 };
-use depaper_database::sea_query::{Alias, Expr, Order, Query};
+use depaper_database::System;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use files::Files;
 use serde_json::json;
 
@@ -336,4 +337,63 @@ on_every_system! {
         assert!(moved > 0);
         assert_eq!(moved + of_version, written);
     }
+}
+
+/// A merge moves the file just as the note starts. Before the writer gets
+/// the new parent, somebody has moved it to the trash.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_note_waits_for_the_document_that_received_the_file() {
+    let test = Test::new(TestDatabase::create(System::Postgres).await).await;
+    let root = NewDocument::titled("one").insert(&test.database).await;
+    let other = NewDocument::titled("two").insert(&test.database).await;
+    let id = |id: i64| Expr::col(Alias::new("id")).eq(id);
+
+    // Keep the reassignment invisible until the writer waits on the old parent.
+    let mut merge = test.database.begin().await.unwrap();
+    let transfer = Query::update()
+        .table(Alias::new("depaper_document_files"))
+        .value(Alias::new("document_id"), root)
+        .value(Alias::new("version_number"), 2)
+        .and_where(id(other))
+        .take();
+    merge.execute(&transfer).await.unwrap();
+    let remove = Query::delete()
+        .from_table(Alias::new("depaper_documents"))
+        .and_where(id(other))
+        .take();
+    merge.execute(&remove).await.unwrap();
+
+    let note = NoteInput {
+        content: "paid".into(),
+        ..Default::default()
+    };
+    let write = test.archive.add_note(&test.system, other, &note);
+    let move_to_trash = async {
+        test.wait_for_locks(1).await;
+        let mut trash = test.database.begin().await.unwrap();
+        let remove = Query::update()
+            .table(Alias::new("depaper_documents"))
+            .value(Alias::new("deleted_at"), 1_i64)
+            .and_where(id(root))
+            .take();
+        trash.execute(&remove).await.unwrap();
+        let process = Query::select()
+            .expr(Expr::cust("pg_backend_pid()::bigint"))
+            .take();
+        let (pid,): (i64,) = trash.fetch_one(&process).await.unwrap();
+        merge.commit().await.unwrap();
+        test.wait_for(
+            1,
+            &format!(
+                "pg_stat_activity WHERE datname = current_database() \
+             AND {pid} = ANY(pg_blocking_pids(pid))"
+            ),
+        )
+        .await;
+        trash.commit().await.unwrap();
+    };
+    let (result, ()) = tokio::join!(write, move_to_trash);
+    assert!(matches!(result, Err(Error::NotFound)), "{result:?}");
+    test.wait_for(0, "depaper_notes").await;
 }
