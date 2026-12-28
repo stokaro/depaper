@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::change::{these, touch};
 use super::creation::{NewFile, insert_file};
 use super::parts::{FILES, Version, one_version};
-use crate::access::not_allowed;
+use crate::access::{column, not_allowed};
 use crate::history::{self, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, repeated};
@@ -56,22 +56,21 @@ pub(crate) fn checked_label(given: Option<&str>) -> Result<Option<String>, Probl
 
 /// The document that has this file, if neither of them is in the trash.
 pub(crate) async fn main_document(connection: &mut Connection, file: i64) -> Result<i64, Error> {
-    let document = Query::select()
-        .column(Alias::new("document_id"))
-        .from(Alias::new(FILES))
-        .and_where(Expr::col(Alias::new("id")).eq(file))
-        .and_where(Expr::col(Alias::new("deleted_at")).is_null())
-        .take();
-    let document: Option<(i64,)> = connection.fetch_optional(&document).await?;
-    let (document,) = document.ok_or(Error::NotFound)?;
-    let exists = Query::select()
+    // A merge can move the file and remove its old document in one commit.
+    // Read the two rows in the same statement.
+    let parent = Query::select()
         .expr(Kind::Document.column("id"))
         .from(Alias::new(DOCUMENTS))
-        .and_where(Kind::Document.column("id").eq(document))
+        .inner_join(
+            Alias::new(FILES),
+            Kind::Document.column("id").eq(column(FILES, "document_id")),
+        )
+        .and_where(column(FILES, "id").eq(file))
+        .and_where(column(FILES, "deleted_at").is_null())
         .cond_where(Kind::Document.exists())
         .take();
-    let exists: Option<(i64,)> = connection.fetch_optional(&exists).await?;
-    exists.map(|(id,)| id).ok_or(Error::NotFound)
+    let parent: Option<(i64,)> = connection.fetch_optional(&parent).await?;
+    parent.map(|(id,)| id).ok_or(Error::NotFound)
 }
 
 /// Whether the actor has this right for the document.
@@ -117,12 +116,18 @@ pub(crate) async fn hold(
     access: Access,
     file: i64,
 ) -> Result<i64, Error> {
-    // The first file always has the number of its document.
-    let document = main_document(connection, file).await?;
-    lock_these(connection, &[document]).await?;
-    let document = main_document(connection, file).await?;
-    require(connection, actor, access, document).await?;
-    Ok(document)
+    let mut document = main_document(connection, file).await?;
+    loop {
+        lock_these(connection, &[document]).await?;
+        let current = main_document(connection, file).await?;
+        if current == document {
+            require(connection, actor, access, document).await?;
+            return Ok(document);
+        }
+        // A merge removed the row we waited for. Lock the surviving document
+        // before checking its permissions or writing anything under it.
+        document = current;
+    }
 }
 
 /// The version that counts now, for an import made from existing pages.

@@ -138,6 +138,28 @@ Choose `1000`, `20000` or `100000`. The output is a directory in the export form
 
 Each document has three of the 100 tags. Dates cover twelve months. The originals use 128 invented letters with a different reference number at the end of each file. A thumbnail shows the beginning of the letter. This set tests lists, search and permissions. Use the individual scans above to measure OCR.
 
+## Mail imports
+
+Create the messages in a new directory. No mail account or outgoing connection is needed.
+
+```sh
+cargo run --locked -p depaper-test-documents --example mail_samples -- target/mail-samples
+```
+
+Upload each file as a document. These are the expected results in UTC.
+
+| File | From | What to look for | Pages | Date |
+| --- | --- | --- | --- | --- |
+| `plain.eml` | `store@example.test` | `Blue cabinet` in the plain text | 1 | 2026-02-04 |
+| `order.eml` | `shop@example.test` | `Plainword` and `Htmlword`, a picture in the HTML and a PDF attachment | 2 | 2026-02-03 |
+| `broken-date.eml` | `store@example.test` | `Green cabinet` despite an invalid Date header | 1 | Day of import in Depaper |
+| `sealed.eml` | `lockers@example.test` | The subject `Locker assignment` is visible. The body marker `Violet locker` stays private. | 1 | 2026-02-05 |
+
+All four uploads succeeded in Depaper and in paperless-ngx v3.6.3. The page counts and marker words agreed. The reference assigned 1900-01-01 to the invalid date. See the [decision about mail dates](../../docs/decisions/office-files.md). The reference run used Apache Tika 3.3.1.0, Gotenberg 8.38 and PDF output on an isolated network. Without the two services it accepted each upload but all four jobs failed.
+
+The shop message uses the layout of `mail::order()`. The sample replaces its placeholder attachment with the one-page `text-base-fonts.pdf`. The two pages in the table are the message itself.
+
+[`envelope.b64`](files/mail/envelope.b64) is one fixed S/MIME envelope. We used OpenSSL CMS with a temporary self-signed recipient to encrypt an invented text and checked that it decrypted to the same bytes. Only the encrypted envelope is stored. The key was discarded. Reusing the envelope keeps the example deterministic.
 ## Files that are not made by code
 
 `fonts/` has two fonts of the [Liberation Fonts](https://github.com/liberationfonts/liberation-fonts) 2.1.5 under the SIL Open Font License 1.1, see `fonts/LICENSE`. They are only used here and are not a part of the program.
