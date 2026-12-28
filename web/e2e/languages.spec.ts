@@ -37,10 +37,14 @@ test.describe('in a language from right to left', () => {
       const title = page.locator('form input').first();
       await expect(title).toBeVisible();
       await expect(page.locator('main')).toHaveCSS('direction', 'rtl');
-      const back = await page.locator('main header + div button').first().boundingBox();
-      const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
-      expect(back?.x).toBeGreaterThan(heading?.x ?? 0);
+      // On phones other tools precede the navigation buttons. Compare buttons in the same row.
+      const moves = page.locator('main header + div > button');
+      const back = await moves.first().boundingBox();
+      const next = await moves.last().boundingBox();
+      expect(back?.x).toBeGreaterThan(next?.x ?? 0);
       if (width === 1440) {
+        const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
+        expect(back?.x).toBeGreaterThan(heading?.x ?? 0);
         const navigation = await page.getByRole('navigation').first().boundingBox();
         const content = await page.getByRole('main').boundingBox();
         expect(navigation?.x).toBeGreaterThanOrEqual((content?.x ?? 0) + (content?.width ?? 0));
