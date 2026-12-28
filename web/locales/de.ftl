@@ -2847,3 +2847,202 @@ bundles-none-help = Wählen Sie Dokumente in der Liste aus, und dann „Als eine
 bundle-why = Warum es keine ZIP-Datei gibt
 bundle-why-time = Zeit
 bundle-why-words = Meldung des Servers
+
+## Workflows
+
+new-workflow = Neuer Ablauf
+edit-workflow = Ablauf bearbeiten
+workflows-help = Ein Ablauf ändert Dokumente von selbst. Abläufe wirken auf die Dokumente aller Benutzer.
+workflows-none = Es gibt noch keine Abläufe.
+workflows-none-help = Legen Sie fest, wann ein Ablauf startet, welche Dokumente er betrifft und was er tut.
+workflow-state = Zustand
+workflow-on = An
+workflow-off = Aus
+workflow-unknown = Depaper konnte nicht bestätigen, ob dieser Ablauf an ist. Die Liste wird neu geladen.
+workflow-trashes-all = Ohne Filter verschiebt dieser Ablauf jedes Dokument in den Papierkorb.
+workflow-turn-on-ask = Diesen Ablauf einschalten?
+workflow-turn-on-name = Das ist der Ablauf „{ $name }“.
+workflow-no-trigger = Nie
+workflow-ask = Möchten Sie den Ablauf „{ $name }“ löschen?
+workflow-ask-documents = Die Dokumente bleiben, wie sie sind.
+workflow-runs-partly = Nur ein Teil dieses Ablaufs läuft.
+workflow-runs-not = Dieser Ablauf läuft noch nicht.
+workflow-parts-missing = Das hat Depaper noch nicht: { $names }.
+workflow-trash-waits = „In den Papierkorb verschieben“ wartet auf die anderen Aktionen.
+workflow-trash-at-start = „In den Papierkorb verschieben“ wird beim Start des Imports übersprungen. Die Aktion kann nach dem Hinzufügen oder Ändern eines Dokuments ausgeführt werden.
+workflow-changed = Der Ablauf wurde geändert. Prüfen Sie ihn, bevor Sie ihn einschalten.
+workflow-header-again = Geben Sie einen Wert für die neue Adresse ein oder entfernen Sie diese Kopfzeile.
+workflows-can-turn-off = Wenn ein Ablauf danach filtert, wird er ausgeschaltet.
+workflows-turn-off =
+    { $count ->
+        [one] Dieser Ablauf filtert danach und wird ausgeschaltet: { $names }
+       *[other] Diese Abläufe filtern danach und werden ausgeschaltet: { $names }
+    }
+workflow-enabled = Dieser Ablauf ist an
+workflow-order-hint = Der Ablauf mit der kleinsten Zahl läuft zuerst. Jeder sieht, was die vor ihm geändert haben.
+workflow-lists-missing = Diese Listen wurden nicht geladen: { $names }. Alles andere können Sie ändern und speichern.
+workflow-other-entries =
+    { $count ->
+        [one] { $count } Eintrag von jemand anderem
+       *[other] { $count } Einträge von jemand anderem
+    }
+workflow-triggers = Auslöser
+workflow-actions = Aktionen
+workflow-triggers-count = Wann er läuft ({ $count })
+workflow-actions-count = Was er tut ({ $count })
+workflow-triggers-hint = Einer davon genügt. Ohne Auslöser läuft der Ablauf nie.
+workflow-actions-hint = Sie laufen von oben nach unten.
+workflow-entry = { $number }. { $name }
+workflow-id = ID { $id }
+workflow-waits = Läuft noch nicht
+workflow-trigger-waits = Depaper speichert diesen Auslöser, aber noch startet ihn nichts.
+workflow-action-waits = Depaper speichert diese Aktion, führt sie aber noch nicht aus. Die anderen Aktionen laufen, außer „In den Papierkorb verschieben“.
+workflow-add-trigger = Auslöser hinzufügen
+workflow-add-action = Aktion hinzufügen
+workflow-entry-remove = Entfernen
+workflow-trigger-remove = Diesen Auslöser entfernen
+workflow-action-remove = Diese Aktion entfernen
+workflow-entry-remove-of = { $action }: { $name }
+workflow-trigger-ask = Diesen Auslöser mit allen Filtern entfernen?
+workflow-action-ask = Diese Aktion mit allen Eingaben entfernen?
+workflow-sort = Reihenfolge ändern
+workflow-sorted = Die Reihenfolge stimmt
+workflow-order = Reihenfolge der Aktionen
+
+## Triggers of a workflow
+
+workflow-trigger-type = Wann
+workflow-started = Import begonnen
+workflow-started-help = Eine Datei beginnt ihren Import. Ihr Text ist noch nicht gelesen, also zählt nur die Datei.
+workflow-added = Dokument hinzugefügt
+workflow-added-help = Ein neues Dokument hat seinen Text, sein Datum und seine Zuordnungen. Niemand sieht es, bevor der Ablauf gelaufen ist.
+workflow-updated = Dokument geändert
+workflow-updated-help = Jemand hat ein Dokument geändert. Eine Änderung durch einen Ablauf zählt nicht.
+workflow-scheduled = Nach Zeitplan
+workflow-scheduled-help = Einige Tage vor oder nach einem Datum des Dokuments.
+workflow-manual = Von Hand
+workflow-manual-help = Jemand startet ihn für ausgewählte Dokumente.
+workflow-started-filters = Füllen Sie mindestens eines davon aus: den Namen, den Pfad oder die Mailregel. Eine Datei muss zu allem passen.
+workflow-filename = Name der Datei
+workflow-filename-hint = Der ganze Name zählt. *rechnung* findet jeden Namen mit diesem Wort, *.pdf jede PDF-Datei.
+workflow-path = Pfad im Importordner
+workflow-path-hint = Zum Beispiel */Bank/*. Groß- und Kleinschreibung sind hier verschieden.
+workflow-mail-rule = Mailregel
+workflow-sources = Dateien aus
+workflow-source-folder = Dem Importordner
+workflow-source-api = Anderen Programmen
+workflow-source-mail = Mails
+workflow-source-page = Dieser Weboberfläche
+workflow-text = Text des Dokuments
+workflow-any-text = Jeder Text
+workflow-date = Datum
+workflow-date-added = Wann es hinzugefügt wurde
+workflow-date-created = Das Datum des Dokuments
+workflow-date-modified = Wann es geändert wurde
+workflow-date-field = Ein eigenes Feld
+workflow-date-custom = Feld mit dem Datum
+workflow-offset = Tage
+workflow-direction = Davor oder danach
+workflow-after = Nach dem Datum
+workflow-before = Vor dem Datum
+workflow-repeat = Wiederholen
+workflow-repeat-hint = Sonst läuft er für jedes Dokument einmal.
+workflow-interval = Tage bis zum nächsten Lauf
+workflow-filter-missing = Geben Sie einen Namen oder einen Pfad ein, oder wählen Sie eine Mailregel. Sonst gilt der Ablauf für jede Datei.
+workflow-match-missing = Geben Sie ein Muster ein, oder wählen Sie „Keine“. Ohne Muster passt kein Dokument.
+workflow-days-missing = Geben Sie eine Zahl von Tagen ein.
+workflow-field-missing = Wählen Sie ein Feld.
+conditions = Bedingungen
+conditions-none = Ohne Bedingung läuft er für jedes Dokument.
+conditions-help = Ein Dokument muss zu allen passen.
+condition-add = Bedingung hinzufügen
+condition-remove = Bedingung entfernen: { $name }
+condition-tags-any = Hat eines dieser Tags
+condition-tags-all = Hat alle diese Tags
+condition-tags-none = Hat keines dieser Tags
+condition-correspondent = Der Korrespondent ist
+condition-correspondents-any = Der Korrespondent ist einer von
+condition-correspondents-none = Der Korrespondent ist keiner von
+condition-type = Die Dokumentart ist
+condition-types-any = Die Dokumentart ist eine von
+condition-types-none = Die Dokumentart ist keine von
+condition-path = Der Speicherpfad ist
+condition-paths-any = Der Speicherpfad ist einer von
+condition-paths-none = Der Speicherpfad ist keiner von
+condition-fields = Eigene Felder
+condition-fields-hint = Eine Abfrage in der Form der API, zum Beispiel { $example }. Ein Editor dafür ist geplant.
+nothing-chosen = Nichts ausgewählt
+private-names =
+    { $count ->
+        [one] { $count } privater Eintrag
+       *[other] { $count } private Einträge
+    }
+
+## Actions of a workflow
+
+workflow-action-type = Was
+workflow-assign = Zuweisen
+workflow-assign-help = Das Dokument bekommt diese Werte. Ein leeres Feld ändert nichts.
+workflow-remove = Entfernen
+workflow-remove-help = Das Dokument verliert diese Werte.
+workflow-mail = Mail senden
+workflow-mail-help = Für jedes Dokument an dieselben Adressen.
+workflow-webhook = Webhook senden
+workflow-webhook-help = Eine Anfrage an ein anderes Programm.
+workflow-passwords = Passwort entfernen
+workflow-passwords-help = Eine geschützte PDF-Datei bekommt eine Version ohne Passwort.
+workflow-trash = In den Papierkorb verschieben
+workflow-trash-help = Immer der letzte Schritt, egal wo in der Liste. Danach läuft kein Ablauf mehr für das Dokument.
+workflow-ocr = Text mit einem Dienst lesen
+workflow-ocr-help = Ein anderer Computer liest den Text der Datei.
+workflow-suggestions = Vorschläge verwenden
+workflow-suggestions-help = Ein Sprachmodell füllt Felder des Dokuments aus.
+workflow-title-hint = Zum Beispiel { $example }. Ein leeres Feld lässt den Titel, wie er ist.
+workflow-placeholders = Alle Platzhalter
+workflow-values = Werte dieser Felder
+workflow-values-hint = Ein Feld ohne Wert behält den, den das Dokument hat.
+workflow-people = Eigentümer und Zugriff
+workflow-owner-hint = Ohne Eintrag bleibt der Eigentümer.
+workflow-view-users = Benutzer, die es sehen dürfen
+workflow-view-groups = Gruppen, die es sehen dürfen
+workflow-change-users = Benutzer, die es ändern dürfen
+workflow-change-groups = Gruppen, die es ändern dürfen
+workflow-keep = Behalten
+workflow-remove-some = Einige entfernen
+workflow-remove-all = Alle entfernen
+workflow-chosen = Zu entfernen: { $kind }
+workflow-access = Zugriff von Benutzern und Gruppen
+workflow-owners = Eigentümer
+workflow-remove-tags-hint = Die Tags darunter verschwinden mit.
+workflow-remove-owner-warning = Ohne Eigentümer sehen alle das Dokument, die Dokumente ansehen dürfen.
+workflow-all-permissions-hint = Der Eigentümer bleibt.
+workflow-mail-to = Empfänger
+workflow-mail-to-hint = Trennen Sie mehrere Adressen mit Kommas.
+workflow-mail-body = Text
+workflow-attach = Das Dokument anhängen
+workflow-url = Adresse
+workflow-url-hint = Alle, die diesen Ablauf sehen, können die Adresse lesen. Schreiben Sie ein Geheimnis in einen Header.
+workflow-use-params = Parameter senden und keinen eigenen Text
+workflow-params = Parameter
+workflow-params-hint = Die Werte können Platzhalter haben. Alle, die diesen Ablauf sehen, können sie lesen.
+workflow-hook-body = Text
+workflow-as-json = Als JSON senden
+workflow-headers = Header
+workflow-headers-hint = Nur wer Abläufe ändern darf, kann die Werte lesen. Geben Sie sie erneut ein, wenn Sie die Adresse ändern.
+pair-name = Name { $number }
+pair-value = Wert { $number }
+pair-remove = Zeile { $number } entfernen
+pair-double = Dieser Name steht schon darüber. Nur einer davon würde zählen.
+pair-missing = Dieser Wert hat keinen Namen.
+workflow-password-list = Passwörter
+workflow-password-list-hint = Eines pro Zeile. Depaper probiert sie von oben nach unten.
+workflow-passwords-note = Alle, die Abläufe ändern dürfen, können diese Passwörter lesen.
+workflow-suggested = Auszufüllende Felder
+workflow-create-missing = Namen anlegen, die es noch nicht gibt
+workflow-overwrite = Werte ersetzen, die ein Dokument schon hat
+workflow-to-missing = Geben Sie mindestens eine Adresse ein.
+workflow-text-missing = Dieses Feld darf nicht leer sein.
+workflow-url-missing = Geben Sie eine Adresse ein.
+workflow-pairs-wrong = Korrigieren Sie die markierten Zeilen.
+workflow-passwords-missing = Geben Sie mindestens ein Passwort ein.
+workflow-suggested-missing = Wählen Sie mindestens ein Feld.

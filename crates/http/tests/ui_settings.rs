@@ -75,6 +75,7 @@ async fn the_values_of_the_server_win() {
         json!({
             "version": "1",
             "depaper_version": "2",
+            "workflow_parts": { "triggers": [5], "actions": [4] },
             "trash_delay": 1,
             "trash_cleanup_enabled": false,
             "time_zone": "Europe/Berlin",
@@ -96,6 +97,7 @@ async fn the_values_of_the_server_win() {
         "update_checking": { "enabled": true, "backend_setting": true },
         "email_enabled": false,
         "public_address": null,
+        "workflow_parts": { "triggers": [1, 2, 3], "actions": [1, 2, 6] },
         "remote_ocr": { "configured": false, "mode": "always" },
         "ai_enabled": false,
     });

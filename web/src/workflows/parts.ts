@@ -1,0 +1,57 @@
+import type { Myself } from '../api/client.ts';
+import type { PartName } from './requests.ts';
+import { type ActionType, actions, type Trigger, triggers } from './workflow.ts';
+
+/** Which types run, and which ones the editor offers. The server knows both. */
+
+type Settings = Myself['settings'];
+
+/** The value below this name, if there is one. The settings of a server have no fixed form. */
+const inside = (value: unknown, name: string): unknown =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>)[name] : undefined;
+
+/** Without the list of the server, nobody knows, so nothing gets a sign. */
+export function isRunning(settings: Settings, part: PartName, type: number): boolean {
+  const known = inside(settings.workflow_parts, part);
+  return !Array.isArray(known) || known.includes(type);
+}
+
+export type Running = 'all' | 'some' | 'none';
+
+interface Parts {
+  triggers: readonly { type: number }[];
+  actions: readonly { type: number }[];
+}
+
+export function trashNotice(settings: Settings, parts: Parts) {
+  if (!parts.actions.some(({ type }) => type === actions.trash)) return undefined;
+  if (parts.actions.some(({ type }) => !isRunning(settings, 'actions', type))) return 'workflow-trash-waits';
+  return parts.triggers.some(({ type }) => type === triggers.started) ? 'workflow-trash-at-start' : undefined;
+}
+
+/**
+ * How much of a workflow Depaper runs. "Move to trash" waits for the other actions: somebody who sends a document
+ * away and then removes it would only lose it.
+ */
+export function runningOf(settings: Settings, parts: Parts): Running {
+  const starts = parts.triggers.filter(({ type }) => isRunning(settings, 'triggers', type));
+  const runs = parts.actions.filter(({ type }) => isRunning(settings, 'actions', type));
+  const notice = trashNotice(settings, parts);
+  if (!notice && starts.length === parts.triggers.length && runs.length === parts.actions.length)
+    return 'all';
+  if (starts.length === 0) return 'none';
+  const canTrash = notice !== 'workflow-trash-waits' && starts.some(({ type }) => type !== triggers.started);
+  return runs.some(({ type }) => type !== actions.trash || canTrash) ? 'some' : 'none';
+}
+
+/** The types for a new action. Some need a service, or a trigger that fits. */
+export function offeredActions(settings: Settings, when: readonly Pick<Trigger, 'type'>[]): ActionType[] {
+  const hasStart = when.some(({ type }) => type === triggers.started);
+  const hasOther = when.some(({ type }) => type !== triggers.started);
+  const isOffered: Partial<Record<ActionType, boolean>> = {
+    [actions.mail]: settings.email_enabled === true,
+    [actions.remoteOcr]: inside(settings.remote_ocr, 'configured') === true && hasStart,
+    [actions.suggestions]: settings.ai_enabled === true && hasOther,
+  };
+  return Object.values(actions).filter((type) => isOffered[type] ?? true);
+}

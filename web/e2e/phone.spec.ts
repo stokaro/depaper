@@ -592,6 +592,25 @@ test('the second step of the sign-in is set up with taps', async ({ page }) => {
   await staysInWidth(page);
 });
 
+test('a workflow is changed with taps, and "Save" is always in sight', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('workflows');
+  await staysInWidth(page);
+  await page.getByRole('button', { name: /^Actions for \W*Letters of the bank/ }).tap();
+  await page.getByRole('menuitem', { name: 'Edit' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Edit workflow' });
+  await dialog.getByRole('heading', { level: 4, name: /Remove\W*$/ }).tap();
+  await dialog.getByRole('button', { name: /^Remove some/ }).tap();
+  await page.getByRole('option', { name: 'Remove all' }).tap();
+  await staysInWidth(page);
+  const save = dialog.getByRole('button', { name: 'Save' });
+  await expect(save).toBeInViewport();
+  await save.tap();
+  await expect(dialog).toHaveCount(0);
+  const { results } = await (await page.request.get('api/workflows/')).json();
+  expect(results[0].actions[1].remove_all_tags).toBe(true);
+});
+
 test.describe('in a window of 320 pixels', () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: 'de-DE' });
 

@@ -101,6 +101,18 @@ impl Object for Workflow {
     }
 }
 
+/// The types that Depaper runs, with the numbers of the API. It stores the others and leaves them out, so a client
+/// has to say which part of a workflow waits.
+pub struct RunningParts {
+    pub triggers: &'static [i32],
+    pub actions: &'static [i32],
+}
+
+pub const RUNNING_PARTS: RunningParts = RunningParts {
+    triggers: &run::EVENTS,
+    actions: &run::ACTIONS,
+};
+
 /// Whether somebody may change what workflows do. The actions also have a path of
 /// their own, so both rights lead there.
 fn may_change_workflows(actor: &Actor) -> bool {

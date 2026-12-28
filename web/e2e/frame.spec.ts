@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { pages } from '../src/pages/table.ts';
 import { asUser, documentCount, expect, ownDocument, requestsOf, showAs, test } from './test.ts';
 
 /** The table of #52: the address, and the name of the page in the browser tab. */
@@ -79,14 +80,18 @@ test('the page asks for a smaller window where the browser can do it', async ({ 
   expect(content?.includes('interactive-widget=resizes-content')).toBe(browserName !== 'webkit');
 });
 
-test('a page without its function says that it is planned', async ({ page }) => {
-  await page.goto('workflows');
-  await expect(page.getByText('Depaper does not have this function yet. It is planned.')).toBeVisible();
-  await expect(page.getByRole('link', { name: /See the plan/ })).toHaveAttribute(
-    'href',
-    /^https:\/\/github\.com\/stokaro\/depaper\/issues\/\d+$/,
-  );
-});
+// Check the issue for each planned page until the last one is ready.
+for (const { path, planned } of pages) {
+  if (!planned) continue;
+  test(`the page at ${path} links to its plan`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByText('Depaper does not have this function yet. It is planned.')).toBeVisible();
+    await expect(page.getByRole('link', { name: /See the plan/ })).toHaveAttribute(
+      'href',
+      `https://github.com/stokaro/depaper/issues/${planned}`,
+    );
+  });
+}
 
 test('every link of the navigation stays below the path of the server', async ({ page }) => {
   await page.goto('dashboard');

@@ -6,6 +6,7 @@ export {
   BellIcon,
   BookIcon,
   CheckIcon,
+  CopyIcon,
   CrossIcon,
   DashboardIcon,
   DocumentsIcon,
@@ -69,11 +70,6 @@ export const SelectIcon = () => (
 export const CalendarIcon = () => (
   <Icon>
     <path d="M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2.5V4M10.5 2.5V4" />
-  </Icon>
-);
-export const CopyIcon = () => (
-  <Icon>
-    <path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
   </Icon>
 );
 /** An arrow that turns back, for a thing that returns to its old place. */

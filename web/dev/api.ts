@@ -29,6 +29,7 @@ import { suggestionsFor } from './suggestions.ts';
 import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
 import { answerViews } from './views.ts';
+import { answerWorkflows } from './workflows.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'Not found.' }, 404);
@@ -198,6 +199,8 @@ function createOne(archive: Archive): Api {
       const number = id ? Number(id) : undefined;
       return answerAccounts(archive, resource, number, action, request, rightsOf(request), listAnswer);
     }
+    if (resource === 'workflows')
+      return answerWorkflows(archive, id || undefined, request, rightsOf(request), listAnswer);
     if (resource && isMailResource(resource))
       return answerMail(archive, resource, id, action, request, rightsOf(request), listAnswer);
     if (resource === 'share_links' || resource === 'share_link_bundles') {

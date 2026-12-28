@@ -4,6 +4,7 @@ import {
   asUser,
   comeBack,
   expect,
+  liveAddress,
   muchLater,
   ownArchive,
   ownDocument,
@@ -1264,6 +1265,9 @@ test.describe('the list of documents', () => {
   });
 
   test('asks once for all rows, and not for each one', async ({ page }) => {
+    // The large archive is shared. A change from another test refreshes the titles
+    // on purpose. Count only the requests for the initial page.
+    await page.routeWebSocket(liveAddress, (socket) => socket.send(JSON.stringify({ type: 'heartbeat' })));
     const sent = extraRequests(page);
     await showCustom(page, 'table');
     // Every row has a link to three documents.

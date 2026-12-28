@@ -35,7 +35,7 @@ function kindOf(status: number, wait?: number): FailureKind {
 }
 
 /** The words of a reason. For a list of objects, the server sorts them by position, or puts them below a name. */
-const textOf = (reason: unknown): string => {
+export const textOf = (reason: unknown): string => {
   if (typeof reason === 'string') return reason;
   if (!reason || typeof reason !== 'object') return '';
   return Object.values(reason).map(textOf).filter(Boolean).join(' ');
@@ -52,6 +52,8 @@ export class RequestError extends Error {
   readonly reasons: Record<string, string>;
   /** Path of the failed request, without credentials or query values. */
   readonly path: string | undefined;
+  /** The whole answer, for an object with parts of its own. */
+  readonly answer: unknown;
 
   constructor(
     status: number | undefined,
@@ -64,6 +66,7 @@ export class RequestError extends Error {
     this.path = address ? new URL(address).pathname : undefined;
     this.wait = Number(headers?.get('Retry-After')) || undefined;
     this.kind = status ? kindOf(status, this.wait) : 'away';
+    this.answer = answer;
     this.reasons = Object.fromEntries(
       Object.entries(answer && typeof answer === 'object' ? answer : {}).flatMap(([field, reason]) => {
         const text = textOf(reason);

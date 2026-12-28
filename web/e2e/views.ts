@@ -1767,6 +1767,48 @@ export const dialogs: Record<string, DialogView> = {
       await expect(page.getByRole('alertdialog')).toContainText('this rule moves every mail');
     },
   },
+  'workflow-turn-on-ask': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.goto('workflows');
+      return page.getByRole('checkbox', { name: /Clean up\W* is on$/ });
+    },
+    open: async (page, opener) => {
+      await opener.press('Space');
+      await expect(page.getByRole('alertdialog')).toContainText('moves every document to the trash');
+    },
+  },
+  'new-workflow': {
+    opener: async (page) => {
+      await page.goto('workflows');
+      return page.getByRole('button', { name: 'New workflow' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'New workflow' });
+      await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Bills');
+      await dialog.getByRole('button', { name: 'Add a trigger' }).press('Enter');
+      await dialog.getByRole('button', { name: 'Add an action' }).press('Enter');
+      await dialog.getByRole('button', { name: 'Create' }).press('Enter');
+      await expect(dialog.getByText(/Otherwise the workflow is for every file/)).toBeVisible();
+    },
+  },
+  'edit-workflow': {
+    opener: async (page) => {
+      await page.goto('workflows');
+      return page.getByRole('button', { name: 'Tell the accountant', exact: true });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      // The conditions, and a mail that nobody sends yet.
+      for (const title of [/Document added/, /Send a mail/]) {
+        const heading = page.getByRole('dialog').getByRole('heading', { level: 4, name: title });
+        await heading.click();
+      }
+      await expect(page.getByRole('textbox', { name: 'Recipients' })).toBeVisible();
+    },
+  },
   'mail-records-of': fromMailRule('Processed mails', (page) =>
     expect(page.getByRole('dialog').getByRole('row')).toHaveCount(51),
   ),

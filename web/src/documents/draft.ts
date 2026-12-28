@@ -19,7 +19,12 @@ export const newDraft = <Fields extends object>(stored: Fields): Draft<Fields> =
   bases: {},
 });
 
+const isPlainObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
+
 function same(left: unknown, right: unknown): boolean {
+  // A value with parts, for example the actions of a workflow in their order. Each answer has another object.
+  if (isPlainObject(left) && isPlainObject(right)) return JSON.stringify(left) === JSON.stringify(right);
   if (Array.isArray(left) && Array.isArray(right)) {
     return left.length === right.length && left.every((item) => right.includes(item));
   }

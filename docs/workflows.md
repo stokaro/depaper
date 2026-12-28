@@ -5,10 +5,18 @@ A workflow changes documents by itself: at an event that one of its triggers nam
 **Depaper runs workflows for new documents and after changes.** These parts are planned:
 
 - to run them on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206))
-- to send mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), and to remove passwords, read a text with a service and use suggestions of a language model ([#207](https://github.com/stokaro/depaper/issues/207))
-- the page for workflows in the web interface ([#168](https://github.com/stokaro/depaper/issues/168))
+- to send [mail](https://github.com/stokaro/depaper/issues/131) and [webhooks](https://github.com/stokaro/depaper/issues/551), and to remove passwords, read a text with a service and use suggestions of a language model ([#207](https://github.com/stokaro/depaper/issues/207))
 
-The log says at each start of the server how many workflows have an event or an action that is still missing.
+At startup the server logs how many workflows have a trigger or action it cannot run yet. The **Workflows** page names the missing parts. You can edit and save them.
+
+## Set up a workflow
+
+1. Open **Workflows** and choose **New workflow**. Give it a name. Turn it off while you set it up if you want to review the saved rule before it takes effect.
+2. Choose **Add a trigger**. For example, choose **Document added** and enter `*invoice*` as the file name. Without a filter this trigger applies to every new document, including those of other users.
+3. Choose **Add an action**. With **Assign**, select a tag for those invoices. Choose **Change the order** to move an action with the mouse or keyboard.
+4. Choose **Create**. If the workflow is off, check its filters and actions before turning it on. An enabled workflow applies to future events. It does not go back over old invoices.
+
+To try a variation, copy the workflow and give it a new name. Canceling leaves the original alone. If someone else changes the scope while you edit, review the new rule before saving. Deleting the workflow leaves past changes to documents in place.
 
 ## When they run
 

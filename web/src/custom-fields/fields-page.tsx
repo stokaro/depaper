@@ -25,6 +25,7 @@ import { Table } from '../parts/table.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
+import { TurnedOff } from '../workflows/turned-off.tsx';
 import { withField } from './definition.ts';
 import styles from './fields-page.module.css';
 import { loadFieldsAgain } from './use-definition.ts';
@@ -248,6 +249,7 @@ function Deletion({
       <p>{text('fields-ask', { name, count })}</p>
       {!myself.user.is_superuser && <p>{text('fields-ask-hidden')}</p>}
       <p>{text('fields-ask-views')}</p>
+      {isOpen && <TurnedOff kind="custom_fields" ids={[id]} />}
     </RemovalQuestion>
   );
 }

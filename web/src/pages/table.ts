@@ -99,7 +99,6 @@ export const pages: MainPage[] = [
     icon: WorkflowIcon,
     group: 'manage',
     rights: ['view_workflow'],
-    planned: 168,
     hides: 'workflows',
   },
   {

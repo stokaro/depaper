@@ -29,6 +29,7 @@ import { Table } from '../parts/table.tsx';
 import { useSwitch } from '../parts/use-switch.ts';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { TurnedOff } from '../workflows/turned-off.tsx';
 import styles from './mail.module.css';
 import {
   changeMailRule,
@@ -249,6 +250,7 @@ function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] 
           <p>{text(itsRules.length ? 'mail-account-ask-others' : 'mail-account-ask-all')}</p>
         )}
         <p>{text('mail-account-ask-documents')}</p>
+        {asking.isOpen && <TurnedOff kind="mail_rules" ids={itsRules.map(({ id }) => id)} />}
       </Deletion>
     </Section>
   );
@@ -454,6 +456,7 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
         onFocusLost={asking.focusNext}
       >
         <p>{text('mail-rule-ask-records')}</p>
+        {asking.isOpen && asking.item && <TurnedOff kind="mail_rules" ids={[asking.item.id]} />}
       </Deletion>
     </Section>
   );

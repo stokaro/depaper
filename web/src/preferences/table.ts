@@ -216,6 +216,7 @@ const serverValues = [
   'time_zone',
   'auditlog_enabled',
   'email_enabled',
+  'workflow_parts',
   'ai_enabled',
   'remote_ocr',
   'gmail_oauth_url',
