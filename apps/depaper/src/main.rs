@@ -78,6 +78,9 @@ enum Command {
     /// Look for mistakes in the settings and in the installation, and change
     /// nothing. The exit code is 0 if the server can start
     Check,
+    /// Report that Depaper has no database read cache to clear
+    #[command(name = "invalidate_cachalot")]
+    InvalidateCachalot,
     /// Decide about the database of a paperless-ngx installation that Depaper
     /// found after it had begun with an empty archive
     #[command(subcommand)]
@@ -403,6 +406,10 @@ async fn run(
     parts: Option<Parts>,
 ) -> anyhow::Result<()> {
     match &command {
+        Command::InvalidateCachalot => {
+            tracing::info!("there is nothing to clear. Depaper has no database read cache");
+            return Ok(());
+        }
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::CheckStart { .. } => return checks::database(settings, step).await,
         Command::Check => {

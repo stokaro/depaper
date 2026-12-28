@@ -38,6 +38,7 @@ Messages go to the standard error output, line by line and without control chara
 | `migrate` | Prepares the database, and takes over the data of paperless-ngx if there is any. The server does this at each start too. |
 | `createsuperuser` | Creates a superuser. It asks for the name, the mail address and the password. |
 | `changepassword <user>` | Sets a new password for a user. |
+| `invalidate_cachalot` | Prints that there is nothing to clear and ends with 0. Depaper has no database read cache. The command leaves the database and search index alone. |
 | `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
 | `convert_mariadb_uuid` | Does nothing and ends with 0. Depaper reads both forms of a UUID in an [old database](decisions/takeover.md#mariadb), and its own tables have no column of this type. |
 | `document_fuzzy_match` | [Compare document texts](#find-nearly-identical-documents) and optionally move matches to the trash. |
@@ -80,7 +81,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 | --- | --- |
 | `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
 | `document_retagger` | [#192](https://github.com/stokaro/depaper/issues/192) |
-| `invalidate_cachalot` | [#222](https://github.com/stokaro/depaper/issues/222) |
 
 Commands that belong to the framework of paperless-ngx, such as `shell` or `dbshell`, do not exist in Depaper. They end with the exit code 2.
 

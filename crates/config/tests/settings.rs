@@ -455,6 +455,37 @@ fn a_message_broker_is_not_needed() {
     assert_eq!(load_text(&[]).notes, [""; 0]);
 }
 
+#[test]
+fn read_cache_settings_have_one_note_without_the_address() {
+    let address = format!("redis://user:{}@unused.invalid/1", random_password());
+    for ttl in ["1", "3600", "31536000"] {
+        let loaded = load_text(&[
+            ("PAPERLESS_DB_READ_CACHE_ENABLED", "true"),
+            ("PAPERLESS_READ_CACHE_TTL", ttl),
+            ("PAPERLESS_READ_CACHE_REDIS_URL", &address),
+        ]);
+        loaded.settings.unwrap();
+        assert!(loaded.warnings.is_empty());
+        assert_eq!(loaded.notes.len(), 1);
+        let note = &loaded.notes[0];
+        assert!(note.contains("database read cache"));
+        assert!(note.contains("PAPERLESS_DB_READ_CACHE_ENABLED"));
+        assert!(note.contains("PAPERLESS_READ_CACHE_REDIS_URL"));
+        assert!(note.contains("PAPERLESS_READ_CACHE_TTL"));
+        assert!(!note.contains(&address));
+    }
+}
+
+#[test]
+fn read_cache_ttl_must_be_between_one_second_and_one_year() {
+    const TTL: &str = "PAPERLESS_READ_CACHE_TTL";
+    for ttl in ["0", "-1", "31536001", "abc", "360000000000000000000000"] {
+        assert!(problem(&[(TTL, ttl)]).contains(TTL));
+    }
+    let flag = "PAPERLESS_DB_READ_CACHE_ENABLED";
+    assert!(problem(&[(flag, "maybe")]).contains(flag));
+}
+
 /// The two services of an old compose file can be there or not.
 #[test]
 fn office_files_need_no_other_service() {

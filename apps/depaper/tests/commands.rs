@@ -94,6 +94,17 @@ async fn a_command_that_is_missing_says_so_and_does_nothing() {
     assert!(!test.directory.path().join("depaper.sqlite3").exists());
 }
 
+#[tokio::test]
+async fn invalidating_the_read_cache_needs_no_database() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let (code, text) = output(&mut command(&test, &["invalidate_cachalot"]));
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("nothing to clear"), "{text}");
+    assert!(!test.directory.path().join("depaper.sqlite3").exists());
+    let (code, _) = output(&mut command(&test, &["invalidate_cachalot", "--unknown"]));
+    assert_eq!(code, Some(2));
+}
+
 /// Old notes tell the users of MariaDB to run it before an update.
 #[tokio::test]
 async fn the_command_for_uuids_has_nothing_to_do() {
@@ -168,6 +179,33 @@ fn status(address: &str, name: &str, password: &str) -> String {
 }
 
 on_every_system! {
+    async fn read_cache_settings_do_not_hide_a_renamed_tag(test: TestDatabase) {
+        let password = random_password();
+        let mut serve = command(&test, &["serve"]);
+        serve
+            .env("PAPERLESS_ADMIN_USER", "anna")
+            .env("PAPERLESS_ADMIN_PASSWORD", &password)
+            .env("PAPERLESS_DB_READ_CACHE_ENABLED", "true")
+            .env("PAPERLESS_READ_CACHE_TTL", "3600")
+            .env("PAPERLESS_READ_CACHE_REDIS_URL", "redis://unused.invalid/1");
+        let server = Server::run(&mut serve);
+        let (log, address) = server.read_until("listening on ");
+        assert_eq!(log.matches("database read cache").count(), 1);
+        test.run_sql(
+            "INSERT INTO depaper_tags (id, name, name_sort, name_fold, color, is_inbox_tag, \
+             match_text, match_algorithm, match_ignores_case) \
+             VALUES (1, 'Old', 'old', 'old', '', FALSE, '', 0, TRUE)"
+        ).await;
+        let tag = || get_with(&address, "/api/tags/1/", &basic("anna", &password));
+        assert!(tag().contains("\"Old\""));
+        test.run_sql(
+            "UPDATE depaper_tags SET name = 'New', name_sort = 'new', name_fold = 'new' WHERE id = 1"
+        ).await;
+        let (code, text) = output(&mut command(&test, &["invalidate_cachalot"]));
+        assert_eq!(code, Some(0), "{text}");
+        assert!(tag().contains("\"New\""));
+    }
+
     async fn the_history_loses_entries_without_an_object(test: TestDatabase) {
         let (code, text) = output(&mut command(&test, &["migrate"]));
         assert_eq!(code, Some(0), "{text}");
