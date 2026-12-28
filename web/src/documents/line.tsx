@@ -8,8 +8,9 @@ import { customText } from './custom-text.ts';
 import { placeOfDifference } from './difference.ts';
 import styles from './document-form.module.css';
 import type { Names } from './names.ts';
+import type { Fields } from './save-document.ts';
 import { tagNames } from './tag-words.ts';
-import type { DocumentFormState, Fields } from './use-document-form.ts';
+import type { DocumentFormState } from './use-document-form.ts';
 
 /** The input of a field. One with several inputs marks the most important one. */
 export const inputOf = (line: HTMLElement | null | undefined) =>

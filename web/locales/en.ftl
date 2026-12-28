@@ -211,6 +211,31 @@ unsaved-stay = Stay here
 unsaved-leave = Leave and discard
 # Only for a changed view that the user may change.
 unsaved-save = Save and leave
+
+# Documents kept in this browser tab.
+open-storage = This tab cannot store your latest changes. Save them before reloading or leaving this site.
+document-recover = You can still copy your unsaved entries
+open-list = Open documents
+open-close-all = Close all documents
+open-unsaved = { $title }, unsaved changes
+open-close = Close { $title }
+open-ask = Close “{ $title }”?
+open-ask-all = Close all documents?
+open-ask-sign-out = Sign out and close all documents?
+open-ask-oldest = You can keep { $count } documents open. Opening another one will close the oldest and discard its unsaved changes.
+open-ask-reason =
+    { $count ->
+        [one] One document has unsaved changes. Closing it will discard them.
+       *[other] { $count } documents have unsaved changes. Closing them will discard those changes.
+    }
+open-save = Save and close
+open-sign-out = Discard changes and sign out
+open-leave = Discard changes and close
+open-not-saved = Could not save “{ $title }”. Your changes are still in this tab.
+document-changed = This document changed. The latest version is now open.
+document-newer = This document changed on { $time }. Your unsaved changes are still here.
+document-load-newer = Discard my changes and reload
+
 signed-in-again = You are signed in again.
 signed-in-unsaved = You are signed in again. Your last change was not saved. Save it now.
 title-signed-in = You are signed in

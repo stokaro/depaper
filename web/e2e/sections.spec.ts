@@ -207,7 +207,7 @@ test.describe('notes', () => {
       .click();
     await expect(newNote(page)).toHaveValue('Half of a thought');
     await page.getByRole('button', { name: 'Back to the list' }).click();
-    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+    const question = page.getByRole('alertdialog', { name: /^Close/ });
     await question.getByRole('button', { name: 'Stay here' }).click();
     await expect(newNote(page)).toHaveValue('Half of a thought');
   });
@@ -291,7 +291,7 @@ test.describe('notes', () => {
       await expect(newNote(page)).toBeFocused();
       // The text still counts as an entry that is not saved.
       await page.getByRole('button', { name: 'Back to the list' }).click();
-      const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+      const question = page.getByRole('alertdialog', { name: /^Close/ });
       await question.getByRole('button', { name: 'Stay here' }).click();
 
       // With the right, it goes on where it was.
@@ -339,6 +339,9 @@ test('sections that the user may not see are missing, and their addresses lead t
 
   // The history is off on the server, and the user does not use notes.
   const settings = { notes_enabled: false };
+  // The account changes here. The old rights cookie would still read the
+  // live update below as user 2, who loses access when the owner changes.
+  await page.context().clearCookies({ name: 'test_rights' });
   await asUser(page, { settings, ofServer: { ...serverSettings, auditlog_enabled: false } });
   await page.goto(`${address}/history`);
   await isAt('details');

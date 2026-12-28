@@ -11,6 +11,7 @@ import { DateField } from '../parts/date-field.tsx';
 import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
 import { FilterIcon, NumberIcon, PlusIcon, RestoreIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { Failure, Message, useFailureText } from '../parts/message.tsx';
 import { tagPath, withTag } from '../parts/tag-tree.ts';
@@ -22,21 +23,22 @@ import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { customIdOf, isCustomKey } from './custom-fields.ts';
-import { CustomFieldsSection } from './custom-fields-section.tsx';
 import styles from './document-form.module.css';
 import { Line } from './line.tsx';
 import type { Names } from './names.ts';
 import { MoreTagsGo, TagsUnknown } from './newest-tags.ts';
+import { type Fields, type OwnFields, sectionOf } from './save-document.ts';
 import { countOf, noOffers, offersOf, type SuggestedField } from './suggestions.ts';
 import { AskSuggestions, Offers } from './suggestions.tsx';
 import { tagNames, tagWords } from './tag-words.ts';
 import type { CustomFields, SeenFields } from './use-custom-fields.ts';
-import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
+import type { DocumentFormState } from './use-document-form.ts';
 import type { SuggestionsState } from './use-suggestions.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
 
 const loadLabelDialog = async () => (await import('../attributes/label-dialog.tsx')).LabelDialog;
+const loadCustomFields = async () => (await import('./custom-fields-section.tsx')).CustomFieldsSection;
 
 /** The field that gets a new label of each kind. */
 const targets = {
@@ -61,9 +63,6 @@ const isOwn = (name: string): name is keyof OwnFields => Object.hasOwn(labels, n
 
 /** The fields where the user picks by typing a name. */
 type NameField = 'correspondent' | 'document_type' | 'storage_path' | 'tags';
-
-/** The section of the page that has this field. */
-export const sectionOf = (name: keyof Fields) => (name === 'content' ? 'content' : 'details');
 
 /** Leads to all documents with the same value. It opens beside the form, so no entry gets lost. */
 function FilterLink({ search, label }: { search: string; label: string }) {
@@ -302,7 +301,8 @@ export function DetailsSection({
           <TagsField {...field('tags')} {...typing('tags')} items={tagList} />
         </Line>
       )}
-      <CustomFieldsSection
+      <LaterPart
+        load={loadCustomFields}
         document={document.id}
         form={form}
         fields={fields}

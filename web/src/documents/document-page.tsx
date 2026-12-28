@@ -1,5 +1,13 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   Link,
@@ -41,9 +49,9 @@ import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { Tabs } from '../parts/tabs.tsx';
-import { useUnsaved } from '../parts/unsaved.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { useFormats } from '../text/use-formats.ts';
 import { restore } from '../trash/undo.ts';
 import { fileOf } from '../viewer/file.ts';
 import { PrintButton } from '../viewer/print.tsx';
@@ -52,21 +60,17 @@ import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
 import type { ReadOneProps } from './bulk/read-one.tsx';
 import { useListAddress } from './display.ts';
-import {
-  ContentSection,
-  DetailsSection,
-  DocumentForm,
-  SaveButtons,
-  SaveMessages,
-  sectionOf,
-} from './document-form.tsx';
+import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveMessages } from './document-form.tsx';
 import styles from './document-page.module.css';
 import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { TagsUnknown } from './newest-tags.ts';
+import { askToClose, subscribeToOpen } from './open/kept.ts';
+import { closeDocuments, closeGone, needsRoom, noteOpen, openDocument } from './open/list.ts';
 import { noteOpened } from './place.ts';
+import { sectionOf } from './save-document.ts';
 import type { DuplicatesSectionProps } from './sections/duplicates.tsx';
 import type { FileDataSectionProps } from './sections/file-data.tsx';
 import type { HistorySectionProps } from './sections/history.tsx';
@@ -127,7 +131,16 @@ export function DocumentPage() {
   useEffect(() => {
     if (!isGone) noteOpened(id);
   }, [id, isGone]);
-  const { list: from, step, before } = wayOf(useLocation().state);
+  const { list: from = openDocument(id)?.list, step, before } = wayOf(useLocation().state);
+  const openTitle = isGone ? undefined : data?.title;
+  const waitsFor = useSyncExternalStore(subscribeToOpen, () => needsRoom(id));
+  useEffect(() => {
+    if (openTitle === undefined) return;
+    if (waitsFor) {
+      const stay = () => navigate(`/documents/${waitsFor}/details`, { replace: true });
+      askToClose({ ids: [waitsFor], stay });
+    } else noteOpen({ id, title: openTitle, list: from });
+  }, [id, openTitle, from, waitsFor, navigate]);
   const neighbors = useNeighbors(
     id,
     from,
@@ -147,7 +160,20 @@ export function DocumentPage() {
 
   const listAddress = list === undefined ? lastList : addressOfList(list);
   useUnsavedView(list);
-  const close = (replace = false) => navigate(listAddress, { replace });
+  const isListed = useSyncExternalStore(subscribeToOpen, () => !!openDocument(id));
+  const wasListed = useRef<number>(undefined);
+  const leave = useEffectEvent(() => navigate(listAddress));
+  // Also the list at the side can close this document, and somebody else can delete it.
+  useEffect(() => {
+    if (isListed) wasListed.current = id;
+    else if (wasListed.current === id) {
+      wasListed.current = undefined;
+      leave();
+    }
+  }, [isListed, id]);
+  /** Without a question. The user has saved everything or said yes before. */
+  const closeNow = () => (isListed ? closeDocuments([id]) : navigate(listAddress));
+  const close = () => (openDocument(id)?.entries ? askToClose({ ids: [id] }) : closeNow());
   const addressOf = (other: Neighbor) => `/documents/${other.id}/${section}`;
   const wayTo = (other: Neighbor, way: Step): Way => ({ list: other.list, step: way, before: id });
   const goTo = (other: Neighbor, way: Step) => navigate(addressOf(other), { state: wayTo(other, way) });
@@ -171,8 +197,32 @@ export function DocumentPage() {
       </Page>
     );
   }
+  // Even without a server copy, the user can still copy what they wrote in this tab.
+  const entries = openDocument(id)?.entries;
+  if (isGone && entries) {
+    const texts = [...entries.edits, ...entries.typed].map(([, value]) => {
+      if (value && typeof value === 'object' && 'text' in value && typeof value.text === 'string')
+        return value.text;
+      return typeof value === 'string' ? value : JSON.stringify(value);
+    });
+    if (entries.note) texts.push(entries.note);
+    return (
+      <Page title={text('title-documents')}>
+        <Missing list={listAddress} />
+        <h2>{text('document-recover')}</h2>
+        {texts.map(
+          (value, index) =>
+            value && (
+              <p key={String(index)} className={styles.recover}>
+                <bdi>{value}</bdi>
+              </p>
+            ),
+        )}
+      </Page>
+    );
+  }
   if (isGone && from === undefined) return <Navigate to="/404" replace />;
-  if (!isGone && !data) return <Loading />;
+  if (!isGone && (!data || waitsFor)) return <Loading />;
 
   const title = isGone ? text('title-documents') : data?.title || text('untitled', { id: String(id) });
   const missing = () => {
@@ -226,8 +276,8 @@ export function DocumentPage() {
           places={{ tools, buttons, messages }}
           hasNext={!!next || isSearching}
           isSearching={isSearching}
-          onNext={() => (next ? goTo(next, 'save') : close())}
-          onClose={close}
+          onNext={() => (next ? goTo(next, 'save') : openDocument(id)?.entries?.note ? close() : closeNow())}
+          onClose={closeNow}
         />
       )}
     </div>
@@ -264,6 +314,7 @@ function DocumentView({
 }) {
   const { text } = useLanguage();
   const { id } = document;
+  const { time } = useFormats();
   const { section } = useParams() as { section: SectionName };
   const myself = useMyself();
   const navigate = useNavigate();
@@ -295,12 +346,10 @@ function DocumentView({
   const mayChange = access?.change === true;
   const suggestions = useSuggestions(document, names.tag, mayChange);
   const notes = useNotes(document);
-  const forgetNote = useUnsaved(notes.hasDraft, `/documents/${id}`);
   const deletingHere = useIsMutating({ mutationKey: ['delete-document', id] }) > 0;
   const canLeave = !form.isChanged && !form.isSaving && !notes.hasDraft && !deletingHere && !isLeaving;
   const leaveMissing = useEffectEvent(() => {
-    notify({ kind: 'info', text: text('document-missing') });
-    onClose(true);
+    if (closeGone([id]).length) notify({ kind: 'info', text: text('document-missing') });
   });
   useEffect(() => {
     if (isGone && canLeave) leaveMissing();
@@ -336,10 +385,7 @@ function DocumentView({
   ]);
   /** The user has given the document away or deleted it, and has read before that the entries go too. */
   const leave = () => {
-    if (!form.isHere()) return;
-    form.forget();
-    forgetNote();
-    onClose();
+    if (form.isHere()) onClose();
   };
   const buttons = mayChange && (
     <SaveButtons form={form} hasNext={hasNext} isReady={!isSearching} onNext={onNext} />
@@ -380,6 +426,18 @@ function DocumentView({
       <In place={places.buttons}>{!isPhone && !isAtEnd && buttons}</In>
       <In place={places.messages}>
         {isGone && <Message kind="alarm">{text('document-gone')}</Message>}
+        {!isGone && form.newer && (
+          <Message
+            kind="info"
+            actions={
+              <ActionButton isDisabled={form.isSaving} onPress={form.discard}>
+                {text('document-load-newer')}
+              </ActionButton>
+            }
+          >
+            {text('document-newer', { time: time(form.newer) })}
+          </Message>
+        )}
         {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}
         {/* A save that stops because of the names says it itself, and its button loads them too. */}
         {failed.length > 0 && !(form.error instanceof TagsUnknown) && (

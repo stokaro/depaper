@@ -311,6 +311,7 @@ function createOne(archive: Archive): Api {
       const refusal = change(archive, document, body, url);
       if (refusal) return refusal;
       notes.compare(before, document, { id: reader, rights });
+      bulk.tellChanged(document);
     }
     const { permissions: shared = nobody, ...answered } = document;
     const asks = (name: string) => url.searchParams.get(name) === 'true';
