@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 const LIST: &str = "/api/config/";
 const ONE: &str = "/api/config/1/";
 const MASK: &str = "**********";
+const IN_USE: &str = "settings_in_use";
 
 async fn server_with(variables: &[(&str, &str)]) -> Server {
     Server::with(TestDatabase::create(System::Sqlite).await, variables).await
@@ -28,8 +29,9 @@ async fn there_is_exactly_one_configuration() {
         panic!("{}", list.text);
     };
     let configuration = configuration.as_object().unwrap();
-    assert_eq!(configuration.len(), 47);
-    for (name, value) in configuration {
+    assert_eq!(configuration.len(), 48);
+    let own = configuration.iter().filter(|(name, _)| *name != IN_USE);
+    for (name, value) in own {
         let expected = match name.as_str() {
             "id" => json!(1),
             // Only the names. A value can be a secret.
@@ -51,6 +53,82 @@ async fn there_is_exactly_one_configuration() {
         }
     }
     assert_eq!(anna.get(ONE).await.json["pages"], Value::Null);
+}
+
+#[tokio::test]
+async fn each_setting_says_which_value_counts() {
+    let title = [("PAPERLESS_APP_TITLE", "Letters"), ("PAPERLESS_LLM", "x")];
+    let server = server_with(&title).await;
+    let anna = server.superuser("anna").await;
+    let in_use = async || anna.get(ONE).await.ok()[IN_USE].clone();
+    let before = in_use().await;
+    assert_eq!(before.as_object().unwrap().len(), 45);
+    let of_title = |source: &str, value: Value| {
+        json!({
+            "variable": "PAPERLESS_APP_TITLE", "has_effect": true, "source": source,
+            "value": value,
+        })
+    };
+    assert_eq!(
+        before["app_title"],
+        of_title("environment", json!("Letters"))
+    );
+    assert_eq!(before["language"]["value"], "eng");
+    assert_eq!(before["language"]["source"], "default");
+    // Depaper only stores these, and a secret has no value anywhere.
+    let changes = json!({ "app_title": "Bills", "llm_api_key": "s3cret", "barcode_dpi": 300 });
+    let changes = change(&anna, changes).await;
+    let saved = &changes[IN_USE];
+    assert_eq!(
+        saved["app_title"],
+        of_title("configuration", json!("Bills"))
+    );
+    for (name, variable) in [
+        ("llm_api_key", "PAPERLESS_AI_LLM_API_KEY"),
+        ("barcode_dpi", "PAPERLESS_CONSUMER_BARCODE_DPI"),
+    ] {
+        let expected = json!({
+            "variable": variable, "has_effect": false, "source": null, "value": null,
+        });
+        assert_eq!(saved[name], expected);
+    }
+    // The options can have the password of a service.
+    change(
+        &anna,
+        json!({ "user_args": r#"{"deskew": false, "author": "s3cret"}"# }),
+    )
+    .await;
+    let options = in_use().await;
+    assert_eq!(options["user_args"]["source"], "configuration");
+    assert_eq!(options["user_args"]["value"], Value::Null);
+    assert_eq!(options["deskew"]["source"], "user_args");
+    assert_eq!(options["deskew"]["value"], false);
+    assert!(!options.to_string().contains("s3cret"), "{options}");
+}
+
+#[tokio::test]
+async fn ignored_environment_values_leave_the_defaults_in_effect() {
+    let server = server_with(&[
+        ("PAPERLESS_OCR_LANGUAGE", " "),
+        ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "-1"),
+        ("PAPERLESS_OCR_USER_ARGS", "[]"),
+    ])
+    .await;
+    let anna = server.superuser("anna").await;
+    let answer = anna.get(ONE).await;
+    let found = &answer.ok()[IN_USE];
+    for (name, value) in [
+        ("language", json!("eng")),
+        ("max_image_pixels", json!(100_000_000)),
+        ("user_args", Value::Null),
+    ] {
+        assert_eq!(found[name]["source"], "default", "{name}");
+        assert_eq!(found[name]["value"], value, "{name}");
+        let variables = answer.ok()["externally_configured_variables"]
+            .as_array()
+            .unwrap();
+        assert!(variables.contains(&found[name]["variable"]));
+    }
 }
 
 #[tokio::test]
@@ -140,6 +218,7 @@ async fn a_client_can_send_the_complete_object_back() {
         object["unknown"] = json!(true);
         let mut expected = saved.clone();
         expected["pages"] = json!(3);
+        expected[IN_USE]["pages"]["value"] = json!(3);
         assert_eq!(anna.send(method, ONE, object).await.ok(), &expected);
         change(&anna, json!({ "pages": 2 })).await;
     }
@@ -154,8 +233,14 @@ async fn a_client_can_send_the_complete_object_back() {
     assert_eq!(anna.delete(ONE).await.status, 204);
     let list = anna.get(LIST).await;
     let left = list.ok()[0].as_object().unwrap().iter();
-    let left: Vec<_> = left.filter(|(_, value)| !value.is_null()).collect();
-    assert_eq!(left.len(), 2, "{left:?}");
+    let mut names: Vec<_> = left
+        .filter(|(_, value)| !value.is_null())
+        .map(|(name, _)| name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["externally_configured_variables", "id", IN_USE]);
+    assert_eq!(list.ok()[0][IN_USE]["app_title"]["source"], "default");
+    assert_eq!(list.ok()[0][IN_USE]["pages"]["value"], Value::Null);
 }
 
 #[tokio::test]

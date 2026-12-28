@@ -6,6 +6,7 @@ import { Frame } from '../frame/frame.tsx';
 import { notify } from '../notices/store.ts';
 import { Loading } from '../parts/loading.tsx';
 import type { App } from '../start/app.tsx';
+import { isConfigurationSection } from './configuration.ts';
 import { findDocument, findSerialNumber, findView, type Gone, leadToView } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
 import { MissingPage } from './missing-page.tsx';
@@ -63,6 +64,11 @@ const ready: Record<string, RouteObject> = {
   logs: {
     lazy: async () => ({ Component: (await import('../logs/logs-page.tsx')).LogsPage }),
     shouldRevalidate: withoutFilters,
+  },
+  config: {
+    lazy: async () => ({
+      Component: (await import('../configuration/configuration-page.tsx')).ConfigurationPage,
+    }),
   },
   tasks: {
     lazy: async () => ({ Component: (await import('../tasks/tasks-page.tsx')).TasksPage }),
@@ -132,6 +138,11 @@ export function createRouter({ queries, myself: first, failure, language }: App)
     // One route for all parts, so that the form with its entries stays when another part opens.
     if (page.path === 'settings')
       return [{ ...pageRoute(page), path: 'settings/:section?', loader: settingsLoader(page) }];
+    if (page.path === 'config') {
+      const toFirst: Loader = ({ params: { section } }) =>
+        section === undefined || isConfigurationSection(section) ? null : replace(`/${page.path}/general`);
+      return [{ ...pageRoute(page), path: 'config/:section?', loader: guarded(page, toFirst) }];
+    }
     if (page.path === 'documents') return [{ ...pageRoute(page), loader: guarded(page, leadToView) }];
     if (!page.parts) return [pageRoute(page)];
     const firstPart: Loader = ({ request }) => {

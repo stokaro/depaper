@@ -272,6 +272,13 @@
             "nullable": true,
             "type": "number"
           },
+          "settings_in_use": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingInUse"
+            },
+            "description": "Only Depaper has this. For each setting above, which value counts now and where it comes from",
+            "type": "object"
+          },
           "unpaper_clean": {
             "enum": [
               "clean",
@@ -333,6 +340,7 @@
           "remote_ocr_mode",
           "rotate_pages",
           "rotate_pages_threshold",
+          "settings_in_use",
           "unpaper_clean",
           "user_args"
         ],
@@ -7380,6 +7388,64 @@
         ],
         "type": "object"
       },
+      "SettingInUse": {
+        "description": "What the next document or the next page gets",
+        "properties": {
+          "has_effect": {
+            "description": "False if Depaper only stores the setting, for a function that comes later. The two\nfields below are null then",
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "`configuration` for a value that is saved here, `environment`, `default`, or `user_args`\nfor an option in `user_args`, which wins over the setting"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "Null if there is no value, and for `user_args` and `app_logo`. The options can have the\npassword of a service"
+          },
+          "variable": {
+            "description": "The environment variable that counts if nothing is saved",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variable",
+          "has_effect",
+          "source",
+          "value"
+        ],
+        "type": "object"
+      },
       "ShareLink": {
         "properties": {
           "created": {
@@ -7504,6 +7570,15 @@
           "can_be_deleted"
         ],
         "type": "object"
+      },
+      "Source": {
+        "enum": [
+          "configuration",
+          "environment",
+          "default",
+          "user_args"
+        ],
+        "type": "string"
       },
       "StartTaskRequest": {
         "properties": {

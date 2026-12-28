@@ -1507,6 +1507,10 @@ export interface components {
             remote_ocr_mode: "always" | "workflow_only" | null;
             rotate_pages: boolean | null;
             rotate_pages_threshold: number | null;
+            /** @description Only Depaper has this. For each setting above, which value counts now and where it comes from */
+            settings_in_use: {
+                [key: string]: components["schemas"]["SettingInUse"];
+            };
             /** @enum {string|null} */
             unpaper_clean: "clean" | "clean-final" | "none" | null;
             /** @description A text with a JSON object */
@@ -3856,6 +3860,26 @@ export interface components {
             selected_storage_paths: components["schemas"]["DocumentCount"][];
             selected_tags: components["schemas"]["DocumentCount"][];
         };
+        /** @description What the next document or the next page gets */
+        SettingInUse: {
+            /**
+             * @description False if Depaper only stores the setting, for a function that comes later. The two
+             *     fields below are null then
+             */
+            has_effect: boolean;
+            /**
+             * @description `configuration` for a value that is saved here, `environment`, `default`, or `user_args`
+             *     for an option in `user_args`, which wins over the setting
+             */
+            source: components["schemas"]["Source"] | (null);
+            /**
+             * @description Null if there is no value, and for `user_args` and `app_logo`. The options can have the
+             *     password of a service
+             */
+            value: (boolean | number | string) | (null);
+            /** @description The environment variable that counts if nothing is saved */
+            variable: string;
+        };
         ShareLink: {
             /** Format: date-time */
             created: string;
@@ -3905,6 +3929,8 @@ export interface components {
              */
             state: string;
         };
+        /** @enum {string} */
+        Source: "configuration" | "environment" | "default" | "user_args";
         StartTaskRequest: {
             task_type: string;
         };

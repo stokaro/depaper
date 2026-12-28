@@ -9,6 +9,7 @@ import { answerAccounts } from './accounts.ts';
 import { type Archive, createArchive } from './archive.ts';
 import { createBulkChanges } from './bulk.ts';
 import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
+import { createConfiguration } from './configuration.ts';
 import { answerFields } from './fields.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
@@ -151,6 +152,7 @@ function createOne(archive: Archive): Api {
   const notes = createNotes(archive);
   const bulk = createBulkChanges(archive, imports, trash);
   const tasks = createTasks(archive);
+  const configuration = createConfiguration();
   const listen: Listen = (cookies, send) => {
     const { id: reader } = rightsWith(cookies);
     const stops = [
@@ -183,9 +185,10 @@ function createOne(archive: Archive): Api {
         stored.set(id, settings);
         return json({ success: true });
       }
-      const settings = { ...stored.get(id), ...serverSettings };
+      const settings = { ...stored.get(id), ...serverSettings, ...configuration.appearance(id) };
       return json({ user: { ...user, id }, settings, permissions });
     }
+    if (resource === 'config') return configuration.answer(userOf(request), request);
     if (resource === 'tasks') {
       const { searchParams: query } = url;
       const isReading = query.get('task_type') === 'reprocess_document';

@@ -55,6 +55,7 @@ const others: Record<string, string | undefined> = {
   'asn/:number': undefined,
   'view/:id': 'view/1',
   'settings/:section?': 'settings/general',
+  'config/:section?': 'config/general',
   'documentproperties/:section': undefined,
   '404': '404',
   parts: 'parts',
@@ -81,6 +82,9 @@ export const addresses = [
   'settings/documents',
   'settings/permissions',
   'settings/notifications',
+  'config/ocr',
+  'config/barcodes',
+  'config/ai',
 ];
 
 /**
@@ -89,7 +93,8 @@ export const addresses = [
  */
 export const differentAddresses = addresses.filter(
   (address) =>
-    !planned.slice(1).some(({ path }) => path === address) && !/^view\/|^settings\/general$/.test(address),
+    !planned.slice(1).some(({ path }) => path === address) &&
+    !/^view\/|^(settings|config)\/general$/.test(address),
 );
 
 /** Up to 30 documents. Each has another title, because two links with one name have to lead to the same place. */
@@ -956,6 +961,32 @@ const documentViews: View[] = [
 
 const color = (page: Page) => page.getByRole('textbox', { name: 'Color of buttons and links', exact: true });
 
+const configurationViews: View[] = [
+  {
+    name: 'the configuration with wrong JSON',
+    prepare: async (page) => {
+      await page.goto('config/ocr');
+      const options = page.getByRole('textbox', { name: 'Options as JSON' });
+      await options.fill('{bad');
+      await expect(options).toHaveAttribute('aria-invalid', 'true');
+    },
+  },
+  {
+    name: 'the configuration after a refused save',
+    prepare: async (page) => {
+      await page.route('**/api/config/1/', (route) =>
+        route.request().method() === 'PATCH'
+          ? route.fulfill({ status: 400, json: { language: ['There is no such language.'] } })
+          : route.fallback(),
+      );
+      await page.goto('config/ocr');
+      await page.getByRole('textbox', { name: 'Languages' }).fill('xyz');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+    },
+  },
+];
+
 const settingsViews: View[] = [
   {
     name: 'the settings with a color that is none',
@@ -1321,6 +1352,7 @@ export const views: View[] = [
   ...bulkViews,
   ...savedViews,
   ...settingsViews,
+  ...configurationViews,
   ...parts,
   {
     name: 'the results of the archive search',
