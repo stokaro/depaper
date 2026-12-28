@@ -583,6 +583,7 @@ async fn the_description_is_open_and_complete() {
             "/api/tasks/status_counts/",
             "/api/tasks/summary/",
             "/api/tasks/{id}/",
+            "/api/tasks/{id}/original/",
             "/api/token/",
             "/api/trash/",
             "/api/trash/restore/",
