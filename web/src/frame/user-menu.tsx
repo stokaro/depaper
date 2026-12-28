@@ -9,10 +9,12 @@ import {
   KeyboardIcon,
   LanguageIcon,
   PersonIcon,
+  ServerIcon,
   SettingsIcon,
   SignOutIcon,
 } from '../parts/start-icons.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
+import { loadStatusDialog, mayWatch } from '../system/access.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './user-menu.module.css';
 
@@ -23,7 +25,7 @@ export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
   const { text } = useLanguage();
   const { failure } = useApp();
   const myself = useMyself();
-  const [dialog, setDialog] = useState<'account' | 'language'>();
+  const [dialog, setDialog] = useState<'account' | 'language' | 'server'>();
   const { username, first_name } = myself.user;
   const name = first_name || username;
   const close = () => setDialog(undefined);
@@ -54,6 +56,12 @@ export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
             {text('title-settings')}
           </Action>
         )}
+        {/* It is on the settings page too, but not everybody who watches the server has that page. */}
+        {mayWatch(myself) && (
+          <Action icon={<ServerIcon />} onAction={() => setDialog('server')}>
+            {text('server-state')}
+          </Action>
+        )}
         <Action icon={<LanguageIcon />} onAction={() => setDialog('language')}>
           {text('language-and-dates')}
         </Action>
@@ -71,6 +79,9 @@ export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
       </MenuOf>
       <LaterDialog load={loadProfile} isOpen={dialog === 'account'} onClose={close} />
       <LaterDialog load={loadLanguage} isOpen={dialog === 'language'} onClose={close} />
+      {mayWatch(myself) && (
+        <LaterDialog load={loadStatusDialog} isOpen={dialog === 'server'} onClose={close} />
+      )}
     </>
   );
 }

@@ -124,8 +124,8 @@ enum Progress {
     Complete,
     /// So many of the documents have to get a new entry first.
     Behind { left: usize, all: usize },
-    /// The text is for the administrator.
-    Failed(String),
+    /// The reason is only in the log. It can name the server and the user of the database.
+    Failed,
 }
 
 /// What the status page of the server says about the index.
@@ -133,7 +133,7 @@ enum Progress {
 pub struct SearchState {
     pub status: SearchStatus,
     /// What is wrong, if something is.
-    pub message: Option<String>,
+    pub message: Option<Text>,
     /// The time of the last write.
     pub last_change: Option<SystemTime>,
 }
@@ -183,17 +183,16 @@ impl SearchIndex {
         let status = match progress {
             Progress::Complete => SearchStatus::Complete,
             Progress::Unknown | Progress::Behind { .. } => SearchStatus::Behind,
-            Progress::Failed(_) => SearchStatus::Failed,
+            Progress::Failed => SearchStatus::Failed,
         };
         let message = match progress {
             Progress::Complete => None,
-            Progress::Unknown => {
-                Some("The search index is being compared with the archive.".into())
-            }
-            Progress::Behind { left, all } => Some(format!(
-                "The search index is being updated: {left} of {all} documents are left."
-            )),
-            Progress::Failed(problem) => Some(problem),
+            Progress::Unknown => Some(Text::StatusIndexCompared),
+            Progress::Behind { left, all } => Some(Text::StatusIndexBehind {
+                left: left as u64,
+                all: all as u64,
+            }),
+            Progress::Failed => Some(Text::StatusIndexFails),
         };
         SearchState {
             status,
@@ -276,7 +275,7 @@ impl SearchIndex {
                 return Ok((index, None));
             }
             self.0.wake.notify_one();
-            let is_long = matches!(progress, Progress::Behind { .. } | Progress::Failed(_));
+            let is_long = matches!(progress, Progress::Behind { .. } | Progress::Failed);
             if is_long
                 || tokio::time::timeout_at(until, steps.changed())
                     .await
@@ -293,7 +292,7 @@ fn warning(progress: &Progress) -> Text {
     match progress {
         // Not how many, because the user cannot see all documents.
         Progress::Behind { .. } => Text::IndexIncomplete,
-        Progress::Failed(_) => Text::IndexBroken,
+        Progress::Failed => Text::IndexBroken,
         Progress::Unknown | Progress::Complete => Text::IndexBehind,
     }
 }

@@ -7929,6 +7929,414 @@
         ],
         "type": "object"
       },
+      "SystemDatabase": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "migration_status": {
+            "$ref": "#/components/schemas/SystemMigrations"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "type": {
+            "description": "`postgresql`, `mysql` or `sqlite`",
+            "type": "string"
+          },
+          "url": {
+            "description": "The name of the database or the SQLite file, without its directory",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "url",
+          "status",
+          "error",
+          "migration_status"
+        ],
+        "type": "object"
+      },
+      "SystemFolder": {
+        "properties": {
+          "available": {
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "`data`, `media`, `scratch` or `consumption`",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "total": {
+            "description": "The size of its disk in bytes",
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "error",
+          "total",
+          "available"
+        ],
+        "type": "object"
+      },
+      "SystemImports": {
+        "description": "The files that wait for their import",
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "waiting": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "waiting_since": {
+            "description": "When the oldest one came",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "error",
+          "waiting",
+          "waiting_since"
+        ],
+        "type": "object"
+      },
+      "SystemInstallType": {
+        "description": "How the server was installed.",
+        "enum": [
+          "bare-metal",
+          "docker",
+          "kubernetes"
+        ],
+        "type": "string"
+      },
+      "SystemMail": {
+        "description": "The regular fetch of mails",
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "last_run": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SystemState"
+          }
+        },
+        "required": [
+          "status",
+          "last_run",
+          "error"
+        ],
+        "type": "object"
+      },
+      "SystemMigrations": {
+        "properties": {
+          "latest_migration": {
+            "type": "string"
+          },
+          "unapplied_migrations": {
+            "description": "Always empty. The server does not start before it has applied all of them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "latest_migration",
+          "unapplied_migrations"
+        ],
+        "type": "object"
+      },
+      "SystemOfDepaper": {
+        "description": "What only Depaper has",
+        "properties": {
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/SystemFolder"
+            },
+            "type": "array"
+          },
+          "imports": {
+            "$ref": "#/components/schemas/SystemImports"
+          },
+          "mail": {
+            "$ref": "#/components/schemas/SystemMail"
+          },
+          "programs": {
+            "description": "The programs that are missing",
+            "items": {
+              "$ref": "#/components/schemas/SystemProgram"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mail",
+          "imports",
+          "folders",
+          "programs"
+        ],
+        "type": "object"
+      },
+      "SystemProgram": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SystemState"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "error"
+        ],
+        "type": "object"
+      },
+      "SystemState": {
+        "description": "How a part of the server is. With `WARNING`, somebody should look at it. With `ERROR`, it\ndoes not work. With `DISABLED`, this server does not have it",
+        "enum": [
+          "OK",
+          "WARNING",
+          "ERROR",
+          "DISABLED"
+        ],
+        "type": "string"
+      },
+      "SystemStatus": {
+        "description": "The state of the server and its parts. Each state other than `OK` has a\nsentence with the reason",
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/SystemDatabase"
+          },
+          "depaper": {
+            "$ref": "#/components/schemas/SystemOfDepaper"
+          },
+          "depaper_version": {
+            "description": "The version of Depaper",
+            "type": "string"
+          },
+          "install_type": {
+            "$ref": "#/components/schemas/SystemInstallType"
+          },
+          "pngx_version": {
+            "description": "The version of paperless-ngx whose API this server follows",
+            "type": "string"
+          },
+          "server_os": {
+            "type": "string"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/SystemStorage"
+          },
+          "tasks": {
+            "$ref": "#/components/schemas/SystemTasks"
+          }
+        },
+        "required": [
+          "pngx_version",
+          "depaper_version",
+          "server_os",
+          "install_type",
+          "storage",
+          "database",
+          "tasks",
+          "depaper"
+        ],
+        "type": "object"
+      },
+      "SystemStorage": {
+        "description": "The disk with the files of the documents, in bytes. Null if it does not answer",
+        "properties": {
+          "available": {
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "available"
+        ],
+        "type": "object"
+      },
+      "SystemTaskSummary": {
+        "description": "The tasks of the last days",
+        "properties": {
+          "days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failure_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pending_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "success_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "total_count",
+          "pending_count",
+          "success_count",
+          "failure_count"
+        ],
+        "type": "object"
+      },
+      "SystemTasks": {
+        "properties": {
+          "celery_error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "celery_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SystemState"
+              }
+            ],
+            "description": "The queue of this server"
+          },
+          "celery_url": {
+            "description": "Always empty",
+            "type": "string"
+          },
+          "classifier_error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "classifier_last_trained": {
+            "description": "The last training that has succeeded. The server only learns when something is new, so\nan old time is no problem",
+            "nullable": true,
+            "type": "string"
+          },
+          "classifier_status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "index_error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "index_last_modified": {
+            "nullable": true,
+            "type": "string"
+          },
+          "index_status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "llmindex_error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llmindex_last_modified": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llmindex_status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "redis_error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "redis_status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "redis_url": {
+            "description": "Always empty. Depaper needs no message broker, its queue is in the database",
+            "type": "string"
+          },
+          "sanity_check_error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sanity_check_last_run": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sanity_check_status": {
+            "$ref": "#/components/schemas/SystemState"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SystemTaskSummary"
+          }
+        },
+        "required": [
+          "redis_url",
+          "redis_status",
+          "redis_error",
+          "celery_status",
+          "celery_url",
+          "celery_error",
+          "index_status",
+          "index_last_modified",
+          "index_error",
+          "classifier_status",
+          "classifier_last_trained",
+          "classifier_error",
+          "sanity_check_status",
+          "sanity_check_last_run",
+          "sanity_check_error",
+          "llmindex_status",
+          "llmindex_last_modified",
+          "llmindex_error",
+          "summary"
+        ],
+        "type": "object"
+      },
       "Tag": {
         "properties": {
           "children": {
@@ -19440,6 +19848,58 @@
         ],
         "tags": [
           "statistics"
+        ]
+      }
+    },
+    "/api/status/": {
+      "get": {
+        "operationId": "status_retrieve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatus"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "status"
         ]
       }
     },

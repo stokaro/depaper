@@ -832,6 +832,66 @@ query-no-date = { $field }: "{ $text }" is not a date. Write for example 2005, 2
 query-quotes-missing = { $field }: Write quotes around several words: { $field }:"{ $text }".
 query-year-missing = { $field }: "{ $text }" needs a year, because the range ends with a year alone. Write for example [{ $text } { $year } to { $end }].
 
+## The status of the system. Administrators read these texts, and programs that watch the
+## server show them. None of them names an account, a document or a file.
+
+status-database-silent = The database does not answer.
+status-database-fails = The database gives an error. The log of the server has the reason.
+status-not-known = Not known, because the database does not answer or needs too long.
+status-no-ai = This server has no AI index.
+status-no-index = This server has no search index.
+status-no-schedule = Scheduled mail fetching is off or has no accounts to check.
+status-job-off = This server does not run this job.
+status-programs-silent = The check for document programs did not finish in time.
+status-index-silent = The search index did not respond in time.
+status-index-compared = The search index is being compared with the archive.
+status-index-behind = The search index is being updated: { $left } of { $all } documents are left.
+status-index-fails = The search index does not get new changes. The log of the server has the reason.
+status-no-queue = This server does no background tasks.
+status-queue-fails = No background task starts, because the queue gets an error from the database. The log of the server has the reason.
+status-queue-lock-lost = No background task starts, because the queue has lost its connection to the database.
+status-queue-silent = The queue of the background tasks does not work anymore. Start the server again.
+status-no-training = Depaper has not learned from the documents yet.
+# $task is the number of a task in the list of tasks.
+status-training-failed = The last training has failed. Task { $task } has the reason.
+status-no-file-check = The files have not been checked yet.
+status-file-check-failed = The last check of the files has failed. The log of the server has the reason, see also task { $task }.
+status-file-check-errors =
+    { $documents ->
+        [one] The last check of the files has found errors in { $documents } document. The log of the server names them, see also task { $task }.
+       *[other] The last check of the files has found errors in { $documents } documents. The log of the server names them, see also task { $task }.
+    }
+status-file-check-warnings =
+    { $problems ->
+        [one] The last check of the files has { $problems } warning. The log of the server has it, see also task { $task }.
+       *[other] The last check of the files has { $problems } warnings. The log of the server has them, see also task { $task }.
+    }
+status-no-mail-fetch = The schedule has not fetched mails yet.
+status-mail-fetch-failed = The last fetch of mails has failed. The log of the server has the reason, see also task { $task }.
+status-no-mailbox =
+    { $accounts ->
+        [one] The only mail account has a problem. The log of the server has the reason, see also task { $task }.
+       *[other] All { $accounts } mail accounts have a problem. The log of the server has the reasons, see also task { $task }.
+    }
+status-mailboxes-fail = { $failed } of { $accounts } mail accounts have a problem. The log of the server has the reasons, see also task { $task }.
+status-imports-wait = Files wait for their import for more than an hour, and no import is running.
+status-consumption-away = The consumption folder is missing or does not answer, so no file from it is imported.
+status-folder-silent = The folder does not answer.
+status-folder-gone = The folder is missing, or the server may not use it.
+status-folder-read-only = The server cannot write into the folder.
+status-folder-keeps-files = The server cannot delete files in the folder. So each file stays there after its import.
+status-folder-full = Only { $megabytes } MB are free, and new files are refused.
+status-folder-little = Only { $megabytes } MB are free.
+# $program is a word of the program. Everything outside of the brackets is the text for a new one.
+status-program-missing =
+    { $program ->
+        [file] The program "file" is missing. No document can be imported.
+        [qpdf] The program "qpdf" is missing. Damaged PDF files and some forms cannot be imported.
+        [tesseract] The program "tesseract" is missing. Scans and pictures cannot be imported.
+        [pdfium] The library "pdfium" is missing. PDF files cannot be imported and have no thumbnails.
+       *[other] The program "{ $program }" is missing.
+    }
+
 ## Lists
 
 # Two parts of a list inside of a sentence. $list can have several parts already.

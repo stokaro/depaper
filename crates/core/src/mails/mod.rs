@@ -26,6 +26,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_mail::{MailboxError, Mailboxes, Password, Security};
 use depaper_processing::{Envelope, Stop};
 
+pub(crate) use rounds::count_mailboxes;
 pub(crate) use row::{FileEnd, MailPart, PART, StoredFile, forget_validity, part_of, settle};
 
 pub use self::action::Actions;

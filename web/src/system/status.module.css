@@ -1,0 +1,106 @@
+.groups > * + * {
+  margin-block-start: var(--space-4);
+}
+
+.groups h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parts > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+
+.icon {
+  display: inline-flex;
+}
+
+.parts p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.name {
+  flex: 1 1 10rem;
+  overflow-wrap: anywhere;
+}
+
+/* The icon and the word say the same, so the color is only a help. */
+.good {
+  color: var(--good);
+}
+
+.warning,
+.problem {
+  color: var(--alarm);
+}
+
+.space {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.track {
+  flex-basis: 100%;
+  height: 0.375rem;
+  border-radius: 2px;
+  background: var(--well);
+}
+
+.track > span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--press);
+}
+
+@media (forced-colors: active) {
+  .track > span {
+    background: CanvasText;
+  }
+}
+
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+
+.facts dt {
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}

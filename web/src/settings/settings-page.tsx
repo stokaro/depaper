@@ -17,6 +17,7 @@ import { useIsLeaving } from '../parts/here.ts';
 import { Failure, Message } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
 import { Tabs } from '../parts/tabs.tsx';
+import { StatusButton } from '../system/status-button.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { DocumentSettings } from './documents.tsx';
@@ -94,7 +95,10 @@ export function SettingsPage() {
       <div className={styles.page}>
         <PageTitle page={title} />
         <div className={styles.top}>
-          <h1>{title}</h1>
+          <div className={styles.title}>
+            <h1>{title}</h1>
+            <StatusButton />
+          </div>
           <Tabs label={text('settings-parts')}>
             {names.map((name) => (
               <Link
