@@ -8,17 +8,9 @@ The first start takes over the data of an installation with SQLite, PostgreSQL o
 
 ## Build and start
 
-```sh
-docker build --file image/Dockerfile --tag depaper .
-docker run --detach --name depaper --publish 8000:8000 \
-    --env PAPERLESS_SECRET_KEY="$(openssl rand -hex 32)" \
-    --env PAPERLESS_ADMIN_USER=admin --env PAPERLESS_ADMIN_PASSWORD="$PASSWORD" \
-    --volume depaper-data:/usr/src/paperless/data \
-    --volume depaper-media:/usr/src/paperless/media \
-    depaper
-```
+Follow [the first scan](first-steps.md#start-with-an-empty-archive) to build the image from a checkout, keep the secret key and start a local test with two fresh volumes. To work with an existing archive, follow the [migration guide](migration.md) instead.
 
-Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
+The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
 
 On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#339](https://github.com/stokaro/depaper/issues/339) is about a smaller program.
 
