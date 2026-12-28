@@ -1033,6 +1033,20 @@ test.describe('the content begins high', () => {
         await link.focus();
         await expect.poll(() => isInSight(link), address).toBe(true);
       }
+      if (address.startsWith('documents')) {
+        await page.setViewportSize({ width: 844, height: 390 });
+        const first = line.getByRole('link').first();
+        await first.focus();
+        await expect(first).toBeFocused();
+        await page.setViewportSize({ width: 320, height: 780 });
+        // Let the resize observer choose between the active section and the focused link.
+        await page.evaluate(
+          () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        );
+        await expect(first).toBeFocused();
+        await expect(first).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize({ width: 390, height: 780 });
+      }
       await staysInWidth(page);
     }
   });
