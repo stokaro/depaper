@@ -11,6 +11,8 @@ use crate::Task;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
     fields: Map<String, Value>,
+    /// The matching file can be a version in the trash of an otherwise visible document.
+    duplicate_file: Option<i64>,
     /// The part of the message that filters look at, if it is not all of it.
     searched: Option<String>,
 }
@@ -34,6 +36,7 @@ impl Outcome {
             ("message_fold", message.into()),
             ("document_id", number("document_id").into()),
             ("duplicate_of_id", number("duplicate_of").into()),
+            ("duplicate_file_id", self.duplicate_file.into()),
         ]
         .map(|(column, value)| (Alias::new(column).into(), value))
         .into()
@@ -55,6 +58,13 @@ impl Failure {
     #[must_use]
     pub fn with(self, field: &str, value: impl Into<Value>) -> Self {
         Self(self.0.with(field, value))
+    }
+
+    /// Keep the file for permission checks. Clients get the ID of the document.
+    #[must_use]
+    pub fn with_duplicate(mut self, document: i64, file: i64) -> Self {
+        self.0.duplicate_file = Some(file);
+        self.with("duplicate_of", document)
     }
 
     /// Adds a sentence about the place of a file. Filters do not look at it: a

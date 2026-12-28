@@ -1,0 +1,13 @@
+.part {
+  overflow-wrap: anywhere;
+}
+
+.part ul {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.part p {
+  margin-block: var(--space-1) 0;
+  color: var(--ink-soft);
+}

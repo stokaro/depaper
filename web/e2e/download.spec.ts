@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page, Request } from '@playwright/test';
+import { serverSettings } from '../dev/trash.ts';
 import { asUser, documentCount, expect, test } from './test.ts';
 
 /** The files of many documents as one ZIP file (#500). */
@@ -153,7 +154,10 @@ test.describe('without success', () => {
 });
 
 test('a user who may only read can download, and nothing else', async ({ page }) => {
-  await asUser(page, { permissions: ['view_document', 'view_tag', 'view_uisettings'] });
+  await asUser(page, {
+    permissions: ['view_document', 'view_tag', 'view_uisettings'],
+    ofServer: { ...serverSettings, email_enabled: false },
+  });
   await page.goto('documents?id__in=101,102');
   await expect(page.locator('[data-document]')).toHaveCount(2);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

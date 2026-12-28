@@ -24,7 +24,7 @@ export function HistorySection({ document, names }: HistorySectionProps) {
   const [count, setCount] = useState(atOnce);
   const { id, modified } = document;
   const { data, error, isFetching, refetch } = useQuery({
-    // Each entry comes with a change of the document.
+    // Each entry comes with a change of the document. Only a mail does not, so its dialog loads this again.
     queryKey: ['document-history', id, modified],
     queryFn: async ({ signal }) =>
       body(await api.GET('/api/documents/{id}/history/', { params: { path: { id } }, signal })),

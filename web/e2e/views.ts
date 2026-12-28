@@ -116,6 +116,15 @@ export async function openList(page: Page, settings: object = {}): Promise<void>
   await expect(page.locator('[data-document]')).toHaveCount(shown.documentListSize);
 }
 
+async function openFilter(page: Page, name: RegExp) {
+  const filters = page.getByRole('region', { name: 'Filters' });
+  const button = filters.getByRole('button', { name });
+  const more = filters.getByRole('button', { name: /^(More filters|Filters)/ });
+  await expect(button.or(more).first()).toBeVisible();
+  if (!(await button.isVisible())) await more.click();
+  await button.click();
+}
+
 /** Opens a page and waits for what it shows. */
 export async function openPage(page: Page, address: string): Promise<void> {
   if (address === 'documents') return openList(page);
@@ -402,14 +411,7 @@ const documentViews: View[] = [
     accepted: behindOpenChoices,
     prepare: async (page) => {
       await openList(page);
-      const tags = page.getByRole('button', { name: /^Tags/ });
-      const more = page
-        .getByRole('region', { name: 'Filters' })
-        .getByRole('button', { name: /^(More filters|Filters)/ });
-      await expect(tags.or(more)).toBeVisible();
-      // A phone shows the menu only on request.
-      if (await more.isVisible()) await more.click();
-      await tags.click();
+      await openFilter(page, /^Tags/);
       await expect(page.getByRole('option').first()).toBeVisible();
     },
   },
@@ -421,7 +423,7 @@ const documentViews: View[] = [
       const both =
         'query=created:"previous quarter"&created__date__gte=2026-02-01&created__date__lte=2026-01-01';
       await page.goto(`documents?${encodeURI(both)}`);
-      await page.getByRole('button', { name: /^Dates/ }).click();
+      await openFilter(page, /^Dates/);
       await expect(page.getByText('The period and the days below count together.')).toBeVisible();
       await expect(page.getByText(/The server counts the days in the time zone/)).toBeVisible();
     },
@@ -430,7 +432,7 @@ const documentViews: View[] = [
     name: 'the open menu for the owner',
     prepare: async (page) => {
       await page.goto(`documents?owner__id__in=2,3&id__in=${await differentTitles(page)}`);
-      await page.getByRole('button', { name: /^Owner/ }).click();
+      await openFilter(page, /^Owner/);
       await expect(page.getByRole('radio', { name: /^Owner: / })).toBeChecked();
     },
   },
@@ -650,6 +652,21 @@ const documentViews: View[] = [
       await dialog.getByRole('button', { name: 'Save', exact: true }).click();
       await dialog.getByRole('button', { name: 'Save the entries first' }).click();
       await expect(dialog.getByText(/^The page cannot save all of them/)).toBeVisible();
+    },
+  },
+  {
+    name: 'an e-mail with a wrong address',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('documents/101/details');
+      await page.getByRole('button', { name: 'Actions', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Send by e-mail …' }).click();
+      const dialog = page.getByRole('dialog', { name: /by e-mail$/ });
+      await dialog.getByRole('textbox', { name: 'To', exact: true }).fill('bad');
+      await dialog.getByRole('textbox', { name: 'Subject' }).fill('The contract');
+      await dialog.getByRole('textbox', { name: 'Message' }).fill('Hello');
+      await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(dialog.getByText('is not a mail address')).toBeVisible();
     },
   },
   {
@@ -1673,6 +1690,9 @@ export const dialogs: Record<string, DialogView> = {
   },
   'zip-question': fromActions(2, 'Download', (page) =>
     expect(page.getByText('The files come as one ZIP file')).toBeVisible(),
+  ),
+  'mail-question': fromActions(2, 'Send by e-mail', (page) =>
+    expect(page.getByText('Not every document has an archive version')).toBeVisible(),
   ),
   'turn-question': fromActions(1, 'Turn', async (page) => {
     await page.getByRole('button', { name: 'Turn right' }).press('Enter');
