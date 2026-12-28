@@ -117,12 +117,12 @@ pub(super) async fn check(
 // legitimately contain fewer files than the current membership.
 #[derive(Default)]
 struct Positions {
-    slots: BTreeMap<String, BTreeSet<i64>>,
+    slots: BTreeMap<String, BTreeSet<i32>>,
     versions: BTreeMap<String, BTreeSet<i64>>,
 }
 
 impl Positions {
-    fn add(&mut self, checksum: String, position: i64, version: i64) {
+    fn add(&mut self, checksum: String, position: i32, version: i64) {
         self.slots
             .entry(checksum.clone())
             .or_default()
@@ -151,7 +151,7 @@ async fn members(connection: &mut Connection, snapshot: &Snapshot) -> Result<Pos
                 .or(member("file_id").eq(file("id"))),
         )
         .take();
-    let rows: Vec<(i64, i64, String, Option<String>)> = connection.fetch_all(&query).await?;
+    let rows: Vec<(i32, i64, String, Option<String>)> = connection.fetch_all(&query).await?;
     let mut known = Positions::default();
     for (position, version, original, archive) in rows {
         known.add(original, position, version);
@@ -240,8 +240,8 @@ fn matches_members(path: &Path, known: &Positions) -> Option<BTreeSet<i64>> {
 /// Assign each ZIP entry to a different position. If the first choice
 /// was needed by another file, move it along a path to a free position.
 /// Use an explicit queue so a large archive cannot exhaust the stack.
-fn distinct(candidates: &[&BTreeSet<i64>]) -> bool {
-    let mut taken: BTreeMap<i64, usize> = BTreeMap::new();
+fn distinct(candidates: &[&BTreeSet<i32>]) -> bool {
+    let mut taken: BTreeMap<i32, usize> = BTreeMap::new();
     for start in 0..candidates.len() {
         let mut queue = VecDeque::from([start]);
         let mut reached = BTreeMap::new();
