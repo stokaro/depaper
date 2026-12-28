@@ -26,6 +26,7 @@ mod profile;
 mod raster;
 pub mod rich_text;
 mod sheet;
+pub mod signed;
 mod text;
 
 use pdf_writer::{Date, Rect};

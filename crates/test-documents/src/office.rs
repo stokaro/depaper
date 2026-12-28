@@ -2,9 +2,7 @@
 //! usual letter, table and talk, and one word for each construct, so that a
 //! test sees what is lost.
 
-use std::path::Path;
-
-use arcforge_sdk::{CreateOptions, Job, create};
+use arcforge_sdk::{EntryOptions, Job, ZipMethod, ZipOptions, ZipWriter};
 
 /// The parts of a file: a name and a content for each.
 pub type Parts = Vec<(String, Vec<u8>)>;
@@ -19,55 +17,54 @@ pub struct OfficeDocument {
     pub hidden: Vec<&'static str>,
 }
 
-/// Packs the parts. The bytes differ from run to run, because the file has the
-/// time of its creation.
+/// Packs the parts in the given order, with no creation time from the host.
+/// OpenDocument puts the media type first, uncompressed.
 ///
 /// # Panics
 ///
-/// The folder for temporary files cannot be used, or two parts have one name.
+/// ArcForge cannot write the parts, for example if two have the same name.
 #[must_use]
 pub fn pack(parts: &Parts) -> Vec<u8> {
-    let directory = tempfile::tempdir().expect("a temporary folder");
-    let folder = directory.path().join("content");
-    for (name, content) in parts {
-        let file = folder.join(name);
-        std::fs::create_dir_all(file.parent().unwrap_or(Path::new(""))).expect("a folder");
-        assert!(!file.exists(), "two parts have the name {name}");
-        std::fs::write(file, content).expect("a part");
-    }
-    let inputs = std::fs::read_dir(&folder).expect("the parts");
-    let inputs: Vec<_> = inputs.map(|entry| entry.expect("a part").path()).collect();
-    let file = directory.path().join("file.zip");
-    let options = CreateOptions::default().with_level(9);
-    create(&inputs, &file, &options, &Job::new()).expect("a ZIP file");
-    std::fs::read(file).expect("the ZIP file")
+    package(parts, false)
 }
 
-/// The same with the list of the types at the end. Some programs write a file in
-/// this way. It is a good one, but `file` does not know it.
+fn package(parts: &Parts, folders_first: bool) -> Vec<u8> {
+    let mut writer = ZipWriter::stream(Vec::new(), &ZipOptions::default(), &Job::new())
+        .expect("an office package");
+    let plain = EntryOptions::default().with_method(ZipMethod::Stored);
+    if folders_first {
+        let folders: std::collections::BTreeSet<_> = parts
+            .iter()
+            .filter_map(|(name, _)| name.split_once('/').map(|(folder, _)| folder))
+            .collect();
+        for folder in folders {
+            writer.add_folder(folder, &plain).expect("a package folder");
+        }
+    }
+    let compressed = EntryOptions::default().with_level(9);
+    for (name, content) in parts {
+        let options = if name == "mimetype" {
+            &plain
+        } else {
+            &compressed
+        };
+        writer
+            .add(name, content.as_slice(), options)
+            .expect("an office part");
+    }
+    writer.finish().expect("a ZIP file").0
+}
+
+/// A less usual order with explicit folders first and the list of types last.
 ///
 /// # Panics
 ///
 /// As for [`pack`].
 #[must_use]
 pub fn pack_with_types_last(parts: &Parts) -> Vec<u8> {
-    const LIST: &str = "[Content_Types].xml";
-    // ArcForge sorts the parts by their names. This one has the same length, so
-    // nothing moves when the right one takes its place.
-    const LAST: &str = "~Content_Types].xml";
     let mut parts = parts.clone();
-    for (name, _) in parts.iter_mut().filter(|(name, _)| name == LIST) {
-        LAST.clone_into(name);
-    }
-    let mut file = pack(&parts);
-    let find = |file: &[u8]| {
-        let mut places = file.windows(LAST.len());
-        places.position(|part| part == LAST.as_bytes())
-    };
-    while let Some(at) = find(&file) {
-        file[at..at + LIST.len()].copy_from_slice(LIST.as_bytes());
-    }
-    file
+    parts.sort_by_key(|(name, _)| name == "[Content_Types].xml");
+    package(&parts, true)
 }
 
 /// A file of the kind that Office wrote before 2007, with one stream. A new file

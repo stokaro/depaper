@@ -6,21 +6,55 @@ Synthetic documents for the tests of Depaper: digital PDFs, scans, pictures, thr
 cargo run -p depaper-test-documents -- <folder>
 ```
 
-This writes all documents into the folder, and `facts.json` with the expected facts: the kind and the size of each page, and each word with its place. A page with the wrong text of an earlier recognition also has the list `wrong_words`. Tests in Rust call `depaper_test_documents::create(<name>)` and get the same facts as values. `src/lib.rs` has the list, with one sentence about each document.
+This writes the ordinary PDFs and pictures into the folder, with their expected facts in `facts.json`. The list gives the kind and the size of each page, and each word with its place. A page with the wrong text of an earlier recognition also has the list `wrong_words`. Tests in Rust call `depaper_test_documents::create(<name>)` and get the same facts as values. `src/lib.rs` has the list, with one sentence about each document.
 
 ## Rules
 
-- The same version of the crate makes the same bytes on every system. A test compares them with `tests/checksums.txt`. After an intended change, the test prints the new list.
+- The ordinary set has the same bytes on every system. A test compares them with `tests/checksums.txt`. After an intended change, the test prints the new list.
 - Random dots and grains come from a generator with a fixed start value.
 - Places are in points from the top left corner of the upright page. A box of a word reaches from the top of the capitals to the bottom of the descenders.
 - A new document needs a reason: a case that no other document covers.
 - Large files are made when they are needed and are not committed.
 
-`office` has three office files, made part by part in code: `letter.docx`, `table.xlsx` and `talk.pptx`. `open` has three of OpenDocument, made in the same way: `table.ods`, `talk.odp` and `plan.odg`. Their bytes differ from run to run, because a ZIP file has the time of its creation. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
+## Office files
+
+The usual command also writes `office.json` with the names, dates, page counts and expected text of the eight office files. To create only these examples, give this command a new directory.
+
+```sh
+cargo run --locked -p depaper-test-documents -- office target/office-samples
+```
+
+Look for the words under `shown` on the pages. The words under `hidden` come from comments, notes and other parts of the text. All eight files have the date December 23, 2013. Expect two pages in each file except `plan.odg`, which has three. None has a barcode.
+
+`office` has three office files, made part by part in code: `letter.docx`, `table.xlsx` and `talk.pptx`. `open` has three of OpenDocument, made in the same way: `table.ods`, `talk.odp` and `plan.odg`. ArcForge writes the parts in the given order with a fixed date. The first part in each OpenDocument file is the uncompressed media type. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
 
 `old_sheet` makes `table.xls`, a table in the format of Excel 97 to 2003, record by record after the open specification of Microsoft ([MS-XLS] and [MS-ODRAW]). It has a chart, a picture, a text box, comments, a hidden sheet, and headers and footers. The functions for the single parts are public, so a test can build a table with a part that is damaged or that no reader knows.
 
 `rich_text` makes `letter.rtf` with the words of `letter.docx`, written with the constructs of Word after the open specification of Rich Text. It also has a text box, a box with a cross and a list for a choice. `files/rich-text/textedit.rtf` is the file of another program: TextEdit of macOS 27.3 saved `textedit.html`.
+
+## Signed and locked PDFs
+
+This example needs OpenSSL and qpdf. Give it a new directory. It writes one page in each PDF and describes the original pages in `facts.json`.
+
+```sh
+cargo run --locked -p depaper-test-documents --example protected_pdfs -- target/protected
+pdfsig -nocert target/protected/signed.pdf
+qpdf --requires-password target/protected/locked.pdf
+qpdf --password=garden-sample --check target/protected/locked.pdf
+```
+
+- `signed.pdf` says where the key to a shed is. The signature covers the whole document. Check the signature with Poppler before and after import. The self-signed certificate is for this test alone. The key stays in a temporary directory that the generator removes. The key, signing time and signature change on each run.
+- `locked.pdf` contains the sample inspection report dated March 14, 2025. The public test password is `garden-sample`. The encrypted bytes change on each run. The two qpdf checks should exit with status 0. Upload the locked file without giving the password.
+
+### Observed imports
+
+On December 28, 2026, we sent these ten files one at a time to empty archives through version 10 of the API. Depaper and paperless-ngx v3.6.3 both imported all ten files. Every original download matched the upload byte for byte. The reference ran with Apache Tika 3.3.1.0, Gotenberg 8.38 and `PAPERLESS_OCR_OUTPUT_TYPE=pdf`.
+
+The office dates and page counts agreed. Depaper found every listed word in the text. The reference omitted `Muster` from the XLS and ODS tables and both `☒` and `Choiceword` from the RTF letter. All the other listed words appeared.
+
+Both servers kept the locked PDF with no text or page count. Both reported one page for the signed PDF. Depaper extracted the sentence and the reference returned empty text. Both used the day of import for both PDFs.
+
+## Other generators
 
 `contract` makes a contract with numbered paragraphs, and with usual text between them. It has the same words as a Word file and as Rich Text in the way of Word, LibreOffice and WordPad. A program that counts the entries of a list wrongly shows other numbers in one of them.
 

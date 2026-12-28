@@ -539,7 +539,7 @@ async fn a_signed_pdf_stays_the_only_file_and_its_signature_stays_valid() {
     let mut importer = importer().await;
     importer.settings.processing.archive_files = ArchiveFiles::Always;
     let working = importer.start().await;
-    let keys = tempfile::tempdir().unwrap();
+    let checks = tempfile::tempdir().unwrap();
     let paragraph = "BT /F 12 Tf 60 700 Td (The members of the rowing club agree to the new \
                      rules for the boathouse.) Tj ET";
     let photo = sample("photo-profile.jpg");
@@ -560,8 +560,8 @@ async fn a_signed_pdf_stays_the_only_file_and_its_signature_stays_valid() {
             "",
         ),
     ] {
-        let pdf = signed::signed_pdf(keys.path(), content, picture);
-        assert!(signed::is_valid(keys.path(), &pdf), "{name}");
+        let pdf = depaper_test_documents::signed::signed_pdf(content, picture);
+        assert!(signed::is_valid(checks.path(), &pdf), "{name}");
         let document = import_document(&importer, &working, name, &pdf).await;
         assert!(document.content.starts_with(text), "{}", document.content);
         assert_eq!(document.content.is_empty(), text.is_empty(), "{name}");
@@ -569,7 +569,7 @@ async fn a_signed_pdf_stays_the_only_file_and_its_signature_stays_valid() {
         assert_eq!(document.page_count, Some(1), "{name}");
         let original = stored(&importer, "originals", document.id, "pdf").unwrap();
         assert!(original == pdf, "{name}");
-        assert!(signed::is_valid(keys.path(), &original), "{name}");
+        assert!(signed::is_valid(checks.path(), &original), "{name}");
         let log = log_of(name);
         assert!(log.contains("WARN") && log.contains("is signed"), "{log}");
     }
