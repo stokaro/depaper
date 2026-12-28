@@ -131,6 +131,11 @@ impl<'a> Fields<'a> {
                         collect(problems, list);
                     }
                 }
+                Texts::Rows(_, rows) => {
+                    for problems in rows.into_values() {
+                        collect(problems, list);
+                    }
+                }
                 Texts::Fixed(_) => list.push(Text::NoObject),
             }
         }
@@ -160,6 +165,7 @@ impl<'a> Fields<'a> {
             name,
             is_required: false,
             can_be_null: false,
+            list_errors: ListErrors::ByIndex,
             about: "",
         }
     }
@@ -211,7 +217,14 @@ pub struct Field<'f, 'a> {
     name: &'static str,
     is_required: bool,
     can_be_null: bool,
+    list_errors: ListErrors,
     about: &'static str,
+}
+
+#[derive(Clone, Copy)]
+enum ListErrors {
+    ByIndex,
+    InOrder,
 }
 
 type Read<T> = Result<T, Texts>;
@@ -679,6 +692,12 @@ impl Field<'_, '_> {
         })
     }
 
+    /// A list of objects whose input errors are a list in the same order.
+    pub fn rows<T>(mut self, read: impl Fn(&mut Fields<'_>) -> T) -> Option<Vec<T>> {
+        self.list_errors = ListErrors::InOrder;
+        self.objects(read)
+    }
+
     /// A list of objects with fields of their own.
     pub fn objects<T>(self, read: impl Fn(&mut Fields<'_>) -> T) -> Option<Vec<T>> {
         let is_form = self.is_in_form();
@@ -693,6 +712,7 @@ impl Field<'_, '_> {
 
     fn list<T>(self, kind: Kind, read: impl Fn(&Value) -> Read<T>) -> Option<Vec<T>> {
         let has_objects = matches!(kind, Kind::Object(_));
+        let errors = self.list_errors;
         self.read(Kind::List(Box::new(kind)), |value| {
             let Value::Array(items) = value else {
                 return match has_objects {
@@ -706,7 +726,7 @@ impl Field<'_, '_> {
                 match read(item) {
                     Ok(result) => results.push(result),
                     Err(problem) => {
-                        problems.insert(index.to_string(), problem);
+                        problems.insert(index, problem);
                         // More of them only make the answer longer.
                         if problems.len() == MOST_PROBLEMS {
                             break;
@@ -714,10 +734,18 @@ impl Field<'_, '_> {
                     }
                 }
             }
-            match problems.is_empty() {
-                true => Ok(results),
-                false => Err(Texts::Of(problems)),
+            if problems.is_empty() {
+                return Ok(results);
             }
+            Err(match errors {
+                ListErrors::ByIndex => {
+                    let named = problems
+                        .into_iter()
+                        .map(|(i, problem)| (i.to_string(), problem));
+                    Texts::Of(named.collect())
+                }
+                ListErrors::InOrder => Texts::Rows(results.len() + problems.len(), problems),
+            })
         })
     }
 
@@ -727,6 +755,7 @@ impl Field<'_, '_> {
             name,
             is_required,
             can_be_null,
+            list_errors: _,
             about,
         } = self;
         let (is_list, is_text, is_any) = (

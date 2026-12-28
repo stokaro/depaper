@@ -24,6 +24,8 @@ pub(crate) enum Texts {
     One(Text),
     List(Vec<Text>),
     Of(BTreeMap<String, Texts>),
+    /// Only the failed inputs have messages. The others keep their places.
+    Rows(usize, BTreeMap<usize, Texts>),
     /// The same in every language.
     Fixed(Value),
 }
@@ -73,6 +75,13 @@ impl Texts {
                 let parts = parts.iter();
                 let parts = parts.map(|(name, texts)| (name.clone(), texts.json(language)));
                 Value::Object(parts.collect::<Map<_, _>>())
+            }
+            Self::Rows(count, errors) => {
+                let mut rows = vec![Value::Object(Map::new()); *count];
+                for (index, error) in errors {
+                    rows[*index] = error.json(language);
+                }
+                Value::Array(rows)
             }
             Self::Fixed(value) => value.clone(),
         }

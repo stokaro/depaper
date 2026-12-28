@@ -308,7 +308,7 @@ impl Input for DocumentRequest {
         // Clients send back the tags that they know, so a tag that the user
         // cannot see goes away only by its ID in here.
         let remove_tags = fields.field("remove_tags").or_null(|field| field.ids());
-        let custom_fields = fields.field("custom_fields").objects(|fields| {
+        let custom_fields = fields.field("custom_fields").rows(|fields| {
             let field = fields.field("field").required().id();
             let value = fields.field("value").required().any();
             (field.unwrap_or_default(), value.unwrap_or_default())

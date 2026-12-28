@@ -3270,6 +3270,72 @@
       }
     ]
   },
+  "documents-change/positions of incomplete custom fields": {
+    "checksum": "de0dc017a75441ca",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                {},
+                {
+                  "value": [
+                    "<text>"
+                  ]
+                },
+                {}
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                {
+                  "field": "{custom_field.pages}",
+                  "value": 3
+                },
+                {
+                  "field": "{custom_field.website}",
+                  "value": "https://example.org/contract"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": []
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents-change/refused values change nothing": {
     "checksum": "ddad796453e1c95c",
     "results": [

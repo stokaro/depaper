@@ -92,6 +92,17 @@
     - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: null}}
     - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.pages}"}]}}
     - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: [{field: "{custom_field.pages}", value: 1}, {field: "{custom_field.pages}", value: x}]}}
+- case: positions of incomplete custom fields
+  version: [9, 10]
+  steps:
+    - request: PATCH /api/documents/{document.manual}/
+      json:
+        custom_fields:
+          - {field: "{custom_field.pages}", value: 3}
+          - {field: "{custom_field.due}"}
+          - {field: "{custom_field.website}", value: "https://example.org/contract"}
+    - {request: "GET /api/documents/{document.manual}/", only: [custom_fields]}
+    - {request: "PATCH /api/documents/{document.manual}/", json: {custom_fields: []}, only: [custom_fields]}
 - case: forms of an amount
   version: 10
   steps:

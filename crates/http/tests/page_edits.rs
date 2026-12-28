@@ -312,6 +312,11 @@ async fn a_wrong_request_says_what_is_wrong() {
         (AS_VERSIONS, without(&versions, "documents"), "documents"),
         (
             AS_VERSIONS,
+            json!({ "documents": [4711], "root_document_id": 4711 }),
+            "documents",
+        ),
+        (
+            AS_VERSIONS,
             without(&versions, "root_document_id"),
             "root_document_id",
         ),
@@ -414,6 +419,12 @@ async fn a_shared_right_to_change_is_enough_only_to_join() {
 
     // Of their own documents, the global rights decide.
     let hidden = document(&server, "hidden", Some(admin.id)).await;
+    for id in [hidden, 4711] {
+        let selection = json!({ "documents": [id], "root_document_id": id });
+        ben.send("POST", AS_VERSIONS, selection)
+            .await
+            .wrong(&["documents"]);
+    }
     for (missing, refused) in [
         ("add_document", [EDIT, REMOVE_PASSWORD, MERGE].as_slice()),
         ("delete_document", &[AS_VERSIONS]),

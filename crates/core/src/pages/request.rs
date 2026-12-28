@@ -132,6 +132,19 @@ impl Imports {
         } = merge;
         let label = checked_label(label.as_deref())?;
         let whole = |problem| Err(Problems::one(Problems::WHOLE, problem).into());
+        // A missing or hidden file is a problem with the selection, even
+        // when there are too few files for a merge. A valid pair or larger
+        // selection gets this check in versions::check below.
+        if documents.len() == 1 {
+            let mut connection = self.archive().database().connection().await?;
+            source::choose(
+                &mut connection,
+                actor,
+                documents,
+                super::SourceMode::ExplicitSelection,
+            )
+            .await?;
+        }
         if documents.len() < 2 {
             return whole(Text::TwoDocumentsNeeded);
         }
