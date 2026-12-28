@@ -21,13 +21,15 @@ pub(crate) enum Event {
     ConsumptionStarted = 1,
     DocumentAdded = 2,
     DocumentUpdated = 3,
+    ByHand = 5,
 }
 
 /// The events and the actions that Depaper has.
-pub(crate) const EVENTS: [i32; 3] = [
+pub(crate) const EVENTS: [i32; 4] = [
     Event::ConsumptionStarted as i32,
     Event::DocumentAdded as i32,
     Event::DocumentUpdated as i32,
+    Event::ByHand as i32,
 ];
 pub(crate) const ACTIONS: [i32; 3] = [1, 2, 6];
 
@@ -38,6 +40,8 @@ pub(crate) struct Workflows {
     workflows: Vec<Workflow>,
     tags: Tree,
     fields: BTreeMap<i64, Definition>,
+    /// Whether they run for every document, whatever their triggers say.
+    ignores_filters: bool,
 }
 
 /// What the workflows of an event have done.
@@ -98,12 +102,42 @@ impl Workflows {
     /// Reads them in a transaction of its own, so that nobody changes one at this moment.
     pub async fn read(archive: &Archive, event: Event) -> Result<Self, Error> {
         let mut transaction = archive.database().begin().await?;
-        let workflows = Self::read_all(&mut transaction, event).await?;
+        let workflows = Self::read_these(&mut transaction, event, None).await?;
         transaction.commit().await?;
         Ok(workflows)
     }
 
-    async fn read_all(connection: &mut Connection, event: Event) -> Result<Self, Error> {
+    /// Only this one, if somebody can start it by hand. Without the filters, its triggers do
+    /// not count.
+    pub async fn read_one(
+        archive: &Archive,
+        workflow: i64,
+        uses_filters: bool,
+    ) -> Result<Self, Error> {
+        let mut transaction = archive.database().begin().await?;
+        let these = Self::read_these(&mut transaction, Event::ByHand, Some(workflow)).await?;
+        transaction.commit().await?;
+        Ok(Self {
+            ignores_filters: !uses_filters,
+            ..these
+        })
+    }
+
+    /// A workflow may have changed while its expressions and templates ran.
+    /// Hold its row until the document change commits.
+    pub(super) async fn still_enabled(&self, connection: &mut Connection) -> Result<bool, Error> {
+        let Some(workflow) = self.workflows.first() else {
+            return Ok(false);
+        };
+        let latest = Self::read_these(connection, Event::ByHand, Some(workflow.id)).await?;
+        Ok(self.workflows == latest.workflows)
+    }
+
+    async fn read_these(
+        connection: &mut Connection,
+        event: Event,
+        only: Option<i64>,
+    ) -> Result<Self, Error> {
         let of_event = Query::select()
             .column(Alias::new("workflow_id"))
             .from(Alias::new(Kind::WorkflowTrigger.place().table))
@@ -115,7 +149,8 @@ impl Workflows {
             .columns(["id", "name", "position", "is_enabled"].map(Alias::new))
             .from(Alias::new(Kind::Workflow.place().table))
             .and_where(Expr::col(Alias::new("is_enabled")).eq(true))
-            .and_where(id.in_subquery(of_event))
+            .and_where(id.clone().in_subquery(of_event))
+            .and_where_option(only.map(|only| id.eq(only)))
             .order_by(Alias::new("position"), Order::Asc)
             .order_by(Alias::new("id"), Order::Asc)
             .lock(LockType::Share)
@@ -133,6 +168,7 @@ impl Workflows {
                 .retain(|trigger| trigger.kind == event as i32);
             workflow.actions = actions.remove(&workflow.id).unwrap_or_default();
         }
+        workflows.retain(|workflow| !workflow.triggers.is_empty());
         let actions = || workflows.iter().flat_map(|workflow| &workflow.actions);
         let fields: BTreeSet<_> = actions()
             .flat_map(|action| action.references.all("assign_custom_fields"))
@@ -148,6 +184,7 @@ impl Workflows {
             fields: read_fields(connection, &fields).await?,
             tags,
             workflows,
+            ignores_filters: false,
         })
     }
 
@@ -157,11 +194,8 @@ impl Workflows {
 
     /// The rules for texts of all triggers, with the IDs of the triggers.
     pub fn rules(&self) -> (Vec<i64>, Rules) {
-        filters::rules(
-            self.workflows
-                .iter()
-                .flat_map(|workflow| &workflow.triggers),
-        )
+        let workflows = self.workflows.iter().filter(|_| !self.ignores_filters);
+        filters::rules(workflows.flat_map(|workflow| &workflow.triggers))
     }
 
     /// What the rules for the text say, from the answers to [`Self::rules`].
@@ -224,8 +258,9 @@ impl Workflows {
     ) -> Result<Outcome, Error> {
         let mut outcome = Outcome::default();
         for workflow in &self.workflows {
-            let (mut is_for, mut can_be_for) = (false, false);
-            for trigger in &workflow.triggers {
+            let (mut is_for, mut can_be_for) = (self.ignores_filters, false);
+            let triggers = workflow.triggers.iter().filter(|_| !self.ignores_filters);
+            for trigger in triggers {
                 let is_unknown = fitting.unknown.contains(&trigger.id);
                 let fits_text = is_unknown
                     || trigger.rule().is_none()

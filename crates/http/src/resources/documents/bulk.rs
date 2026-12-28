@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::selection::TargetRequest;
-use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, grants};
+use crate::api::{Body, Call, Endpoint, Failure, FieldKind, Fields, Input, Permission, grants};
 use crate::texts::Text;
 
 /// The name for problems with the whole request, also with the parameters.
@@ -59,6 +59,8 @@ struct Parameters {
     grants: Option<GrantsInput>,
     has_empty_grants: bool,
     merges: bool,
+    workflow: Option<i64>,
+    filter_documents: Option<Value>,
 }
 
 impl Parameters {
@@ -77,6 +79,10 @@ impl Parameters {
         let of_merge = "For `set_permissions`. With `true`, the new permissions come to the old \
                         ones, and `owner` is only for documents without an owner. With `false`, \
                         the new ones take the place of the old ones.";
+        let of_workflow = "For `run_workflow`. The workflow must be turned on and have a trigger of \
+                           type 5.";
+        let of_filters = "For `run_workflow`. With `false`, the workflow runs for all of the \
+                          documents, and not only for the ones that fit such a trigger.";
         let mut has_empty_grants = false;
         let mut reference = |name| {
             let field = fields.field(name).about(of_reference);
@@ -106,11 +112,33 @@ impl Parameters {
                 .about(of_owner)
                 .or_null(|field| field.id()),
             merges: fields.field("merge").about(of_merge).boolean() == Some(true),
+            workflow: fields.field("workflow").about(of_workflow).id(),
+            filter_documents: fields
+                .field("filter_documents")
+                .about(of_filters)
+                .argument(FieldKind::Boolean),
             has_empty_grants,
         }
     }
 
-    /// The change, or the problem that something is missing for it.
+    /// What happens to the documents, or the problem that something is missing for it.
+    fn action(self, method: &'static str, operation: Method) -> Result<BulkAction, Text> {
+        if let Method::RunWorkflow = operation {
+            let name = "workflow";
+            return Ok(BulkAction::RunWorkflow {
+                workflow: self
+                    .workflow
+                    .ok_or(Text::ParameterMissing { method, name })?,
+                uses_filters: match self.filter_documents {
+                    Some(value) => value.as_bool().ok_or(Text::NoBoolean)?,
+                    None => true,
+                },
+            });
+        }
+        let input = self.input(method, operation)?;
+        Ok(BulkAction::Change(Box::new(input)))
+    }
+
     fn input(self, method: &'static str, operation: Method) -> Result<BulkInput, Text> {
         fn needed<T>(
             method: &'static str,
@@ -162,7 +190,7 @@ impl Parameters {
                     input.way = SharingWay::Add;
                 }
             }
-            Method::RunWorkflow => return Err(Text::WorkflowsNotYet),
+            Method::RunWorkflow => unreachable!("it is no change, see `action`"),
         }
         Ok(input)
     }
@@ -239,10 +267,13 @@ async fn start(call: Call, body: Body<BulkRequest>) -> Result<Json<StartedJson>,
     request.target.check()?;
     // The body has a method, see `BulkRequest::read`.
     let (method, operation) = request.method.unwrap_or(Method::ALL[0]);
-    let input = request.parameters.input(method, operation).map_err(wrong)?;
+    let action = request
+        .parameters
+        .action(method, operation)
+        .map_err(wrong)?;
     let edit = BulkEdit {
         method,
-        action: BulkAction::Change(Box::new(input)),
+        action,
         trigger: request.trigger,
     };
     run(&call, request.target, &edit).await

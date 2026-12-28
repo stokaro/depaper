@@ -268,7 +268,7 @@
   reason: A client that shows the address of a share link needs the public address of the server, and only the server knows it. It is null without PAPERLESS_URL.
 - case: ui_settings/*
   field: body.settings.workflow_parts
-  depaper: {triggers: [1, 2, 3], actions: [1, 2, 6]}
+  depaper: {triggers: [1, 2, 3, 5], actions: [1, 2, 6]}
   issue: 168
   reason: The workflow editor needs to distinguish the triggers and actions this server runs from the ones it only stores.
 - case: ui_settings/*

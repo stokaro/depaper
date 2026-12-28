@@ -2,9 +2,9 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper runs workflows for new documents and after changes.** These parts are planned:
+**Depaper runs workflows on import, after changes and on request.** These parts are planned:
 
-- to run them on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206))
+- to run them on a schedule ([#206](https://github.com/stokaro/depaper/issues/206))
 - to send [mail](https://github.com/stokaro/depaper/issues/131) and [webhooks](https://github.com/stokaro/depaper/issues/551), and to remove passwords, read a text with a service and use suggestions of a language model ([#207](https://github.com/stokaro/depaper/issues/207))
 
 At startup the server logs how many workflows have a trigger or action it cannot run yet. The **Workflows** page names the missing parts. You can edit and save them.
@@ -25,13 +25,31 @@ To try a variation, copy the workflow and give it a new name. Canceling leaves t
 | 1, consumption started | A file begins its import, from any source. Its text is not read yet. | built |
 | 2, document added | The import knows everything about the new document: its text, its date, the labels of the [matching rules](matching.md) and the inbox tags. | built |
 | 3, document updated | Somebody has changed a document, see [below](#after-a-change). | built |
-| 4, scheduled, and 5, manual | | planned |
+| 4, scheduled | | planned |
+| 5, manual | A user [runs the workflow](#run-a-workflow-by-hand) for selected documents. | built |
 
 - **Nobody sees a new document before its workflows have run.** What they do is a part of the step that creates the document. If a workflow makes it private, it was never public.
 - Workflows run in the order of `order`, and with the same number, the oldest one runs first. Each one sees what the ones before it have changed.
 - One trigger is enough, and all its filters must fit. A trigger without filters is for every document.
 - A new version of a document starts neither of the two events. A document that somebody has made by splitting or joining others starts both, with the source "consumption folder" (1), as in paperless-ngx.
 - **A change by a workflow starts no other workflow.** So two workflows cannot start each other for ever.
+
+### Run a workflow by hand
+
+1. On the **Workflows** page, make sure the workflow is on and has a **By hand** trigger.
+2. Select documents in the list or open a single document. Under **Actions**, choose **Run a workflow** and select the workflow.
+3. Review **Ignore the filters**. The box is clear in the list and checked when you open one document. With the box checked, the workflow can change every selected document, even move it to the trash.
+4. Choose **Run workflow**. The server checks your rights again for each document. You need permission to view workflows and to change and share each document. An administrator can also run the workflow for documents that belong to other people.
+
+The server reads the current workflow for each document. If an administrator changes the actions while documents are waiting, those documents can get the new actions. If the administrator turns the workflow off, the remaining documents stay as they are.
+
+The API request is a `POST` to `/api/documents/bulk_edit/`. This request applies workflow 7 only where a manual trigger matches.
+
+```json
+{"documents":[12,15],"method":"run_workflow","parameters":{"workflow":7,"filter_documents":true}}
+```
+
+By default, the filters apply. Set `filter_documents` to `false` to ignore them. The response gives the `task_id` of a background task of type `bulk_update`. The selection stays fixed. Deleting the workflow stops the run. A failure on one document does not undo earlier changes. The worker continues with the other documents and reports the failure at the end.
 
 ### After a change
 

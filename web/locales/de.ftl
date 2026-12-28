@@ -645,6 +645,26 @@ send-by-mail = Per E-Mail senden …
 turn = Seiten drehen …
 join = Zusammenfügen …
 read-again = Neu einlesen …
+run-workflow = Arbeitsablauf ausführen …
+run-not-owner = Gehört ein Dokument jemandem, kann nur der Eigentümer dafür einen Arbeitsablauf starten.
+run-question =
+    { $count ->
+        [one] Arbeitsablauf für { $count } Dokument ausführen?
+       *[other] Arbeitsablauf für { $count } Dokumente ausführen?
+    }
+run-choice = Arbeitsablauf
+run-ignore = Filter ignorieren
+run-ignore-help = Den Arbeitsablauf auch für Dokumente ausführen, die nicht zu den Filtern passen.
+run-latest = Der Server prüft für jedes Dokument den aktuellen Arbeitsablauf. Änderungen am Arbeitsablauf können sich auf noch wartende Dokumente auswirken.
+run-trash = Dieser Arbeitsablauf verschiebt passende Dokumente in den Papierkorb.
+run-trash-all = Dieser Arbeitsablauf verschiebt alle ausgewählten Dokumente in den Papierkorb.
+run-changed = Der Arbeitsablauf hat sich geändert. Schließen Sie diesen Dialog und prüfen Sie den Ablauf vor einem neuen Versuch.
+run-confirm = Ausführen
+run-waiting = Der Server führt den Arbeitsablauf aus.
+run-done = Der Auftrag für den Arbeitsablauf ist abgeschlossen.
+run-failed = Der Arbeitsablauf konnte nicht abgeschlossen werden. Prüfen Sie vor einem neuen Versuch, welche Dokumente sich geändert haben.
+run-unanswered = Der Server hat nicht geantwortet. Prüfen Sie vor einem neuen Versuch, ob der Arbeitsablauf gelaufen ist.
+run-unknown = Der Server hat den Auftrag erhalten. Prüfen Sie später das Ergebnis bei den Dokumenten.
 delete-selected = Löschen …
 
 ## Documents in an e-mail

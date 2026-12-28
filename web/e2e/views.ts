@@ -1567,9 +1567,11 @@ const fromActions = (
   documents: number,
   entry: string,
   isReady: (page: Page) => Promise<void>,
+  prepare?: (page: Page) => Promise<void>,
 ): DialogView => ({
   opener: async (page) => {
     await ownArchive(page);
+    await prepare?.(page);
     await page.goto(plainDocuments);
     for (const id of [101, 102].slice(0, documents))
       await page.locator(`[data-document="${id}"]`).click({ position: { x: 3, y: 12 } });
@@ -1961,6 +1963,15 @@ export const dialogs: Record<string, DialogView> = {
   },
   'read-question': fromActions(2, 'Read again', (page) =>
     expect(page.getByText('Nobody can stop this after it has begun')).toBeVisible(),
+  ),
+  'run-question': fromActions(
+    2,
+    'Run a workflow',
+    (page) => expect(page.getByLabel('Ignore the filters')).toBeVisible(),
+    async (page) => {
+      const data = { enabled: true, triggers: [{ type: 5 }] };
+      expect((await page.request.patch('api/workflows/3/', { data })).ok()).toBe(true);
+    },
   ),
   'delete-question': fromActions(2, 'Delete', (page) =>
     expect(page.getByText('They go to the trash with all their versions')).toBeVisible(),

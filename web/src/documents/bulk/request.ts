@@ -207,7 +207,12 @@ async function startJoin({
 }
 
 /** What the user can do with the selected documents. */
-export type Work = Change | PageChange | { kind: 'delete' } | { kind: 'read' };
+export type Work =
+  | Change
+  | PageChange
+  | { kind: 'delete' }
+  | { kind: 'read' }
+  | { kind: 'workflow'; workflow: number; usesFilters: boolean };
 
 /**
  * The work has a task, or nothing has begun because the user has seen another selection or other tags.
@@ -224,6 +229,12 @@ async function start(documents: number[], work: Exclude<Work, { kind: 'join' }>)
   }
   if (work.kind === 'delete') return body(await api.POST('/api/documents/delete/', { body: all })).task_id;
   if (work.kind === 'read') return body(await api.POST('/api/documents/reprocess/', { body: all })).task_id;
+  if (work.kind === 'workflow') {
+    const parameters = { workflow: work.workflow, filter_documents: work.usesFilters };
+    return body(
+      await api.POST('/api/documents/bulk_edit/', { body: { ...all, method: 'run_workflow', parameters } }),
+    ).task_id;
+  }
   return body(await api.POST('/api/documents/bulk_edit/', { body: { ...all, ...bodyOf(work) } })).task_id;
 }
 
@@ -248,7 +259,7 @@ export async function startWork(
 ): Promise<Started> {
   if (work.kind === 'join') return { taskId: await startJoin(work) };
   const { isAll } = target.chosen;
-  const hasCounts = !['turn', 'delete', 'read', 'access'].includes(work.kind);
+  const hasCounts = !['turn', 'delete', 'read', 'access', 'workflow'].includes(work.kind);
   const askAgain = async (again: Again): Promise<Again> =>
     hasCounts ? { ...again, counts: await countsOf(target, answerLimit()) } : again;
   const isSame = isAll && target.ids && (await stateNow(target)) === target.state;

@@ -224,12 +224,16 @@ pub(crate) async fn is_held(
     connection: &mut Connection,
     id: i64,
     process: &str,
+    hold: bool,
 ) -> Result<bool, Error> {
-    let found = Query::select()
+    let mut found = Query::select()
         .column(Alias::new("id"))
         .from(Alias::new(TABLE))
         .cond_where(is_running(id, Some(process)))
         .take();
+    if hold {
+        found.lock(LockType::Update);
+    }
     let found: Option<(i64,)> = connection.fetch_optional(&found).await?;
     Ok(found.is_some())
 }

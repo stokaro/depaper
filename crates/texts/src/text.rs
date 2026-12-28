@@ -348,7 +348,7 @@ texts! {
     "parameter-missing" => ParameterMissing { method: &'static str, name: &'static str },
     "permissions-or-owner" => PermissionsOrOwner,
     "fields-to-add-wrong" => FieldsToAddWrong,
-    "workflows-not-yet" => WorkflowsNotYet,
+    "workflow-not-by-hand" => WorkflowNotByHand,
     "too-many-rows" => TooManyRows { count: usize, most: usize },
     "too-many-new-files" => TooManyNewFiles { count: usize, most: usize },
     "too-long-for-all" => TooLongForAll { size: usize, most: usize },

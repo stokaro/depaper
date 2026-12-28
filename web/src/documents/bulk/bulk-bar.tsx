@@ -36,6 +36,7 @@ import {
   type Plan,
 } from './change.ts';
 import { saveFiles } from './download.ts';
+import { useManualWorkflows } from './manual.ts';
 import { mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
 import { selectionQuery, titlesOf, wholeListQuery } from './request.ts';
@@ -47,6 +48,7 @@ const loadFieldDialog = async () => (await import('../../custom-fields/field-dia
 const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
 const loadMailDialog = async () => (await import('../mail-dialog.tsx')).MailDialog;
+const loadRunWorkflow = async () => (await import('./run-workflow.tsx')).RunWorkflow;
 const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;
 const loadDownloadDialog = async () => (await import('./download-dialog.tsx')).DownloadDialog;
 const loadBundleDialog = async () => (await import('../../shares/bundle-dialog.tsx')).BundleDialog;
@@ -94,10 +96,11 @@ const actionTexts = {
   turn: 'turn',
   join: 'join',
   read: 'read-again',
+  workflow: 'run-workflow',
   delete: 'delete-selected',
 } as const;
 
-/** The actions of the last menu. "Run a workflow" and "read zones" follow with #433. */
+/** The actions of the last menu. Zone recognition follows in #739. */
 type PageAction = keyof typeof actionTexts;
 
 /** What stands above the page. Without a question, a dialog for a wish appears only if something goes wrong. */
@@ -183,6 +186,7 @@ export function BulkBar({
     return hasForeign ? text('delete-not-owner') : undefined;
   };
   const canChange = may(myself, 'change_document');
+  const workflows = useManualWorkflows();
   const refusals: Record<PageAction, string | undefined> = {
     // Whoever can see a document can have its files.
     download: oldDay,
@@ -193,9 +197,11 @@ export function BulkBar({
     turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
     join: refusal ?? whyNoJoin(),
     read: refusal,
+    workflow: refusal ?? (hasForeign ? text('run-not-owner') : undefined),
     delete: refusal ?? whyNoDeletion(),
   };
   const isOffered = (id: PageAction) => {
+    if (id === 'workflow') return workflows.length > 0;
     if (id === 'mail') return canMail(myself);
     if (id === 'share') return may(myself, 'add_sharelinkbundle');
     return canChange || id === 'download';
@@ -647,6 +653,22 @@ export function BulkBar({
           error={sending.error}
           change={other}
           onSend={(join) => sending.send(join, { ...target, count: join.order.length })}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'workflow' && (
+        <LaterDialog
+          load={loadRunWorkflow}
+          choices={workflows}
+          count={target?.count ?? count}
+          isOpen
+          isBusy={isBusy}
+          error={sending.error}
+          change={other}
+          onRun={(workflow, usesFilters) =>
+            target && sending.send({ kind: 'workflow', workflow, usesFilters }, target)
+          }
           onClose={close}
           onFocusLost={focusOpener}
         />

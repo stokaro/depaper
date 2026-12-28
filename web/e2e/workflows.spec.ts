@@ -225,7 +225,7 @@ test.describe('the editor', () => {
     await field(dialog(page), 'Name').fill('My workflow');
     await button(dialog(page), 'Add a trigger').click();
     await choose(entry(page, '1. Import started'), 'Import started', 'By hand');
-    await expect(entry(page, '1. By hand').getByText('nothing starts it yet')).toBeVisible();
+    await expect(entry(page, '1. By hand').getByText('nothing starts it yet')).toHaveCount(0);
     await button(dialog(page), 'Add an action').click();
     await pick(entry(page, '1. Assign'), 'Tags', 'House');
     await button(dialog(page), 'Create').click();
