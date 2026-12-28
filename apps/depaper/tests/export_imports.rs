@@ -275,6 +275,22 @@ async fn bad_records_and_missing_files_leave_the_archive_empty() {
 }
 
 on_every_old_system! {
+    async fn scheduled_workflows_stay_off_after_an_export_restore(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        // Workflow 1 only runs on import. Workflow 2 has a schedule and a manual trigger.
+        backup.old.test.run_sql("UPDATE depaper_workflows SET is_enabled = TRUE").await;
+        backup.run_well(&[]);
+        let new = Empty::new(system).await;
+        let (code, log) = new.import(backup.target.path(), &[]);
+        assert_eq!(code, Some(0), "{log}");
+        let active = "depaper_workflows WHERE is_enabled = TRUE";
+        assert_eq!(new.0.rows("id", active).await, ["1"]);
+        let paused = "depaper_workflows WHERE schedule_needs_review = TRUE";
+        assert_eq!(new.0.rows("id", paused).await, ["2"]);
+        assert_eq!(backup.old.rows("id", paused).await.len(), 0);
+    }
+
     async fn a_restore_verifies_public_zips_before_committing(old: Installation) {
         let system = old.places.database.system();
         let backup = Backup::new(old).await;
@@ -377,6 +393,11 @@ on_every_old_system! {
             assert_eq!(new.0.rows("id", own).await.len(), 10);
             let no = if system == System::Postgres { "false" } else { "0" };
             let sql = format!("UPDATE depaper_document_files SET has_own_thumbnail = {no}");
+            new.0.test.run_sql(&sql).await;
+            // Even a previously disabled rule needs a review if it is ever enabled.
+            let paused = "depaper_workflows WHERE schedule_needs_review = TRUE";
+            assert_eq!(new.0.rows("id", paused).await, ["2"]);
+            let sql = format!("UPDATE depaper_workflows SET schedule_needs_review = {no}");
             new.0.test.run_sql(&sql).await;
             let (before, after) = (content(&backup.old).await, content(&new.0).await);
             let missing: Vec<_> = before.difference(&after).collect();

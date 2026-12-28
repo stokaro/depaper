@@ -2,9 +2,8 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper runs workflows on import, after changes and on request.** These parts are planned:
+**Depaper runs workflows on import, after changes, on a schedule and on request.** Planned work includes the following actions.
 
-- to run them on a schedule ([#206](https://github.com/stokaro/depaper/issues/206))
 - to send [mail](https://github.com/stokaro/depaper/issues/131) and [webhooks](https://github.com/stokaro/depaper/issues/551), and to remove passwords, read a text with a service and use suggestions of a language model ([#207](https://github.com/stokaro/depaper/issues/207))
 
 At startup the server logs how many workflows have a trigger or action it cannot run yet. The **Workflows** page names the missing parts. You can edit and save them.
@@ -25,7 +24,7 @@ To try a variation, copy the workflow and give it a new name. Canceling leaves t
 | 1, consumption started | A file begins its import, from any source. Its text is not read yet. | built |
 | 2, document added | The import knows everything about the new document: its text, its date, the labels of the [matching rules](matching.md) and the inbox tags. | built |
 | 3, document updated | Somebody has changed a document, see [below](#after-a-change). | built |
-| 4, scheduled | | planned |
+| 4, scheduled | [A document is due](#run-a-workflow-on-a-schedule) and matches the filters of that trigger. | built |
 | 5, manual | A user [runs the workflow](#run-a-workflow-by-hand) for selected documents. | built |
 
 - **Nobody sees a new document before its workflows have run.** What they do is a part of the step that creates the document. If a workflow makes it private, it was never public.
@@ -33,6 +32,22 @@ To try a variation, copy the workflow and give it a new name. Canceling leaves t
 - One trigger is enough, and all its filters must fit. A trigger without filters is for every document.
 - A new version of a document starts neither of the two events. A document that somebody has made by splitting or joining others starts both, with the source "consumption folder" (1), as in paperless-ngx.
 - **A change by a workflow starts no other workflow.** So two workflows cannot start each other for ever.
+
+### Run a workflow on a schedule
+
+Choose **On a schedule** and a date. Depaper checks at five minutes past every hour. [Change the schedule](settings.md) with `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON`. The value `disable` stops these checks for the whole server.
+
+For example, to review a contract a week before it ends, select its date field and set the offset to seven days before. Documents without that date never qualify. For a date from a custom field, a reminder can be up to 365 days late. The limit starts on the day of the reminder. A reminder 366 days after the date can still run on time.
+
+A workflow runs once per document unless you choose repetition. The interval starts at its last scheduled run. Several matching triggers do not cause duplicate runs at the same check. A missed check can catch up on the next one. Documents already in the archive count too.
+
+The editor shows how many documents are due before you save a new schedule or turn one on. Only a superuser sees an archive-wide number. The count can change before the server runs the workflow. Review the filters and actions, especially changes of owner and moves to the trash.
+
+An export has no run history. Depaper leaves every restored workflow with a schedule off, including its other triggers. The list explains why. Check the count before turning the workflow back on. A direct database takeover preserves the history and the switch.
+
+For clients, `POST /api/workflows/schedule_preview/` accepts `triggers` with the proposed filters. Include `workflow` with its ID to use the previous runs. For a known trigger send its ID and just the changes, as in a workflow update. For example, `{"triggers":[{"type":4,"schedule_date_field":"created"}]}` counts documents whose creation date has arrived. The response has `due` and `all_documents`. If a filter cannot be evaluated or the request times out, `due` is null. A restored workflow reports `schedule_needs_review` until enabled or saved without a schedule.
+
+Earlier development builds did not record whether an archive came from an export. On upgrade, Depaper also pauses existing schedules without a recorded scheduled run if the installation has no completed direct takeover. This includes schedules that were created locally and could not run yet.
 
 ### Run a workflow by hand
 

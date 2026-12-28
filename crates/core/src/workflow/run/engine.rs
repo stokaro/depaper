@@ -21,14 +21,16 @@ pub(crate) enum Event {
     ConsumptionStarted = 1,
     DocumentAdded = 2,
     DocumentUpdated = 3,
+    Scheduled = 4,
     ByHand = 5,
 }
 
 /// The events and the actions that Depaper has.
-pub(crate) const EVENTS: [i32; 4] = [
+pub(crate) const EVENTS: [i32; 5] = [
     Event::ConsumptionStarted as i32,
     Event::DocumentAdded as i32,
     Event::DocumentUpdated as i32,
+    Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
 pub(crate) const ACTIONS: [i32; 3] = [1, 2, 6];
@@ -129,7 +131,13 @@ impl Workflows {
         let Some(workflow) = self.workflows.first() else {
             return Ok(false);
         };
-        let latest = Self::read_these(connection, Event::ByHand, Some(workflow.id)).await?;
+        let mut latest = Self::read_these(connection, self.event, Some(workflow.id)).await?;
+        if self.event == Event::Scheduled
+            && let Some(new) = latest.workflows.first_mut()
+        {
+            new.triggers
+                .retain(|trigger| workflow.triggers.contains(trigger));
+        }
         Ok(self.workflows == latest.workflows)
     }
 
@@ -146,7 +154,16 @@ impl Workflows {
             .take();
         let id = Expr::col(Alias::new("id"));
         let rows = Query::select()
-            .columns(["id", "name", "position", "is_enabled"].map(Alias::new))
+            .columns(
+                [
+                    "id",
+                    "name",
+                    "position",
+                    "is_enabled",
+                    "schedule_needs_review",
+                ]
+                .map(Alias::new),
+            )
             .from(Alias::new(Kind::Workflow.place().table))
             .and_where(Expr::col(Alias::new("is_enabled")).eq(true))
             .and_where(id.clone().in_subquery(of_event))
@@ -169,6 +186,31 @@ impl Workflows {
             workflow.actions = actions.remove(&workflow.id).unwrap_or_default();
         }
         workflows.retain(|workflow| !workflow.triggers.is_empty());
+        Self::with_actions(connection, event, workflows).await
+    }
+
+    pub(super) fn all(&self) -> &[Workflow] {
+        &self.workflows
+    }
+
+    /// One trigger decides both the date and the filters. An earlier trigger
+    /// must never run the actions for a document that only matches a later one.
+    pub(super) async fn scheduled(
+        archive: &Archive,
+        workflow: &Workflow,
+        trigger: &WorkflowTrigger,
+    ) -> Result<Self, Error> {
+        let mut one = workflow.clone();
+        one.triggers = vec![trigger.clone()];
+        let mut connection = archive.database().connection().await?;
+        Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await
+    }
+
+    async fn with_actions(
+        connection: &mut Connection,
+        event: Event,
+        workflows: Vec<Workflow>,
+    ) -> Result<Self, Error> {
         let actions = || workflows.iter().flat_map(|workflow| &workflow.actions);
         let fields: BTreeSet<_> = actions()
             .flat_map(|action| action.references.all("assign_custom_fields"))

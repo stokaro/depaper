@@ -477,6 +477,8 @@ const OTHER_COLUMNS: &[(&str, &[&str])] = &[
     ("depaper_workflow_action_objects", &["object_kind"]),
     ("depaper_workflow_trigger_objects", &["object_kind"]),
     ("depaper_workflow_triggers", &["position"]),
+    // The restore sets the flag from the triggers because the export has no run history.
+    ("depaper_workflows", &["schedule_needs_review"]),
 ];
 
 /// Changes one column after the other, and looks whether the export is another one then.

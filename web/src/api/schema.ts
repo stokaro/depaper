@@ -1505,6 +1505,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflows/schedule_preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["workflows_schedule_preview_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflows/{id}/": {
         parameters: {
             query?: never;
@@ -4923,6 +4939,8 @@ export interface components {
              * @description The workflows run in the order of this number.
              */
             order: number;
+            /** @description Only after restoring a schedule from an export without run history. */
+            schedule_needs_review?: boolean;
             triggers: components["schemas"]["WorkflowTrigger"][];
         };
         WorkflowAction: {
@@ -5191,6 +5209,65 @@ export interface components {
                  */
                 type?: 1 | 2 | 3 | 4 | 5;
             }[];
+        };
+        WorkflowSchedulePreview: {
+            /** @description Only a superuser can count the entire archive. */
+            all_documents: boolean;
+            /**
+             * Format: uint
+             * @description Distinct visible documents due now. Null if a filter failed or the time ran out.
+             */
+            due: number | null;
+        };
+        WorkflowSchedulePreviewRequest: {
+            /** @description For new schedules, send the complete triggers. For a saved trigger, send its ID and changes. */
+            triggers: {
+                /** @description A query as JSON in a text, as in the list of documents */
+                filter_custom_field_query?: string | null;
+                filter_filename?: string | null;
+                filter_has_all_tags?: number[];
+                filter_has_any_correspondents?: number[];
+                filter_has_any_document_types?: number[];
+                filter_has_any_storage_paths?: number[];
+                filter_has_correspondent?: number | null;
+                filter_has_document_type?: number | null;
+                filter_has_not_correspondents?: number[];
+                filter_has_not_document_types?: number[];
+                filter_has_not_storage_paths?: number[];
+                filter_has_not_tags?: number[];
+                filter_has_storage_path?: number | null;
+                filter_has_tags?: number[];
+                filter_mailrule?: number | null;
+                filter_path?: string | null;
+                id?: number | null;
+                is_insensitive?: boolean;
+                match?: string;
+                /**
+                 * @description * `0`: None
+                 *     * `1`: One of the words
+                 *     * `2`: All words
+                 *     * `3`: The exact text
+                 *     * `4`: A regular expression
+                 *     * `5`: A similar text
+                 * @enum {integer}
+                 */
+                matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5;
+                schedule_date_custom_field?: number | null;
+                /** @enum {string} */
+                schedule_date_field?: "added" | "created" | "modified" | "custom_field";
+                schedule_is_recurring?: boolean;
+                schedule_offset_days?: number;
+                schedule_recurring_interval_days?: number;
+                /** @description An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3. */
+                sources?: (1 | 2 | 3 | 4)[];
+                /**
+                 * @description A new trigger needs it.
+                 * @enum {integer}
+                 */
+                type?: 1 | 2 | 3 | 4 | 5;
+            }[];
+            /** @description Use this workflow's previous runs. Omit for a new workflow. */
+            workflow?: number;
         };
         WorkflowTrigger: {
             /** @description A query as JSON in a text */
@@ -13129,6 +13206,50 @@ export interface operations {
                     "application/json": components["schemas"]["Workflow"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflows_schedule_preview_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSchedulePreviewRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkflowSchedulePreviewRequest"];
+                "multipart/form-data": components["schemas"]["WorkflowSchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSchedulePreview"];
                 };
             };
             /** @description The request has no success */

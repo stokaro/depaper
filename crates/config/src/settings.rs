@@ -55,6 +55,8 @@ pub struct Settings {
     pub trash_delay: i64,
     /// When the server looks for documents that have been there for so long.
     pub trash_schedule: Schedule,
+    /// When the server looks for documents that are due for a workflow.
+    pub workflow_schedule: Schedule,
     pub automatic: Automatic,
     /// When the server fetches the mails of all accounts. Without a value, it is every
     /// ten minutes.
@@ -376,6 +378,7 @@ impl Settings {
             mail_schedule: values.get("PAPERLESS_EMAIL_TASK_CRON"),
             sanity_schedule: values.get_or("PAPERLESS_SANITY_TASK_CRON", "30 0 * * sun"),
             bundle_schedule: values.get_or("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON", "0 2 * * *"),
+            workflow_schedule: values.get_or("PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON", "5 * * * *"),
             search_language: values
                 .get_filled("PAPERLESS_SEARCH_LANGUAGE")
                 .or_else(|| Language::of_text_recognition(&ocr.language)),

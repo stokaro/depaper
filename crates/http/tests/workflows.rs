@@ -14,6 +14,125 @@ const PATHS: [&str; 3] = [
     "/api/workflow_actions/",
 ];
 const MASK: &str = "**********";
+const PREVIEW: &str = "/api/workflows/schedule_preview/";
+
+#[tokio::test]
+async fn count_each_document_due_once_before_saving_or_enabling_a_workflow() {
+    let server = server().await;
+    let admin = server.superuser("owner").await;
+    let viewer = server
+        .user("reader", &["view_workflow", "view_document"])
+        .await;
+    let author = server
+        .user(
+            "author",
+            &["view_workflow", "view_document", "add_workflow"],
+        )
+        .await;
+    let database = &server.test.database;
+    for i in 1..=50 {
+        let document = common::NewDocument {
+            owner: Some(if i == 1 { author.id } else { admin.id }),
+            ..common::NewDocument::titled(&format!("Letter {i}"))
+        };
+        document.insert(database).await;
+    }
+    let trigger = json!({"type":4, "schedule_date_field":"created"});
+    let draft = json!({"triggers":[trigger, trigger]});
+    let preview = admin.send("POST", PREVIEW, draft.clone()).await;
+    assert_eq!(preview.ok(), &json!({"due":50, "all_documents":true}));
+    let own = author.send("POST", PREVIEW, draft.clone()).await;
+    assert_eq!(own.ok(), &json!({"due":1, "all_documents":false}));
+    assert_eq!(
+        viewer
+            .send("POST", PREVIEW, draft.clone())
+            .await
+            .status
+            .as_u16(),
+        403
+    );
+    let mut existing = draft;
+    existing["workflow"] = json!(2);
+    assert_eq!(
+        author
+            .send("POST", PREVIEW, existing.clone())
+            .await
+            .status
+            .as_u16(),
+        403
+    );
+    assert_eq!(admin.send("POST", PREVIEW, existing).await.ok()["due"], 50);
+    server
+        .test
+        .sql("UPDATE depaper_workflow_triggers SET filter_filename = ' bill*' WHERE id = 2")
+        .await;
+    let saved = json!({"workflow":2, "triggers":[{"type":4, "id":2}]});
+    assert_eq!(
+        admin.send("POST", PREVIEW, saved.clone()).await.ok()["due"],
+        0
+    );
+    let mut matched = common::NewDocument::titled("Bill");
+    matched.file.original_name = Some(" bill.pdf".into());
+    matched.insert(database).await;
+    assert_eq!(admin.send("POST", PREVIEW, saved).await.ok()["due"], 1);
+    let changed =
+        json!({"workflow":2, "triggers":[{"type":4, "id":2, "filter_filename":"never*.txt"}]});
+    assert_eq!(admin.send("POST", PREVIEW, changed).await.ok()["due"], 0);
+    for excluded in [
+        json!({"type":4, "filter_filename":"never*.xlsx"}),
+        json!({"type":4, "schedule_offset_days":100000}),
+        json!({"type":4, "matching_algorithm":2, "match":"unfindable"}),
+    ] {
+        let request = json!({"triggers":[excluded]});
+        assert_eq!(admin.send("POST", PREVIEW, request).await.ok()["due"], 0);
+    }
+    assert_eq!(admin.get(PATHS[0]).await.names(), ["First", "Second"]);
+}
+
+#[tokio::test]
+async fn dropping_the_last_schedule_also_removes_the_warning() {
+    let server = server().await;
+    let admin = server.superuser("owner").await;
+    server
+        .test
+        .sql("UPDATE depaper_workflows SET schedule_needs_review = TRUE WHERE id = 2")
+        .await;
+    admin
+        .send("PATCH", "/api/workflow_triggers/2/", json!({"type":5}))
+        .await
+        .ok();
+    assert!(
+        admin
+            .get("/api/workflows/2/")
+            .await
+            .ok()
+            .get("schedule_needs_review")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn the_reason_for_a_pause_stays_until_the_workflow_is_enabled() {
+    let server = server().await;
+    let admin = server.superuser("owner").await;
+    server
+        .test
+        .sql("UPDATE depaper_workflows SET schedule_needs_review = TRUE WHERE id = 2")
+        .await;
+    let path = "/api/workflows/2/";
+    assert_eq!(admin.get(path).await.ok()["schedule_needs_review"], true);
+    let edit = admin
+        .send(
+            "PATCH",
+            path,
+            json!({"name":"New", "schedule_needs_review":false}),
+        )
+        .await;
+    assert_eq!(edit.ok()["schedule_needs_review"], true);
+    let enabled = admin.send("PATCH", path, json!({"enabled":true})).await;
+    assert_eq!(enabled.ok()["enabled"], true);
+    assert!(enabled.ok().get("schedule_needs_review").is_none());
+}
 
 /// Two workflows as an old installation can have them, before the server has encrypted
 /// anything.

@@ -1955,6 +1955,10 @@ export interface Messages {
   'workflow-unknown': undefined;
   'workflow-trashes-all': undefined;
   'workflow-turn-on-ask': undefined;
+  'workflow-restored-schedule': undefined;
+  'workflow-due': { count: string | number };
+  'workflow-due-visible': undefined;
+  'workflow-due-unknown': undefined;
   'workflow-turn-on-name': { name: string | number };
   'workflow-no-trigger': undefined;
   'workflow-ask': { name: string | number };

@@ -466,7 +466,7 @@ async fn run(
             let schedule = mail::schedule(settings, imports.archive()).await?;
             let follow_up = mail::follow_up(&schedule, room.clone()).await?;
             let sanity = sanity::sanity(settings, imports.archive(), imports.media());
-            let jobs = jobs::jobs(settings, imports.archive(), &trash, sanity);
+            let jobs = jobs::jobs(settings, &imports, &trash, sanity);
             let fetches_mails = schedule != Schedule::Disabled;
             let jobs = mail::with_fetches(jobs, schedule, room);
             let kinds = jobs.kinds().collect();

@@ -260,7 +260,7 @@ async fn a_full_restore_rechecks_an_empty_archive_after_preflight() {
 }
 
 /// The takeover of an installation, and the import of its export into an empty Depaper, have
-/// to give the same archive.
+/// to give the same archive apart from the review of restored schedules.
 #[tokio::test]
 async fn an_import_gives_the_same_archive_as_the_takeover() {
     let taken = Installation::old(System::Sqlite).await;
@@ -285,7 +285,11 @@ async fn an_import_gives_the_same_archive_as_the_takeover() {
         let content = content.filter(is_exported);
         content.map(|row| compact(&row)).collect::<BTreeSet<_>>()
     };
-    let taken = content(&taken).await;
+    let mut taken = content(&taken).await;
+    // The fixture has one workflow with a schedule, already off. Only an
+    // export loses the run history, so only a restore needs a review.
+    assert!(taken.remove("depaper_workflows: 2|0|Everything|-1|0"));
+    assert!(taken.insert("depaper_workflows: 2|0|Everything|-1|1".into()));
     assert!(taken.len() > 200, "{}", taken.len());
     let same = async || {
         // This import writes only records. The next start checks its public ZIPs.

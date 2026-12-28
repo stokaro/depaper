@@ -130,5 +130,6 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_USE_X_FORWARD_HOST` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_USE_X_FORWARD_PORT` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_WORKER_TIMEOUT` | [Imports](settings.md#imports) |
+| `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
 | `USERMAP_GID` | [Container](settings.md#container) |
 | `USERMAP_UID` | [Container](settings.md#container) |

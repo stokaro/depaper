@@ -171,6 +171,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/workflow_triggers/{id}/` | PUT | Yes | 200 |
 | `/api/workflows/` | GET | Yes | 200 |
 | `/api/workflows/` | POST | Yes | 201 |
+| `/api/workflows/schedule_preview/` | POST | Yes | 200 |
 | `/api/workflows/{id}/` | DELETE | Yes | 204 |
 | `/api/workflows/{id}/` | GET | Yes | 200 |
 | `/api/workflows/{id}/` | PATCH | Yes | 200 |

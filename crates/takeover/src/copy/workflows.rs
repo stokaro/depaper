@@ -40,16 +40,30 @@ type Object = (&'static str, &'static str, i64);
 
 impl Copy<'_, '_> {
     pub async fn workflows(&mut self) -> Result<(), Error> {
+        // A direct takeover also copies the run history. The export format omits it.
+        // Even a workflow with several kinds of triggers has a single switch.
+        let mut scheduled = HashSet::new();
+        if self.writer.is_restore() {
+            let sql = "SELECT DISTINCT link.workflow_id FROM documents_workflow_triggers AS link \
+                       JOIN documents_workflowtrigger AS event ON event.id = link.workflowtrigger_id \
+                       WHERE event.type = 4";
+            for (id,) in self.old.all::<(i64,)>(sql.into()).await? {
+                scheduled.insert(id);
+            }
+        }
         self.each("ORDER BY id", |known, portion, workflow: Workflow| {
             known.add("workflow", workflow.id);
-            known.enabled_workflows += usize::from(workflow.enabled);
+            let review = scheduled.contains(&workflow.id);
+            known.paused_schedules += usize::from(review && workflow.enabled);
+            known.enabled_workflows += usize::from(workflow.enabled && !review);
             portion.add(
                 "depaper_workflows",
                 row! {
                     id: workflow.id,
                     name: workflow.name,
                     position: known.in_32_bits(workflow.order, NUMBERS),
-                    is_enabled: workflow.enabled,
+                    is_enabled: workflow.enabled && !review,
+                    schedule_needs_review: review,
                 },
             );
             Ok(())

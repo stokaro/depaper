@@ -125,7 +125,7 @@ const OTHER_TABLES: &[&str] = &[
 /// `queue`, the `Moves`, the `Renewals`, the `Restore` and the `WorkflowRuns` need the
 /// server program. So `imports.rs`, `moves.rs`, `read_again.rs`, `export_imports.rs`,
 /// `workflow_updates.rs` and `workflow_by_hand.rs` in `apps/depaper/tests` check
-/// their stamps, including changes written through `StoredRuns`.
+/// their stamps, including manual and scheduled changes written through `StoredRuns`.
 const OTHER_FUNCTIONS: &[&str] = &[
     "Actor::require_all",
     "Archive::account_of_link",
@@ -330,6 +330,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Restore::has_documents",
     "Restore::store",
     "Sanity::check",
+    "ScheduledRuns::check",
+    "ScheduledRuns::preview",
     "Settlement::write",
     "Shares::visit",
     "ShownViews::read",

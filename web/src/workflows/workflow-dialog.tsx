@@ -24,6 +24,7 @@ import {
   readWorkflow,
   reasonsAt,
 } from './requests.ts';
+import { Due, hasSchedule, useScheduleCount } from './schedule-question.tsx';
 import { TriggerFields } from './trigger-fields.tsx';
 import { type ListName, type Lists, useLists } from './use-lists.ts';
 import { actionNames, triggerNames } from './words.ts';
@@ -207,6 +208,11 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
   );
   const hasNoOrder = !!values && values.order === null;
   const isIncomplete = unfinished.length > 0 || hasNoOrder;
+  const schedule =
+    !isIncomplete && values && hasSchedule(values) && (values.enabled || isNew) ? values.triggers : undefined;
+  const count = useScheduleCount(form.stored, schedule, 400);
+  const warning =
+    values?.enabled && trashesAll(workflowOf(values)) ? text('workflow-trashes-all') : undefined;
 
   // An entry with a reason opens, once for each answer. After that, the user can close it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new failure opens them
@@ -317,8 +323,17 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
       isEmpty={!values?.name.trim()}
       fields={[...Object.keys(fieldNames)]}
       isIncomplete={isIncomplete}
-      note={values?.enabled && trashesAll(workflowOf(values)) ? text('workflow-trashes-all') : undefined}
-      isNoteAlarm
+      canSave={!schedule || (count !== undefined && (!values?.enabled || count.result?.due != null))}
+      note={
+        schedule ? (
+          <>
+            <Due count={count} /> {warning}
+          </>
+        ) : (
+          warning
+        )
+      }
+      isNoteAlarm={!!warning || (count !== undefined && count.result?.due == null)}
       refusal={refusal}
       onSubmit={() => {
         setRefusal(isIncomplete ? {} : undefined);
@@ -332,6 +347,9 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
       {values && (
         <>
           {missing.length > 0 && <MissingLists names={missing} onAgain={loadAgain} />}
+          {form.stored?.schedule_needs_review && (
+            <Message kind="alarm">{text('workflow-restored-schedule')}</Message>
+          )}
           <TextInputField
             label={text('name')}
             value={values.name}

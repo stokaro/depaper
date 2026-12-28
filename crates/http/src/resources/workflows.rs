@@ -1,15 +1,21 @@
 //! Workflows with their triggers and actions.
 
+use std::time::Duration;
+
+use axum::Json;
 use depaper_core::{
-    Found, InputSecret, Order, ReferenceField, ReferenceInput, Workflow, WorkflowAction,
-    WorkflowActionInput, WorkflowEmail, WorkflowEmailInput, WorkflowInput, WorkflowTrigger,
-    WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
+    Action, Found, InputSecret, Kind, Order, ReferenceField, ReferenceInput, Right, ScheduledRuns,
+    Workflow, WorkflowAction, WorkflowActionInput, WorkflowEmail, WorkflowEmailInput,
+    WorkflowInput, WorkflowTrigger, WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource, Shown};
+use crate::api::{
+    Body, Call, EditableResource, Endpoint, Failure, Fields, Filters, Input, Permission, Resource,
+    Shown,
+};
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Workflow")]
@@ -19,6 +25,9 @@ pub(crate) struct WorkflowJson {
     /// The workflows run in the order of this number.
     order: i32,
     enabled: bool,
+    /// Only after restoring a schedule from an export without run history.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    schedule_needs_review: bool,
     triggers: Vec<Shown<WorkflowTrigger>>,
     /// In the order in which they run
     actions: Vec<Shown<WorkflowAction>>,
@@ -287,6 +296,7 @@ impl Resource for Workflow {
             name: self.name,
             order: self.position,
             enabled: self.is_enabled,
+            schedule_needs_review: self.schedule_needs_review,
             triggers: parts(self.triggers, call)?,
             actions: parts(self.actions, call)?,
         })
@@ -398,6 +408,68 @@ impl EditableResource for Workflow {
             actions,
         }
     }
+}
+
+struct Preview {
+    workflow: Option<i64>,
+    triggers: Vec<WorkflowTriggerInput>,
+}
+
+impl Input for Preview {
+    fn name() -> String {
+        "WorkflowSchedulePreview".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        let workflow = fields
+            .field("workflow")
+            .about("Use this workflow's previous runs. Omit for a new workflow.")
+            .id();
+        let triggers = fields
+            .field("triggers")
+            .required()
+            .about("For new schedules, send the complete triggers. For a saved trigger, send its ID and changes.")
+            .objects(|fields| {
+                let id = fields.field("id").or_null(|field| field.id()).flatten();
+                let mut input = trigger(fields, false);
+                input.id = id;
+                input
+            })
+            .unwrap_or_default();
+        Self { workflow, triggers }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct WorkflowSchedulePreview {
+    /// Distinct visible documents due now. Null if a filter failed or the time ran out.
+    due: Option<usize>,
+    /// Only a superuser can count the entire archive.
+    all_documents: bool,
+}
+
+pub(super) fn preview_endpoint() -> Endpoint<Call> {
+    let permission = Permission::Either(
+        Right::To(Action::Add, Kind::Workflow),
+        Right::To(Action::Change, Kind::Workflow),
+    );
+    Endpoint::new("workflows/schedule_preview/", permission).post("preview", preview)
+}
+
+async fn preview(
+    call: Call,
+    body: Body<Preview>,
+) -> Result<Json<WorkflowSchedulePreview>, Failure> {
+    let input = body.read(&call.request).await?;
+    let scheduled = ScheduledRuns::new(call.request.state.imports.clone());
+    let count = scheduled.preview(&call.actor, input.workflow, input.triggers);
+    let due = tokio::time::timeout(Duration::from_secs(60), count)
+        .await
+        .unwrap_or(Ok(None))?;
+    Ok(Json(WorkflowSchedulePreview {
+        due,
+        all_documents: call.actor.is_superuser(),
+    }))
 }
 
 impl EditableResource for WorkflowTrigger {

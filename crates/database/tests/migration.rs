@@ -36,7 +36,72 @@ fn model_with_one_more(target: &Path, system: System, sql: &str) {
     assert!(output.status.success(), "{output:?}");
 }
 
+async fn upgrade_schedules(test: &TestDatabase, direct: bool) {
+    let directory = layout("layout", test.settings.system());
+    let steps = tempfile::tempdir().unwrap();
+    for entry in fs::read_dir(&directory).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if name
+            .to_str()
+            .unwrap()
+            .split('_')
+            .next()
+            .unwrap()
+            .parse::<u64>()
+            .is_ok_and(|version| version <= 20)
+        {
+            fs::copy(entry.path(), steps.path().join(name)).unwrap();
+        }
+    }
+    let output = run_ptah(
+        None,
+        &[
+            "migrations",
+            "hash",
+            "--dir",
+            steps.path().to_str().unwrap(),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let ptah = ptah().await;
+    ptah.migrate(&test.settings, steps.path()).await.unwrap();
+    test.run_sql("
+        INSERT INTO depaper_installation (id, uuid, created_at, created_by_version) VALUES (1, 'sample', 0, 'old');
+        INSERT INTO depaper_workflows (id, name, position, is_enabled) VALUES
+            (1, 'On import', 1, TRUE), (2, 'Reminder', 2, TRUE), (3, 'With history', 3, TRUE);
+        INSERT INTO depaper_workflow_triggers (id, workflow_id, position, kind, sources, match_text,
+            match_algorithm, match_ignores_case, schedule_offset_days, schedule_is_recurring, schedule_interval_days, schedule_date_field) VALUES
+            (1, 1, 0, 2, '', '', 0, TRUE, 0, FALSE, 1, 'created'),
+            (2, 2, 0, 4, '', '', 0, TRUE, 0, FALSE, 1, 'created'),
+            (3, 3, 0, 4, '', '', 0, TRUE, 0, FALSE, 1, 'created');
+        INSERT INTO depaper_workflow_runs (id, workflow_id, trigger_kind, run_at) VALUES (1, 3, 4, 1);
+    ").await;
+    if direct {
+        test.run_sql("UPDATE depaper_installation SET takeover = 'finished'")
+            .await;
+    }
+    ptah.migrate(&test.settings, &directory).await.unwrap();
+    let database = Database::connect(&test.settings).await.unwrap();
+    let query = Query::select()
+        .columns(["is_enabled", "schedule_needs_review"].map(Alias::new))
+        .from(Alias::new("depaper_workflows"))
+        .order_by(Alias::new("id"), Order::Asc)
+        .take();
+    let mut connection = database.connection().await.unwrap();
+    let flags: Vec<(bool, bool)> = connection.fetch_all(&query).await.unwrap();
+    assert_eq!(flags, [(true, false), (direct, !direct), (true, false)]);
+}
+
 on_every_system! {
+    async fn review_previously_restored_schedules_on_upgrade(test: TestDatabase) {
+        upgrade_schedules(&test, false).await;
+    }
+
+    async fn an_upgrade_keeps_the_schedule_after_a_direct_takeover(test: TestDatabase) {
+        upgrade_schedules(&test, true).await;
+    }
+
     async fn an_upgrade_leaves_old_snapshots_unverified_until_startup(test: TestDatabase) {
         let directory = layout("layout", test.settings.system());
         // Use the application's role for both migrations and reads. The
