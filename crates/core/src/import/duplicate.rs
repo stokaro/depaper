@@ -44,7 +44,7 @@ impl Match {
             .expr(column(DOCUMENTS, "id"))
             .from(Alias::new(DOCUMENTS))
             .and_where(column(DOCUMENTS, "id").eq(self.id))
-            .cond_where(reader.condition(Access::See, Kind::Document))
+            .cond_where(reader.condition(Access::Share, Kind::Document))
             .take();
         Ok(match connection.fetch_optional::<(i64,)>(&known).await? {
             Some(_) => ImportStep::DocumentAlreadyExistsInTrash,

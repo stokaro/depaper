@@ -503,9 +503,23 @@ on_every_system! {
         for (text, target) in [("two", document), ("one", document), ("other", document),
                                ("three", document), ("one", other)] {
             let task = working.upload(&system, "a.txt", text.as_bytes(), version_of(target, None));
-            let record = importer.end_of(&task.await.unwrap()).await;
+            let task = task.await.unwrap();
+            let record = importer.end_of(&task).await;
             assert_eq!(record.status, "failure", "{text}: {record:?}");
             assert_ne!(record.result["duplicate_of"], Value::Null, "{text}: {record:?}");
+            if text == "three" {
+                use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+                assert_eq!(record.result["duplicate_of"], document);
+                assert_eq!(record.result["duplicate_in_trash"], true);
+                let matched = Query::select()
+                    .column(Alias::new("duplicate_file_id"))
+                    .from(Alias::new("depaper_tasks"))
+                    .and_where(Expr::col(Alias::new("task_id")).eq(task))
+                    .take();
+                let mut connection = test.database.connection().await.unwrap();
+                let (file,): (Option<i64>,) = connection.fetch_one(&matched).await.unwrap();
+                assert_eq!(file, Some(third));
+            }
         }
         assert_eq!(media(&importer), files);
         assert_eq!(numbers(&importer, document).await, [4, 3, 2, 1, 0]);
@@ -543,6 +557,34 @@ on_every_system! {
         }
         assert_eq!(numbers(&importer, documents[0]).await, [1, 0]);
         assert_eq!(numbers(&importer, documents[1]).await, [0]);
+        working.stop().await;
+    }
+
+    async fn a_shared_document_does_not_reveal_the_trash_in_live_messages(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.deletes_duplicates = true;
+        let test = &importer.test;
+        let ada = reader(test, "ada", &USER).await;
+        let mut ben = reader(test, "ben", &USER).await;
+        let actor = test.actor(ada.user).await;
+        let working = importer.start().await;
+        let document = add(&importer, &working, &actor, "first", owned_by(&actor)).await;
+        let version = add(&importer, &working, &actor, "second", version_of(document, None)).await;
+        let opened = test.archive.open::<Document>(&test.system, document).await.unwrap();
+        let share = common::grants(common::holders(&[ben.user], &[]), Default::default());
+        let share = SharingInput { owner: None, grants: Some(common::input(&share)) };
+        opened.change(&Default::default(), &share, Default::default()).await.unwrap();
+        test.archive.move_version_to_trash(&test.system, document, version).await.unwrap();
+        ben.heard(test).await;
+        let actor = test.actor(ben.user).await;
+        let task = working.upload(&actor, "b.txt", b"second", owned_by(&actor)).await.unwrap();
+        assert_eq!(importer.end_of(&task).await.status, "failure");
+        let heard = ben.heard(test).await;
+        let last = heard.iter().rev().find_map(|message| match message {
+            LiveMessage::Import(import) if import.task_id == task => Some(import.step),
+            _ => None,
+        });
+        assert_eq!(last, Some(depaper_core::ImportStep::DocumentAlreadyExists));
         working.stop().await;
     }
 

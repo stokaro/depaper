@@ -130,6 +130,9 @@ export function createNotes(archive: Archive) {
   };
 
   return {
+    /** Notes in the history that a mail with this document has left. */
+    noteMail: (document: Document, reader: Reader, addresses: string) =>
+      record(document, reader, { 'Email Sent': ['None', addresses] }),
     /** The answer to these parts of a document, or nothing for another address. */
     answer: async (
       document: Document,
