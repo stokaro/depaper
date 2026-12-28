@@ -108,12 +108,12 @@ on_every_system! {
             pack(test, &files, bundle).await;
             assert!(matches!(visit(test, bundle).await, Visited::Packed(_)));
         }
-        assert_eq!(test.archive.stopped_share_links().await.unwrap(), (0, 2));
+        assert_eq!(test.archive.stopped_share_links().await.unwrap(), (0, 0));
 
         test.sql("DELETE FROM depaper_object_user_grants").await;
         assert!(matches!(visit(test, &own).await, Visited::Packed(_)));
         assert!(matches!(visit(test, &all).await, Visited::Packed(_)));
-        assert_eq!(test.archive.stopped_share_links().await.unwrap(), (0, 2));
+        assert_eq!(test.archive.stopped_share_links().await.unwrap(), (0, 0));
         let shown = list(test, &test.system, vec![], vec![]).await;
         let states: Vec<_> = shown.iter().map(state).collect();
         assert_eq!(states, [LinkState::Works, LinkState::Works]);
@@ -123,7 +123,7 @@ on_every_system! {
         // Even a removed account leaves a ready file behind.
         test.sql(&format!("UPDATE {BUNDLES} SET owner_id = NULL")).await;
         assert!(matches!(visit(test, &own).await, Visited::Packed(_)));
-        assert_eq!(test.archive.stopped_share_links().await.unwrap(), (0, 2));
+        assert_eq!(test.archive.stopped_share_links().await.unwrap(), (0, 0));
     }
 
     async fn a_list_finds_bundles(test: TestDatabase) {

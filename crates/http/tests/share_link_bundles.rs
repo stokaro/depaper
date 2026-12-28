@@ -258,9 +258,11 @@ async fn several_documents_have_one_address() {
     let task = &task.results()[0];
     assert_eq!(
         (&task["status"], &task["owner"]),
-        (&json!("success"), &json!(anna.id))
+        (&json!("success"), &Value::Null)
     );
     assert_eq!(task["input_data"], json!({}));
+    let owned = format!("/api/tasks/?task_type=build_share_link&owner={}", anna.id);
+    assert_eq!(anna.get(&owned).await.ok()["count"], 0);
 
     let originals = json!({ "document_ids": [scan], "file_version": "original" });
     let originals = anna.create(BUNDLES, originals).await;
@@ -518,7 +520,14 @@ async fn a_missing_file_is_no_secret_gap() {
     assert!(zip_files(&server).is_empty());
     let task = anna.get("/api/tasks/?task_type=build_share_link").await;
     assert_eq!(task.results()[0]["status"], "failure");
-    assert_eq!(task.results()[0]["result_data"]["error_message"], message);
+    let other = server.user("other", &SHARES).await;
+    let visible = other.get("/api/tasks/?task_type=build_share_link").await;
+    assert_eq!(visible.results(), task.results());
+    assert!(!visible.text.contains(message));
+    assert_eq!(
+        visible.results()[0]["result_data"]["error_message"],
+        "Cannot pack the ZIP file. The bundle shows the reason."
+    );
 
     store(&server, &format!("originals/{gone:07}.pdf"), "found again");
     rebuild(&anna, &new).await.ok();

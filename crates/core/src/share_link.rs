@@ -25,7 +25,7 @@ use crate::object::{existing, one, plain, read, repeated, sort, visible};
 use crate::random::random_word;
 use crate::{
     Access, Action, Actor, Archive, Column, Error, Filter, Found, Kind, Object, Offsets, Order,
-    PackedFile, Problems, Reading, Right, bundle, now,
+    PackedFile, Problems, Reading, Right, now,
 };
 
 /// The characters of an address, which nobody can guess.
@@ -569,8 +569,8 @@ impl Archive {
         })))
     }
 
-    /// How many links do not work because of their creators, and how many have
-    /// not ended. The bundles count too.
+    /// Count unexpired single-document links and those blocked by creator permissions.
+    /// A ready ZIP stays available independently of its creator's current permissions.
     pub async fn stopped_share_links(&self) -> Result<(usize, usize), Error> {
         let mut connection = self.database().connection().await?;
         let end = || column(LINKS, "expires_at");
@@ -585,7 +585,6 @@ impl Archive {
         let stopped = links
             .iter()
             .filter(|link| creators.reader_for(link).is_none());
-        let bundles = bundle::unexpired(&mut connection).await?;
-        Ok((stopped.count(), links.len() + bundles))
+        Ok((stopped.count(), links.len()))
     }
 }

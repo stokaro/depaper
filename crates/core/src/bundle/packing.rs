@@ -260,8 +260,14 @@ pub(crate) async fn run(imports: &Imports, task: Running) -> Result<Outcome, Unf
         Ok(()) | Err(Trouble::Overtaken) => Ok(Outcome::default()),
         Err(Trouble::Stopped) => return Err(Unfinished::Waits),
         Err(Trouble::Failed(failure)) => {
-            packing.fail(&failure).await;
-            Err(failure.into())
+            // Anyone with permission to view tasks can read this task. A
+            // reason that names a document belongs only on the bundle.
+            let public = Failure::new(
+                "PackingError",
+                "Cannot pack the ZIP file. The bundle shows the reason.",
+            );
+            packing.fail(&failure, &public).await;
+            Err(public.into())
         }
     };
     // The file of an order that was overtaken, or the one before this.
@@ -596,7 +602,7 @@ impl Packing<'_> {
 
     /// Writes the reason into the bundle, together with the end of the task. If that
     /// is not possible, the queue does it, see [`failed`].
-    async fn fail(&self, failure: &Failure) {
+    async fn fail(&self, failure: &Failure, public: &Failure) {
         let step = || async {
             let mut transaction = self.archive.database().begin().await?;
             if !self.task.is_ours(&mut transaction).await? {
@@ -609,7 +615,7 @@ impl Packing<'_> {
                 failure.message(),
             )
             .await?;
-            match self.task.fail(&mut transaction, failure).await {
+            match self.task.fail(&mut transaction, public).await {
                 Ok(()) => Ok(transaction.commit().await?),
                 Err(depaper_tasks::Error::Lost) => Ok(()),
                 Err(depaper_tasks::Error::Database(error)) => Err(error.into()),

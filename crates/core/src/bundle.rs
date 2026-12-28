@@ -465,8 +465,8 @@ pub(crate) async fn order(
             NewTask {
                 kind: depaper_tasks::Kind::BuildShareLink,
                 trigger,
-                // Nobody else learns what is wrong with a bundle.
-                owner: bundle.owner_id,
+                // The task has no owner. Only the bundle shows private details.
+                owner: None,
                 input: serde_json::Map::new(),
                 private_input: Some(job.to_json()),
             }
@@ -848,16 +848,4 @@ async fn remove(connection: &mut Connection, bundles: Vec<Held>) -> Result<(), E
         .take();
     connection.execute(&delete).await?;
     Ok(())
-}
-
-/// How many bundles have not expired.
-pub(crate) async fn unexpired(connection: &mut Connection) -> Result<usize, Error> {
-    let end = || Expr::col(Alias::new("expires_at"));
-    let bundles = Query::select()
-        .column(Alias::new("id"))
-        .from(Alias::new(BUNDLES))
-        .and_where(end().is_null().or(end().gt(now())))
-        .take();
-    let bundles: Vec<(i64,)> = connection.fetch_all(&bundles).await?;
-    Ok(bundles.len())
 }

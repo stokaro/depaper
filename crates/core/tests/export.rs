@@ -781,8 +781,9 @@ async fn the_log_has_no_address_of_a_bundle() {
     slug.retain(|sign| sign.is_ascii_alphanumeric());
     let sql = format!(
         "INSERT INTO depaper_share_link_bundles \
-         (id, slug, file_version, created_at, status, file_path) \
-         VALUES (17, '{slug}', 'archive', 1, 'ready', '{slug}.zip')"
+         (id, slug, file_version, created_at, status, file_path, file_checksum) \
+         VALUES (17, '{slug}', 'archive', 1, 'ready', '{slug}.zip', '{}')",
+        "0".repeat(64)
     );
     backup.test.sql(&sql).await;
     let log = Log::start();

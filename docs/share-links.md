@@ -64,6 +64,8 @@ A bundle is one link to several documents. The server packs them into a ZIP file
 
 **The server packs in the background.** `status` is `pending`, `processing`, `ready` or `failed`. Until the file is ready, a visitor gets the status 202 and a short text. No upload waits for that, and one bundle is packed after the other. If the server stops in the middle, it begins again, three times at most. `last_error` says why a bundle has failed. Then a visitor gets the status 503, and you can pack it again.
 
+The `build_share_link` task has no owner. Anyone who can view tasks can see its status. Only the bundle shows which documents belong to it and why packing failed.
+
 **A finished ZIP is a snapshot.** Anyone with its address can still download it after a change of title, version, permissions or creator account. Moving a document or version to the trash and restoring it also leave the ZIP unchanged. The list in `documents` omits items in the trash. The `document_count` includes them. To stop sharing, delete the bundle. A document owner who cannot see the bundle can ask a superuser to do this.
 
 A rebuild uses the current files and skips items in the trash. The creator must still be able to read each remaining item, even if a superuser ordered the rebuild. The address stays the same. A failed rebuild leaves no public download.
