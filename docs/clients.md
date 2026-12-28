@@ -1,6 +1,6 @@
 # Clients tested with an upload
 
-On December 28, 2026, we ran the following releases against paperless-ngx v3.6.3, then against a development build of Depaper. We used version 10 of the API and a fresh archive for every run. The [version trial](../trials/client-versions/README.md) checks what the programs do with different server version numbers.
+On December 28, 2026, we ran the following releases against paperless-ngx v3.6.3, then against a development build of Depaper. For the first three clients we used API version 10 and a fresh archive for each run. The [version trial](../trials/client-versions/README.md) checks what the programs do with different server version numbers.
 
 | Client | Reference | Depaper | Additional checks |
 | --- | --- | --- | --- |
@@ -73,3 +73,34 @@ python3 trials/clients/check_monitors.py http://reference:8000 admin target/clie
 ```
 
 Look for `All checks passed`. The script starts the exporter on the loopback address, reads the two counts and stops the exporter. It then checks that the new Home Assistant integration reports one document and a working database. Unset `TEST_PASSWORD` and discard the test data before repeating with the other server.
+
+## Go and Rust libraries
+
+On December 28, 2026, we ran two more clients on an isolated network. The server was paperless-ngx v3.6.3 first, then a development build of Depaper. We started each server with a fresh archive, English OCR and PDF output. We obtained a test token through `POST /api/token/`. Both programs ran outside Depaper.
+
+### Paperhooks
+
+The [Paperhooks Go client v0.0.18](https://pkg.go.dev/github.com/hansmi/paperhooks@v0.0.18/pkg/client) passed on both servers with its default API version 9. We used the client library alone. We did not start a webhook service.
+
+To repeat the check, use a temporary Go module, install `github.com/hansmi/paperhooks/pkg/client@v0.0.18` and create a client with the archive address and `TokenAuth`. Use a disposable administrator and the service report from the sample set above.
+
+1. Check that `ListDocuments` is empty. Call `UploadDocument` with `text-base-fonts.pdf` as `sample.pdf` and the title `Workshop`.
+2. Call `WaitForTask` with the returned task ID and a two-minute limit. Check that the task succeeded and the list has one document with the given title.
+3. Filter the list with `Content.ContainsIgnoringCase` set to `Marlowe`. Check the ID. Compare `DownloadDocumentOriginal` with the bytes sent.
+4. Use `PatchDocument` to change the title to `Greenhouse service`. Create a string field named `Building` with `CreateCustomField`. Make a second patch with its ID and the value `Orchard`.
+5. Check the title and field with `GetDocument`. We also read them back through the HTTP API and checked the final task status.
+
+### paperless-rs
+
+We used [paperless-rs 0.1.5](https://docs.rs/paperless-rs/0.1.5/paperless_rs/) from a separate test program. Start with the document left by the Go trial. Use token authentication and the document ID from the API. Run each read separately so one decoding error does not stop the rest. The results below were the same on both servers.
+
+| Document state | Request through the client | Result on both servers |
+| --- | --- | --- |
+| One string field | Download the original | The bytes matched the upload. |
+| One string field | Read the notes list | The empty list was readable. |
+| One string field | List, get by ID or search for `Marlowe` | The library expects a string for the field ID. The API returns a number ([#829](https://github.com/stokaro/depaper/issues/829)). |
+| No fields or notes | Get by ID | The ID and title matched. |
+| No fields or notes | List or search for `Marlowe` | The library requires an `all` key missing from the response ([#828](https://github.com/stokaro/depaper/issues/828)). |
+| One note and no fields | List, get by ID, search or read notes | The library expects strings. Each note is an object ([#830](https://github.com/stokaro/depaper/issues/830)). |
+
+For the middle step send `{"custom_fields":[]}` in a PATCH to the **test document only**. Check the empty list in the response. Then POST `{"note":"Willow"}` to the document's `notes/` endpoint and verify the note through the API. The trial covered reads in this Rust release. The Go client handled the upload and metadata changes.
