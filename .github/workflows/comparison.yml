@@ -60,6 +60,7 @@ jobs:
       matrix:
         include:
           - { part: recorded answers, arguments: check }
+          - { part: import from a SQLite export, arguments: check-takeover --from-export --allow-unlisted }
           - { part: takeover from SQLite, arguments: check-takeover --allow-unlisted --system sqlite }
           - { part: takeover from PostgreSQL, arguments: check-takeover --allow-unlisted --system postgres }
           # The oldest and the newest version that Depaper supports.

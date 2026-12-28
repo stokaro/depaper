@@ -129,6 +129,9 @@ pub enum Error {
     Storage(#[from] depaper_storage::Error),
 
     #[error(transparent)]
+    Restore(#[from] crate::RestoreError),
+
+    #[error(transparent)]
     Database(#[from] depaper_database::Error),
 
     #[error(transparent)]

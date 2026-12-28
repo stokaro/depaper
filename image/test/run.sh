@@ -698,14 +698,16 @@ test_runs_commands() {
             fail "$name has no help"
         contains "$output" "Usage: depaper $name"
     done
-    output=$(docker exec --workdir / "$run-commands" document_importer ../export 2>&1) &&
+    output=$(docker exec --workdir / "$run-commands" document_llmindex 2>&1) &&
         fail "a missing command succeeded"
-    contains "$output" "issues/144"
+    contains "$output" "issues/211"
     contains "$(docker exec --workdir / "$run-commands" document_exporter ../export 2>&1)" \
         "is complete"
     equal "the files of an export" "1000 600 $home/export/manifest.json
 1000 600 $home/export/metadata.json" \
         "$(inside commands sh -c "stat --format '%u %a %n' $home/export/*")"
+    contains "$(docker exec --workdir / "$run-commands" document_importer ../export 2>&1)" \
+        "is in this archive"
     output=$(inside commands document_index reindex --bogus 2>&1) &&
         fail "an unknown option succeeded"
     contains "$output" "--bogus"

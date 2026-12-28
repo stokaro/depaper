@@ -372,7 +372,7 @@ impl Installation {
         }
     }
 
-    async fn tables(&self, settings: &DatabaseSettings) -> Vec<(String, String)> {
+    pub async fn tables(&self, settings: &DatabaseSettings) -> Vec<(String, String)> {
         if let DatabaseSettings::Sqlite { file, .. } = settings
             && !file.exists()
         {

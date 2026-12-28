@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use depaper_core::{Archive, FilePlace, OldFiles, Trash};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Database, PathColumn, folded_path};
+use depaper_database::{Connection, Database, PathColumn, folded_path};
 use depaper_storage::{Folder, MediaStore};
 use tempfile::TempDir;
 
@@ -99,6 +99,12 @@ impl Files {
 
     /// The same with an original that is there already.
     pub async fn give_known(&self, database: &Database, version: i64, original: &str) {
+        let mut connection = database.connection().await.unwrap();
+        self.give_known_in(&mut connection, version, original).await;
+    }
+
+    /// Like `give_known`, in the transaction of the caller.
+    pub async fn give_known_in(&self, connection: &mut Connection, version: i64, original: &str) {
         let archive = format!("{version:07}.pdf");
         let thumbnail = format!("{version:07}.webp");
         for (folder, name) in [
@@ -113,7 +119,6 @@ impl Files {
             (Folder::Thumbnails, &thumbnail),
         ];
         let noted = noted.map(|(folder, name)| self.media.read_identity(folder, name).unwrap());
-        let mut connection = database.connection().await.unwrap();
         let paths = [
             PathColumn::Original.values(Some(original)),
             PathColumn::Archive.values(Some(&archive)),
@@ -135,7 +140,7 @@ impl Files {
             ("thumbnail", noted[2].0.as_str().into()),
             ("thumbnail_checksum", noted[2].1.as_str().into()),
         ];
-        insert(&mut connection, "depaper_file_identities", identities).await;
+        insert(connection, "depaper_file_identities", identities).await;
     }
 
     /// Everything in the folders of the documents, as `folder/name`.

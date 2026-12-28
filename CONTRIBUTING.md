@@ -66,6 +66,8 @@ PAPERLESS_SECRET_KEY=$(openssl rand -hex 32) cargo run -p depaper -- serve
 curl http://localhost:8000/healthz
 ```
 
+To check local Markdown links and images, run `cargo test -p xtask --test documentation`. This test also runs in `cargo xtask check` and CI. It checks paths and links to headings in the guides, decision records and project pages. It reports the file and line of each broken link. Check external sites separately.
+
 A change of the API also needs `cargo xtask compare`. It sends requests to Depaper and compares the answers with recorded ones of paperless-ngx. [Comparison with paperless-ngx](docs/comparison.md) explains how to add a case.
 
 [Add a resource to the REST API](docs/api-resources.md) shows how to build on the rules for access, pages and errors. [Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.

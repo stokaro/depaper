@@ -67,6 +67,8 @@ fn forget(process: u32) {
 
 /// What Depaper finds at its first start.
 pub struct Old {
+    /// Restore the export before starting the server on this installation.
+    pub import: bool,
     /// The files by their paths, for example `data/db.sqlite3`.
     pub files: BTreeMap<String, Vec<u8>>,
     pub settings: Vec<(&'static str, String)>,
@@ -77,6 +79,7 @@ pub struct Old {
 impl Old {
     pub fn nothing(suite: &Suite) -> Result<Self> {
         Ok(Self {
+            import: false,
             files: BTreeMap::new(),
             settings: vec![("PAPERLESS_SECRET_KEY", Uuid::new_v4().simple().to_string())],
             names: suite.passwords()?,
@@ -217,18 +220,24 @@ impl Depaper {
             settings.push((name, absolute(&tool)?));
         }
         settings.extend(old.settings);
-        let installation = Installation {
+        let installation = Rc::new(Installation {
             program: absolute(program)?.into(),
             directory,
             settings,
-        };
+        });
+        if old.import {
+            let code = installation.run("document_importer ../export", &BTreeMap::new())?;
+            if code != 0 {
+                bail!("document_importer failed with exit code {code}");
+            }
+        }
         let (process, url) = installation.serve(&[], log)?;
         Ok(Self {
             process,
             url,
             names: old.names,
             clock: old.clock,
-            installation: Rc::new(installation),
+            installation,
         })
     }
 

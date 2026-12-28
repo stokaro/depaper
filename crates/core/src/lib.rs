@@ -41,6 +41,7 @@ mod profile;
 mod queue;
 mod random;
 mod renewal;
+mod restore;
 mod right;
 mod sanity;
 mod saved_view;
@@ -121,6 +122,9 @@ pub use password::problem as password_problem;
 pub use preferences::Appearance;
 pub use profile::{LinkedAccount, Profile, ProfileInput};
 pub use renewal::{ReadCounts, Renewals, Unread, WhatAgain};
+pub use restore::{
+    InterruptedRestores, Restore, RestoreError, Restored, RestoredFile, RestoredFiles,
+};
 pub use right::{Action, Kind, Right};
 pub use sanity::{
     DamagedDocument, Level, OtherProblem, Problem as FileProblem, Sanity, SanityCounts,

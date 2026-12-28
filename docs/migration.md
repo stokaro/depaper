@@ -208,7 +208,7 @@ When you [send documents by mail](documents.md#send-documents-by-mail), each use
 
 For a [reverse proxy](reverse-proxy.md), allow browser origins as needed. `http://localhost:8000` is no allowed origin by default. `X-Forwarded-For` counts only from `PAPERLESS_TRUSTED_PROXIES`. The list accepts IP addresses or networks and does not have to match the proxy count. `PAPERLESS_FORCE_SCRIPT_NAME` cannot start with a Depaper route such as `/documents`, and `PAPERLESS_STATIC_URL` cannot serve assets from another host.
 
-See [commands still planned](commands.md#commands-that-do-not-work-yet) and the [settings catalog](settings-without-effect.md) for missing functions. Depaper can [export to a folder](export.md). Keep the pre-switch backup because Depaper cannot yet read the export back. paperless-ngx cannot read it either.
+See [commands still planned](commands.md#commands-that-do-not-work-yet) and the [settings catalog](settings-without-effect.md) for missing functions. Depaper can [restore an export](export.md#import-an-export) into an empty archive. Keep the pre-switch backup for rollback because paperless-ngx cannot import a Depaper export.
 
 ### Notifications
 

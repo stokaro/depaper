@@ -508,6 +508,28 @@ impl Archive {
 
     async fn seal_action(&self, seal: &Seal, id: i64) -> Result<bool, Error> {
         let mut transaction = self.database().begin().await?;
+        let changed = Self::protect_action(&mut transaction, seal, id).await?;
+        transaction.commit().await?;
+        Ok(changed)
+    }
+
+    pub(crate) async fn seal_restored_workflows(
+        &self,
+        transaction: &mut Connection,
+    ) -> Result<(), Error> {
+        for action in Secrets::read(transaction, None).await? {
+            if action.columns().any(|(_, stored)| !stored.is_sealed()) {
+                Self::protect_action(transaction, self.seal()?, action.action_id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn protect_action(
+        transaction: &mut Connection,
+        seal: &Seal,
+        id: i64,
+    ) -> Result<bool, Error> {
         let lock = Query::select()
             .column(Alias::new("id"))
             .from(Alias::new(Kind::WorkflowAction.place().table))
@@ -516,7 +538,7 @@ impl Archive {
             .take();
         transaction.fetch_all::<(i64,)>(&lock).await?;
         // Somebody can have changed or deleted it in the meantime.
-        let action = Secrets::read(&mut transaction, Some(id)).await?;
+        let action = Secrets::read(transaction, Some(id)).await?;
         let Some(action) = action.into_iter().next() else {
             return Ok(false);
         };
@@ -534,7 +556,6 @@ impl Archive {
             transaction.execute(&update).await?;
             has_changed = true;
         }
-        transaction.commit().await?;
         Ok(has_changed)
     }
 }

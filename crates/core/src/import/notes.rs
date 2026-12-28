@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, FromRow, escaped};
 use depaper_storage::{Error as StorageError, Folder, Identity, MediaLock, MediaStore};
 use depaper_tasks::Status;
@@ -27,7 +27,7 @@ const TABLE: &str = "depaper_unfinished_imports";
 
 /// A file that an import stores.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct OwnFile {
+pub(crate) struct OwnFile {
     pub folder: Folder,
     /// Below the folder.
     pub name: String,
@@ -94,11 +94,133 @@ impl OwnFile {
     }
 }
 
-const FOLDERS: [(Folder, &str); 3] = [
+const FOLDERS: [(Folder, &str); 5] = [
     (Folder::Originals, "originals"),
     (Folder::ArchiveFiles, "archive"),
     (Folder::Thumbnails, "thumbnails"),
+    (Folder::ShareLinkBundles, "share_link_bundles"),
+    (Folder::Logo, "logo"),
 ];
+
+fn word(folder: Folder) -> Option<&'static str> {
+    let mut folders = FOLDERS.iter();
+    let (_, word) = folders.find(|(known, _)| *known == folder)?;
+    Some(word)
+}
+
+fn folder_of(word: &Value) -> Option<Folder> {
+    let word = word.as_str()?;
+    let mut folders = FOLDERS.iter();
+    let (folder, _) = folders.find(|(_, known)| *known == word)?;
+    Some(*folder)
+}
+
+/// Files of an export whose documents are not in the database yet. The number of such a note is
+/// below 0, because it belongs to no task. The transaction with the documents deletes it.
+///
+/// Only [`restore`](crate::restore) follows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ExportNote {
+    /// A database connection can go away while an import still runs.
+    pub attempt: uuid::Uuid,
+    pub export: PathBuf,
+    pub zip_checksum: Option<String>,
+    /// Each destination with its version, content checksum and source name.
+    pub files: Vec<(OwnFile, Option<i64>, String, String)>,
+    /// The files that the export does not have, although the version had them.
+    pub left_out: Vec<(i64, Folder)>,
+}
+
+impl ExportNote {
+    fn to_json(&self) -> Value {
+        let files = self
+            .files
+            .iter()
+            .filter_map(|(file, version, checksum, from)| {
+                let word = word(file.folder)?;
+                Some(json!([
+                    word,
+                    file.name,
+                    file.identity.as_str(),
+                    version,
+                    checksum,
+                    from
+                ]))
+            });
+        let left_out = self.left_out.iter();
+        let left_out = left_out.filter_map(|(id, folder)| Some(json!([id, word(*folder)?])));
+        json!({
+            "attempt": self.attempt.to_string(),
+            "export": self.export.to_string_lossy(),
+            "zip_checksum": self.zip_checksum,
+            "files": files.collect::<Vec<_>>(),
+            "left_out": left_out.collect::<Vec<_>>(),
+        })
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let note: Value = serde_json::from_str(text).ok()?;
+        let files = note["files"].as_array()?.iter().map(|file| {
+            let own = OwnFile {
+                folder: folder_of(&file[0])?,
+                name: file[1].as_str()?.into(),
+                identity: Identity::from_text(file[2].as_str()?),
+            };
+            Some((
+                own,
+                file[3].as_i64(),
+                file[4].as_str()?.to_owned(),
+                file[5].as_str()?.to_owned(),
+            ))
+        });
+        let left_out = note["left_out"].as_array()?.iter();
+        let left_out = left_out.map(|one| Some((one[0].as_i64()?, folder_of(&one[1])?)));
+        Some(Self {
+            attempt: note["attempt"].as_str()?.parse().ok()?,
+            export: note["export"].as_str()?.into(),
+            zip_checksum: note["zip_checksum"].as_str().map(str::to_owned),
+            files: files.collect::<Option<_>>()?,
+            left_out: left_out.collect::<Option<_>>()?,
+        })
+    }
+
+    pub async fn write(
+        &self,
+        connection: &mut Connection,
+        number: i64,
+    ) -> Result<(), depaper_database::Error> {
+        debug_assert!(number < 0);
+        // Never replace a note of a different process after losing the advisory lock.
+        insert_note(connection, number, &self.to_json()).await
+    }
+
+    /// The numbers of all such notes.
+    pub async fn numbers(connection: &mut Connection) -> Result<Vec<i64>, depaper_database::Error> {
+        let numbers = Query::select()
+            .column(Alias::new("task_id"))
+            .from(Alias::new(TABLE))
+            .and_where(Expr::col(Alias::new("task_id")).lt(0))
+            .order_by(Alias::new("task_id"), Order::Desc)
+            .take();
+        let numbers: Vec<(i64,)> = connection.fetch_all(&numbers).await?;
+        Ok(numbers.into_iter().map(|(number,)| number).collect())
+    }
+
+    /// Nothing if the note is gone or nobody can read it.
+    pub async fn of(
+        connection: &mut Connection,
+        number: i64,
+    ) -> Result<Option<Self>, depaper_database::Error> {
+        let note = Query::select()
+            .columns(["task_id", "note"].map(Alias::new))
+            .from(Alias::new(TABLE))
+            .and_where(Expr::col(Alias::new("task_id")).eq(number))
+            .lock(depaper_database::sea_query::LockType::Update)
+            .take();
+        let row: Option<Row> = connection.fetch_optional(&note).await?;
+        Ok(row.and_then(|row| Self::read(&row.note)))
+    }
+}
 
 /// What is left to do for one attempt of an import.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,7 +275,7 @@ impl Note {
 
     fn to_json(&self) -> Value {
         let files = self.files.iter().filter_map(|file| {
-            let (_, word) = FOLDERS.iter().find(|(known, _)| *known == file.folder)?;
+            let word = word(file.folder)?;
             Some(json!([word, file.name, file.identity.as_str()]))
         });
         json!({
@@ -167,10 +289,8 @@ impl Note {
     fn read(text: &str) -> Option<Self> {
         let note: Value = serde_json::from_str(text).ok()?;
         let files = note["files"].as_array()?.iter().map(|file| {
-            let word = file[0].as_str()?;
-            let (folder, _) = FOLDERS.iter().find(|(_, known)| *known == word)?;
             Some(OwnFile {
-                folder: *folder,
+                folder: folder_of(&file[0])?,
                 name: file[1].as_str()?.into(),
                 identity: Identity::from_text(file[2].as_str()?),
             })
@@ -291,6 +411,14 @@ async fn write(
     note: &Value,
 ) -> Result<(), depaper_database::Error> {
     delete(connection, task).await?;
+    insert_note(connection, task, note).await
+}
+
+async fn insert_note(
+    connection: &mut Connection,
+    task: i64,
+    note: &Value,
+) -> Result<(), depaper_database::Error> {
     let insert = Query::insert()
         .into_table(Alias::new(TABLE))
         .columns(["task_id", "note"].map(Alias::new))
@@ -300,7 +428,7 @@ async fn write(
     Ok(())
 }
 
-pub(super) async fn delete(
+pub(crate) async fn delete(
     connection: &mut Connection,
     task: i64,
 ) -> Result<(), depaper_database::Error> {
@@ -339,6 +467,8 @@ pub(super) async fn of_ended(
         .columns(["task_id", "note"].map(Alias::new))
         .from(Alias::new(TABLE))
         .and_where(Expr::col(Alias::new("task_id")).not_in_subquery(running))
+        // The others belong to the import of an export.
+        .and_where(Expr::col(Alias::new("task_id")).gte(0))
         .take();
     let rows: Vec<Row> = connection.fetch_all(&notes).await?;
     let notes = rows.into_iter().filter_map(|Row { task_id, note }| {
@@ -365,7 +495,13 @@ pub(crate) async fn noted_places(
         .take();
     let rows: Vec<Row> = connection.fetch_all(&notes).await?;
     let places = rows.iter().flat_map(|row| {
-        let files = Note::read(&row.note).map_or_else(Vec::new, |note| note.files);
+        let files = match Note::read(&row.note) {
+            Some(note) => note.files,
+            None => ExportNote::read(&row.note).map_or_else(Vec::new, |note| {
+                let files = note.files.into_iter();
+                files.map(|(file, ..)| file).collect()
+            }),
+        };
         files.into_iter().map(|file| (row.task_id, file.place()))
     });
     Ok(places.collect())
@@ -409,6 +545,39 @@ mod tests {
         };
         assert_eq!(Note::read(&note.to_json().to_string()), Some(note));
         assert_eq!(Note::read("{}"), None);
+    }
+
+    #[test]
+    fn a_note_about_an_export_survives_the_database() {
+        let file = |folder, name: &str| OwnFile {
+            folder,
+            name: name.into(),
+            identity: Identity::from_text("4-5-6.7"),
+        };
+        let note = ExportNote {
+            attempt: uuid::Uuid::new_v4(),
+            export: "/backup/2026".into(),
+            zip_checksum: None,
+            files: vec![
+                (
+                    file(Folder::Originals, "2024/a.pdf"),
+                    Some(7),
+                    "ab".into(),
+                    "a.pdf".into(),
+                ),
+                (
+                    file(Folder::Logo, "logo.png"),
+                    None,
+                    "cd".into(),
+                    "logo.png".into(),
+                ),
+            ],
+            left_out: vec![(7, Folder::ArchiveFiles)],
+        };
+        let text = note.to_json().to_string();
+        assert_eq!(ExportNote::read(&text), Some(note));
+        // The server takes it for no note of a task.
+        assert_eq!(Note::read(&text), None);
     }
 
     /// Where the source of a note was, and whether it is there now.

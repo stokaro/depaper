@@ -1,6 +1,6 @@
 # Comparison with paperless-ngx
 
-`comparison/` holds a suite that sends the same requests to paperless-ngx v3.6.3, called the reference here, and to Depaper, and shows the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, the documented commands, and the files in the media and export folders. It uses nothing from inside either program, except for the [missing endpoints](#endpoints-that-do-not-exist-yet) of Depaper. So an implementer may write cases and run them.
+The suite in `comparison/` sends the same requests to paperless-ngx v3.6.3 (the reference) and to Depaper, then reports the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, documented commands and files in the media and export folders. Implementers can [add cases](#add-a-case) and run them without opening the [source of the reference](#no-source-of-the-reference).
 
 ```sh
 cargo xtask compare                       # Depaper against the recorded answers, without Docker
@@ -9,6 +9,7 @@ cargo xtask compare check --accept        # add the cases that pass now to compa
 cargo xtask compare record --changed      # ask the reference for the answers that are missing
 cargo xtask compare check-reference       # compare a new reference with the stored answers
 cargo xtask compare check-takeover        # Depaper on what a filled reference leaves
+cargo xtask compare check-takeover --from-export  # restore only the exported files
 cargo xtask compare stop                  # remove a reference that --keep left
 ```
 
@@ -42,6 +43,14 @@ The command also compares the number of objects. It asks both servers for every 
 This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example OCR templates today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
 
 A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because they need a task or a file of the old installation. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
+
+## After an import
+
+`cargo xtask compare check-takeover --from-export` fills a fresh SQLite reference and runs its `document_exporter`. An empty Depaper installation with its own secret key runs `document_importer` on those files. It has no access to the old database or media directory. The suite asks for new tokens with the exported users and passwords. It runs all cases that only read, with the time limits of the filters at the millisecond precision of the export.
+
+The export leaves out the task list, including the last file check. The suite requires an empty task list and compares the counts of the other lists as it does after a takeover. It reports every difference, including those for the missing tasks, in `target/comparison/import-sqlite`.
+
+The weekly job checks the cases in `comparison/passing-import.txt`. A case that used to pass must still pass. Run the command with `--accept` to add new passes. Review the report before committing the list.
 
 ## Add a case
 

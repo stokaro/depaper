@@ -24,7 +24,7 @@ use depaper_core::{
     Sanity, SharingInput, Trash, Trigger,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Database, System};
+use depaper_database::{Connection, Database, System};
 use depaper_storage::{Folder, MediaStore};
 use depaper_tasks::{Jobs, Limits};
 use files::Files;
@@ -309,23 +309,30 @@ impl World {
     async fn fill(&self) {
         let count = self.versions().await.len();
         for _ in count..DOCUMENTS {
-            let database = &self.test.database;
             let title = TITLES[random(TITLES.len())];
-            let document = NewDocument::titled(title).insert(database).await;
-            self.give(document).await;
-            if random(4) == 0 {
-                let version = NewFile::default().insert_version(database, document).await;
-                self.give(version).await;
-            }
+            self.add(title, random(4) == 0).await;
         }
     }
 
-    async fn give(&self, version: i64) {
+    /// The server may move or purge a document as soon as it sees it.
+    async fn add(&self, title: &str, with_version: bool) {
+        let mut transaction = self.test.database.begin().await.unwrap();
+        let document = NewDocument::titled(title).write(&mut transaction).await;
+        self.give(&mut transaction, document).await;
+        if with_version {
+            let version = NewFile::default()
+                .write_version(&mut transaction, document)
+                .await;
+            self.give(&mut transaction, version).await;
+        }
+        transaction.commit().await.unwrap();
+    }
+
+    async fn give(&self, connection: &mut Connection, version: i64) {
         let content = format!("the original {version}").repeat(1 + random(3) * 10_000);
         let path = format!("in/{version}.pdf");
-        let database = &self.test.database;
-        let given = self.files.give_content(database, version, &path, &content);
-        given.await;
+        self.files.write(Folder::Originals, &path, &content);
+        self.files.give_known_in(connection, version, &path).await;
     }
 
     async fn versions(&self) -> Vec<Version> {
@@ -656,8 +663,7 @@ on_every_system! {
         let world = World::new(database).await;
         for _ in 0..COUNT {
             let title = TITLES[random(TITLES.len())];
-            let document = NewDocument::titled(title).insert(&world.test.database).await;
-            world.give(document).await;
+            world.add(title, false).await;
         }
         let (mut kills, mut with_notes) = (0, 0);
         for template in &TEMPLATES[..2] {

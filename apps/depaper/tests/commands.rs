@@ -78,9 +78,9 @@ async fn every_name_has_a_help() {
 async fn a_command_that_is_missing_says_so_and_does_nothing() {
     let test = TestDatabase::create(System::Sqlite).await;
     for arguments in [
-        &["document_importer"][..],
-        &["document_importer", "../export", "--data-only", "-x"],
-        &["document_importer", "/does/not/exist", "--no-progress-bar"],
+        &["document_llmindex"][..],
+        &["document_llmindex", "../export", "--data-only", "-x"],
+        &["document_llmindex", "/does/not/exist", "--no-progress-bar"],
         &["document_retagger"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));

@@ -1996,6 +1996,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "clap",
+ "depaper-archive",
  "depaper-child",
  "depaper-config",
  "depaper-consumption",
@@ -2023,6 +2024,7 @@ dependencies = [
  "rpassword",
  "rustix",
  "rustls",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
@@ -2401,6 +2403,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",
@@ -7930,6 +7933,8 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "percent-encoding",
+ "pulldown-cmark",
  "serde_json",
  "spdx",
 ]

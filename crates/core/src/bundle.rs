@@ -380,6 +380,17 @@ impl Held {
     }
 }
 
+/// A replacement starts again at packing zero. An older worker must
+/// finish before an import can reuse one of its numbers.
+pub(crate) async fn packing_any(connection: &mut Connection, ids: &[i64]) -> Result<bool, Error> {
+    if ids.is_empty() {
+        return Ok(false);
+    }
+    let active = packing::open_jobs(connection).await?;
+    let active: std::collections::HashSet<_> = active.iter().map(|job| job.bundle).collect();
+    Ok(ids.iter().any(|id| active.contains(id)))
+}
+
 /// Nobody else changes these bundles until the end of the transaction.
 async fn hold(connection: &mut Connection, ids: &[i64]) -> Result<Vec<Held>, Error> {
     let columns = [
@@ -504,7 +515,11 @@ pub(crate) async fn order_with(
     let pins: BTreeSet<_> = pins.into_iter().map(|(id,)| id).collect();
     let removed: BTreeSet<_> = versions.iter().copied().collect();
     let active = held.into_iter().filter(|bundle| {
-        if bundle.status == BundleStatus::Failed {
+        // A data-only restore can leave the old file unverified. Only the
+        // creator can request a new snapshot while the old one is blocked.
+        if bundle.status == BundleStatus::Failed
+            || (bundle.packing == 0 && bundle.file_checksum.is_none())
+        {
             return false;
         }
         if pins.contains(&bundle.id) {
@@ -533,7 +548,7 @@ pub(crate) async fn before_join(
     let held = hold(connection, &ids).await?;
     let running = held
         .into_iter()
-        .filter(|bundle| bundle.status == BundleStatus::Processing);
+        .filter(|bundle| bundle.status == BundleStatus::Processing && bundle.packing > 0);
     let ids: Vec<_> = running.map(|bundle| bundle.id).collect();
     order(connection, &ids, Trigger::System).await
 }
@@ -744,6 +759,7 @@ impl Archive {
             let waiting = Query::select()
                 .column(Alias::new("id"))
                 .from(Alias::new(BUNDLES))
+                .and_where(Expr::col(Alias::new("packing")).gt(0))
                 .and_where(Expr::col(Alias::new("status")).is_in(waits.map(BundleStatus::name)))
                 .take();
             let waiting: Vec<(i64,)> = transaction.fetch_all(&waiting).await?;
@@ -755,9 +771,11 @@ impl Archive {
             // a new task.
             let held = hold(&mut transaction, &waiting).await?;
             let jobs = packing::open_jobs(&mut transaction).await?;
-            let forgotten = held
-                .iter()
-                .filter(|bundle| waits.contains(&bundle.status) && !jobs.contains(&bundle.job()));
+            let forgotten = held.iter().filter(|bundle| {
+                bundle.packing > 0
+                    && waits.contains(&bundle.status)
+                    && !jobs.contains(&bundle.job())
+            });
             let forgotten: Vec<_> = forgotten.map(|bundle| bundle.id).collect();
             order(&mut transaction, &forgotten, Trigger::System).await?;
             transaction.commit().await?;

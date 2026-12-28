@@ -19,6 +19,7 @@ mod presence;
 mod ptah;
 mod reason;
 mod refill;
+mod scratch;
 mod settings;
 mod setup_lock;
 mod snapshot;
@@ -38,6 +39,7 @@ pub use migration::{is_migrated, latest_migration, migrate};
 pub use presence::{Presence, Purpose};
 pub use ptah::{Outcome, Ptah};
 pub use reason::Reason;
+pub use scratch::Scratch;
 pub use sea_query;
 pub use settings::{
     ClientCertificate, Connections, DatabaseSettings, Encryption, Password, ServerSettings,
