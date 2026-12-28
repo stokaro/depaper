@@ -98,7 +98,9 @@ impl Copy<'_, '_> {
         self.count_without_partner(&used, triggers.iter().map(|trigger| trigger.id).collect());
         let users = users(used.into_iter());
         let mut objects = self.objects(TRIGGER_OBJECTS).await?;
-        let mut numbers = self.numbers("documents_workflowtrigger").await?;
+        let mut numbers = self
+            .numbers("documents_workflowtrigger", "depaper_workflow_triggers")
+            .await?;
         let mut portion = Portion::default();
         for old in triggers {
             let mut objects = objects.remove(&old.id).unwrap_or_default();
@@ -187,9 +189,18 @@ impl Copy<'_, '_> {
         let emails: HashMap<_, _> = emails.into_iter().map(|email| (email.id, email)).collect();
         let webhooks = self.all::<Webhook>("").await?;
         let webhooks: HashMap<_, _> = webhooks.into_iter().map(|hook| (hook.id, hook)).collect();
-        let mut numbers = self.numbers("documents_workflowaction").await?;
-        let mut email_numbers = self.numbers("documents_workflowactionemail").await?;
-        let mut webhook_numbers = self.numbers("documents_workflowactionwebhook").await?;
+        let mut numbers = self
+            .numbers("documents_workflowaction", "depaper_workflow_actions")
+            .await?;
+        let mut email_numbers = self
+            .numbers("documents_workflowactionemail", "depaper_workflow_emails")
+            .await?;
+        let mut webhook_numbers = self
+            .numbers(
+                "documents_workflowactionwebhook",
+                "depaper_workflow_webhooks",
+            )
+            .await?;
         let mut portion = Portion::default();
         for old in actions {
             let mut objects = objects.remove(&old.id).unwrap_or_default();
@@ -332,11 +343,12 @@ impl Copy<'_, '_> {
         }
     }
 
-    async fn numbers(&mut self, table: &str) -> Result<Numbers, Error> {
-        Ok(Numbers {
-            given: HashSet::new(),
-            last: last_number(&mut self.old, table).await?,
-        })
+    /// The numbers for a new table. Those of rows that are there already are not free.
+    async fn numbers(&mut self, old: &str, new: &str) -> Result<Numbers, Error> {
+        let given = self.writer.others.numbers.remove(new).unwrap_or_default();
+        let last = given.iter().copied().max().unwrap_or_default();
+        let last = last.max(last_number(&mut self.old, old).await?);
+        Ok(Numbers { given, last })
     }
 
     async fn objects(&mut self, links: &[Link]) -> Result<HashMap<i64, Vec<Object>>, Error> {

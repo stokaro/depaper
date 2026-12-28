@@ -67,7 +67,7 @@ Depaper encrypts the three API keys in the [application configuration](../settin
 
 ## The key
 
-- **No key, or the example `change-me`:** the server does not start, and the message says how to make a key. This was so before. The commands start without a key. None of them reads or writes a stored secret, and one that does so later must say that the key is missing.
+- **No key, or the example `change-me`:** the server does not start, and the message says how to make a key. This was so before. Commands can start without a key. An export that needs to open a stored secret and a restore that needs to protect one require the key. A restore protects the values in the transaction that writes the records.
 - **Another key:** nobody can read the stored passwords anymore. The server starts, all accounts and rules are there, and only the passwords are lost. The log of each start names the accounts and the workflows, and somebody has to enter the values again. With the old key, the old passwords work again.
 - **Two servers** of one archive need the same key.
 

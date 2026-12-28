@@ -2,13 +2,14 @@
 
 use std::collections::HashMap;
 
-use depaper_database::{FromRow, folded};
+use depaper_database::{FromRow, System, folded};
 use serde::de::IgnoredAny;
 use serde_json::{Map, json};
 
 use super::{Copy, Known, kind as kind_of, row};
 use crate::Error;
-use crate::old::{CONFIGURATION, Kind, Task, expression};
+use crate::exported::EXTRAS;
+use crate::old::{CONFIGURATION, Column, Kind, Task, expression};
 use crate::portion::Portion;
 
 type Json = serde_json::Value;
@@ -39,6 +40,10 @@ struct Entry {
     actor_id: Option<i64>,
     remote_address: Option<String>,
     changes: Option<String>,
+    /// Only in an export of Depaper, for an entry that is not about a document as a whole.
+    own_kind: Option<String>,
+    own_document: Option<i64>,
+    own_field: Option<i64>,
 }
 
 impl Copy<'_, '_> {
@@ -53,18 +58,32 @@ impl Copy<'_, '_> {
     }
 
     async fn history(&mut self) -> Result<(), Error> {
-        let system = self.old.system();
+        let (system, is_own) = (self.old.system(), self.is_own);
+        let own = |name, kind| match is_own {
+            true => format!(
+                "(SELECT CAST(value AS {kind}) FROM {EXTRAS} \
+                 WHERE model = 'auditlog.logentry' AND pk = entry.id AND name = '{name}')"
+            ),
+            false => match (kind, system) {
+                ("TEXT", System::MariaDb) => "CAST(NULL AS CHAR)".into(),
+                _ => format!("CAST(NULL AS {kind})"),
+            },
+        };
         let sql = format!(
             "SELECT CAST(entry.id AS BIGINT) AS id, CAST(app_label AS TEXT) AS app, \
              CAST(model AS TEXT) AS model, CAST(object_pk AS TEXT) AS object, \
              CAST(object_repr AS TEXT) AS description, CAST(action AS BIGINT) AS action, \
              {} AS recorded_at, CAST(actor_id AS BIGINT) AS actor_id, {} AS remote_address, \
-             {} AS changes FROM auditlog_logentry AS entry \
+             {} AS changes, {} AS own_kind, {} AS own_document, {} AS own_field \
+             FROM auditlog_logentry AS entry \
              LEFT JOIN django_content_type AS type ON type.id = entry.content_type_id \
              ORDER BY entry.id",
             expression(system, "timestamp", Kind::Time),
             expression(system, "remote_addr", Kind::Address),
             expression(system, "changes", Kind::Json),
+            own("object_kind", "TEXT"),
+            own("document", "BIGINT"),
+            own("field", "BIGINT"),
         );
         self.each_of(sql, |known, portion, entry: Entry| {
             let action = match entry.action {
@@ -78,12 +97,14 @@ impl Copy<'_, '_> {
             };
             let kind = entry.app.zip(entry.model);
             let kind = kind.and_then(|(app, model)| kind_of(&app, &model));
+            let kind = entry.own_kind.clone().or(kind.map(str::to_owned));
             let object = kind.zip(entry.object.parse::<i64>().ok());
             let Some((kind, object)) = object else {
                 known.leave_out("history entries about objects that Depaper does not have");
                 return Ok(());
             };
-            let (document, field) = match kind {
+            let (document, field) = match &*kind {
+                _ if entry.own_kind.is_some() => (entry.own_document, entry.own_field),
                 // The document can be gone, and the entry stays.
                 "document" => (
                     Some(known.files.get(&object).copied().unwrap_or(object)),
@@ -92,7 +113,8 @@ impl Copy<'_, '_> {
                 "custom_field_value" => known.values.get(&object).copied().unzip(),
                 _ => (None, None),
             };
-            let changes = match kind {
+            let changes = match &*kind {
+                _ if is_own => entry.changes.unwrap_or_else(|| "{}".into()),
                 "custom_field_value" => {
                     let name = field.and_then(|field| known.fields.get(&field));
                     value_change(name.map(|(name, _)| name.as_str()), &entry.description)
@@ -124,7 +146,7 @@ impl Copy<'_, '_> {
     async fn configuration(&mut self) -> Result<(), Error> {
         let system = self.old.system();
         let mut portion = Portion::default();
-        for (name, kind) in CONFIGURATION.columns {
+        for Column { name, kind, .. } in CONFIGURATION.columns {
             let value = expression(system, name, *kind);
             let sql = format!(
                 "SELECT {value} FROM {} ORDER BY id LIMIT 1",

@@ -40,12 +40,18 @@ struct Grant {
 
 impl Copy<'_, '_> {
     pub async fn accounts(&mut self) -> Result<(), Error> {
+        let internal = self.internal_users().await?;
         self.each("ORDER BY id", |known, portion, user: User| {
             known.add("user", user.id);
             // The reference creates these two for itself. Nobody can sign in.
             let has_password = !user.password.is_empty() && !user.password.starts_with('!');
-            let is_internal =
-                user.username == "AnonymousUser" || (user.username == "consumer" && !has_password);
+            let is_internal = match &internal {
+                Some(internal) => internal.contains(&user.id),
+                None => {
+                    user.username == "AnonymousUser"
+                        || (user.username == "consumer" && !has_password)
+                }
+            };
             let is_person = user.is_active && !is_internal;
             if is_person && user.is_superuser && known.superuser.is_none() {
                 known.superuser = Some(user.id);

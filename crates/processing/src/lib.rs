@@ -29,7 +29,7 @@ pub use child::{CHILD_PROCESS, Rights, Stop, child_process};
 pub use depaper_office::{Envelope, LogLine, MailFile, MailLayout, Missing, Names};
 pub use ending::lacks_end;
 pub use error::{Error, FileError, InstallationError, Result, SettingsError};
-pub use folder::{ArchiveFile, remove_leftovers};
+pub use folder::{ArchiveFile, PrivateFolder, remove_leftovers};
 pub use job::{LogoKind, Property};
 pub use media_type::{
     Identified, Processor, Source, extensions, has_properties, is_accepted, processor, type_of_name,

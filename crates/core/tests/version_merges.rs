@@ -174,6 +174,7 @@ on_every_system! {
                 ("slug", format!("bundle {bundle}").into()),
                 ("file_version", "original".into()),
                 ("status", if bundle == 1 { "processing" } else { "ready" }.into()),
+                ("packing", if bundle == 1 { 1 } else { 0 }.into()),
                 ("created_at", 1.into()),
             ]).await;
         }
@@ -215,7 +216,7 @@ on_every_system! {
         let states: Vec<(String, i64)> = connection.fetch_all(&states).await.unwrap();
         // The queue can already have refused the replacement because this
         // synthetic bundle has no owner. Either way, its old worker has lost.
-        assert_eq!(states[0].1, 1);
+        assert_eq!(states[0].1, 2);
         assert!(matches!(states[0].0.as_str(), "pending" | "processing" | "failed"));
         assert_eq!(states[1], ("ready".into(), 0));
     }

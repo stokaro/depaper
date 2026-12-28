@@ -1,0 +1,530 @@
+//! The command that reads an export into an empty archive.
+
+mod backup;
+#[path = "../../../crates/takeover/tests/common/mod.rs"]
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use backup::{Backup, Fields, answer, program};
+use common::Installation;
+use depaper_archive::{FileToPack, Job, Zip, ZipMethod};
+use depaper_database::System;
+use depaper_storage::Folder;
+use serde_json::Value;
+
+/// What an export does not have, see `docs/export.md`, and what is different for each file.
+const OTHER: [&str; 11] = [
+    // Compare the decrypted records with protected_records.
+    "depaper_configuration",
+    "depaper_mail_accounts",
+    "depaper_workflow_actions",
+    "depaper_workflow_webhooks",
+    "depaper_api_tokens",
+    "depaper_file_identities",
+    "depaper_processed_mails",
+    "depaper_search_stamps",
+    "depaper_tasks",
+    "depaper_user_email_addresses",
+    "depaper_workflow_runs",
+];
+
+/// Ciphertexts differ with each write. Use the export to check every field of
+/// those records under the new key without printing any secret on failure.
+fn protected_records(installation: &Installation, key: &str) -> BTreeMap<(String, String), Value> {
+    let output = tempfile::tempdir().unwrap();
+    let mut export = program(&installation.places, key, "document_exporter");
+    let (code, log) = answer(
+        export
+            .arg("--data-only")
+            .arg(output.path())
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(code, Some(0), "{log}");
+    let manifest = fs::read(output.path().join("manifest.json")).unwrap();
+    let records: Vec<Value> = serde_json::from_slice(&manifest).unwrap();
+    let mut result = BTreeMap::new();
+    for mut record in records {
+        let model = record["model"].as_str().unwrap();
+        if matches!(
+            model,
+            "paperless.applicationconfiguration"
+                | "paperless_mail.mailaccount"
+                | "documents.workflowaction"
+                | "documents.workflowactionwebhook"
+        ) {
+            result.insert(
+                (model.to_owned(), record["pk"].to_string()),
+                record["fields"].take(),
+            );
+        }
+    }
+    assert!(result.len() >= 4);
+    result
+}
+
+/// The rows of all tables that an import has to fill.
+async fn content(installation: &Installation) -> BTreeSet<String> {
+    let rows = installation.content().await.into_iter();
+    let rows = rows.filter(|row| !OTHER.contains(&row.split(':').next().unwrap()));
+    rows.map(|row| compact(&row)).collect()
+}
+
+/// One form for the same JSON. An export has the times without the last three digits.
+fn compact(row: &str) -> String {
+    let (table, row) = row.split_once(": ").unwrap();
+    let values = row.split('|').map(|value| match value.chars().next() {
+        Some('{' | '[') => serde_json::from_str(value)
+            .map_or_else(|_| value.to_owned(), |json: Value| json.to_string()),
+        Some('1'..='9') if value.len() == 16 && value.parse::<i64>().is_ok() => {
+            format!("{}000", &value[..13])
+        }
+        _ => value.to_owned(),
+    });
+    format!("{table}: {}", values.collect::<Vec<_>>().join("|"))
+}
+
+/// The names and the content of all files below a folder.
+fn files(folder: &Path) -> BTreeMap<String, String> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(next) = folders.pop() {
+        for entry in fs::read_dir(&next).into_iter().flatten() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(folder).unwrap().display().to_string();
+                found.insert(name, fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
+    found.remove(".depaper-archive");
+    found
+}
+
+/// An installation that has nothing yet.
+struct Empty(Installation);
+
+impl Empty {
+    async fn new(system: System) -> Self {
+        let installation = Installation::empty(system).await;
+        for folder in ["consume", "scratch"] {
+            fs::create_dir(installation.places.data_directory.join(folder)).unwrap();
+        }
+        Self(installation)
+    }
+
+    fn import(&self, export: &Path, options: &[&str]) -> (Option<i32>, String) {
+        let mut command = program(
+            &self.0.places,
+            "another key of the tests",
+            "document_importer",
+        );
+        answer(command.args(options).arg(export).output().unwrap())
+    }
+
+    fn folder(&self, folder: Folder) -> BTreeMap<String, String> {
+        files(&self.0.places.media_directory.join(folder.path()))
+    }
+}
+
+fn pack(folder: &Path, target: &Path, method: ZipMethod) {
+    let file = fs::File::create(target).unwrap();
+    let mut zip = Zip::new(file, method, &Job::new(), "unused.txt").unwrap();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(next) = folders.pop() {
+        for entry in fs::read_dir(next).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let name = path.strip_prefix(folder).unwrap().to_str().unwrap();
+            let file = fs::File::open(&path).unwrap();
+            zip.add(FileToPack {
+                name: name.into(),
+                plain_name: "unused.bin".into(),
+                modified: None,
+                size: file.metadata().unwrap().len(),
+                file,
+            })
+            .unwrap();
+        }
+    }
+    zip.finish().unwrap();
+}
+
+#[tokio::test]
+async fn a_zip_restores_the_originals_and_leaves_no_private_copy() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&["-sm", "-p"]);
+    let folder = tempfile::tempdir().unwrap();
+    let zip = folder.path().join("backup");
+    let originals = backup
+        .old
+        .places
+        .media_directory
+        .join(Folder::Originals.path());
+    let wanted = files(&originals);
+    assert!(!wanted.is_empty());
+    for method in [
+        ZipMethod::Stored,
+        ZipMethod::Deflate,
+        ZipMethod::Bzip2,
+        ZipMethod::Lzma,
+    ] {
+        pack(backup.target.path(), &zip, method);
+        let new = Empty::new(System::Sqlite).await;
+        let (code, log) = new.import(&zip, &[]);
+        assert_eq!(code, Some(0), "{method:?}: {log}");
+        assert_eq!(new.folder(Folder::Originals), wanted);
+        let (code, log) = new.import(&zip, &[]);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(log.contains("this archive has documents"), "{log}");
+        assert_eq!(new.folder(Folder::Originals), wanted);
+        let scratch = new.0.places.data_directory.join("scratch");
+        assert_eq!(fs::read_dir(scratch).unwrap().count(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_damaged_zip_is_refused_before_any_document_is_written() {
+    let folder = tempfile::tempdir().unwrap();
+    let zip = folder.path().join("backup.zip");
+    fs::write(&zip, b"PK\x03\x04broken").unwrap();
+    let new = Empty::new(System::Sqlite).await;
+    let (code, log) = new.import(&zip, &[]);
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("cannot unpack"), "{log}");
+    assert!(new.folder(Folder::Originals).is_empty());
+    let scratch = new.0.places.data_directory.join("scratch");
+    assert_eq!(fs::read_dir(scratch).unwrap().count(), 0);
+}
+
+/// Changing a late record or one of its file names must leave no earlier record behind.
+#[tokio::test]
+async fn bad_records_and_missing_files_leave_the_archive_empty() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let new = Empty::new(System::Sqlite).await;
+    let folder = backup.target.path();
+    let manifest = folder.join("manifest.json");
+    let records = backup.records();
+    let original = "__exported_file_name__";
+    let named = |field: &str| {
+        let name = records.iter().find_map(|r| r.get(field)).unwrap();
+        folder.join(name.as_str().unwrap())
+    };
+    let scratch = new.0.places.data_directory.join("scratch");
+    let refused = |source: &Path| {
+        let (code, log) = new.import(source, &[]);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(new.folder(Folder::Originals).is_empty());
+        assert!(new.folder(Folder::ArchiveFiles).is_empty());
+        assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
+        log
+    };
+    let mut unknown = records.clone();
+    let mut fields = Fields::new();
+    fields.insert("title".into(), Value::from("a private value"));
+    unknown.push(serde_json::json!({
+        "model": "new.record", "pk": 716, "fields": fields
+    }));
+    fs::write(&manifest, serde_json::to_vec(&unknown).unwrap()).unwrap();
+    let log = refused(folder);
+    assert!(log.contains("new.record 716"), "{log}");
+    assert!(!log.contains("a private value"), "{log}");
+    let before = content(&new.0).await;
+
+    let mut outside = records.clone();
+    let document = outside
+        .iter_mut()
+        .find(|r| r.get(original).is_some())
+        .unwrap();
+    document[original] = Value::from("../elsewhere");
+    fs::write(&manifest, serde_json::to_vec(&outside).unwrap()).unwrap();
+    let zipped = tempfile::tempdir().unwrap();
+    let zip = zipped.path().join("export.zip");
+    pack(folder, &zip, ZipMethod::Deflate);
+    refused(&zip);
+    fs::write(&manifest, serde_json::to_vec(&records).unwrap()).unwrap();
+
+    for key in [original, "__exported_archive_name__"] {
+        let path = named(key);
+        let source = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        refused(folder);
+        fs::write(&path, &source).unwrap();
+        let other = zipped.path().join("external");
+        fs::rename(&path, &other).unwrap();
+        std::os::unix::fs::symlink(&other, &path).unwrap();
+        refused(folder);
+        fs::remove_file(&path).unwrap();
+        fs::rename(&other, &path).unwrap();
+        assert_eq!(fs::read(path).unwrap(), source);
+    }
+    assert_eq!(content(&new.0).await, before);
+    fs::remove_file(named("__exported_thumbnail_name__")).unwrap();
+    let (code, log) = new.import(folder, &[]);
+    assert_eq!(code, Some(0), "{log}");
+    assert_eq!(new.folder(Folder::Originals).len(), 10);
+}
+
+on_every_old_system! {
+    async fn a_restore_verifies_public_zips_before_committing(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        let media = &backup.old.places.media_directory;
+        let bundles = media.join(Folder::ShareLinkBundles.path());
+        fs::create_dir_all(&bundles).unwrap();
+        let source = backup.old.rows("original_path", "depaper_document_files WHERE id = 2").await;
+        let file = fs::File::open(media.join(Folder::Originals.path()).join(&source[0])).unwrap();
+        let path = bundles.join("share.zip");
+        let mut zip = Zip::bundle(fs::File::create(&path).unwrap(), &Job::new()).unwrap();
+        zip.add(FileToPack {
+            name: "shared.txt".into(),
+            plain_name: "shared.txt".into(),
+            size: file.metadata().unwrap().len(),
+            file,
+            modified: None,
+        })
+        .unwrap();
+        let (_, size) = zip.finish().unwrap();
+        let sum = depaper_storage::MediaStore::open(media).unwrap()
+            .checksum(Folder::ShareLinkBundles, "share.zip").unwrap().sha256;
+        let table = "depaper_share_link_bundles";
+        backup.old.test.run_sql(&format!(
+            "UPDATE {table} SET status = 'ready', file_path = 'share.zip', size_bytes = {size}, file_checksum = '{sum}', last_error = NULL"
+        )).await;
+        backup.run_well(&[]);
+        let folder = backup.target.path();
+        let new = Empty::new(system).await;
+        let (code, log) = new.import(folder, &[]);
+        assert_eq!(code, Some(0), "{log}");
+        let fields = "slug, status, file_checksum";
+        assert_eq!(new.0.rows(fields, table).await, backup.old.rows(fields, table).await);
+        assert_eq!(new.0.rows("packed_files", table).await, ["[2]"]);
+        let stamps = "depaper_search_stamps ORDER BY document_id";
+        let ids = new.0.rows("id", "depaper_documents ORDER BY id").await;
+        assert!(!ids.is_empty());
+        assert_eq!(new.0.rows("document_id", stamps).await, ids);
+        // Simulate a clock that moved back before a second restore.
+        new.0.test.run_sql("UPDATE depaper_search_stamps SET stamp = 4000000000000000").await;
+        let restored = new.0.places.media_directory.join(Folder::ShareLinkBundles.path()).join("share.zip");
+        assert_eq!(fs::read(&restored).unwrap(), fs::read(&path).unwrap());
+
+        // Replacing a record alone must forget the old verification. The
+        // next start checks the files, just as on upgrade.
+        new.0.test.run_sql(&format!("UPDATE {table} SET packing = 9")).await;
+        // A task of the old record could otherwise publish its result
+        // under the new address as soon as the number is reused.
+        new.0.test.run_sql(r#"INSERT INTO depaper_tasks
+            (task_id, kind, trigger_source, status, created_at, input, private_input, attempt, is_acknowledged)
+            VALUES ('02d6b3ac-38a3-4ee3-bfbd-b17b21904201', 'build_share_link', 'manual', 'started', 1,
+                    '{}', '{"bundle":1,"packing":9}', 1, false)"#).await;
+        let (code, log) = new.import(folder, &["--data-only"]);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(log.contains("packing task"), "{log}");
+        let unchanged = "depaper_search_stamps WHERE stamp = 4000000000000000 ORDER BY document_id";
+        assert_eq!(new.0.rows("document_id", unchanged).await, ids);
+        assert_eq!(new.0.rows("packing, file_checksum", table).await, [format!("9|{sum}")]);
+        new.0.test.run_sql("UPDATE depaper_tasks SET status = 'success' WHERE kind = 'build_share_link'").await;
+        let (code, log) = new.import(folder, &["--data-only"]);
+        assert_eq!(code, Some(0), "{log}");
+        assert_eq!(new.0.rows("packing, file_checksum, packed_files", table).await, ["0|-|-"]);
+        let newer = "depaper_search_stamps WHERE stamp > 4000000000000000 ORDER BY document_id";
+        assert_eq!(new.0.rows("document_id", newer).await, ids);
+        assert_eq!(new.0.rows("id", "depaper_document_files WHERE has_own_thumbnail").await.len(), 10);
+
+        let exported = fs::read_dir(folder.join("share_link_bundles")).unwrap()
+            .next().unwrap().unwrap().path();
+        fs::write(exported, "unknown contents").unwrap();
+        let other = Empty::new(system).await;
+        let (code, log) = other.import(folder, &[]);
+        assert_eq!(code, Some(0), "{log}");
+        assert_eq!(other.0.rows("slug", table).await, backup.old.rows("slug", table).await);
+        assert_eq!(other.0.rows("status, file_checksum, file_path", table).await, ["failed|-|-"]);
+        assert!(other.0.rows("last_error", table).await[0].contains("QuarantinedBundle"));
+        let private = other.0.places.data_directory.join(format!("depaper-quarantine-bundle-1-{}.zip",
+            depaper_storage::MediaStore::open(&other.0.places.media_directory).unwrap()
+                .checksum(Folder::ShareLinkBundles, "share.zip").unwrap().sha256));
+        assert_eq!(fs::read(private).unwrap(), b"unknown contents");
+    }
+}
+
+on_every_old_system! {
+    async fn an_export_gives_the_same_archive_again(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        for options in [&[][..], &["-sm", "-p", "-f"]] {
+            backup.run_well(options);
+            let new = Empty::new(system).await;
+            let (code, log) = new.import(backup.target.path(), &[]);
+            assert_eq!(code, Some(0), "{log}");
+            // The checks can miss the engines here.
+            assert!(!log.contains("WARN depaper::importer"), "{log}");
+
+            let before = protected_records(&backup.old, &backup.key);
+            let restored = protected_records(&new.0, "another key of the tests");
+            assert!(before == restored, "the restored records do not open with the new key");
+
+            // Depaper keeps its own thumbnails in another folder than the old installation.
+            let own = "depaper_document_files WHERE has_own_thumbnail";
+            assert_eq!(new.0.rows("id", own).await.len(), 10);
+            let no = if system == System::Postgres { "false" } else { "0" };
+            let sql = format!("UPDATE depaper_document_files SET has_own_thumbnail = {no}");
+            new.0.test.run_sql(&sql).await;
+            let (before, after) = (content(&backup.old).await, content(&new.0).await);
+            let missing: Vec<_> = before.difference(&after).collect();
+            let more: Vec<_> = after.difference(&before).collect();
+            assert!(
+                missing.is_empty() && more.is_empty(),
+                "missing {missing:#?}\nmore {more:#?}"
+            );
+            let media = &backup.old.places.media_directory;
+            for (from, to) in [
+                (Folder::Originals, Folder::Originals),
+                (Folder::ArchiveFiles, Folder::ArchiveFiles),
+                (Folder::OldThumbnails, Folder::Thumbnails),
+            ] {
+                let wanted = files(&media.join(from.path()));
+                assert!(!wanted.is_empty());
+                assert_eq!(new.folder(to), wanted);
+            }
+
+            // The same export again: nothing changes.
+            let (code, log) = new.import(backup.target.path(), &[]);
+            assert_eq!(code, Some(1), "{log}");
+            assert!(log.contains("this archive has documents"), "{log}");
+            assert_eq!(content(&new.0).await, after);
+        }
+    }
+}
+
+on_every_old_system! {
+    async fn a_failed_restore_does_not_consume_document_numbers(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        backup.run_well(&[]);
+        let new = Empty::new(system).await;
+        let folder = backup.target.path();
+        let path = backup.records().into_iter()
+            .filter_map(|record| record["__exported_file_name__"].as_str().map(|name| folder.join(name)))
+            .next_back().unwrap();
+        fs::write(&path, "different contents").unwrap();
+        let (code, log) = new.import(folder, &["--batch-size", "1"]);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(log.contains("another content"), "{log}");
+        assert!(new.folder(Folder::Originals).is_empty());
+        assert_eq!(new.0.rows("last_document_id", "depaper_installation").await, ["0"]);
+    }
+}
+
+#[tokio::test]
+async fn a_thumbnail_already_there_survives_the_restore() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let new = Empty::new(System::Sqlite).await;
+    let folder = new.0.places.media_directory.join(Folder::Thumbnails.path());
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(depaper_storage::thumbnail_name(1));
+    fs::write(&path, "kept").unwrap();
+    let (code, log) = new.import(backup.target.path(), &[]);
+    assert_eq!(fs::read(path).unwrap(), b"kept");
+    assert_eq!(code, Some(1), "{log}");
+    assert!(new.folder(Folder::Originals).is_empty());
+}
+
+#[tokio::test]
+async fn a_records_only_restore_accepts_existing_media_and_leaves_it_alone() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&["--data-only"]);
+    let new = Empty::new(System::Sqlite).await;
+    let originals = new.0.places.media_directory.join(Folder::Originals.path());
+    fs::create_dir_all(&originals).unwrap();
+    fs::write(originals.join("already.txt"), b"already here").unwrap();
+    let before = new.folder(Folder::Originals);
+    for _ in 0..2 {
+        let (code, log) = new.import(backup.target.path(), &["--data-only"]);
+        assert_eq!(code, Some(0), "{log}");
+        assert_eq!(new.folder(Folder::Originals), before);
+        assert!(!new.0.rows("id", "depaper_documents").await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn imported_mail_passwords_are_protected_before_the_server_starts() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let new = Empty::new(System::Sqlite).await;
+    let (code, log) = new.import(backup.target.path(), &[]);
+    assert_eq!(code, Some(0), "{log}");
+    let accounts = "depaper_mail_accounts";
+    assert!(!new.0.rows("id", accounts).await.is_empty());
+    let plain = format!("{accounts} WHERE password NOT LIKE 'sealed:1:%'");
+    assert!(new.0.rows("id", &plain).await.is_empty());
+}
+
+#[tokio::test]
+async fn recovery_keeps_the_last_copy_after_backup_rotation() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let new = Empty::new(System::Sqlite).await;
+    new.0.start().await.unwrap();
+    let media = depaper_storage::MediaStore::open(&new.0.places.media_directory).unwrap();
+    let dir = media.folder(Folder::Originals);
+    fs::create_dir_all(&dir).unwrap();
+    let original = dir.join("first.txt");
+    fs::write(&original, b"the only copy").unwrap();
+    let identity = media.identity(Folder::Originals, "first.txt").unwrap();
+    let checksum = media
+        .checksum(Folder::Originals, "first.txt")
+        .unwrap()
+        .sha256;
+    let export = tempfile::tempdir().unwrap();
+    fs::write(export.path().join("manifest.json"), b"[]").unwrap();
+    fs::write(export.path().join("letter.txt"), b"a replacement").unwrap();
+    let note = serde_json::json!({
+        "attempt": "fab28e67-c9c6-40cf-b952-f4046a0ad7b4",
+        "export": export.path().join("manifest.json"),
+        "files": [["originals","first.txt",identity.as_str(),1,checksum,"letter.txt"]],
+        "left_out": []
+    });
+    let sql = format!(
+        "INSERT INTO depaper_unfinished_imports (task_id, note) VALUES (-1, '{}')",
+        note.to_string().replace('\'', "''")
+    );
+    new.0.test.run_sql(&sql).await;
+    let (code, log) = new.import(backup.target.path(), &["--data-only"]);
+    assert_eq!(code, Some(0), "{log}");
+    assert_eq!(fs::read(&original).unwrap(), b"the only copy");
+}
+
+#[tokio::test]
+async fn no_document_can_skip_the_file_checks_with_an_invalid_id() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let new = Empty::new(System::Sqlite).await;
+    let mut records = backup.records();
+    let folder = backup.target.path();
+    for invalid in [0, -1] {
+        let entry = records
+            .iter_mut()
+            .find(|row| row["model"] == "documents.document")
+            .unwrap();
+        entry["pk"] = invalid.into();
+        fs::write(
+            folder.join("manifest.json"),
+            serde_json::to_vec(&records).unwrap(),
+        )
+        .unwrap();
+        let (code, log) = new.import(folder, &[]);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(log.contains("positive document ID"), "{log}");
+        assert!(new.folder(Folder::Originals).is_empty());
+    }
+}

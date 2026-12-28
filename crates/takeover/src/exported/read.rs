@@ -1,0 +1,263 @@
+//! Reads all manifests of an export into the temporary database.
+
+use depaper_storage::{Entry, ExportSource, SourceFolder};
+use std::io::{BufReader, Read};
+use std::path::PathBuf;
+
+use depaper_database::DatabaseSettings;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use tokio::sync::mpsc;
+
+use super::Mistake;
+use super::fill::Tables;
+use super::record::{self, Failure, Record};
+use crate::Error;
+
+const MAIN_MANIFEST: &str = "manifest.json";
+
+/// The version of the format that this program can read. A newer one says something that nobody
+/// here knows.
+const FORMAT: i64 = 1;
+
+/// So many records wait for the database. A text can have some megabytes.
+const WAITING: usize = 16;
+
+/// The first record of an export of Depaper.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub struct Installation {
+    pub format: i64,
+    /// No later document may get the number of one that is gone.
+    pub last_document_id: i64,
+}
+
+/// The manifest of one document, in a file of its own.
+#[derive(Debug, Deserialize)]
+struct Part {
+    file: String,
+    sha256: String,
+}
+
+/// What the records are now.
+pub struct Exported {
+    /// The temporary database, for a `Snapshot`.
+    pub database: DatabaseSettings,
+    /// Nothing if the export is from paperless-ngx.
+    pub installation: Option<Installation>,
+}
+
+/// `open` opens a file of the export by its name, and refuses one that is outside. `file` is the
+/// place for the temporary database.
+pub async fn read(source: ExportSource, file: PathBuf) -> Result<Exported, Error> {
+    let mut tables = Tables::create(file).await?;
+    let (sender, mut records) = mpsc::channel(WAITING);
+    let reader = tokio::task::spawn_blocking(move || read_all(&source, &sender));
+    let mut mistake = None;
+    while let Some(record) = records.recv().await {
+        if let Err(error) = tables.add(record) {
+            mistake = Some(error);
+            break;
+        }
+        if tables.is_full() {
+            tables.write().await?;
+        }
+    }
+    // The reader ends when nobody takes its records any more.
+    drop(records);
+    let installation = reader
+        .await
+        .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+    if let Some(mistake) = mistake {
+        return Err(mistake.into());
+    }
+    let installation = installation?;
+    let database = tables.finish().await?;
+    Ok(Exported {
+        database,
+        installation,
+    })
+}
+
+/// Why the reading of one manifest ends early.
+enum Stop {
+    Mistake(Mistake),
+    /// The other side has found a mistake, and tells it.
+    NobodyWaits,
+}
+
+fn read_all(
+    source: &ExportSource,
+    sender: &mpsc::Sender<Record>,
+) -> Result<Option<Installation>, Error> {
+    let (mut installation, mut parts) = (None, Vec::new());
+    let send = |record: Record| sender.blocking_send(record).map_err(|_| Stop::NobodyWaits);
+    let mut has_documents = false;
+    let main = BufReader::new(source.open(MAIN_MANIFEST)?.file);
+    let result = record::read(main, |record| match record.model.as_str() {
+        "depaper.installation" => {
+            let own: Installation = own(&record, &["format", "version", "last_document_id"])?;
+            if own.format != FORMAT {
+                return Err(Stop::Mistake(Mistake::Format { found: own.format }));
+            }
+            installation = Some(own);
+            Ok(())
+        }
+        "depaper.documentmanifest" => {
+            parts.push(own::<Part>(&record, &["file", "sha256"])?);
+            Ok(())
+        }
+        _ => {
+            has_documents |= record.model == "documents.document";
+            send(record)
+        }
+    });
+    if !finish(result, MAIN_MANIFEST)? {
+        return Ok(None);
+    }
+    if installation.is_none() && !has_documents && parts.is_empty() {
+        for name in separate(source)? {
+            let input = BufReader::new(source.open(&name)?.file);
+            let result = record::read(input, |record| match record.model.as_str() {
+                "documents.document"
+                | "documents.note"
+                | "documents.customfieldinstance"
+                | "documents.documentbarcode" => send(record),
+                _ => Err(Stop::Mistake(Mistake::Type {
+                    record: record.to_string(),
+                })),
+            });
+            if !finish(result, &name)? {
+                return Ok(None);
+            }
+        }
+    }
+    for part in parts {
+        let mut input = Summed::new(source.open(&part.file)?.file);
+        let result = record::read(&mut input, &send);
+        if !finish(result, &part.file)? {
+            return Ok(None);
+        }
+        let sum = input.sum().map_err(|source| Error::Read {
+            path: PathBuf::from(&part.file),
+            source,
+        })?;
+        if sum != part.sha256 {
+            return Err(Mistake::Part { name: part.file }.into());
+        }
+    }
+    Ok(installation)
+}
+
+/// Older split exports have no index. Only the two layouts used by the
+/// exporter count. A complete main manifest takes precedence over stale files.
+fn separate(source: &ExportSource) -> Result<Vec<String>, Error> {
+    let mut names = Vec::new();
+    for below in ["", "json"] {
+        let path = source.root().join(below);
+        let failed = |source| Error::Read {
+            path: path.clone(),
+            source,
+        };
+        let folder = match SourceFolder::open(source.root(), below.as_ref()) {
+            Err(error) if below == "json" && error.kind() == std::io::ErrorKind::NotFound => {
+                continue;
+            }
+            other => other.map_err(failed)?,
+        };
+        let mut bad = false;
+        folder
+            .each(|name, kind| {
+                if !name.as_encoded_bytes().ends_with(b"-manifest.json") {
+                    return;
+                }
+                if let (Ok(name), Entry::File) = (name.into_string(), kind) {
+                    names.push(if below.is_empty() {
+                        name
+                    } else {
+                        format!("{below}/{name}")
+                    });
+                } else {
+                    bad = true;
+                }
+            })
+            .map_err(failed)?;
+        if bad {
+            return Err(failed(std::io::ErrorKind::InvalidData.into()));
+        }
+    }
+    names.sort_unstable();
+    Ok(names)
+}
+
+/// Whether to go on after this manifest.
+fn finish(result: Result<(), Failure<Stop>>, name: &str) -> Result<bool, Error> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(Failure::Stopped(Stop::NobodyWaits)) => Ok(false),
+        Err(Failure::Stopped(Stop::Mistake(mistake))) => Err(mistake.into()),
+        Err(Failure::Json(source)) => Err(Mistake::Json {
+            name: super::layout::shown(name),
+            line: source.line(),
+            is_cut: source.is_eof(),
+        }
+        .into()),
+    }
+}
+
+/// The fields of a record that only Depaper writes.
+fn own<T: for<'de> Deserialize<'de>>(record: &Record, allowed: &[&str]) -> Result<T, Stop> {
+    let unknown = record
+        .fields
+        .keys()
+        .filter(|key| !allowed.contains(&key.as_str()));
+    if let Some(key) = unknown
+        .chain(record.files.keys())
+        .chain(record.depaper.keys())
+        .next()
+    {
+        return Err(Stop::Mistake(Mistake::Field {
+            record: record.to_string(),
+            field: super::layout::shown(key),
+        }));
+    }
+    let fields = record.fields.iter();
+    let fields =
+        fields.map(|(name, json)| Some((name.clone(), serde_json::from_str(json.get()).ok()?)));
+    let fields = fields.collect::<Option<serde_json::Map<_, _>>>();
+    let value = fields.and_then(|fields| serde_json::from_value(fields.into()).ok());
+    value.ok_or_else(|| {
+        Stop::Mistake(Mistake::Own {
+            record: record.to_string(),
+        })
+    })
+}
+
+/// Adds up everything that goes through.
+struct Summed<R> {
+    input: BufReader<R>,
+    hash: Sha256,
+}
+
+impl<R: Read> Summed<R> {
+    fn new(input: R) -> Self {
+        Self {
+            input: BufReader::new(input),
+            hash: Sha256::new(),
+        }
+    }
+
+    /// The checksum of the whole file, also of what nobody has read.
+    fn sum(mut self) -> std::io::Result<String> {
+        std::io::copy(&mut self, &mut std::io::sink())?;
+        let sum = self.hash.finalize();
+        Ok(sum.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+}
+
+impl<R: Read> Read for Summed<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.input.read(buffer)?;
+        self.hash.update(&buffer[..count]);
+        Ok(count)
+    }
+}

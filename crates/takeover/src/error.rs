@@ -25,6 +25,10 @@ pub enum Error {
     #[error(transparent)]
     Storage(#[from] depaper_storage::Error),
 
+    /// The export of somebody has something that does not fit.
+    #[error(transparent)]
+    Export(#[from] crate::exported::Mistake),
+
     #[error("cannot read {}", path.display())]
     Read {
         path: PathBuf,

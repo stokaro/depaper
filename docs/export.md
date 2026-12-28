@@ -4,7 +4,7 @@
 
 The first parts are for administrators. The [format](#the-format) and the [last part](#how-it-works) are for people who write programs.
 
-**Depaper cannot read an export back yet.** The import is planned with [#144](https://github.com/stokaro/depaper/issues/144). Until then, also keep a copy of the database and of the media folder. paperless-ngx cannot import an export of Depaper, see [the decision](decisions/exports.md).
+[`document_importer`](#import-an-export) reads an export back into an empty archive, also one of paperless-ngx v3.6.3. paperless-ngx cannot import an export of Depaper, see [the decision](decisions/exports.md).
 
 ## Make a backup
 
@@ -42,6 +42,51 @@ Look at the exit code. Cron sends the messages of a command by mail, so send the
 
 The export finds a damaged original only when it reads the file: the first time, or after a change of its size or its time. A program that looks at all files is planned with [#146](https://github.com/stokaro/depaper/issues/146).
 
+## Import an export
+
+An import fills an empty archive with everything from an export: after the loss of a computer, on another computer, or with another type of database. It also reads an export of paperless-ngx v3.6.3, so this is a second way from there, beside the [start with its data](migration.md).
+
+1. Install Depaper with an empty database and an empty media folder, and start it. You can create a first user or not.
+2. Put the export directory or ZIP file where the container can read it, for example at `/usr/src/paperless/export`. The top level must contain `manifest.json`.
+3. Import it, and then sign in with a user and a password from the export:
+
+```sh
+docker compose exec webserver document_importer ../export
+```
+
+**The database gets all records together.** The command checks the records and file names first. It copies the files and checks their contents before it commits the records. After a failure, it removes its copies only if it can verify that the export still has the same data. The next server start checks interrupted imports too. Keep the original backup in place until the command finishes.
+
+- **Set `PAPERLESS_SECRET_KEY` on the destination.** Depaper protects restored mail passwords, workflow secrets and API keys with this key before it commits the records.
+- **Use a separate directory for each backup.** Depaper reads the split manifests of paperless-ngx in the export directory or its `json` subdirectory when the main manifest contains no documents. Files from an older split export could look like part of the backup. For a Depaper export, only the manifests listed in the main file count.
+
+- **Allow space for the restored files.** The export stays as it is. For a ZIP file, also allow space for the unpacked export and 512 MiB of free space in `PAPERLESS_SCRATCH_DIR`. The command extracts into a private directory. It removes the directory after success or failure. After a sudden stop, the next server start removes abandoned working directories.
+- **For a ZIP file**, give its path as the source, for example `document_importer ../export.zip`. Depaper checks the format and contents even when the name has no extension. It rejects duplicate or unsafe paths, links, unreadable entries and damaged archives. The limit is two million entries and 256 MiB for a decoder's dictionary or window.
+- **Check public links after a restore.** Before saving the records, Depaper verifies the restored ZIP files against the documents in the backup. A valid link keeps its address and bytes. If a ZIP may contain a deleted file, Depaper [blocks its address and keeps a private copy](migration.md#share-links). Allow space in the data directory for the largest ZIP and for any private copies. If a link is still being packed on this server, let the task finish before replacing that link.
+- With `--data-only`, the import clears any previous verification of the restored links. Downloads of those ZIP files stay blocked until the next start checks the files. Restart the server after the media folder is in place.
+- **A full restore requires an empty archive.** With a document in it, also one in the trash, the command stops. Two archives would have documents with the same IDs. Another record with the ID of one in the export gets replaced. So a first user that you have created gives its place to the one of the export, with the password of the export.
+- **IDs, names of files and times stay.** The import starts no workflow, and gives no file another name. If you want the names of your own [format](file-names.md), call `document_renamer` later.
+- **The server can run meanwhile**, and the search finds the documents some minutes later.
+- **The mail accounts work at once.** A running server reads the mails of the accounts in the export, and does with them what the rules say. An export does not say which mails were read before, so a rule can fetch an old mail again. If you only try an export, set `PAPERLESS_EMAIL_TASK_CRON=disable` first.
+- **If the command says that somebody here has the name of a user in the export**, give the user here another name. This happens if your first user has a name that has another ID in the export.
+- **Encrypted exports are unsupported** until [#213](https://github.com/stokaro/depaper/issues/213).
+
+| Option | Meaning |
+| --- | --- |
+| `--data-only` | Import only the records. The media folder must have the files already, and nobody looks at them. The archive can have documents then, and those with the same IDs get replaced. |
+| `--passphrase <text>` | Not possible yet |
+| `--batch-size <number>` | How many documents are read at once, 500 by default |
+| `--no-progress-bar` | Do not say how many files are done |
+
+The exit code is 0 after a success, 1 if nothing was imported, and 2 if an option is wrong.
+
+| The export is from | What happens |
+| --- | --- |
+| Depaper, or paperless-ngx v3.6.3 | It works. |
+| another version 3 of paperless-ngx | A warning, and then a try. Each record has to fit completely. |
+| version 2 or older | The command stops. Upgrade the old installation to v3.6.3 first, and export it again. |
+
+An export without archive files or thumbnails (`-na`, `-nt`) works too. The last lines of the command say how to make them again.
+
 ## Who can read it
 
 **An export has passwords that everybody can read who gets its files:** those of mail accounts and workflows, keys for other services, and the secrets of authenticator apps. The passwords of users are only there as hashes. Encryption with `--passphrase` is planned with [#213](https://github.com/stokaro/depaper/issues/213), and until then this option is an error.
@@ -56,7 +101,7 @@ With `-d`, the export deletes everything in the folder that is not a part of it.
 - a folder that has the media folder, the data folder, the folder for new documents or the one for removed documents in it, or that is in one of them,
 - a folder that has the documents of any archive at any depth, for example through a mount.
 
-An export is a folder with a `metadata.json`, or the `version.json` of an old release, and a `manifest.json` that is a list of records. A ZIP file with an export does not count.
+For this deletion check, the target directory must contain `metadata.json` or the older `version.json`, and a `manifest.json` with a list of records. A ZIP file in the directory does not qualify it for deletion.
 
 The files of the documents go too if this export does not have them. So `--data-only` with `-d` deletes all of them, `-na` with `-d` the archive files, and `-nt` with `-d` the thumbnails.
 
@@ -185,3 +230,16 @@ A test compares each field of an old installation with the export after the take
 **Which copies are new.** The size and the time of a file say nothing if its name has another owner now, for example after somebody swapped two titles: two scans can have the same size and the same second. So the export reads the last `manifest.json` first. It believes the size and the time only if the name had the same document and the same checksums there, and compares the content otherwise. This is also so for the first export into a folder of paperless-ngx.
 
 **Memory.** One portion of documents is in the memory at a time, and the list of files is on the disk. The last manifest is read record by record. For the names, 16 bytes for each file are enough, once for the last export and once or twice for this one.
+
+
+### How an import works
+
+[`exported/`](../crates/takeover/src/exported/mod.rs) in the takeover crate reads the records, and [`restore.rs`](../crates/core/src/restore.rs) in the core brings the files to their places.
+
+**One place knows the old values.** The records become the tables of paperless-ngx v3.6.3 again, in a temporary SQLite file. The takeover reads this file as it reads an old database, so an import and a takeover give the same archive, and a test compares them. The temporary file has the passwords of the export. It is in a folder of `PAPERLESS_SCRATCH_DIR` that only the user of the server can read, and goes at the end.
+
+**Memory.** The manifest is read record by record, so its size does not matter. The numbers of all records are in the memory, to find a link to a record that is missing.
+
+**Files first, and then the records.** A [note](database-tables.md) records each group of files before they reach their final paths. The transaction checks the import ID on every note and deletes its notes as it commits the records. Recovery checks the identities of the destination files and compares SHA-256 checksums against the source files or the original ZIP. If somebody has moved or replaced the backup, Depaper keeps the copies and warns the administrator.
+
+**The server beside it.** The import holds a lock in the database, and the server leaves the notes alone as long as somebody has it. The import takes the lock of the media folder only for a few documents at a time. A full restore checks again for documents in the final transaction. It inserts documents and versions without replacing concurrent uploads. The counter for the next document advances only if the transaction succeeds.

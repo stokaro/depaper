@@ -173,13 +173,15 @@ fn check(
     })
 }
 
-/// The two lists of cases that Depaper passes.
+/// The lists of cases that Depaper passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum List {
     /// With an installation that began empty.
     New,
     /// With one that Depaper took over, apart from the cases of the other list.
     TakenOver,
+    /// After importing an export of the reference.
+    Imported,
 }
 
 impl List {
@@ -187,6 +189,7 @@ impl List {
         match self {
             Self::New => "passing.txt",
             Self::TakenOver => "passing-takeover.txt",
+            Self::Imported => "passing-import.txt",
         }
     }
 
@@ -194,11 +197,15 @@ impl List {
         match self {
             Self::New => "cargo xtask compare check",
             Self::TakenOver => "cargo xtask compare check-takeover",
+            Self::Imported => "cargo xtask compare check-takeover --from-export",
         }
     }
 
     fn head(self) -> String {
         let cases = match self {
+            Self::Imported => {
+                "# Cases that pass after importing the reference export. A lost case is an error."
+            }
             Self::New => {
                 "# The cases that Depaper passes. A case in this list that fails is an error."
             }

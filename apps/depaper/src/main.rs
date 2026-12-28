@@ -10,6 +10,7 @@ mod export;
 mod fuzzy;
 mod health;
 mod history;
+mod importer;
 mod imports;
 mod jobs;
 mod languages;
@@ -415,8 +416,9 @@ async fn run(
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
+    let data_only = matches!(&command, Command::Maintenance(Chosen::Here(command)) if command.restores_data_only());
     let prepared = tokio::select! {
-        prepared = prepare(settings) => prepared?,
+        prepared = prepare(settings, data_only) => prepared?,
         () = &mut stop => match command {
             Command::Serve => return Ok(()),
             // The next step of the caller needs the database.
@@ -606,10 +608,14 @@ fn is_without_ipv6(error: &io::Error) -> bool {
     errno.is_some_and(|errno| [Errno::AFNOSUPPORT, Errno::ADDRNOTAVAIL].contains(&errno))
 }
 
-async fn prepare(settings: &Settings) -> anyhow::Result<Prepared> {
+async fn prepare(settings: &Settings, data_only: bool) -> anyhow::Result<Prepared> {
     tracing::info!("the archive is in {}", settings.database);
     let ptah = Ptah::find(settings.ptah.clone()).await?;
-    Ok(depaper_takeover::prepare(&places(settings), &ptah, VERSION).await?)
+    let places = places(settings);
+    if data_only {
+        return Ok(depaper_takeover::prepare_for_data_only(&places, &ptah, VERSION).await?);
+    }
+    Ok(depaper_takeover::prepare(&places, &ptah, VERSION).await?)
 }
 
 /// The built web interface: the folder of the setting, or the folder `web` next

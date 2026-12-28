@@ -41,6 +41,9 @@ enum Command {
         /// The database of the reference. The default is one after the other
         #[arg(long)]
         system: Option<System>,
+        /// Import a fresh SQLite reference export into an empty installation
+        #[arg(long, conflicts_with = "system")]
+        from_export: bool,
         #[command(flatten)]
         programs: Programs,
         #[command(flatten)]
@@ -253,6 +256,7 @@ fn run(arguments: &Arguments) -> Result<bool> {
         Command::CheckTakeover {
             filter,
             system,
+            from_export,
             programs,
             listing,
         } => {
@@ -269,28 +273,45 @@ fn run(arguments: &Arguments) -> Result<bool> {
                     .any(|start| case.starts_with(start));
                 wanted(case) && !is_data && !changing.contains(case)
             };
+            let (system, list, method) = if *from_export {
+                (Some(System::Sqlite), List::Imported, "import")
+            } else {
+                (*system, List::TakenOver, "takeover")
+            };
             let systems = [System::Sqlite, System::Postgres, System::MariaDb].into_iter();
             let mut is_good = true;
             for system in systems.filter(|one| system.is_none_or(|system| system == *one)) {
                 println!("The reference has the database {system:?}.");
-                let output = &output.join(format!("takeover-{system:?}").to_lowercase());
+                let output = &output.join(format!("{method}-{system:?}").to_lowercase());
                 let part = Part::Takeover(system);
                 let reference = Reference::start(&suite, output, part)?;
                 let mut server = reference.server()?;
                 server.fill(&suite, &mut |_, _, _| Ok(()))?;
                 let before = counts::of_reference(&suite, &server)?;
-                let old = reference.leave(&server, part)?;
+                let old = if *from_export {
+                    reference.export(&server)?
+                } else {
+                    reference.leave(&server, part)?
+                };
                 let depaper = programs.start(&suite, &output.join("depaper.log"), old)?;
                 let mut server = depaper.server();
+                if *from_export {
+                    server.renew_tokens(&suite)?;
+                }
                 let counts = counts::compare(&before, &server)?;
                 let mut results = Results::default();
                 results.add_cases(&suite, &mut server, false, |case| {
                     wanted(&case.id) && case.only_reads()
                 })?;
-                is_good &= conclude(&suite, output, &results, List::TakenOver, listing, ran)?;
+                is_good &= conclude(&suite, output, &results, list, listing, ran)?;
                 for count in counts {
                     println!("{count}");
-                    is_good &= count.is_good();
+                    // The exporter omits the task queue and its history.
+                    is_good &= if *from_export && count.list == "/api/tasks/" {
+                        count.depaper == Some(0)
+                    } else {
+                        count.is_good()
+                    };
                 }
             }
             Ok(is_good)
@@ -438,9 +459,15 @@ fn conclude(
     for case in &listing.remove {
         before.remove(case)?;
     }
-    // A case must not depend on who created the data.
+    // A takeover retains the whole database. An export omits the task history
+    // and the results of maintenance jobs, so it has its own list.
     let both = before.and(&PassedBefore::read(suite, List::New)?);
-    let changes = if list == List::New { &before } else { &both }.compare(results, ran);
+    let expected = if list == List::TakenOver {
+        &both
+    } else {
+        &before
+    };
+    let changes = expected.compare(results, ran);
     if listing.accept {
         before.accept(&changes);
         println!("{} cases added to {}", changes.won.len(), list.file());

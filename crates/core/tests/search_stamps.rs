@@ -121,8 +121,8 @@ const OTHER_TABLES: &[&str] = &[
 ];
 
 /// Public functions that do not write to the tables of the index. The imports of
-/// `queue`, the `Moves`, the `Renewals` and the `WorkflowRuns` need the program of the
-/// server, so `imports.rs`, `moves.rs`, `read_again.rs` and `workflow_updates.rs` in
+/// `queue`, the `Moves`, the `Renewals`, the `Restore` and the `WorkflowRuns` need the
+/// server program. So `imports.rs`, `moves.rs`, `read_again.rs`, `export_imports.rs` and `workflow_updates.rs` in
 /// `apps/depaper/tests` check their stamps.
 const OTHER_FUNCTIONS: &[&str] = &[
     "Actor::require_all",
@@ -244,6 +244,9 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Entries::read",
     "Event::documents_changed",
     "Event::write",
+    "ExportNote::numbers",
+    "ExportNote::of",
+    "ExportNote::write",
     "Eyes::look",
     "Eyes::may_use",
     "Eyes::of_everybody",
@@ -269,6 +272,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::suggestions",
     "Imports::try_file_name",
     "Imports::workflows_with_mistakes",
+    "InterruptedRestores::remove",
     "Journal::open",
     "Journal::read",
     "Keeper::step",
@@ -316,6 +320,11 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Renewals::unread",
     "Renewed::is_written",
     "Renewed::write",
+    "Restore::alone",
+    "Restore::check",
+    "Restore::finish",
+    "Restore::has_documents",
+    "Restore::store",
     "Sanity::check",
     "Settlement::write",
     "Shares::visit",
