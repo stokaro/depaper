@@ -112,10 +112,6 @@ signed-in-as = Signed in as { $name }
 account = Your account
 account-user-name = User name
 account-name = Name
-account-kind = Kind
-account-administrator = Administrator
-account-user = User
-account-planned = You cannot change your name or your password here yet. An administrator can do it for you.
 
 ## Keys
 
@@ -2810,6 +2806,66 @@ mail-records-deleted =
         [one] { $count } record is deleted.
        *[other] { $count } records are deleted.
     }
+
+## The own account
+
+# The user name in the dialog for the own account
+profile-fixed-name = Only an administrator can change it.
+profile-links = Connected accounts
+profile-connect = Connect { $provider }
+profile-connect-save = Save or discard your changes before connecting an account.
+profile-disconnect-from = Disconnect { $provider }
+profile-disconnect = Disconnect
+profile-disconnect-ask = Disconnect { $name } from { $provider }? You will no longer be able to sign in with this account.
+profile-disconnected = The account is disconnected.
+profile-last-link = Set a password before disconnecting your only account.
+profile-email-hint = Links for a new password go to this address.
+# A second field appears after a change of the first one, so that a typing mistake shuts nobody out.
+profile-email-again = Mail address again
+profile-password-hint = Leave it empty to keep the present one.
+profile-password-again = Password again
+profile-differs = This is not the same as above.
+# Stands after the note that a new password ends all sessions
+profile-password-token = Your API token keeps working. If a stranger was in your account, create a new token too, before you save.
+# The dialog says it for two seconds, and then the page for the sign-in opens.
+profile-password-saved = Your new password is saved. Sign in with it now.
+# The API token is a long text with which an app or a script uses the account.
+token = API token
+token-hint = Apps and scripts use your account with this text in place of the password. Whoever has it can do everything that you can do.
+token-present = Your token
+token-hidden = It is hidden.
+token-none = You have no token yet. Some apps create one when you sign in there.
+token-show = Show
+token-hide = Hide
+token-copy = Copy
+token-copied = The token is in the clipboard.
+token-not-copied = The token could not be copied. Show it, and copy it by hand.
+token-create = Create a token
+token-renew = Create a new token
+token-renew-ask = The present token stops working at once. Each app and each script that uses it has to sign in again.
+token-renewed = The new token works now.
+# A code from an app on the phone, after the password
+factor = Second step of the sign-in
+factor-hint = After the password, the sign-in asks for a code from an app on your phone. So a stolen password is not enough.
+factor-is-off = It is off. The password is enough to sign in.
+factor-begin = Set it up
+factor-scan = Open an authenticator app on your phone and scan this picture.
+# For somebody who cannot see the picture
+factor-picture = QR code with the secret for the app. The same secret stands below as a text.
+factor-by-hand = Or type this secret into the app:
+factor-secret = Secret
+factor-code = Code from the app
+factor-code-hint = Six digits. The app shows a new code every 30 seconds.
+factor-wrong-code = This code is not right, and nothing has changed. Wait for the next one and look whether the clock of your phone is right.
+factor-turn-on = Turn it on
+factor-codes = Recovery codes
+factor-codes-only-now = The second step is on. Save these recovery codes now. Nobody can show them to you again.
+factor-codes-help = Without your phone, each of these codes lets you in once. Keep them at another place than the phone.
+factor-codes-done = I have saved them
+factor-codes-lost = The second step is on, but your recovery codes did not arrive. Turn it off and set it up again to get new ones.
+factor-is-on = It is on. The sign-in asks for a code after the password.
+factor-turn-off = Turn it off
+factor-turn-off-ask = After this, the password is enough to sign in. Your recovery codes stop working.
 
 ## The state of the server, a dialog of the settings (#174)
 
