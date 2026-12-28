@@ -84,6 +84,16 @@ on_every_system! {
         let mut connection = database.connection().await.unwrap();
         let result: Vec<(String, i64, Option<String>)> = connection.fetch_all(&states).await.unwrap();
         assert_eq!(result, vec![("ready".into(), 0, None); 3]);
+
+        // A large snapshot can have more than 64 KiB of version IDs.
+        let files = format!("{:?}", (1..=12_000).collect::<Vec<_>>());
+        let table = Alias::new("depaper_share_link_bundles");
+        let update = Query::update().table(table.clone())
+            .value(Alias::new("packed_files"), files.clone()).take();
+        connection.execute(&update).await.unwrap();
+        let query = Query::select().column(Alias::new("packed_files")).from(table).take();
+        let read: Vec<(String,)> = connection.fetch_all(&query).await.unwrap();
+        assert_eq!(read, vec![(files,); 3]);
     }
 
     async fn a_second_start_keeps_the_installation(test: TestDatabase) {

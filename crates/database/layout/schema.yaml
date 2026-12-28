@@ -593,7 +593,7 @@ tables:
       # SHA-256 of the completed ZIP. Older installations recorded only its size.
       file_checksum: { type: VARCHAR(64) }
       # IDs of the file versions in this snapshot. The current versions can differ.
-      packed_files: { type: TEXT }
+      packed_files: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
       size_bytes: { type: BIGINT }
       # A JSON object with the reason of a failure.
       last_error: { type: TEXT }

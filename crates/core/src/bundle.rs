@@ -485,10 +485,30 @@ pub(crate) async fn order_with(
 ) -> Result<(), Error> {
     let ids = containing(connection, documents).await?;
     let held = hold(connection, &ids).await?;
+    if held.is_empty() {
+        return Ok(());
+    }
+    // A join can pin a later version of the same document. Deleting
+    // that pin drops the membership row. Without the row, no later
+    // purge of the packed version could find this snapshot.
+    let removing = connection
+        .system()
+        .id_in_set(column(MEMBERS, "file_id"), versions);
+    let pins = Query::select()
+        .distinct()
+        .column(Alias::new("bundle_id"))
+        .from(Alias::new(MEMBERS))
+        .and_where(removing)
+        .take();
+    let pins: Vec<(i64,)> = connection.fetch_all(&pins).await?;
+    let pins: BTreeSet<_> = pins.into_iter().map(|(id,)| id).collect();
     let removed: BTreeSet<_> = versions.iter().copied().collect();
     let active = held.into_iter().filter(|bundle| {
         if bundle.status == BundleStatus::Failed {
             return false;
+        }
+        if pins.contains(&bundle.id) {
+            return true;
         }
         // A newer, unshared version can be removed without replacing a
         // snapshot that never contained it. In doubt invalidate the ZIP.

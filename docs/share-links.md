@@ -68,7 +68,7 @@ A bundle is one link to several documents. The server packs them into a ZIP file
 
 A rebuild uses the current files and skips items in the trash. The creator must still be able to read each remaining item, even if a superuser ordered the rebuild. The address stays the same. A failed rebuild leaves no public download.
 
-**Permanent deletion stops the old download.** When a document or version leaves the trash for good, Depaper blocks the old ZIP at the same time and packs the remaining documents. With none left, the bundle fails. Unlike Depaper, paperless-ngx v3.6.3 can still send the deleted bytes. Depaper [checks old ZIP files during migration](migration.md#share-links). A failed or quarantined bundle requires an explicit rebuild.
+**Permanent deletion stops the old download.** When a shared document or version leaves the trash for good, Depaper blocks the old ZIP in the same transaction and packs the remaining documents. With none left, the bundle fails. After a merge, removing either the version in the ZIP or the version pinned by the merge stops the old download. Removing a version that is neither packed nor pinned leaves the ZIP unchanged. Unlike Depaper, paperless-ngx v3.6.3 can still send the deleted bytes. Depaper [checks old ZIP files during migration](migration.md#share-links). A failed or quarantined bundle requires an explicit rebuild.
 
 Only the creator and superusers can pack a bundle again or delete it. They need the permission `add_sharelinkbundle` or `delete_sharelinkbundle`. A new bundle needs `add_sharelinkbundle`, `view_document` and the right to see each document.
 

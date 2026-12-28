@@ -921,6 +921,15 @@ async fn another_file_does_not_go_out() {
 /// still has the one from before.
 #[tokio::test]
 async fn a_version_that_is_gone_for_good_is_in_no_file_after_a_join() {
+    purge_after_join(false).await;
+}
+
+#[tokio::test]
+async fn purging_the_version_pinned_by_a_join_retires_the_old_snapshot() {
+    purge_after_join(true).await;
+}
+
+async fn purge_after_join(purge_pin: bool) {
     let server = server().await;
     let anna = server.user("anna", &SHARES).await;
     let [root, other] = [
@@ -933,7 +942,7 @@ async fn a_version_that_is_gone_for_good_is_in_no_file_after_a_join() {
     packed(&anna, &new).await;
     let content = format!("original {packed_version}");
     assert_eq!(contents(&files(&server, &new).await), [&*content]);
-    version(&server, root).await;
+    let pinned = version(&server, root).await;
     let request = json!({ "documents": [root, other], "root_document_id": root });
     let join = anna.send("POST", "/api/documents/merge_as_versions/", request);
     join.await.ok();
@@ -946,7 +955,8 @@ async fn a_version_that_is_gone_for_good_is_in_no_file_after_a_join() {
     }
     // Nobody packs it again now, so everything that follows is the work of the request.
     queue.stop().await;
-    let path = format!("/api/documents/{root}/versions/{packed_version}/");
+    let removed = if purge_pin { pinned } else { packed_version };
+    let path = format!("/api/documents/{root}/versions/{removed}/");
     anna.delete(&path).await;
     let empty = json!({ "action": "empty" });
     anna.send("POST", "/api/trash/", empty).await.ok();
