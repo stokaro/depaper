@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Link,
@@ -20,6 +20,7 @@ import { isOpen, may, pages } from '../pages/table.ts';
 import { AtEnd } from '../parts/at-end.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
+import { focusContent } from '../parts/focus.ts';
 import { useIsLeaving } from '../parts/here.ts';
 import {
   BackIcon,
@@ -509,6 +510,7 @@ const loadReadOne = async () => (await import('./bulk/read-one.tsx')).ReadOne;
 function MoreMenu({ document, mayChange }: { document: Document; mayChange: boolean }) {
   const { text } = useLanguage();
   const mayMail = canMail(useMyself());
+  const actions = useRef<HTMLButtonElement>(null);
   const [asks, setAsks] = useState<'mail' | 'read'>();
   const close = () => setAsks(undefined);
   // An open dialog stays when a right goes away, so that the user can read what the server says.
@@ -517,7 +519,7 @@ function MoreMenu({ document, mayChange }: { document: Document; mayChange: bool
     <>
       <MenuOf
         aria-label={text('bulk-more')}
-        button={<IconButton label={text('bulk-more')} icon={<MoreIcon />} />}
+        button={<IconButton ref={actions} label={text('bulk-more')} icon={<MoreIcon />} />}
         onAction={(id) => setAsks(id === 'mail' ? 'mail' : 'read')}
       >
         {mayMail && <Action id="mail">{text('send-by-mail')}</Action>}
@@ -535,6 +537,11 @@ function MoreMenu({ document, mayChange }: { document: Document; mayChange: bool
         count={1}
         isOpen={asks === 'mail'}
         onClose={close}
+        onFocusLost={() => {
+          // The dialog can open before the menu has returned focus to its button.
+          if (actions.current) actions.current.focus();
+          else focusContent();
+        }}
       />
     </>
   );
