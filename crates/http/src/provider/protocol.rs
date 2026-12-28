@@ -158,8 +158,8 @@ impl Connection {
             _ => AuthType::BasicAuth,
         };
         let secret = callback
-            .filter(|_| !provider.secret.expose().is_empty())
-            .map(|_| ClientSecret::new(provider.secret.expose().to_owned()));
+            .and(provider.secret.as_ref())
+            .map(|secret| ClientSecret::new(secret.expose().to_owned()));
         let mut service = Service::from_provider_metadata(
             metadata,
             ClientId::new(provider.client_id.clone()),
