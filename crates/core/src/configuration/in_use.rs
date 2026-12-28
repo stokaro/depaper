@@ -160,6 +160,14 @@ impl Saved {
 fn shown(settings: &Settings) -> BTreeMap<&'static str, Value> {
     BTreeMap::from([
         (
+            "barcode_store_values",
+            json!(settings.barcodes.store_values),
+        ),
+        ("barcode_enable_tiff_support", json!(settings.barcodes.tiff)),
+        ("barcode_max_pages", json!(settings.barcodes.max_pages)),
+        ("barcode_dpi", json!(settings.barcodes.dpi)),
+        ("barcode_upscale", json!(settings.barcodes.upscale)),
+        (
             "mode",
             json!(match settings.mode {
                 Mode::Auto => "auto",

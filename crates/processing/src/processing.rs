@@ -1,6 +1,8 @@
 //! The entrance: what the rest of Depaper calls.
 
+mod barcodes;
 mod zone;
+pub use barcodes::{BarcodeSettings, PageCode};
 pub use zone::{ZoneArea, ZonePage, ZoneReader};
 
 use std::cell::Cell;

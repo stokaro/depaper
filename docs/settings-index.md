@@ -36,6 +36,10 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_BIND_ADDR` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONFIGURATION_PATH` | [Configuration file](settings.md#configuration-file) |
+| `PAPERLESS_CONSUMER_BARCODE_DPI` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_DISABLE` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_IGNORE_DIRS` | [Imports](settings.md#imports) |
@@ -43,6 +47,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_CONSUMER_POLLING_INTERVAL` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_RECURSIVE` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_STABILITY_DELAY` | [Imports](settings.md#imports) |
+| `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMPTION_DIR` | [Imports](settings.md#imports) |
 | `PAPERLESS_COOKIE_PREFIX` | [Address and proxy](settings.md#address-and-proxy) |

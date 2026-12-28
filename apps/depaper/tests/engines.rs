@@ -2,6 +2,7 @@
 //! programs that `tools/install-engine-packages.sh` installs, so `cargo test`
 //! leaves them out. Run them with `cargo xtask check --engines`.
 
+mod barcodes;
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
 #[path = "../../../crates/core/tests/common/files.rs"]

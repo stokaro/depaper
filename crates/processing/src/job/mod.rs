@@ -4,6 +4,7 @@
 //! writes its answer into its private folder.
 
 mod archive;
+mod barcodes;
 mod borders;
 mod check;
 mod content;
@@ -110,6 +111,10 @@ pub enum Task {
     /// Only for a PDF.
     Facts,
     FormPage(i32),
+    Barcodes {
+        source: Source,
+        settings: crate::BarcodeSettings,
+    },
     ZonePage {
         source: Source,
         page: i32,
@@ -183,6 +188,7 @@ pub enum Answer {
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
     Zone(String),
+    Barcodes(Vec<crate::PageCode>),
     Properties(Vec<Property>),
     /// Nothing for another file.
     Recognized(Option<depaper_office::Recognized>),
@@ -200,6 +206,7 @@ impl Task {
             Self::Facts | Self::FormPage(_) => true,
             Self::Convert { source, .. }
             | Self::Picture { source, .. }
+            | Self::Barcodes { source, .. }
             | Self::ZonePage { source, .. } => *source == Source::Pdf,
             // PDFium has no part in these.
             Self::Properties
@@ -362,6 +369,7 @@ fn work() -> Result<Answer> {
     match request.task {
         Task::Facts => document::facts(&viewer()?, &context, input).map(Answer::Facts),
         Task::FormPage(page) => zone::preview(&context, input, page),
+        Task::Barcodes { source, settings } => barcodes::read(&context, input, source, settings),
         Task::ZonePage {
             source,
             page,

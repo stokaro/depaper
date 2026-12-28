@@ -83,15 +83,18 @@ async fn each_setting_says_which_value_counts() {
         saved["app_title"],
         of_title("configuration", json!("Bills"))
     );
-    for (name, variable) in [
-        ("llm_api_key", "PAPERLESS_AI_LLM_API_KEY"),
-        ("barcode_dpi", "PAPERLESS_CONSUMER_BARCODE_DPI"),
-    ] {
-        let expected = json!({
-            "variable": variable, "has_effect": false, "source": null, "value": null,
-        });
-        assert_eq!(saved[name], expected);
-    }
+    assert_eq!(
+        saved["llm_api_key"],
+        json!({
+            "variable": "PAPERLESS_AI_LLM_API_KEY", "has_effect": false, "source": null, "value": null,
+        })
+    );
+    assert_eq!(
+        saved["barcode_dpi"],
+        json!({
+            "variable": "PAPERLESS_CONSUMER_BARCODE_DPI", "has_effect": true, "source": "configuration", "value": 300,
+        })
+    );
     // The options can have the password of a service.
     change(
         &anna,

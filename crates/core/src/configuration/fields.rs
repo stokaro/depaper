@@ -133,6 +133,16 @@ pub fn variable(name: &str) -> String {
 /// Whether Depaper uses the setting. It stores the others for a function that comes later,
 /// so that a takeover loses nothing.
 pub fn has_effect(name: &str) -> bool {
+    if matches!(
+        name,
+        "barcode_store_values"
+            | "barcode_enable_tiff_support"
+            | "barcode_dpi"
+            | "barcode_max_pages"
+            | "barcode_upscale"
+    ) {
+        return true;
+    }
     let later = ["barcode", "remote_ocr_", "ai_", "llm_"];
     !later.iter().any(|beginning| name.starts_with(beginning))
 }

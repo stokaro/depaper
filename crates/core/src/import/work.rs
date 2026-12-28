@@ -315,7 +315,7 @@ impl Imports {
             false => self.identify(&name, &file, stop).await?,
         };
         self.tell(task, ImportStep::ParsingDocument).await;
-        let processed = self.read(task, &name, &file, &identified, stop).await?;
+        let (processed, barcodes) = self.read(task, &name, &file, &identified, stop).await?;
         self.tell(task, ImportStep::GeneratingThumbnail).await;
         let thumbnail = self
             .thumbnail(&name, &file, identified.processor, &processed, stop)
@@ -364,6 +364,7 @@ impl Imports {
             mail_layout: made::layout_of(task),
             archive: self.archive_copy(&name, &contents).await?,
             notes: FileNotes::default(),
+            barcodes: barcodes.unwrap_or_default(),
             text,
         };
         let mut supplied = forms::Supplied::default();
@@ -986,7 +987,7 @@ impl Imports {
         file: &Arc<Opened>,
         identified: &Identified,
         stop: &Stop,
-    ) -> Result<Processed, End> {
+    ) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), End> {
         let Effect {
             settings,
             pixels_from,
@@ -2039,20 +2040,21 @@ fn mail_layout(number: i32) -> Option<MailLayout> {
     }
 }
 
-/// The text and the archive file of a document. The layout is only for a mail.
+/// The text, archive file and optional barcode reading of one original.
+/// A successful empty reading clears a previous one. No reading preserves it.
 pub(crate) fn read_file(
     imports: &Imports,
     path: &Path,
     (media_type, processor, layout): (&str, Processor, Option<i32>),
     settings: &Settings,
     stop: &Stop,
-) -> Result<Processed, ProcessingError> {
+) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), ProcessingError> {
     let Inner {
         processing,
         settings: own,
         ..
     } = &*imports.0;
-    match processor {
+    let processed = match processor {
         Processor::Depaper(source) => processing.process(path, source, settings, stop),
         Processor::Office => processing.process_office(path, media_type, settings, stop),
         Processor::Mail => {
@@ -2062,7 +2064,26 @@ pub(crate) fn read_file(
             };
             processing.process_mail(path, &pages, settings, stop)
         }
+    }?;
+    let mut codes = settings.barcodes;
+    let source = match (processor, media_type) {
+        (Processor::Depaper(Source::Pdf), _) => Source::Pdf,
+        (Processor::Depaper(Source::Picture), "image/tiff") if codes.tiff => Source::Picture,
+        _ => return Ok((processed, None)),
+    };
+    if !codes.store_values {
+        return Ok((processed, None));
     }
+    codes.pixels = settings.pixel_limit();
+    let labels = match processing.barcodes(path, source, &codes, stop) {
+        Ok(labels) => Some(labels),
+        Err(ProcessingError::Canceled) => return Err(ProcessingError::Canceled),
+        Err(error) => {
+            tracing::warn!("could not read barcodes, keeping any earlier values: {error}");
+            None
+        }
+    };
+    Ok((processed, labels))
 }
 
 /// Says where the limit for the pixels of a picture comes from, if it is not the

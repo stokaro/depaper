@@ -352,6 +352,11 @@ test('a setting that somebody else has changed meanwhile needs a decision', asyn
 
 test('functions that do not exist yet say so, with their tasks', async ({ page }) => {
   await open(page, 'barcodes');
+  for (const name of ['Search for barcodes', 'Contents of barcodes']) {
+    const active = page.getByRole('region', { name });
+    await expect(active).toBeVisible();
+    await expect(active.getByText('Depaper does not have this function yet.')).toHaveCount(0);
+  }
   const group = page.getByRole('region', { name: 'Separate documents in a stack' });
   await expect(group.getByText('Depaper does not have this function yet.')).toBeVisible();
   await expect(group.getByRole('link', { name: /193/ })).toHaveAttribute('href', /\/issues\/193$/);
