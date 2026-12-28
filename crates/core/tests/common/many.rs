@@ -101,7 +101,7 @@ async fn run(
 }
 
 /// These tests import no file.
-fn imports(test: &Test, folder: &std::path::Path) -> Imports {
+pub fn imports(test: &Test, folder: &std::path::Path) -> Imports {
     let media = folder.join("media");
     std::fs::create_dir(&media).unwrap();
     let limits = depaper_processing::Limits {

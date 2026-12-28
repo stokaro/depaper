@@ -1041,6 +1041,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["status_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage_paths/": {
         parameters: {
             query?: never;
@@ -4168,6 +4184,136 @@ export interface components {
             document_types: number[];
             storage_paths: number[];
             tags: number[];
+        };
+        SystemDatabase: {
+            error: string | null;
+            migration_status: components["schemas"]["SystemMigrations"];
+            status: components["schemas"]["SystemState"];
+            /** @description `postgresql`, `mysql` or `sqlite` */
+            type: string;
+            /** @description The name of the database or the SQLite file, without its directory */
+            url: string;
+        };
+        SystemFolder: {
+            /** Format: uint64 */
+            available: number | null;
+            error: string | null;
+            /** @description `data`, `media`, `scratch` or `consumption` */
+            name: string;
+            status: components["schemas"]["SystemState"];
+            /**
+             * Format: uint64
+             * @description The size of its disk in bytes
+             */
+            total: number | null;
+        };
+        /** @description The files that wait for their import */
+        SystemImports: {
+            error: string | null;
+            status: components["schemas"]["SystemState"];
+            /** Format: uint64 */
+            waiting: number;
+            /** @description When the oldest one came */
+            waiting_since: string | null;
+        };
+        /**
+         * @description How the server was installed.
+         * @enum {string}
+         */
+        SystemInstallType: "bare-metal" | "docker" | "kubernetes";
+        /** @description The regular fetch of mails */
+        SystemMail: {
+            error: string | null;
+            last_run: string | null;
+            status: components["schemas"]["SystemState"];
+        };
+        SystemMigrations: {
+            latest_migration: string;
+            /** @description Always empty. The server does not start before it has applied all of them */
+            unapplied_migrations: string[];
+        };
+        /** @description What only Depaper has */
+        SystemOfDepaper: {
+            folders: components["schemas"]["SystemFolder"][];
+            imports: components["schemas"]["SystemImports"];
+            mail: components["schemas"]["SystemMail"];
+            /** @description The programs that are missing */
+            programs: components["schemas"]["SystemProgram"][];
+        };
+        SystemProgram: {
+            error: string | null;
+            name: string;
+            status: components["schemas"]["SystemState"];
+        };
+        /**
+         * @description How a part of the server is. With `WARNING`, somebody should look at it. With `ERROR`, it
+         *     does not work. With `DISABLED`, this server does not have it
+         * @enum {string}
+         */
+        SystemState: "OK" | "WARNING" | "ERROR" | "DISABLED";
+        /**
+         * @description The state of the server and its parts. Each state other than `OK` has a
+         *     sentence with the reason
+         */
+        SystemStatus: {
+            database: components["schemas"]["SystemDatabase"];
+            depaper: components["schemas"]["SystemOfDepaper"];
+            /** @description The version of Depaper */
+            depaper_version: string;
+            install_type: components["schemas"]["SystemInstallType"];
+            /** @description The version of paperless-ngx whose API this server follows */
+            pngx_version: string;
+            server_os: string;
+            storage: components["schemas"]["SystemStorage"];
+            tasks: components["schemas"]["SystemTasks"];
+        };
+        /** @description The disk with the files of the documents, in bytes. Null if it does not answer */
+        SystemStorage: {
+            /** Format: uint64 */
+            available: number | null;
+            /** Format: uint64 */
+            total: number | null;
+        };
+        /** @description The tasks of the last days */
+        SystemTaskSummary: {
+            /** Format: int64 */
+            days: number;
+            /** Format: uint64 */
+            failure_count: number;
+            /** Format: uint64 */
+            pending_count: number;
+            /** Format: uint64 */
+            success_count: number;
+            /** Format: uint64 */
+            total_count: number;
+        };
+        SystemTasks: {
+            celery_error: string | null;
+            /** @description The queue of this server */
+            celery_status: components["schemas"]["SystemState"];
+            /** @description Always empty */
+            celery_url: string;
+            classifier_error: string | null;
+            /**
+             * @description The last training that has succeeded. The server only learns when something is new, so
+             *     an old time is no problem
+             */
+            classifier_last_trained: string | null;
+            classifier_status: components["schemas"]["SystemState"];
+            index_error: string | null;
+            index_last_modified: string | null;
+            index_status: components["schemas"]["SystemState"];
+            llmindex_error: string | null;
+            llmindex_last_modified: string | null;
+            llmindex_status: components["schemas"]["SystemState"];
+            redis_error: string | null;
+            redis_status: components["schemas"]["SystemState"];
+            /** @description Always empty. Depaper needs no message broker, its queue is in the database */
+            redis_url: string;
+            sanity_check_error: string | null;
+            sanity_check_last_run: string | null;
+            sanity_check_status: components["schemas"]["SystemState"];
+            summary: components["schemas"]["SystemTaskSummary"];
         };
         Tag: {
             /** @description The tags below this one, in the order of the list */
@@ -10148,6 +10294,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Statistics"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    status_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
                 };
             };
             /** @description The request has no success */

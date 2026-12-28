@@ -15,6 +15,7 @@ use crate::claim::{self, Rest, Started};
 use crate::error::chain;
 use crate::jobs::Timetable;
 use crate::keeper::{Held, Keeper};
+use crate::pulse::{Pulse, QueueState};
 use crate::{Cause, Error, Failure, Jobs, Kind, Outcome, Status, Task, Unfinished, private_input};
 
 /// How often a process looks for tasks that another one has added.
@@ -302,6 +303,7 @@ pub struct Queue<W> {
     timetable: Timetable,
     limits: Limits,
     bell: Bell,
+    pulse: Pulse,
     running: JoinSet<Ended>,
     /// The tasks in `running`, by their numbers.
     kinds: HashMap<i64, Kind>,
@@ -347,6 +349,7 @@ impl<W: Work> Queue<W> {
             work: Arc::new(Everything { work, jobs, kinds }),
             limits,
             bell,
+            pulse: Pulse::new(),
             running: JoinSet::new(),
             kinds: HashMap::new(),
             open: HashMap::new(),
@@ -357,6 +360,10 @@ impl<W: Work> Queue<W> {
         queue.care().await?;
         queue.work.clean_up();
         Ok(queue)
+    }
+
+    pub fn pulse(&self) -> Pulse {
+        self.pulse.clone()
     }
 
     /// Runs tasks until `stop` is ready. Then the running ones have a short
@@ -372,11 +379,16 @@ impl<W: Work> Queue<W> {
                     if std::mem::take(&mut is_failing) {
                         tracing::info!("the queue works again");
                     }
+                    self.pulse.beat(match self.is_lock_lost() {
+                        true => QueueState::LockLost,
+                        false => QueueState::Works,
+                    });
                     LOOK
                 }
                 Err(error) => {
                     // The other processes could not take their locks either.
                     self.gone.clear();
+                    self.pulse.beat(QueueState::Fails);
                     if !std::mem::replace(&mut is_failing, true) {
                         let reason = chain(&error);
                         tracing::error!("the queue does not work, no task starts: {reason}");

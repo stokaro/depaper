@@ -379,8 +379,8 @@ test.describe('the bar at the top', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     const account = page.getByRole('dialog', { name: 'Your account' });
-    await expect(account).toContainText('Anna Example');
-    await account.getByRole('button', { name: 'Close' }).click();
+    await expect(account.getByRole('textbox', { name: 'First name' })).toHaveValue('Anna');
+    await account.getByRole('button', { name: 'Cancel' }).click();
     await menu.click();
     await page.getByRole('menuitem', { name: 'Keyboard' }).click();
     await expect(page.getByRole('dialog', { name: 'Keyboard' })).toBeVisible();

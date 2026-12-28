@@ -669,6 +669,63 @@ query-no-date = { $field }: „{ $text }“ ist kein Datum. Schreiben Sie zum Be
 query-quotes-missing = { $field }: Setzen Sie mehrere Wörter in Anführungszeichen: { $field }:"{ $text }".
 query-year-missing = { $field }: „{ $text }“ braucht ein Jahr, weil am Ende des Bereichs ein Jahr allein steht. Schreiben Sie zum Beispiel [{ $text } { $year } to { $end }].
 
+## Der Zustand des Systems
+
+status-database-silent = Die Datenbank antwortet nicht.
+status-database-fails = Die Datenbank meldet einen Fehler. Der Grund steht im Protokoll des Servers.
+status-not-known = Nicht bekannt, weil die Datenbank nicht antwortet.
+status-no-ai = Dieser Server hat keinen KI-Index.
+status-no-index = Dieser Server hat keinen Suchindex.
+status-no-schedule = Der regelmäßige Abruf von E-Mails ist ausgeschaltet oder es gibt keine Konten dafür.
+status-job-off = Dieser Server führt diese Aufgabe nicht aus.
+status-programs-silent = Die Prüfung der Programme für Dokumente dauerte zu lange.
+status-index-silent = Der Suchindex hat nicht rechtzeitig geantwortet.
+status-index-compared = Der Suchindex wird mit dem Archiv verglichen.
+status-index-behind = Der Suchindex wird aktualisiert: Es fehlen noch { $left } von { $all } Dokumenten.
+status-index-fails = Der Suchindex bekommt keine neuen Änderungen. Der Grund steht im Protokoll des Servers.
+status-no-queue = Dieser Server führt keine Hintergrundaufgaben aus.
+status-queue-fails = Es beginnt keine Hintergrundaufgabe, weil die Warteschlange einen Fehler von der Datenbank erhält. Der Grund steht im Protokoll des Servers.
+status-queue-lock-lost = Es beginnt keine Hintergrundaufgabe, weil die Warteschlange ihre Verbindung zur Datenbank verloren hat.
+status-queue-silent = Die Warteschlange der Hintergrundaufgaben arbeitet nicht mehr. Starten Sie den Server neu.
+status-no-training = Depaper hat noch nicht aus den Dokumenten gelernt.
+status-training-failed = Das letzte Training ist fehlgeschlagen. Der Grund steht bei Aufgabe { $task }.
+status-no-file-check = Die Dateien wurden noch nicht geprüft.
+status-file-check-failed = Die letzte Prüfung der Dateien ist fehlgeschlagen. Der Grund steht im Protokoll des Servers, siehe auch Aufgabe { $task }.
+status-file-check-errors =
+    { $documents ->
+        [one] Die letzte Prüfung der Dateien hat Fehler in { $documents } Dokument gefunden. Das Protokoll des Servers nennt sie, siehe auch Aufgabe { $task }.
+       *[other] Die letzte Prüfung der Dateien hat Fehler in { $documents } Dokumenten gefunden. Das Protokoll des Servers nennt sie, siehe auch Aufgabe { $task }.
+    }
+status-file-check-warnings =
+    { $problems ->
+        [one] Die letzte Prüfung der Dateien hat { $problems } Warnung. Sie steht im Protokoll des Servers, siehe auch Aufgabe { $task }.
+       *[other] Die letzte Prüfung der Dateien hat { $problems } Warnungen. Sie stehen im Protokoll des Servers, siehe auch Aufgabe { $task }.
+    }
+status-no-mail-fetch = Der Zeitplan hat noch keine Mails abgeholt.
+status-mail-fetch-failed = Das letzte Abholen der Mails ist fehlgeschlagen. Der Grund steht im Protokoll des Servers, siehe auch Aufgabe { $task }.
+status-no-mailbox =
+    { $accounts ->
+        [one] Das einzige Mail-Konto hat ein Problem. Der Grund steht im Protokoll des Servers, siehe auch Aufgabe { $task }.
+       *[other] Alle { $accounts } Mail-Konten haben ein Problem. Die Gründe stehen im Protokoll des Servers, siehe auch Aufgabe { $task }.
+    }
+status-mailboxes-fail = Von { $accounts } Mail-Konten haben { $failed } ein Problem. Die Gründe stehen im Protokoll des Servers, siehe auch Aufgabe { $task }.
+status-imports-wait = Dateien warten seit mehr als einer Stunde auf ihren Import, und kein Import läuft.
+status-consumption-away = Der Eingangsordner fehlt oder antwortet nicht. Deshalb wird keine Datei daraus importiert.
+status-folder-silent = Der Ordner antwortet nicht.
+status-folder-gone = Der Ordner fehlt, oder der Server darf ihn nicht verwenden.
+status-folder-read-only = Der Server kann nicht in den Ordner schreiben.
+status-folder-keeps-files = Der Server kann in dem Ordner keine Dateien löschen. Deshalb bleibt jede Datei nach ihrem Import dort.
+status-folder-full = Es sind nur noch { $megabytes } MB frei, und neue Dateien werden abgelehnt.
+status-folder-little = Es sind nur noch { $megabytes } MB frei.
+status-program-missing =
+    { $program ->
+        [file] Das Programm „file“ fehlt. Es kann kein Dokument importiert werden.
+        [qpdf] Das Programm „qpdf“ fehlt. Beschädigte PDF-Dateien und manche Formulare können nicht importiert werden.
+        [tesseract] Das Programm „tesseract“ fehlt. Scans und Bilder können nicht importiert werden.
+        [pdfium] Die Bibliothek „pdfium“ fehlt. PDF-Dateien können nicht importiert werden und haben keine Vorschaubilder.
+       *[other] Das Programm „{ $program }“ fehlt.
+    }
+
 ## Lists
 
 list = { $list }, { $next }

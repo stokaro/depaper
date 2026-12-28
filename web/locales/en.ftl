@@ -112,10 +112,6 @@ signed-in-as = Signed in as { $name }
 account = Your account
 account-user-name = User name
 account-name = Name
-account-kind = Kind
-account-administrator = Administrator
-account-user = User
-account-planned = You cannot change your name or your password here yet. An administrator can do it for you.
 
 ## Keys
 
@@ -748,13 +744,84 @@ bulk-unknown =
         [one] The server has the change of { $count } document. The list shows the new values when it is done.
        *[other] The server has the change of { $count } documents. The list shows the new values when it is done.
     }
-# The button of the menu with the next two actions.
+# The button of the menu with the next actions.
 bulk-more = Actions
 download-selected = Download …
+send-by-mail = Send by e-mail …
 turn = Turn the pages …
 join = Join …
 read-again = Read again …
 delete-selected = Delete …
+
+## Documents in an e-mail
+
+# The name of the list with the titles, for a screen reader.
+chosen-titles =
+    { $count ->
+        [one] The document
+       *[other] The documents
+    }
+# After the first titles.
+chosen-more =
+    { $count ->
+        [one] and { $count } more
+       *[other] and { $count } more
+    }
+
+mail-question =
+    { $count ->
+        [one] Send { $count } document by e-mail
+       *[other] Send { $count } documents by e-mail
+    }
+# $count is the largest number.
+mail-too-many = One e-mail can have { $count } documents at most. Select fewer.
+mail-sender = The e-mail comes from the address of this installation, and not from you. Answers go there too.
+mail-addresses = To
+mail-addresses-hint = Several addresses have commas between them. Everybody sees all addresses.
+mail-message = Message
+mail-archive =
+    { $count ->
+        [one] Send the archive version
+       *[other] Send the archive versions
+    }
+mail-archive-hint =
+    { $count ->
+        [one] Without this, the original file leaves.
+       *[other] Without this, the original files leave.
+    }
+mail-no-archive =
+    { $count ->
+        [one] The document has no archive version, so the original file leaves.
+       *[other] Not every document has an archive version, so the original files leave.
+    }
+mail-size = Most mail servers do not take large e-mails, many of them no more than 25 MB.
+mail-confirm = Send
+# On the button while the e-mail leaves.
+mail-sending = Sending …
+mail-wait = The e-mail is on its way to the mail server. With large files, this can take some minutes. You can close this and go on working.
+mail-done =
+    { $count ->
+        [one] The e-mail with { $count } document is sent.
+       *[other] The e-mail with { $count } documents is sent.
+    }
+# The dialog is closed, and the details have the reason.
+mail-failed =
+    { $count ->
+        [one] The e-mail with { $count } document was not sent.
+       *[other] The e-mail with { $count } documents was not sent.
+    }
+# Nobody knows whether the e-mail has left.
+mail-open = The server did not confirm delivery. Sending again may send a second copy. If you have access to the document history, check it first.
+mail-missing-files = Some documents are missing from the selection. Check the list before sending.
+# The server lets one user write to only so many recipients in an hour.
+mail-too-often =
+    { $minutes ->
+        [one] You have written to many recipients in the last hour. You can send this e-mail in { $minutes } minute.
+       *[other] You have written to many recipients in the last hour. You can send this e-mail in { $minutes } minutes.
+    }
+
+## Turning, joining and other work on the selected documents
+
 # $names has the titles of the first documents.
 names-and-more = { $names } and { $count } more
 zip-question =
@@ -958,6 +1025,8 @@ history-hidden-tags =
 history-private-field = A private custom field
 history-note-added = Note added
 history-note-deleted = Note deleted
+# The value is the list of the addresses.
+history-mail = Sent by e-mail to
 history-share-link-added = Share link created
 history-share-link-deleted = Share link deleted
 history-version-added = Version added
@@ -2737,3 +2806,136 @@ mail-records-deleted =
         [one] { $count } record is deleted.
        *[other] { $count } records are deleted.
     }
+
+## The own account
+
+# The user name in the dialog for the own account
+profile-fixed-name = Only an administrator can change it.
+profile-links = Connected accounts
+profile-connect = Connect { $provider }
+profile-connect-save = Save or discard your changes before connecting an account.
+profile-disconnect-from = Disconnect { $provider }
+profile-disconnect = Disconnect
+profile-disconnect-ask = Disconnect { $name } from { $provider }? You will no longer be able to sign in with this account.
+profile-disconnected = The account is disconnected.
+profile-last-link = Set a password before disconnecting your only account.
+profile-email-hint = Links for a new password go to this address.
+# A second field appears after a change of the first one, so that a typing mistake shuts nobody out.
+profile-email-again = Mail address again
+profile-password-hint = Leave it empty to keep the present one.
+profile-password-again = Password again
+profile-differs = This is not the same as above.
+# Stands after the note that a new password ends all sessions
+profile-password-token = Your API token keeps working. If a stranger was in your account, create a new token too, before you save.
+# The dialog says it for two seconds, and then the page for the sign-in opens.
+profile-password-saved = Your new password is saved. Sign in with it now.
+# The API token is a long text with which an app or a script uses the account.
+token = API token
+token-hint = Apps and scripts use your account with this text in place of the password. Whoever has it can do everything that you can do.
+token-present = Your token
+token-hidden = It is hidden.
+token-none = You have no token yet. Some apps create one when you sign in there.
+token-show = Show
+token-hide = Hide
+token-copy = Copy
+token-copied = The token is in the clipboard.
+token-not-copied = The token could not be copied. Show it, and copy it by hand.
+token-create = Create a token
+token-renew = Create a new token
+token-renew-ask = The present token stops working at once. Each app and each script that uses it has to sign in again.
+token-renewed = The new token works now.
+# A code from an app on the phone, after the password
+factor = Second step of the sign-in
+factor-hint = After the password, the sign-in asks for a code from an app on your phone. So a stolen password is not enough.
+factor-is-off = It is off. The password is enough to sign in.
+factor-begin = Set it up
+factor-scan = Open an authenticator app on your phone and scan this picture.
+# For somebody who cannot see the picture
+factor-picture = QR code with the secret for the app. The same secret stands below as a text.
+factor-by-hand = Or type this secret into the app:
+factor-secret = Secret
+factor-code = Code from the app
+factor-code-hint = Six digits. The app shows a new code every 30 seconds.
+factor-wrong-code = This code is not right, and nothing has changed. Wait for the next one and look whether the clock of your phone is right.
+factor-turn-on = Turn it on
+factor-codes = Recovery codes
+factor-codes-only-now = The second step is on. Save these recovery codes now. Nobody can show them to you again.
+factor-codes-help = Without your phone, each of these codes lets you in once. Keep them at another place than the phone.
+factor-codes-done = I have saved them
+factor-codes-lost = The second step is on, but your recovery codes did not arrive. Turn it off and set it up again to get new ones.
+factor-is-on = It is on. The sign-in asks for a code after the password.
+factor-turn-off = Turn it off
+factor-turn-off-ask = After this, the password is enough to sign in. Your recovery codes stop working.
+
+## The state of the server, a dialog of the settings (#174)
+
+server-state = State of the server
+# For screen readers, after the name of the button.
+server-state-good = Everything works.
+server-state-warning = Something needs attention.
+server-state-problem = There is a problem.
+server-state-loading = Loading
+# An error stands above. The parts below are from the last answer.
+server-state-old = The states below are from the last answer.
+server-newer = The server has the version { $server } now, and this page is from { $page }. Load it again.
+page-load-again = Load the page again
+server-report-copy = Copy for an error report
+server-report-copied = The report is in the clipboard. It has no names of users or documents.
+server-report-not-copied = The browser did not copy the report.
+state-good = Works
+state-warning = Needs attention
+state-problem = Problem
+state-off = Off
+server-installation = Installation
+server-database = Database
+server-tasks = Background tasks
+server-health = Health
+server-folders = Folders
+fact-version = Version of Depaper
+# The version of paperless-ngx whose API Depaper follows
+fact-contract = Follows paperless-ngx
+fact-installation = Kind of installation
+fact-system = Operating system
+install-system = On the system itself
+install-docker = Docker
+install-kubernetes = Kubernetes
+fact-type = Type
+fact-name = Name or file
+fact-migration = Newest change of the tables
+pending-migrations = Pending migrations
+fact-broker = Message broker
+broker-not-needed = Not needed
+fact-imports = Files that wait for their import
+fact-oldest = The oldest one came
+fact-tasks =
+    { $days ->
+        [one] Tasks of the last day
+       *[other] Tasks of the last { $days } days
+    }
+fact-succeeded = Succeeded
+fact-failed = Failed
+fact-waiting = Waiting
+part-database = Connection
+part-queue = Queue
+part-imports = Imports
+part-index = Search index
+part-training = Learning from documents
+part-file-check = Check of the files
+part-mail = Fetch of mails
+part-live = Live connection of this page
+part-data = Data
+part-media = Documents
+part-scratch = Temporary files
+part-consumption = Consumption folder
+part-program = Document programs
+# Both are sizes, such as "12 GB".
+space-free = { $free } of { $total } free
+job-start-now = Start now
+# For screen readers. $name is a part above, such as "Check of the files".
+job-start = Start now: { $name }
+job-runs = Is running
+job-runs-of = Is running: { $name }
+job-not-started = This did not start: { $name }
+job-unconfirmed = The server did not confirm the start of “{ $name }”. Check the task list before starting it again.
+job-unknown = The task status is unknown.
+job-retry = Try again to check the status of “{ $name }”

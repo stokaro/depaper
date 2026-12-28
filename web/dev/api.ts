@@ -19,7 +19,10 @@ import { linesOf, logNames } from './logs.ts';
 import { answerMail, isMailResource } from './mail.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
+import { createProfile } from './profile.ts';
+import { sendMail } from './send-documents.ts';
 import { statisticsOf } from './statistics.ts';
+import { systemStatus } from './status.ts';
 import { suggestionsFor } from './suggestions.ts';
 import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
@@ -139,7 +142,7 @@ export function createApi(): Api {
   };
   return {
     answer: (request) => apiFor(request.headers.get('Cookie')).answer(request),
-    listen: (cookies, send) => apiFor(cookies).listen(cookies, send),
+    listen: (cookies, send, panel, lookup) => apiFor(cookies).listen(cookies, send, panel, lookup),
   };
 }
 
@@ -151,10 +154,29 @@ function createOne(archive: Archive): Api {
   const notes = createNotes(archive);
   const bulk = createBulkChanges(archive, imports, trash);
   const tasks = createTasks(archive);
-  const listen: Listen = (cookies, send) => {
-    const { id: reader } = rightsWith(cookies);
+  const answerProfile = createProfile(archive);
+  const listen: Listen = (cookies, send, panel, lookup) => {
+    const { id: reader, rights } = rightsWith(cookies);
+    const mayRead = !rights || rights.includes('view_paperlesstask');
+    const owner = userWith(cookies);
+    if (panel)
+      lookup((ids) => {
+        const tasks = imports.tasks(new URLSearchParams({ owner: String(owner) }));
+        const data = mayRead
+          ? tasks
+              .filter((task) => ids.includes(task.task_id))
+              .map(({ id, task_id, status, input_data, result_data }) => ({
+                id,
+                task_id,
+                status,
+                input_data,
+                result_data,
+              }))
+          : null;
+        send({ type: 'import_lookup', data });
+      });
     const stops = [
-      imports.listen(userWith(cookies), send),
+      imports.listen(owner, send, panel, mayRead),
       trash.listen(reader, send),
       bulk.listen(reader, send),
     ];
@@ -176,6 +198,7 @@ function createOne(archive: Archive): Api {
       return answerMail(archive, resource, id, action, request, rightsOf(request), listAnswer);
     if (resource === 'custom_fields')
       return answerFields(archive, id ? Number(id) : undefined, request, listAnswer);
+    if (resource === 'profile') return answerProfile(request, id || undefined, userOf(request));
     if (resource === 'ui_settings') {
       const id = userOf(request);
       if (request.method === 'POST') {
@@ -184,7 +207,8 @@ function createOne(archive: Archive): Api {
         return json({ success: true });
       }
       const settings = { ...stored.get(id), ...serverSettings };
-      return json({ user: { ...user, id }, settings, permissions });
+      const { first_name, last_name } = archive.users.find((one) => one.id === id) ?? user;
+      return json({ user: { ...user, id, first_name, last_name }, settings, permissions });
     }
     if (resource === 'tasks') {
       const { searchParams: query } = url;
@@ -212,6 +236,10 @@ function createOne(archive: Archive): Api {
       if (request.method !== 'POST')
         return listAnswer(trash.list(reader.id, reader.rights, url.searchParams), url);
       return trash.change(reader.id, reader.rights, (await request.json()) as object);
+    }
+    if (resource === 'status') {
+      const { rights } = rightsOf(request);
+      return rights?.includes('view_system_monitoring') === false ? forbidden() : json(systemStatus());
     }
     if (resource === 'statistics') {
       const { id: reader, rights } = rightsOf(request);
@@ -247,6 +275,10 @@ function createOne(archive: Archive): Api {
     if (id === 'rotate') return bulk.rotate(await request.json(), { id: reader, rights });
     if (id === 'delete') return bulk.delete(await request.json(), { id: reader, rights });
     if (id === 'reprocess') return bulk.reprocess(await request.json(), { id: reader, rights });
+    if (id === 'email' && !action)
+      return sendMail(await request.json(), documents(), (document, addresses) =>
+        notes.noteMail(document, { id: reader, rights }, addresses),
+      );
     if (id === 'merge') return bulk.merge(await request.json(), { id: reader, rights });
     if (id === 'next_asn') {
       const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);

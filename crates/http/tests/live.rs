@@ -305,6 +305,92 @@ async fn a_document_that_becomes_a_version_is_gone_for_everybody_who_saw_it() {
     queue.abort();
 }
 
+/// Only a page that asks for its own uploads gets the small task records.
+#[tokio::test]
+async fn the_upload_panel_gets_only_its_own_imports_with_permission() {
+    let server = server().await;
+    let user = server.user("anna", &["view_paperlesstask"]).await;
+    let other = server.user("bob", &[]).await;
+    let admin = server.superuser("clare").await;
+    let mut connection = server.test.database.connection().await.unwrap();
+    for (id, owner) in [(1_i64, user.id), (2, other.id)] {
+        let input = json!({"filename": "letter.pdf", "other": "private"});
+        let result = json!({"reason": "unsupported_type", "other": "private"});
+        let values = [
+            ("id", id.into()),
+            ("task_id", format!("file-{id}").into()),
+            ("kind", "consume_file".into()),
+            ("trigger_source", "api_upload".into()),
+            ("status", "failure".into()),
+            ("created_at", 1_i64.into()),
+            ("input", input.to_string().into()),
+            ("result", result.to_string().into()),
+            ("owner_id", owner.into()),
+            ("attempt", 1.into()),
+            ("is_acknowledged", false.into()),
+        ];
+        insert(&mut connection, "depaper_tasks", values).await;
+    }
+    let running = server.run(&[]).await;
+    let panel = |key: String| async move {
+        let cookie = format!("sessionid={key}");
+        open(
+            running.address,
+            "/ws/status/?imports=1",
+            &[("cookie", &cookie)],
+        )
+        .await
+        .ok()
+        .unwrap()
+    };
+    let expected = json!({
+        "type": "import_tasks",
+        "data": [{
+            "id": 1, "task_id": "file-1", "status": "failure",
+            "input_data": { "filename": "letter.pdf" },
+            "result_data": { "reason": "unsupported_type" }
+        }]
+    });
+    let mut live = panel(session(&server, &user).await).await;
+    assert_eq!(
+        live.next().await.into_text().unwrap().as_str(),
+        expected.to_string()
+    );
+    for (visitor, data) in [(&other, Value::Null), (&admin, json!([]))] {
+        let mut empty = panel(session(&server, visitor).await).await;
+        let first = empty.next().await.into_text().unwrap();
+        assert_eq!(
+            first,
+            json!({"type": "import_tasks", "data": data}).to_string()
+        );
+    }
+    let event = json!({
+        "kind": "import", "task_id": "file-1", "file_name": "letter.pdf",
+        "step": "unsupported_type", "document_id": null, "audience": {"owner": user.id, "users": [], "groups": []}
+    });
+    let values = [
+        ("created_at", 1.into()),
+        ("event", event.to_string().into()),
+    ];
+    insert(&mut connection, "depaper_live_events", values).await;
+    assert_eq!(live.message().await["type"], "status_update");
+    assert_eq!(live.message().await, expected);
+    // A previous attempt can be too old for the first page. Its owner
+    // can ask for it by ID, but never for another user's task.
+    let look = json!({"type": "import_lookup", "data": ["file-1", "file-2"]});
+    live.0
+        .send(Message::Text(look.to_string().into()))
+        .await
+        .unwrap();
+    let reply = timeout(Duration::from_secs(5), live.message())
+        .await
+        .unwrap();
+    assert_eq!(
+        reply,
+        json!({"type":"import_lookup", "data":expected["data"]})
+    );
+}
+
 #[tokio::test]
 async fn each_message_has_the_form_that_clients_expect() {
     let server = server().await;

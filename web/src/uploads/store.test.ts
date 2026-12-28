@@ -73,6 +73,7 @@ beforeEach(() => {
       return tasks.toSorted((one, other) => other.id - one.id).slice(0, count);
     },
     readTask: async (taskId) => tasks.find(({ task_id }) => task_id === taskId),
+    lookUp: async (ids) => tasks.filter((task) => ids.includes(task.task_id)),
     readDocuments: async (ids) => {
       documentRequests.push(ids);
       const found = new Map<number, Document>();
@@ -384,6 +385,79 @@ describe('the import', () => {
     expect(outcome('a')).toEqual({ kind: 'refused', reason: 'said', words: 'a: the file is damaged' });
   });
 
+  test('a live result follows a retry even when the previous task left the recent page', async () => {
+    await start('a', 1);
+    tasks = [task(1, 'a', { status: 'failure', result_data: { next_task_id: 'task-70' } })];
+    store.connected(true);
+    store.receive([task(1, 'a', { status: 'started' })]);
+    store.hear({ taskId: 'task-70', code: 'finished', part: 1, isEnd: true });
+    store.receive([task(70, 'a', imported(5))]);
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+    expect(finished).toHaveLength(1);
+  });
+
+  test('while offline a replacement has one row even if its predecessor is outside the list', async () => {
+    await store.ask();
+    await start('a', 1);
+    store.connected(false);
+    tasks = [
+      task(1, 'a', { status: 'failure', result_data: { next_task_id: 'task-70' } }),
+      ...Array.from({ length: 60 }, (_, i) => task(i + 2, 'recent', imported(6))),
+      task(70, 'a', imported(5)),
+    ];
+    await store.ask();
+    await store.ask();
+    expect(steps().filter((step) => step.startsWith('a:'))).toEqual(['a: done']);
+    expect(finished.filter(({ name }) => name === 'a')).toHaveLength(1);
+  });
+
+  test('a reconnect can repeat only known rows and omit an older upload', async () => {
+    await start('a', 1);
+    await start('b', 2);
+    tasks = [task(1, 'a', imported(5))];
+    store.connected(true);
+    store.receive([task(2, 'b')]);
+    await store.ask();
+    expect(steps()).toEqual(['b: waiting', 'a: done']);
+  });
+
+  test('a reconnect follows more than one replacement outside the recent page', async () => {
+    await start('a', 1);
+    tasks = [
+      task(1, 'a', { status: 'failure', result_data: { next_task_id: 'task-20' } }),
+      task(20, 'a', { status: 'failure', result_data: { next_task_id: 'task-70' } }),
+    ];
+    store.connected(true);
+    store.receive([task(20, 'a', { status: 'started' })]);
+    store.hear({ taskId: 'task-70', code: 'finished', part: 1, isEnd: true });
+    store.receive([task(70, 'a', imported(5))]);
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+    expect(finished).toHaveLength(1);
+  });
+
+  test('reconnecting checks an old open upload outside the recent page', async () => {
+    await start('a', 1);
+    tasks = [task(1, 'a', imported(5))];
+    store.connected(true);
+    store.receive(Array.from({ length: 50 }, (_, i) => task(i + 10, 'recent', imported(6))));
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+  });
+
+  test('the live connection can deliver an older task after a newer one', async () => {
+    store.connected(true);
+    await store.ask();
+    store.receive([task(70, 'next')]);
+    await store.ask();
+    store.hear({ taskId: 'task-2', code: 'finished', part: 1, isEnd: true });
+    store.receive([task(2, 'mail', imported(6))]);
+    await store.ask();
+    expect(steps()).toEqual(['mail: done', 'next: waiting']);
+    expect(finished).toHaveLength(1);
+  });
+
   test('goes on with the next task after a restart of the server', async () => {
     await start('a', 1);
     const result_data = { error_message: 'The server was stopped.', next_task_id: 'task-2' };
@@ -407,6 +481,24 @@ describe('the import', () => {
     tasks = [task(1, 'a', imported(5)), ...others];
     await store.ask();
     expect(outcome('a')).toMatchObject({ kind: 'imported' });
+  });
+
+  test('a loss of access during an import ends tracking and drops buffered tasks', async () => {
+    store.connected(true);
+    await start('a', 1);
+    store.hear({ taskId: 'task-1', code: 'finished', part: 1, isEnd: true });
+    store.receive([task(1, 'a', imported(5))]);
+    store.receive(null);
+    await store.ask();
+    expect(steps()).toEqual(['a: handed-over']);
+    expect(documentRequests).toEqual([]);
+    expect(store.hasQuestion()).toBe(false);
+    store.dismiss();
+    await start('b', 2);
+    expect(steps()).toEqual(['b: handed-over']);
+    store.receive([]);
+    await start('c', 3);
+    expect(steps()).toEqual(['c: waiting', 'b: handed-over']);
   });
 
   test('cannot be followed without the right to see tasks', async () => {

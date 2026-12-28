@@ -38,6 +38,8 @@ pub enum Permission {
     GetOr(Right, Right),
     /// The mark `is_staff` of the account. No right and no superuser stands for it.
     Staff,
+    /// Staff, and whoever may watch the system.
+    Watching,
     /// Every user who is signed in.
     SignedIn,
 }
@@ -92,6 +94,8 @@ impl Caller for Call {
         let right = match *permission {
             Permission::SignedIn => return Ok(()),
             Permission::Staff => return Ok(self.actor.require_staff()?),
+            Permission::Watching if self.actor.is_staff() => return Ok(()),
+            Permission::Watching => Right::ViewSystemMonitoring,
             Permission::Either(first, _) if self.actor.may(first) => return Ok(()),
             Permission::Either(_, second) => second,
             Permission::Always(right) => right,

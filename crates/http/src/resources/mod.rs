@@ -19,6 +19,7 @@ mod second_factor;
 mod share_link_bundles;
 mod share_links;
 mod statistics;
+pub(crate) mod status;
 mod storage_paths;
 mod tags;
 mod tasks;
@@ -58,6 +59,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .fold(Api::new(state), Api::endpoint)
         .endpoint(bulk_objects::endpoint())
         .endpoint(statistics::endpoint())
+        .endpoint(status::endpoint())
         .endpoint(storage_paths::endpoint())
         .endpoint(token::endpoint())
         .endpoint(trash::endpoint())

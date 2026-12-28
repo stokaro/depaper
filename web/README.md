@@ -114,7 +114,7 @@ useKeys(text('title-documents'), [
 - **A button says why it does nothing.** `RefusableButton` can have the focus, and its reason belongs to its description. The page knows only the documents that it shows, so the server can still refuse a change, and the dialog has its reason then.
 - `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialogs of the menu "Actions" always appear.
 
-The menu "Actions" has the download, the access, the two operations that make new PDF files (`rotate/` and `merge/`), reading again and deleting. An action whose server part is not built is not in the menu. Workflows and zones follow with #433.
+The menu "Actions" has the download, the access, [sending by e-mail](#documents-in-an-e-mail), the two operations that make new PDF files (`rotate/` and `merge/`), reading again and deleting. An action whose server part is not built is not in the menu. Workflows and zones follow with #433.
 
 - **An entry that cannot work has its reason above the entries**, before the user has chosen anything in a dialog. For example, the server makes at most 10,000 new files for one request.
 - **The end of the operation is not the end of the work.** The new files then wait for their import, and the list of the uploads shows them. What the operation left out is only in the result of its task, so `useSending()` asks for it. Old documents that stay after all are in the result of the last import, `originals_kept`, and the uploads tell about them with a notification. A user without the right to see tasks gets neither.
@@ -132,6 +132,18 @@ Reading again has two ends. The task of the request only makes a task for each d
 - **A notification says how far it is.** Its text is a `LiveText`, so it changes in its place. A screen reader hears the beginning, the end and three steps between them, because the work can take hours. It stays in the list behind the bell after the user has closed the popup, and the result takes its place. After a reload, the page does not know about the readings any more. The page with the tasks (#173) will show them.
 - **`modified` does not change** when a document is read again, so an open page would not hear of the new text. `followReadings()` loads it at the end.
 - **Nobody can stop the readings yet** (#422). The question says so.
+
+### Documents in an e-mail
+
+`src/documents/mail-dialog.tsx` sends documents with [`POST /api/documents/email/`](../docs/documents.md#send-documents-by-mail). The menu "Actions" of the list opens it for the selection, and the one of a document for this document. Both have the entry only if `email_enabled` in `/api/ui_settings/` is true.
+
+- **Nobody can take a mail back.** So Enter in a field does not send, a double click is one mail, and the request names each document that the question was about.
+- **The dialog shows the first ten titles** (`chosen-titles.tsx`), so that a wrong document in the selection is seen before it is too late.
+- **The dialog stays open until the server has answered,** with all entries. The user can close it before that, and a notice says how it has ended.
+- **After a lost answer, nobody knows whether the mail has left.** The dialog warns that another attempt can send a second copy. A history entry can confirm a send, but it can also arrive late or be missing.
+- The archive versions leave if each document has one. Otherwise the originals leave, and the switch does nothing. If the page cannot check every file, the user can retry the check without losing the message. Send stays disabled until the check succeeds.
+- A mail does not change a document, so `modified` stays the same. That is why the dialog loads the history of open pages again.
+- The limits of the server are in its answers. Only the number of documents is known before (`mostMailed`), so that nobody writes a mail for nothing.
 
 ### Saved views
 
@@ -347,6 +359,16 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **Whoever scrolls up reads something.** The page then holds these lines, and nothing moves, also when the file turns over. At their end, the new ones come behind them, and the user goes on reading. Only at the newest line, the view follows again.
 - **All lines are in the page**, also the ones out of sight, so that the search of the browser finds them.
 - The area has no role that reads new lines out. A screen reader would never be silent.
+
+### User profile
+
+`src/profile/` has the dialog behind "Your account" in the user menu. [User profile](../docs/profile.md) describes the API.
+
+- **The profile shares the account form.** It uses `useRecordForm()` and `AccountDialogFrame`. Changes to tokens, connected accounts and the second step take effect immediately. Those controls sit outside the form in `others`.
+- **The initial request omits the token.** The dialog selects fields with `?fields=` and leaves out `auth_token`. "Show" and "Copy" request the token alone. The client keeps it out of query keys, notices, URLs and browser storage. Mutations with a secret in the response use `gcTime: 0`.
+- **`copyLater()` gives the clipboard a promise,** because Safari lets a page copy only while it handles the press.
+- **The recovery codes come once.** If the answer gets lost, the dialog looks whether the second step is on, and says how to get new codes.
+- A new password ends the session. The dialog says it for two seconds, and then the page for the sign-in opens.
 
 ### Tags, correspondents and document types
 

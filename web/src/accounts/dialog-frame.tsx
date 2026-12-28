@@ -83,10 +83,12 @@ export function AccountDialogFrame({
   form,
   isEmpty,
   fields,
+  isLocked = false,
   isIncomplete = false,
   refusal,
   note,
   isNoteAlarm = false,
+  others,
   conflicts,
   onSubmit,
   onClose,
@@ -109,6 +111,8 @@ export function AccountDialogFrame({
   };
   /** Without a name, there is nothing to save. */
   isEmpty: boolean;
+  /** Keep a single-use answer in this dialog until the server replies. */
+  isLocked?: boolean;
   /** Those that show the reason of the server themselves. */
   fields: readonly string[];
   /** An entry is no value yet, so nothing can be saved. */
@@ -119,6 +123,8 @@ export function AccountDialogFrame({
   note?: string | undefined;
   /** Something can get lost. */
   isNoteAlarm?: boolean;
+  /** Parts that act at once, and not with "Save". They stand below the form, so Enter in one of them saves nothing. */
+  others?: ReactNode;
   conflicts: readonly { field: string; value: string }[];
   onSubmit: () => void;
   onClose: () => void;
@@ -129,7 +135,7 @@ export function AccountDialogFrame({
   const { isNew, isSaving, stored, values, error, loading } = form;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!isEmpty) onSubmit();
+    if (!isEmpty && !isLocked && !isSaving) onSubmit();
   };
   const place = useProblemInSight(form.failure, refusal);
   const isAtField = (names: readonly string[]) => names.some((name) => fields.includes(name));
@@ -139,14 +145,16 @@ export function AccountDialogFrame({
       isWide
       title={title}
       isOpen
-      onClose={onClose}
+      onClose={isLocked ? undefined : onClose}
       note={note && <Message kind={isNoteAlarm ? 'alarm' : 'info'}>{note}</Message>}
       actions={
         <>
-          <ActionButton main type="submit" form={formId} isDisabled={isEmpty || isSaving}>
+          <ActionButton main type="submit" form={formId} isDisabled={isEmpty || isSaving || isLocked}>
             {text(isSaving ? 'saving' : isNew ? 'create' : 'save')}
           </ActionButton>
-          <ActionButton onPress={onClose}>{text('cancel')}</ActionButton>
+          <ActionButton isDisabled={isLocked} onPress={onClose}>
+            {text('cancel')}
+          </ActionButton>
         </>
       }
     >
@@ -168,6 +176,7 @@ export function AccountDialogFrame({
       ) : (
         <Loading />
       )}
+      {others}
       <div ref={place.messages} tabIndex={-1} className={styles.messages}>
         {refusal && isIncomplete && <Message kind="alarm">{text('label-incomplete')}</Message>}
         {isAtField(Object.keys(form.reasons)) && <Message kind="alarm">{text('account-refused')}</Message>}

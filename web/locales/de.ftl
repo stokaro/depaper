@@ -83,10 +83,6 @@ signed-in-as = Angemeldet als { $name }
 account = Ihr Konto
 account-user-name = Benutzername
 account-name = Name
-account-kind = Art
-account-administrator = Administrator
-account-user = Benutzer
-account-planned = Name und Passwort können Sie hier noch nicht ändern. Ein Administrator kann das für Sie tun.
 
 ## Keys
 
@@ -620,10 +616,74 @@ bulk-unknown =
     }
 bulk-more = Aktionen
 download-selected = Herunterladen …
+send-by-mail = Per E-Mail senden …
 turn = Seiten drehen …
 join = Zusammenfügen …
 read-again = Neu einlesen …
 delete-selected = Löschen …
+
+## Documents in an e-mail
+
+chosen-titles =
+    { $count ->
+        [one] Das Dokument
+       *[other] Die Dokumente
+    }
+chosen-more =
+    { $count ->
+        [one] und { $count } weiteres
+       *[other] und { $count } weitere
+    }
+
+mail-question =
+    { $count ->
+        [one] { $count } Dokument per E-Mail senden
+       *[other] { $count } Dokumente per E-Mail senden
+    }
+mail-too-many = Eine E-Mail kann höchstens { $count } Dokumente haben. Bitte wählen Sie weniger aus.
+mail-sender = Die E-Mail kommt von der Adresse dieser Installation und nicht von Ihnen. Antworten gehen auch dorthin.
+mail-addresses = An
+mail-addresses-hint = Mehrere Adressen trennen Sie mit Kommas. Alle sehen alle Adressen.
+mail-message = Nachricht
+mail-archive =
+    { $count ->
+        [one] Archivversion senden
+       *[other] Archivversionen senden
+    }
+mail-archive-hint =
+    { $count ->
+        [one] Sonst wird die Originaldatei verschickt.
+       *[other] Sonst werden die Originaldateien verschickt.
+    }
+mail-no-archive =
+    { $count ->
+        [one] Das Dokument hat keine Archivversion, deshalb wird die Originaldatei verschickt.
+       *[other] Nicht jedes Dokument hat eine Archivversion, deshalb werden die Originaldateien verschickt.
+    }
+mail-size = Die meisten Mailserver nehmen keine großen E-Mails an, viele nicht mehr als 25 MB.
+mail-confirm = Senden
+mail-sending = Wird gesendet …
+mail-wait = Die E-Mail ist auf dem Weg zum Mailserver. Mit großen Dateien kann das einige Minuten dauern. Sie können dieses Fenster schließen und weiterarbeiten.
+mail-done =
+    { $count ->
+        [one] Die E-Mail mit { $count } Dokument ist verschickt.
+       *[other] Die E-Mail mit { $count } Dokumenten ist verschickt.
+    }
+mail-failed =
+    { $count ->
+        [one] Die E-Mail mit { $count } Dokument wurde nicht verschickt.
+       *[other] Die E-Mail mit { $count } Dokumenten wurde nicht verschickt.
+    }
+mail-open = Der Server hat den Versand nicht bestätigt. Wenn Sie die E-Mail erneut senden, kann sie zweimal ankommen. Prüfen Sie zuerst den Dokumentverlauf, sofern Sie darauf zugreifen können.
+mail-missing-files = In der Auswahl fehlen Dokumente. Prüfen Sie vor dem Versand die Liste.
+mail-too-often =
+    { $minutes ->
+        [one] Sie haben in der letzten Stunde viele Empfänger angeschrieben. Diese E-Mail können Sie in { $minutes } Minute senden.
+       *[other] Sie haben in der letzten Stunde viele Empfänger angeschrieben. Diese E-Mail können Sie in { $minutes } Minuten senden.
+    }
+
+## Turning, joining and other work on the selected documents
+
 names-and-more = { $names } und { $count } weitere
 zip-question =
     { $count ->
@@ -800,6 +860,7 @@ history-hidden-tags =
 history-private-field = Ein privates eigenes Feld
 history-note-added = Notiz hinzugefügt
 history-note-deleted = Notiz gelöscht
+history-mail = Per E-Mail gesendet an
 history-share-link-added = Freigabelink erstellt
 history-share-link-deleted = Freigabelink gelöscht
 history-version-added = Version hinzugefügt
@@ -2389,3 +2450,124 @@ mail-records-deleted =
         [one] { $count } Eintrag ist gelöscht.
        *[other] { $count } Einträge sind gelöscht.
     }
+
+## The own account
+
+profile-fixed-name = Nur ein Administrator kann ihn ändern.
+profile-links = Verknüpfte Konten
+profile-connect = { $provider } verbinden
+profile-connect-save = Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie ein Konto verknüpfen.
+profile-disconnect-from = { $provider } trennen
+profile-disconnect = Trennen
+profile-disconnect-ask = Die Verbindung von { $name } mit { $provider } trennen? Danach können Sie sich nicht mehr mit diesem Konto anmelden.
+profile-disconnected = Die Verbindung zum Konto ist getrennt.
+profile-last-link = Legen Sie ein Passwort fest, bevor Sie Ihr einziges Konto trennen.
+profile-email-hint = Links für ein neues Passwort gehen an diese Adresse.
+profile-email-again = E-Mail-Adresse noch einmal
+profile-password-hint = Lassen Sie das Feld leer, um das jetzige zu behalten.
+profile-password-again = Passwort noch einmal
+profile-differs = Das ist nicht dasselbe wie oben.
+profile-password-token = Ihr API-Token gilt weiter. Wenn jemand Fremdes in Ihrem Konto war, erstellen Sie vor dem Speichern auch ein neues Token.
+profile-password-saved = Ihr neues Passwort ist gespeichert. Melden Sie sich jetzt damit an.
+token = API-Token
+token-hint = Apps und Skripte benutzen Ihr Konto mit diesem Text statt mit dem Passwort. Wer ihn hat, kann alles tun, was Sie tun können.
+token-present = Ihr Token
+token-hidden = Es ist verborgen.
+token-none = Sie haben noch kein Token. Manche Apps legen eines an, wenn Sie sich dort anmelden.
+token-show = Zeigen
+token-hide = Verbergen
+token-copy = Kopieren
+token-copied = Das Token ist in der Zwischenablage.
+token-not-copied = Das Token ließ sich nicht kopieren. Zeigen Sie es an, und kopieren Sie es von Hand.
+token-create = Token anlegen
+token-renew = Neues Token anlegen
+token-renew-ask = Das jetzige Token gilt dann sofort nicht mehr. Jede App und jedes Skript damit muss sich neu anmelden.
+token-renewed = Das neue Token gilt jetzt.
+factor = Zweiter Schritt der Anmeldung
+factor-hint = Nach dem Passwort fragt die Anmeldung nach einem Code aus einer App auf Ihrem Telefon. Ein gestohlenes Passwort reicht dann nicht.
+factor-is-off = Er ist aus. Zum Anmelden reicht das Passwort.
+factor-begin = Einrichten
+factor-scan = Öffnen Sie eine Authenticator-App auf Ihrem Telefon, und scannen Sie dieses Bild.
+factor-picture = QR-Code mit dem Schlüssel für die App. Derselbe Schlüssel steht darunter als Text.
+factor-by-hand = Oder tippen Sie diesen Schlüssel in die App:
+factor-secret = Schlüssel
+factor-code = Code aus der App
+factor-code-hint = Sechs Ziffern. Die App zeigt alle 30 Sekunden einen neuen Code.
+factor-wrong-code = Dieser Code stimmt nicht, und es hat sich nichts geändert. Warten Sie auf den nächsten, und prüfen Sie die Uhr Ihres Telefons.
+factor-turn-on = Einschalten
+factor-codes = Wiederherstellungscodes
+factor-codes-only-now = Der zweite Schritt ist an. Sichern Sie diese Codes jetzt. Niemand kann sie Ihnen noch einmal zeigen.
+factor-codes-help = Ohne Ihr Telefon kommen Sie mit jedem dieser Codes einmal hinein. Bewahren Sie sie woanders auf als das Telefon.
+factor-codes-done = Ich habe sie gesichert
+factor-codes-lost = Der zweite Schritt ist an, aber Ihre Wiederherstellungscodes sind nicht angekommen. Schalten Sie ihn aus, und richten Sie ihn neu ein, um neue zu bekommen.
+factor-is-on = Er ist an. Die Anmeldung fragt nach dem Passwort nach einem Code.
+factor-turn-off = Ausschalten
+factor-turn-off-ask = Danach reicht das Passwort zum Anmelden. Ihre Wiederherstellungscodes gelten nicht mehr.
+
+## Der Zustand des Servers (#174)
+
+server-state = Zustand des Servers
+server-state-good = Alles funktioniert.
+server-state-warning = Etwas braucht Aufmerksamkeit.
+server-state-problem = Es gibt ein Problem.
+server-state-loading = Wird geladen
+server-state-old = Die Zustände darunter sind aus der letzten Antwort.
+server-newer = Der Server hat jetzt die Version { $server }, und diese Seite stammt von { $page }. Laden Sie sie neu.
+page-load-again = Seite neu laden
+server-report-copy = Für einen Fehlerbericht kopieren
+server-report-copied = Der Bericht ist in der Zwischenablage. Er enthält keine Namen von Benutzern oder Dokumenten.
+server-report-not-copied = Der Browser hat den Bericht nicht kopiert.
+state-good = Funktioniert
+state-warning = Braucht Aufmerksamkeit
+state-problem = Problem
+state-off = Aus
+server-installation = Installation
+server-database = Datenbank
+server-tasks = Hintergrundaufgaben
+server-health = Gesundheit
+server-folders = Ordner
+fact-version = Version von Depaper
+fact-contract = Folgt paperless-ngx
+fact-installation = Art der Installation
+fact-system = Betriebssystem
+install-system = Direkt auf dem System
+install-docker = Docker
+install-kubernetes = Kubernetes
+fact-type = Art
+fact-name = Name oder Datei
+fact-migration = Neueste Änderung der Tabellen
+pending-migrations = Ausstehende Migrationen
+fact-broker = Nachrichtenbroker
+broker-not-needed = Nicht erforderlich
+fact-imports = Dateien, die auf ihren Import warten
+fact-oldest = Die älteste kam
+fact-tasks =
+    { $days ->
+        [one] Aufgaben des letzten Tages
+       *[other] Aufgaben der letzten { $days } Tage
+    }
+fact-succeeded = Erfolgreich
+fact-failed = Fehlgeschlagen
+fact-waiting = Wartend
+part-database = Verbindung
+part-queue = Warteschlange
+part-imports = Importe
+part-index = Suchindex
+part-training = Lernen aus Dokumenten
+part-file-check = Prüfung der Dateien
+part-mail = Abholen der Mails
+part-live = Live-Verbindung dieser Seite
+part-data = Daten
+part-media = Dokumente
+part-scratch = Temporäre Dateien
+part-consumption = Eingangsordner
+part-program = Programme für Dokumente
+space-free = { $free } von { $total } frei
+job-start-now = Jetzt starten
+job-start = Jetzt starten: { $name }
+job-runs = Läuft
+job-runs-of = Läuft: { $name }
+job-not-started = Das wurde nicht gestartet: { $name }
+job-unconfirmed = Der Server hat den Start von „{ $name }“ nicht bestätigt. Prüfen Sie vor einem erneuten Start die Aufgabenliste.
+job-unknown = Der Stand der Aufgabe ist unbekannt.
+job-retry = Stand von „{ $name }“ erneut abfragen

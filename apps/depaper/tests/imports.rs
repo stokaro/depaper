@@ -703,11 +703,11 @@ on_every_system! {
         let mut tasks = Vec::new();
         for index in 0..12 {
             let path = importer.file(&format!("{index}.txt"), b"the same text");
-            tasks.push(working.consume(&path).await);
+            tasks.push((working.consume(&path).await, path));
         }
         let mut successes = Vec::new();
         let mut refused = Vec::new();
-        for task in &tasks {
+        for (task, _) in &tasks {
             let record = importer.end_of(task).await;
             match &*record.status {
                 "success" => successes.push(record.result["document_id"].clone()),
@@ -716,8 +716,13 @@ on_every_system! {
         }
         assert_eq!(successes.len(), 1, "{successes:?}");
         assert_eq!(refused, vec![successes[0].clone(); 11]);
+        // The last removal can still be checking the folder with a temporary file.
+        for (_, path) in tasks {
+            assert!(is_gone(&path).await);
+        }
         assert!(importer.is_tidy().await);
-        assert_eq!(importer.files("media").len(), 2);
+        let media = importer.files("media");
+        assert_eq!(media.len(), 2, "{media:?}");
         assert_eq!(importer.files("data"), [""; 0]);
         working.stop().await;
     }

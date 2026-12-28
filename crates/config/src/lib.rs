@@ -17,6 +17,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub use depaper_database::DatabaseSettings;
 pub use depaper_database::Password;
 pub use depaper_mail::MailSettings;
 pub use depaper_search::Language;

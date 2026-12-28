@@ -6,7 +6,7 @@ use anyhow::Context;
 use depaper_core::{Archive, FileNames, ImportSettings, Imports, OldFiles, PrintedDates, escaped};
 use depaper_dates::{DateSearch, Rules};
 use depaper_file_names::{Error as TemplateError, Runner};
-use depaper_processing::{Processing, Programs, Stop, remove_leftovers};
+use depaper_processing::{MissingProgram, Processing, Programs, Stop, remove_leftovers};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_tasks::{Limits, Patience};
 use tokio::task::spawn_blocking;
@@ -79,9 +79,8 @@ pub fn check(
     let programs = Programs::find();
     // Texts need no program but one, and the documents are still there to read.
     // An import that needs a missing program fails with the reason.
-    for (program, loss) in programs.missing() {
-        let program = program.display();
-        let warning = format!("{program} is not installed, so {loss}");
+    for MissingProgram { path, loss, .. } in programs.missing() {
+        let warning = format!("{} is not installed, so {loss}", path.display());
         findings.warnings.push(warning);
     }
     if !is_container && !settings.ocr.added_languages.is_empty() {

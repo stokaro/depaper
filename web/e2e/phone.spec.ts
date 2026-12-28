@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { rightCode } from '../dev/profile.ts';
 import { cutTexts, tooWide } from './rules.ts';
 import {
   allDocuments,
@@ -576,6 +577,21 @@ test('the lines of a log wrap, and fill the window', async ({ page }) => {
   expect(await content.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThan(2);
 });
 
+test('the second step of the sign-in is set up with taps', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('dashboard');
+  await page.getByRole('button', { name: /your account/ }).tap();
+  await page.getByRole('menuitem', { name: 'Your account' }).tap();
+  const factor = page.getByRole('region', { name: 'Second step of the sign-in' });
+  await factor.getByRole('button', { name: 'Set it up' }).tap();
+  await expect(factor.getByRole('img')).toBeVisible();
+  await staysInWidth(page);
+  await factor.getByLabel('Code from the app').fill(rightCode);
+  await factor.getByRole('button', { name: 'Turn it on' }).tap();
+  await expect(factor.getByRole('listitem')).toHaveCount(10);
+  await staysInWidth(page);
+});
+
 test.describe('in a window of 320 pixels', () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: 'de-DE' });
 
@@ -1016,6 +1032,20 @@ test.describe('the content begins high', () => {
       for (const link of await line.getByRole('link').all()) {
         await link.focus();
         await expect.poll(() => isInSight(link), address).toBe(true);
+      }
+      if (address.startsWith('documents')) {
+        await page.setViewportSize({ width: 844, height: 390 });
+        const first = line.getByRole('link').first();
+        await first.focus();
+        await expect(first).toBeFocused();
+        await page.setViewportSize({ width: 320, height: 780 });
+        // Let the resize observer choose between the active section and the focused link.
+        await page.evaluate(
+          () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        );
+        await expect(first).toBeFocused();
+        await expect(first).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize({ width: 390, height: 780 });
       }
       await staysInWidth(page);
     }
