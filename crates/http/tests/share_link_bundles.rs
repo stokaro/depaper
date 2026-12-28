@@ -274,6 +274,47 @@ async fn several_documents_have_one_address() {
 }
 
 #[tokio::test]
+async fn the_file_name_only_includes_a_correspondent_the_creator_can_see() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let clinic = admin
+        .create("/api/correspondents/", json!({ "name": "Clinic" }))
+        .await;
+    let mut rights = SHARES.to_vec();
+    rights.push("view_correspondent");
+    let anna = server.user("anna", &rights).await;
+    let new = NewDocument {
+        owner: Some(admin.id),
+        correspondent: clinic["id"].as_i64(),
+        file: NewFile {
+            has_archive_file: false,
+            ..Default::default()
+        },
+        ..NewDocument::titled("Bill")
+    };
+    let id = new.insert(&server.test.database).await;
+    store(&server, &format!("originals/{id:07}.pdf"), "same file");
+    let allow = json!({ "set_permissions": grants(&[anna.id], &[]) });
+    admin
+        .send("PATCH", &format!("/api/documents/{id}/"), allow)
+        .await
+        .ok();
+    let queue = Queue::start(&server).await;
+    for (creator, name) in [
+        (&admin, "2024-03-31 Clinic Bill.pdf"),
+        (&anna, "2024-03-31 Bill.pdf"),
+    ] {
+        let link = creator
+            .create(BUNDLES, json!({ "document_ids": [id] }))
+            .await;
+        assert_eq!(packed(creator, &link).await["status"], "ready");
+        let expected = BTreeMap::from([(name.to_owned(), "same file".to_owned())]);
+        assert_eq!(files(&server, &link).await, expected);
+    }
+    queue.stop().await;
+}
+
+#[tokio::test]
 async fn a_wrong_order_makes_no_bundle() {
     let server = server().await;
     let anna = server.user("anna", &SHARES).await;

@@ -76,6 +76,8 @@ Only the creator and superusers can pack a bundle again or delete it. They need 
 
 Each night the server deletes the bundles whose links have ended, with their files. `PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON` sets the time, and `disable` turns it off. A link ends at its time in any case. A bundle without an end stays until somebody deletes it, and it needs space on the disk for a copy of all its documents. `size_bytes` has the number.
 
+The ZIP uses the names the creator can see. For example, if the creator can read a document but cannot see its correspondent, the file name omits that correspondent. A backup keeps the ZIP unchanged.
+
 With `bundle_details=true`, each bundle gets `bundle_details` with the fields of `link_details`. Its `state` can also be `waiting` or `failed`.
 
 ## What the server sends
