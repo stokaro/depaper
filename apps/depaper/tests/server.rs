@@ -223,6 +223,68 @@ async fn the_schedule_empties_the_trash() {
 }
 
 #[tokio::test]
+async fn the_configuration_says_what_comes_from_the_environment() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let password = random_password();
+    let mut start = program("serve", &test.settings);
+    start
+        .env("PAPERLESS_ADMIN_USER", "admin")
+        .env("PAPERLESS_ADMIN_PASSWORD", &password)
+        .env("PAPERLESS_OCR_MODE", "redo")
+        .env("PAPERLESS_OCR_PAGES", "3")
+        // The start gives a warning about this one, and then there is no resolution.
+        .env("PAPERLESS_OCR_IMAGE_DPI", "0");
+    let server = Server::run(&mut start);
+    let address = server.wait_for("listening on ");
+    let answer = get_with(&address, "/api/config/1/", &basic("admin", &password));
+    let (_, body) = answer.split_once("\r\n\r\n").unwrap();
+    let configuration: Value = serde_json::from_str(body).unwrap();
+    for (name, source, value) in [
+        ("mode", "environment", json!("redo")),
+        ("pages", "environment", json!(3)),
+        ("image_dpi", "default", Value::Null),
+        ("deskew", "default", json!(true)),
+    ] {
+        let setting = &configuration["settings_in_use"][name];
+        assert_eq!(
+            (&setting["source"], &setting["value"]),
+            (&json!(source), &value),
+            "{name}"
+        );
+        assert_eq!(configuration[name], Value::Null, "nothing is saved");
+    }
+}
+
+#[tokio::test]
+async fn only_accepted_options_count_as_user_arguments() {
+    for (options, source) in [
+        ("[]", "default"),
+        ("{}", "environment"),
+        (r#"{"deskew":"maybe"}"#, "default"),
+        (r#"{"deskew":"maybe","rotate_pages":true}"#, "environment"),
+    ] {
+        let test = TestDatabase::create(System::Sqlite).await;
+        let password = random_password();
+        let mut start = program("serve", &test.settings);
+        start
+            .env("PAPERLESS_ADMIN_USER", "admin")
+            .env("PAPERLESS_ADMIN_PASSWORD", &password)
+            .env("PAPERLESS_OCR_USER_ARGS", options);
+        let server = Server::run(&mut start);
+        let address = server.wait_for("listening on ");
+        let answer = get_with(&address, "/api/config/1/", &basic("admin", &password));
+        let (_, body) = answer.split_once("\r\n\r\n").unwrap();
+        let configuration: Value = serde_json::from_str(body).unwrap();
+        let used = &configuration["settings_in_use"];
+        assert_eq!(used["user_args"]["source"], source, "{options}");
+        assert_eq!(used["deskew"]["source"], "default");
+        if options.contains("rotate_pages") {
+            assert_eq!(used["rotate_pages"]["source"], "user_args");
+        }
+    }
+}
+
+#[tokio::test]
 async fn the_status_knows_the_queue_and_the_index_and_names_missing_programs() {
     let test = TestDatabase::create(System::Sqlite).await;
     let folder = |name: &str| {

@@ -11,6 +11,7 @@ import { DateField } from '../parts/date-field.tsx';
 import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
 import { FilterIcon, NumberIcon, PlusIcon, RestoreIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { Failure, Message, useFailureText } from '../parts/message.tsx';
 import { tagPath, withTag } from '../parts/tag-tree.ts';
@@ -22,7 +23,6 @@ import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { customIdOf, isCustomKey } from './custom-fields.ts';
-import { CustomFieldsSection } from './custom-fields-section.tsx';
 import styles from './document-form.module.css';
 import { Line } from './line.tsx';
 import type { Names } from './names.ts';
@@ -37,6 +37,7 @@ import type { SuggestionsState } from './use-suggestions.ts';
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
 
 const loadLabelDialog = async () => (await import('../attributes/label-dialog.tsx')).LabelDialog;
+const loadCustomFields = async () => (await import('./custom-fields-section.tsx')).CustomFieldsSection;
 
 /** The field that gets a new label of each kind. */
 const targets = {
@@ -302,7 +303,8 @@ export function DetailsSection({
           <TagsField {...field('tags')} {...typing('tags')} items={tagList} />
         </Line>
       )}
-      <CustomFieldsSection
+      <LaterPart
+        load={loadCustomFields}
         document={document.id}
         form={form}
         fields={fields}

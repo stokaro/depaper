@@ -141,8 +141,7 @@ export const pages: MainPage[] = [
     name: 'title-configuration',
     icon: ServerIcon,
     group: 'administer',
-    rights: ['change_applicationconfiguration'],
-    planned: 172,
+    rights: ['view_applicationconfiguration'],
   },
   {
     path: 'usersgroups',

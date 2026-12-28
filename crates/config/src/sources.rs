@@ -45,6 +45,8 @@ pub(crate) struct Values {
     pub hidden: Hidden,
     pub problems: Vec<String>,
     pub warnings: Vec<String>,
+    /// The variables with a value that is wrong and still no reason to stop.
+    pub without_effect: Vec<String>,
     pub notes: Vec<String>,
 }
 
@@ -357,6 +359,7 @@ impl Values {
         if result.is_none() {
             let warning = format!("{name} has no effect, because it must be {what}");
             self.warnings.push(warning);
+            self.without_effect.push(name.into());
         }
         result
     }

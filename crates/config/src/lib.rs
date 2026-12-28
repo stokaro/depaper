@@ -139,7 +139,8 @@ impl Environment {
             values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
         }
         values.check_names();
-        let settings = Settings::read(&mut values);
+        let mut settings = Settings::read(&mut values);
+        settings.without_effect = std::mem::take(&mut values.without_effect);
         let unused = database::without_effect(&settings.database, &values);
         values.report_unread(unused);
         Loaded {
