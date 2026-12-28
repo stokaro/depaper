@@ -109,6 +109,11 @@ enum Way {
 }
 
 impl<'a> Writer<'a> {
+    /// Only an export restore lacks the original history of scheduled runs.
+    pub(crate) fn is_restore(&self) -> bool {
+        matches!(&self.way, Way::Together(_))
+    }
+
     pub fn new(database: &'a Database, lock: SetupLock, attempt: Attempt) -> Self {
         Self {
             database,

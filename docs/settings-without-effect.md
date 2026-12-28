@@ -94,4 +94,3 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
 | `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
 | `PAPERLESS_WEBSERVER_WORKERS` | Depaper serves requests in one process with a thread for each processor. |
-| `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | Planned in [#206](https://github.com/stokaro/depaper/issues/206). |

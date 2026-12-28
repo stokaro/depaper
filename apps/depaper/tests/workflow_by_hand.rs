@@ -160,6 +160,15 @@ async fn new_ocr_text_must_still_match_before_moving_a_document_to_the_trash() {
 
 #[tokio::test]
 async fn a_title_from_a_manual_run_reaches_the_search_index() {
+    find_the_new_title(BY_HAND).await;
+}
+
+#[tokio::test]
+async fn a_title_from_a_scheduled_run_reaches_the_search_index() {
+    find_the_new_title(4).await;
+}
+
+async fn find_the_new_title(kind: i32) {
     use depaper_core::{SearchIndex, SearchOrder, SearchStatus, SearchText, Within};
     use std::time::Duration;
     let database = TestDatabase::create(depaper_database::System::Sqlite).await;
@@ -176,7 +185,7 @@ async fn a_title_from_a_manual_run_reaches_the_search_index() {
     let working = importer.start().await;
     let id = import(&importer, &working, "letter.txt", Some(anna)).await;
     let mut trigger = WorkflowTriggerInput::default();
-    trigger.kind = Some(BY_HAND);
+    trigger.kind = Some(kind);
     let mut action = WorkflowActionInput::default();
     action.kind = Some(1);
     action.assign_title = Some(Some("Gannet".into()));
@@ -208,9 +217,14 @@ async fn a_title_from_a_manual_run_reaches_the_search_index() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         assert!(find().await.is_empty());
-        let task = start(test, anna, &[id], rule, true).await.unwrap();
-        let record = importer.end_of(&task).await;
-        assert_eq!(record.status, "success", "{record:?}");
+        if kind == BY_HAND {
+            let task = start(test, anna, &[id], rule, true).await.unwrap();
+            let record = importer.end_of(&task).await;
+            assert_eq!(record.status, "success", "{record:?}");
+        } else {
+            let scheduled = depaper_core::ScheduledRuns::new(importer.imports());
+            assert_eq!(scheduled.check().await.unwrap(), 1);
+        }
         while find().await != [id] {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

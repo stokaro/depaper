@@ -39,6 +39,8 @@ pub struct Workflow {
     /// The workflows run in the order of this number.
     pub position: i32,
     pub is_enabled: bool,
+    /// An export restore could not recover the history of scheduled runs.
+    pub schedule_needs_review: bool,
     #[sqlx(skip)]
     pub triggers: Vec<WorkflowTrigger>,
     /// In the order in which they run.
@@ -76,9 +78,15 @@ impl Object for Workflow {
     type Details = ();
 
     fn columns(_: &Actor) -> Vec<Column> {
-        ["id", "name", "position", "is_enabled"]
-            .map(|name| Column::stored(Self::KIND, name))
-            .into()
+        [
+            "id",
+            "name",
+            "position",
+            "is_enabled",
+            "schedule_needs_review",
+        ]
+        .map(|name| Column::stored(Self::KIND, name))
+        .into()
     }
 
     fn id(&self) -> i64 {
@@ -95,6 +103,11 @@ impl Object for Workflow {
         let mut actions = WorkflowAction::of_workflows(connection, &ids).await?;
         for workflow in workflows {
             workflow.triggers = triggers.remove(&workflow.id).unwrap_or_default();
+            // A client can remove the last schedule on the trigger endpoint.
+            workflow.schedule_needs_review &= workflow
+                .triggers
+                .iter()
+                .any(|trigger| trigger.kind == run::Event::Scheduled as i32);
             workflow.actions = actions.remove(&workflow.id).unwrap_or_default();
         }
         Ok(())

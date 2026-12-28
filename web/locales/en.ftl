@@ -3281,6 +3281,10 @@ workflow-unknown = Depaper could not confirm whether this workflow is on. Reload
 # A note beside "Save", and in the question before such a workflow is turned on.
 workflow-trashes-all = Without a filter, this workflow moves every document to the trash.
 workflow-turn-on-ask = Turn this workflow on?
+workflow-restored-schedule = Run history is missing. Exports leave it out. This workflow is off because it could process the same documents again.
+workflow-due = Documents due now: { $count }
+workflow-due-visible = This count includes only documents you can see. The workflow can also change other documents.
+workflow-due-unknown = The server could not count the documents. Keep the workflow off and check the filters before trying again.
 workflow-turn-on-name = This is the workflow "{ $name }".
 workflow-no-trigger = Never
 workflow-ask = Do you want to delete the workflow "{ $name }"?

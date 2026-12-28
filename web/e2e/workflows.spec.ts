@@ -40,7 +40,7 @@ const workflows = async (page: Page): Promise<Workflow[]> =>
 function sent(page: Page): { method: string; data: Record<string, unknown> }[] {
   const all: { method: string; data: Record<string, unknown> }[] = [];
   page.on('request', (request) => {
-    if (request.url().includes('/api/workflows/') && request.method() !== 'GET')
+    if (/\/api\/workflows\/(?:[0-9]+\/)?$/.test(request.url()) && request.method() !== 'GET')
       all.push({ method: request.method(), data: request.postDataJSON() ?? {} });
   });
   return all;
@@ -58,7 +58,7 @@ test.describe('the list', () => {
     await expect(partly).toContainText('Only a part of this workflow runs.');
     await expect(partly).toContainText('Send a mail');
     await expect(partly).toContainText('"Move to trash" waits for the other actions.');
-    await expect(row(page, 'Clean up')).toContainText('This workflow does not run yet.');
+    await expect(row(page, 'Clean up')).toContainText('Run history is missing.');
     await expect(row(page, 'Clean up')).toContainText('Off');
   });
 
@@ -76,10 +76,14 @@ test.describe('the list', () => {
 
   test('turns a workflow that trashes everything on only after a question', async ({ page }) => {
     const requests = sent(page);
+    const preview = page.waitForRequest('**/api/workflows/schedule_preview/');
     await page.goto('workflows');
     const box = page.getByRole('checkbox', { name: /^\W*Clean up\W* is on$/ });
     await box.locator('xpath=ancestor::label').click();
     const question = page.getByRole('alertdialog', { name: 'Turn this workflow on?' });
+    await expect(question).toContainText('Run history is missing.');
+    expect((await preview).postDataJSON()).toEqual({ workflow: 3, triggers: [{ id: 14, type: 4 }] });
+    await expect(question).toContainText(/Documents due now: \u2068?50\u2069?/);
     await expect(question).toContainText(
       'Without a filter, this workflow moves every document to the trash.',
     );
@@ -216,6 +220,45 @@ test.describe('the editor', () => {
     await button(dialog(page), 'Save').click();
     await expect(dialog(page)).toHaveCount(0);
     expect(requests).toEqual([{ method: 'PATCH', data: { name: 'Every file' } }]);
+  });
+
+  test('counts documents due before saving a new schedule and refreshes the count after a change', async ({
+    page,
+  }) => {
+    const requests = sent(page);
+    await page.route('**/api/workflows/schedule_preview/', (route) => {
+      const offset = route.request().postDataJSON().triggers[0].schedule_offset_days;
+      return route.fulfill({ json: { due: Math.abs(offset) === 7 ? 8 : 50, all_documents: false } });
+    });
+    await page.goto('workflows');
+    await button(page, 'New workflow').click();
+    await field(dialog(page), 'Name').fill('Reminders');
+    await button(dialog(page), 'Add a trigger').click();
+    await choose(entry(page, '1. Import started'), 'Import started', 'On a schedule');
+    await expect(dialog(page)).toContainText(/Documents due now: \u2068?50\u2069?/);
+    await expect(dialog(page)).toContainText('only documents you can see');
+    expect(requests).toEqual([]);
+    await dialog(page).getByLabel('Days', { exact: true }).fill('7');
+    await expect(dialog(page)).toContainText(/Documents due now: \u2068?8\u2069?/);
+    await button(dialog(page), 'Create').click();
+    await expect(row(page, 'Reminders')).toContainText('On a schedule');
+    expect(requests).toHaveLength(1);
+  });
+
+  test('keeps a restored workflow off if the count is unknown', async ({ page }) => {
+    const requests = sent(page);
+    await page.route('**/api/workflows/schedule_preview/', (route) =>
+      route.fulfill({ json: { due: null, all_documents: true } }),
+    );
+    await page.goto('workflows');
+    const box = page.getByRole('checkbox', { name: /^\W*Clean up\W* is on$/ });
+    await box.locator('xpath=ancestor::label').click();
+    const question = page.getByRole('alertdialog', { name: 'Turn this workflow on?' });
+    await expect(question).toContainText('The server could not count the documents.');
+    await expect(button(question, 'Turn it on')).toBeDisabled();
+    await button(question, 'Cancel').click();
+    await expect(box).not.toBeChecked();
+    expect(requests).toEqual([]);
   });
 
   test('creates a workflow that gives a tag', async ({ page }) => {

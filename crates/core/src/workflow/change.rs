@@ -198,6 +198,7 @@ impl Editable for Workflow {
             name: String::new(),
             position: 0,
             is_enabled: true,
+            schedule_needs_review: false,
             triggers: Vec::new(),
             actions: Vec::new(),
         });
@@ -211,6 +212,14 @@ impl Editable for Workflow {
         if let Some(triggers) = input.triggers {
             new.triggers = merged(&new.triggers, triggers, &mut problems);
             number_by_id(&mut new.triggers);
+        }
+        if new.is_enabled
+            || !new
+                .triggers
+                .iter()
+                .any(|trigger| trigger.kind == super::run::Event::Scheduled as i32)
+        {
+            new.schedule_needs_review = false;
         }
         if let Some(actions) = input.actions {
             new.actions = merged(&new.actions, actions, &mut problems);
@@ -228,6 +237,7 @@ impl Editable for Workflow {
             ("name", self.name.as_str().into()),
             ("position", self.position.into()),
             ("is_enabled", self.is_enabled.into()),
+            ("schedule_needs_review", self.schedule_needs_review.into()),
         ]
     }
 

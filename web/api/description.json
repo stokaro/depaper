@@ -9516,6 +9516,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "schedule_needs_review": {
+            "description": "Only after restoring a schedule from an export without run history.",
+            "type": "boolean"
+          },
           "triggers": {
             "items": {
               "$ref": "#/components/schemas/WorkflowTrigger"
@@ -10491,6 +10495,202 @@
           "triggers",
           "actions",
           "name"
+        ],
+        "type": "object"
+      },
+      "WorkflowSchedulePreview": {
+        "properties": {
+          "all_documents": {
+            "description": "Only a superuser can count the entire archive.",
+            "type": "boolean"
+          },
+          "due": {
+            "description": "Distinct visible documents due now. Null if a filter failed or the time ran out.",
+            "format": "uint",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "due",
+          "all_documents"
+        ],
+        "type": "object"
+      },
+      "WorkflowSchedulePreviewRequest": {
+        "properties": {
+          "triggers": {
+            "description": "For new schedules, send the complete triggers. For a saved trigger, send its ID and changes.",
+            "items": {
+              "properties": {
+                "filter_custom_field_query": {
+                  "description": "A query as JSON in a text, as in the list of documents",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filter_filename": {
+                  "maxLength": 256,
+                  "nullable": true,
+                  "type": "string"
+                },
+                "filter_has_all_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_any_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_correspondent": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_document_type": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_not_correspondents": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_document_types": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_storage_paths": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_not_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_has_storage_path": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_has_tags": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "filter_mailrule": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "filter_path": {
+                  "maxLength": 256,
+                  "nullable": true,
+                  "type": "string"
+                },
+                "id": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "is_insensitive": {
+                  "type": "boolean"
+                },
+                "match": {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "matching_algorithm": {
+                  "description": "* `0`: None\n* `1`: One of the words\n* `2`: All words\n* `3`: The exact text\n* `4`: A regular expression\n* `5`: A similar text",
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "type": "integer"
+                },
+                "schedule_date_custom_field": {
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "schedule_date_field": {
+                  "enum": [
+                    "added",
+                    "created",
+                    "modified",
+                    "custom_field"
+                  ],
+                  "type": "string"
+                },
+                "schedule_is_recurring": {
+                  "type": "boolean"
+                },
+                "schedule_offset_days": {
+                  "type": "integer"
+                },
+                "schedule_recurring_interval_days": {
+                  "type": "integer"
+                },
+                "sources": {
+                  "description": "An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3.",
+                  "items": {
+                    "description": "* `1`: The consumption folder\n* `2`: The API\n* `3`: A mail\n* `4`: The web interface",
+                    "enum": [
+                      1,
+                      2,
+                      3,
+                      4
+                    ],
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "description": "A new trigger needs it.",
+                  "enum": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "workflow": {
+            "description": "Use this workflow's previous runs. Omit for a new workflow.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "triggers"
         ],
         "type": "object"
       },
@@ -24951,6 +25151,77 @@
                       "type": "object"
                     }
                   ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflows"
+        ]
+      }
+    },
+    "/api/workflows/schedule_preview/": {
+      "post": {
+        "operationId": "workflows_schedule_preview_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSchedulePreviewRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSchedulePreviewRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSchedulePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowSchedulePreview"
                 }
               }
             },

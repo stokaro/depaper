@@ -2,14 +2,16 @@
 //! the setting for its schedule.
 
 use depaper_config::Settings;
-use depaper_core::{Archive, Sanity, TaskKind, Trash, reasons};
+use depaper_core::{Archive, Imports, Sanity, ScheduledRuns, TaskKind, Trash, reasons};
 use depaper_database::counted;
 use depaper_tasks::{Failure, Jobs, Outcome, Schedule};
 use jiff::Timestamp;
 
 use crate::{learning, sanity};
 
-pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash, sanity: Sanity) -> Jobs {
+pub fn jobs(settings: &Settings, imports: &Imports, trash: &Trash, sanity: Sanity) -> Jobs {
+    let archive = imports.archive();
+    let scheduled = ScheduledRuns::new(imports.clone());
     let sessions = archive.clone();
     let (planner, learner) = (archive.clone(), archive.clone());
     let (bundles, files) = (archive.clone(), trash.clone());
@@ -27,6 +29,10 @@ pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash, sanity: Sanit
         )
         .with(TaskKind::EmptyTrash, settings.trash_schedule, move |_| {
             empty_trash(trash.clone(), days)
+        })
+        // It has no task, so thousands of documents in one night hold up no import.
+        .with_silent("check_workflows", settings.workflow_schedule, move || {
+            run_workflows(scheduled.clone())
         })
         // The schedule only looks, and adds a task if there is something to learn.
         .with_silent("train_classifier", settings.automatic.schedule, move || {
@@ -92,6 +98,16 @@ async fn clean_bundles(archive: Archive, trash: Trash) {
     }
     // Also those that an earlier run has left.
     trash.remove_bundle_files().await;
+}
+
+/// The next check goes on with what this one has not done.
+async fn run_workflows(scheduled: ScheduledRuns) {
+    if let Err(error) = scheduled.check().await {
+        tracing::error!(
+            "cannot run the workflows on their schedule: {}",
+            reasons(&error)
+        );
+    }
 }
 
 /// The server does not accept a session that is over in any case, so a run that

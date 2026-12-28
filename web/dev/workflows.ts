@@ -8,7 +8,7 @@ type Trigger = Schemas['WorkflowTrigger'];
 type Action = Schemas['WorkflowAction'];
 
 /** What this server runs, as the real one says it. */
-export const workflowParts = { triggers: [1, 2, 3, 5], actions: [1, 2, 6] };
+export const workflowParts = { triggers: [1, 2, 3, 4, 5], actions: [1, 2, 6] };
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 
@@ -88,6 +88,7 @@ export const createWorkflows = (): WorkflowData => ({
       name: 'Clean up',
       order: 2,
       enabled: false,
+      schedule_needs_review: true,
       triggers: [trigger(14, { type: 4, schedule_offset_days: 365 })],
       actions: [action(26, { type: 6 })],
     },
@@ -106,6 +107,8 @@ export async function answerWorkflows(
   list: (results: unknown[], url: URL) => Response,
 ): Promise<Response> {
   const verbs: Record<string, string> = { POST: 'add', PATCH: 'change', DELETE: 'delete' };
+  if (id === 'schedule_preview' && request.method === 'POST')
+    return json({ due: 50, all_documents: !rights });
   if (rights && !rights.includes(`${verbs[request.method] ?? 'view'}_workflow`))
     return json({ detail: 'No.' }, 403);
   const found = automation.workflows.find((one) => String(one.id) === id);
@@ -150,6 +153,7 @@ export async function answerWorkflows(
     triggers: complete(triggers, found?.triggers ?? [], trigger),
     actions: complete(actions, found?.actions ?? [], action),
   };
+  if (next.enabled || !next.triggers.some((item) => item.type === 4)) delete next.schedule_needs_review;
   if (found) automation.workflows = automation.workflows.map((one) => (one === found ? next : one));
   else automation.workflows.push(next);
   return json(next, found ? 200 : 201);

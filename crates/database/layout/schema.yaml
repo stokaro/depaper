@@ -866,6 +866,8 @@ tables:
       # The order in which the workflows run.
       position: { type: INTEGER, not_null: true }
       is_enabled: { type: BOOLEAN, not_null: true }
+      # The export left out the runs. Review what is due before enabling the workflow.
+      schedule_needs_review: { type: BOOLEAN, not_null: true, default: "false" }
     indexes:
       depaper_workflows_name: { fields: [name], unique: true }
       depaper_workflows_position: { fields: [position, id] }

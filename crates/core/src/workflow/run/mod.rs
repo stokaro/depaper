@@ -6,6 +6,7 @@
 mod by_hand;
 mod engine;
 mod filters;
+mod schedule;
 mod stored;
 mod subject;
 mod traces;
@@ -14,6 +15,7 @@ mod updates;
 pub(crate) use by_hand::ByHand;
 pub(crate) use engine::{ACTIONS, EVENTS, Event, Fitting, LeftOut, Outcome, Workflows};
 pub(crate) use filters::{Arrival, Source};
+pub use schedule::ScheduledRuns;
 pub(crate) use stored::{StoredRuns, last_text};
 pub(crate) use subject::Subject;
 pub(crate) use traces::{Reported, store};

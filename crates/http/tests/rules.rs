@@ -590,6 +590,7 @@ async fn the_description_is_open_and_complete() {
             "/api/workflow_triggers/",
             "/api/workflow_triggers/{id}/",
             "/api/workflows/",
+            "/api/workflows/schedule_preview/",
             "/api/workflows/{id}/",
         ]
     );

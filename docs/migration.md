@@ -233,13 +233,14 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 ## Workflows
 
-**Your workflows come along, and Depaper runs them on import, after changes and on request.** The triggers "consumption started", "document added", "document updated" and "manual" work, with the actions "assign", "remove" and "move to trash". A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
+**Your workflows come along, and Depaper runs them on import, after changes, on a schedule and on request.** The actions "assign", "remove" and "move to trash" work. A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
+
+A direct takeover preserves the history and enabled state of scheduled workflows. An export lacks the history. When restoring from one, Depaper turns off workflows with a schedule so they cannot process documents a second time on their own. Open **Workflows** to review [how many documents are due](workflows.md#run-a-workflow-on-a-schedule) before enabling each rule.
 
 After an edit, workflows run in the background. Until they finish, a change to the owner or permissions made by a workflow has yet to take effect. Check who can see the document before you edit sensitive data.
 
 These parts do not work yet:
 
-- Workflows on a schedule ([#206](https://github.com/stokaro/depaper/issues/206)).
 - Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
 - "Move to trash" for "consumption started". Depaper imports the file.
 

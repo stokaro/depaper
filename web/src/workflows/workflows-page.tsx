@@ -31,6 +31,7 @@ import {
   readWorkflow,
   workflowsQuery,
 } from './requests.ts';
+import { hasSchedule, ScheduleQuestion } from './schedule-question.tsx';
 import { actionNames, triggerNames } from './words.ts';
 import {
   type ActionType,
@@ -73,6 +74,7 @@ export function WorkflowsPage() {
   /** A workflow that sends everything to the trash. Its question has the words of the editor. */
   const [daring, setDaring] = useState<Workflow>();
   const [isDaring, setIsDaring] = useState(false);
+  const [schedule, setSchedule] = useState<{ workflow: Workflow; fields: WorkflowFields }>();
   const check = useMutation({ mutationFn: readWorkflow, gcTime: 0 });
   const failureText = useFailureText();
   const turn = (workflow: Workflow, isOn: boolean, confirmed = false) => {
@@ -80,9 +82,16 @@ export function WorkflowsPage() {
     check.mutate(workflow.id, {
       onSuccess: (latest) => {
         const fields = workflowFieldsOf(latest);
-        if (JSON.stringify(fields) !== JSON.stringify(workflowFieldsOf(workflow))) {
+        if (
+          JSON.stringify(fields) !== JSON.stringify(workflowFieldsOf(workflow)) ||
+          latest.schedule_needs_review !== workflow.schedule_needs_review
+        ) {
           notify({ kind: 'alarm', text: text('workflow-changed') });
           void list.refetch();
+          return;
+        }
+        if (!confirmed && hasSchedule(fields)) {
+          setSchedule({ workflow: latest, fields });
           return;
         }
         if (
@@ -164,6 +173,9 @@ export function WorkflowsPage() {
         {isPhone && <span className={mailStyles.more}>{text(isOn ? 'workflow-on' : 'workflow-off')}</span>}
         {turning.isUnknown(workflow) && <span className={mailStyles.alarm}>{text('workflow-unknown')}</span>}
         <Waiting workflow={workflow} />
+        {workflow.schedule_needs_review && (
+          <span className={mailStyles.alarm}>{text('workflow-restored-schedule')}</span>
+        )}
       </span>
     );
   };
@@ -256,6 +268,17 @@ export function WorkflowsPage() {
         <p>{text('workflow-turn-on-name', { name: daring?.name ?? '' })}</p>
         <Message kind="alarm">{text('workflow-trashes-all')}</Message>
       </RemovalQuestion>
+      {schedule && (
+        <ScheduleQuestion
+          stored={schedule.workflow}
+          fields={schedule.fields}
+          onClose={() => setSchedule(undefined)}
+          onConfirm={() => {
+            setSchedule(undefined);
+            turn(schedule.workflow, true, true);
+          }}
+        />
+      )}
       <Deletion workflow={asked} isOpen={isAsking} onClose={() => setAsking(false)} />
     </Page>
   );

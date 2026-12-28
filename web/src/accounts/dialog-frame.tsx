@@ -84,6 +84,7 @@ export function AccountDialogFrame({
   isEmpty,
   fields,
   isLocked = false,
+  canSave = true,
   isIncomplete = false,
   refusal,
   note,
@@ -113,6 +114,8 @@ export function AccountDialogFrame({
   isEmpty: boolean;
   /** Keep a single-use answer in this dialog until the server replies. */
   isLocked?: boolean;
+  /** A preview can be pending while the user continues editing. */
+  canSave?: boolean;
   /** Those that show the reason of the server themselves. */
   fields: readonly string[];
   /** An entry is no value yet, so nothing can be saved. */
@@ -120,7 +123,7 @@ export function AccountDialogFrame({
   /** The user wanted to save such an entry. Another object for each try. */
   refusal?: object | undefined;
   /** What the save would do. The form is long, so it stands beside the button. */
-  note?: string | undefined;
+  note?: ReactNode;
   /** Something can get lost. */
   isNoteAlarm?: boolean;
   /** Parts that act at once, and not with "Save". They stand below the form, so Enter in one of them saves nothing. */
@@ -135,7 +138,7 @@ export function AccountDialogFrame({
   const { isNew, isSaving, stored, values, error, loading } = form;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!isEmpty && !isLocked && !isSaving) onSubmit();
+    if (canSave && !isEmpty && !isLocked && !isSaving) onSubmit();
   };
   const place = useProblemInSight(form.failure, refusal);
   const isAtField = (names: readonly string[]) => names.some((name) => fields.includes(name));
@@ -149,7 +152,12 @@ export function AccountDialogFrame({
       note={note && <Message kind={isNoteAlarm ? 'alarm' : 'info'}>{note}</Message>}
       actions={
         <>
-          <ActionButton main type="submit" form={formId} isDisabled={isEmpty || isSaving || isLocked}>
+          <ActionButton
+            main
+            type="submit"
+            form={formId}
+            isDisabled={isEmpty || isSaving || isLocked || !canSave}
+          >
             {text(isSaving ? 'saving' : isNew ? 'create' : 'save')}
           </ActionButton>
           <ActionButton isDisabled={isLocked} onPress={onClose}>

@@ -64,10 +64,20 @@ impl StoredRuns {
     /// Reads the document, and runs the workflows on it in memory. The result is nothing if
     /// none of them is for the document.
     pub(super) async fn run(&self, workflows: &Workflows, id: i64) -> Result<Evaluation, Error> {
-        let system = Actor::system();
+        self.evaluate(workflows, id, &Actor::system()).await
+    }
+
+    /// A preview has no actions. Read the document under the same permissions
+    /// as the list even if access has changed since the last page of candidates.
+    pub(super) async fn evaluate(
+        &self,
+        workflows: &Workflows,
+        id: i64,
+        actor: &Actor,
+    ) -> Result<Evaluation, Error> {
         let mut connection = self.archive().database().connection().await?;
         let reading = Reading {
-            actor: &system,
+            actor,
             order: &[],
             sharing: SharingDetails {
                 grants: true,
@@ -75,7 +85,7 @@ impl StoredRuns {
             },
             details: DocumentDetails::default(),
         };
-        let found = one::<Document>(&mut connection, &reading, id, visible::<Document>(&system));
+        let found = one::<Document>(&mut connection, &reading, id, visible::<Document>(actor));
         let found = match found.await {
             Ok(found) => found,
             // It went to the trash a moment ago.

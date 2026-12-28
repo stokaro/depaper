@@ -155,10 +155,16 @@ impl Copy<'_, '_> {
                  the {renamed}"
             );
         }
+        if self.known.paused_schedules > 0 {
+            tracing::warn!(
+                "The export has no run history. Depaper turned off {} scheduled workflows. \
+                 Review the number of documents due in Workflows before enabling them.",
+                self.known.paused_schedules
+            );
+        }
         if self.known.enabled_workflows > 0 {
             tracing::warn!(
-                "workflows that are turned on: {}. This version of Depaper runs workflows for new \
-                 and changed documents, and not yet on a schedule or by hand",
+                "workflows that are turned on: {}.",
                 self.known.enabled_workflows
             );
         }
@@ -253,6 +259,7 @@ struct Known {
     /// The objects that got another name, each with both names.
     renamed: Vec<String>,
     enabled_workflows: usize,
+    paused_schedules: usize,
 }
 
 /// The value of a field that links documents.

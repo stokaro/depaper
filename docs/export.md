@@ -143,7 +143,7 @@ A name can change when documents come and go. `manifest.json` says which file be
 
 - Tokens for the API, sign-ins and the list of tasks. After an import, programs need new tokens.
 - The mails that Depaper has looked at. After an import, a mail rule can fetch an old mail again.
-- Past and pending workflow runs. The export includes the workflows themselves. Let pending runs finish before you export if you need their results.
+- Past and pending workflow runs and the flag for schedules awaiting review. The export includes the workflows themselves. Let pending runs finish before you export if you need their results. On restore, Depaper sets the flag for every workflow with a schedule and leaves it off until you [review it](workflows.md#run-a-workflow-on-a-schedule).
 - Which mail addresses the users have confirmed.
 - The [history](documents.md#history), if it is turned off.
 - The search index, the log files, and what the server has learned. It makes them again.

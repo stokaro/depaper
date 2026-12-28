@@ -281,6 +281,7 @@ A mistake in the template does not stop the start. The log names it, and files g
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | Remove documents for good that have been in the [trash](trash.md) for too long |
 | `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | Look for damaged and missing files, see [the check of the files](file-check.md) |
 | `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | Learn from the documents which labels new ones need, see [automatic-matching.md](automatic-matching.md) |
+| `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | `5 * * * *` | Check which documents are due for a [scheduled workflow](workflows.md#run-a-workflow-on-a-schedule). Use `disable` to stop the checks. |
 | `PAPERLESS_EMAIL_TASK_CRON` | every ten minutes | [Fetch the mails](mail.md#when-the-mails-come) of all accounts. Without a value, each installation has minutes of its own, so that not all ask the mail providers in the same one |
 | `PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON` | `0 2 * * *` | Delete the [bundles](share-links.md#bundles) whose share links have ended, with their ZIP files |
 

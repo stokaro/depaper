@@ -58,7 +58,7 @@ The last column has the main issues that build on the table.
 | `depaper_processed_mails` | Mails that a rule must not handle again | #122, #124 |
 | `depaper_mails_in_work` | Mails whose files wait for their import, or whose action is due | #122, #124 |
 | **Workflows** | | |
-| `depaper_workflows` | Workflows and their order, see [workflows.md](workflows.md) | #127 |
+| `depaper_workflows` | Workflows, their order and the review flag for restored schedules, see [workflows.md](workflows.md) | #127, #206 |
 | `depaper_workflow_triggers` | Events that start a workflow, with simple filters | #127, #128 |
 | `depaper_workflow_trigger_objects` | Tags, correspondents and other objects in the filters of a trigger | #127, #128 |
 | `depaper_workflow_actions` | What a workflow does | #127, #129 |
