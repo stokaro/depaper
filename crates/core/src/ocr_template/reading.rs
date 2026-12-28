@@ -45,12 +45,16 @@ impl OcrZone {
             "lowercase" => text.to_lowercase(),
             "uppercase" => text.to_uppercase(),
             "numeric" => {
-                if !text.contains(|c: char| c.is_ascii_digit()) {
-                    return None;
+                let digit = |c: char| c.is_ascii_digit();
+                let keep = |c: char| digit(c) || matches!(c, '.' | ',' | '-');
+                let inside = &text[text.find(digit)?..=text.rfind(digit)?];
+                // Discarding a label outside the digits is safe. Inside,
+                // drop a space only if the language recognizes the groups.
+                if !inside.chars().all(keep) {
+                    let language = self.ocr_language.split('+').next()?.trim();
+                    number::read(inside, language, DataType::Float)?;
                 }
-                text.chars()
-                    .filter(|&c| c.is_ascii_digit() || matches!(c, '.' | ',' | '-'))
-                    .collect()
+                text.chars().filter(|&c| keep(c)).collect()
             }
             "strip_punctuation" => text
                 .trim_matches(|c: char| {
