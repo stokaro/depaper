@@ -801,6 +801,18 @@ async fn a_large_mailbox_comes_in_steps() {
     // One more look finds nothing.
     tokio::time::sleep(Duration::from_secs(12)).await;
     server.abort();
+    // A shutdown during an import creates a retry. Count the tasks from the mail rules
+    // after the worker has finished the files it received.
+    let draining = std::time::Instant::now();
+    while world
+        .tasks()
+        .await
+        .iter()
+        .any(|task| matches!(task.status.as_str(), "pending" | "started"))
+    {
+        assert!(draining.elapsed() < Duration::from_secs(120));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     working.stop().await;
     let rules = world.tasks_of_rules().await;
     let count = |rule| rules.iter().filter(|one| **one == rule).count();

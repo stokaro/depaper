@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { systemStatus } from '../dev/status.ts';
 import { serverSettings } from '../dev/trash.ts';
 import { asUser, expect, ownDocument, ownUser, test } from './test.ts';
 
@@ -711,5 +712,212 @@ test('a change in another tab appears, and is not undone by a save', async ({ co
   expect(settings).toEqual({
     ...serverSettings,
     notifications: { consumer_success: false, consumer_failed: false },
+  });
+});
+
+test.describe('the state of the server', () => {
+  const state = (page: Page) => page.getByRole('button', { name: /^State of the server/ });
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'State of the server' });
+  const line = (page: Page, name: string) => dialog(page).getByRole('listitem').filter({ hasText: name });
+  /** The answer of the server, with some changes. */
+  const answer = (page: Page, change: (status: ReturnType<typeof systemStatus>) => void) =>
+    page.route('**/api/status/', (route) => {
+      const status = systemStatus();
+      change(status);
+      return route.fulfill({ json: status });
+    });
+  const isFine = ({ tasks, depaper }: ReturnType<typeof systemStatus>) => {
+    Object.assign(tasks, { classifier_status: 'OK', classifier_error: null });
+    Object.assign(tasks, { sanity_check_status: 'OK', sanity_check_error: null });
+    depaper.folders = depaper.folders.map((folder) => ({ ...folder, status: 'OK', error: null }));
+  };
+
+  test('is a mark on the button, and the dialog names the problem', async ({ page }) => {
+    await answer(page, isFine);
+    await open(page);
+    await expect(state(page)).toHaveAccessibleName(/Everything works\.$/);
+    await answer(page, (status) => {
+      isFine(status);
+      Object.assign(status.tasks, { celery_status: 'ERROR', celery_error: 'No background task starts.' });
+    });
+    await expect(state(page)).toHaveAccessibleName(/There is a problem\.$/, { timeout: 12_000 });
+    await state(page).click();
+    await expect(line(page, 'Queue')).toContainText('No background task starts.');
+    await expect(line(page, 'Queue')).toContainText('Problem');
+    await expect(line(page, 'Search index')).toContainText('Works');
+  });
+
+  test('follows a check that a superuser has started, without a reload', async ({ page }) => {
+    let step: 'new' | 'started' | 'success' = 'new';
+    await answer(page, ({ tasks }) => {
+      if (step !== 'success') return;
+      const sanity_check_last_run = new Date().toISOString();
+      Object.assign(tasks, { sanity_check_status: 'OK', sanity_check_error: null, sanity_check_last_run });
+    });
+    await page.route('**/api/tasks/run/', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ task_type: 'sanity_check' });
+      step = 'started';
+      return route.fulfill({ json: { task_id: 'check-1' } });
+    });
+    await page.route(/\/api\/tasks\/\?.*task_id=check-1/, (route) =>
+      route.fulfill({ json: { count: 1, next: null, previous: null, results: [{ status: step }] } }),
+    );
+    await open(page);
+    await state(page).click();
+    await expect(line(page, 'Check of the files')).toContainText('The files have not been checked yet.');
+    const start = line(page, 'Check of the files').getByRole('button', {
+      name: /^(?:Start now|Is running): /,
+    });
+    await start.click();
+    await expect(start).toHaveText('Is running');
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await state(page).click();
+    await expect(start).toBeDisabled();
+    await expect(start).toHaveText('Is running');
+    step = 'success';
+    await expect(line(page, 'Check of the files')).toContainText('Works');
+    await expect(start).toHaveText('Start now');
+  });
+
+  test('shows the broker choice and outstanding migrations on demand', async ({ page }) => {
+    await answer(page, ({ database }) => {
+      database.migration_status.unapplied_migrations = ['0019_example', '0020_another'];
+    });
+    await open(page);
+    await state(page).click();
+    await expect(dialog(page)).toContainText('Message broker');
+    await expect(dialog(page)).toContainText('Not needed');
+    await expect(dialog(page).getByText('0019_example')).not.toBeVisible();
+    await dialog(page).getByText('Pending migrations').click();
+    for (const name of ['0019_example', '0020_another']) {
+      await expect(dialog(page).getByText(name)).toBeVisible();
+    }
+  });
+
+  test.describe('when a request fails', () => {
+    test.use({ expectedMessages: [/status of (?:403|500|504)/] });
+
+    test('a lost start reply warns about another job', async ({ page }) => {
+      await page.route('**/api/tasks/run/', (route) => route.fulfill({ status: 504, json: {} }));
+      await open(page);
+      await state(page).click();
+      const check = line(page, 'Check of the files');
+      await check.getByRole('button', { name: /^Start now/ }).click();
+      await expect(page.getByText(/Check the task list before starting it again/)).toBeVisible();
+    });
+
+    test('a failed task lookup offers a retry without starting another check', async ({ page }) => {
+      await page.route('**/api/tasks/run/', (route) => route.fulfill({ json: { task_id: 'check-2' } }));
+      let failed = true;
+      await page.route(/\/api\/tasks\/\?.*task_id=check-2/, (route) =>
+        failed
+          ? route.fulfill({ status: 500, json: {} })
+          : route.fulfill({ json: { count: 1, results: [{ status: 'success' }] } }),
+      );
+      await open(page);
+      await state(page).click();
+      const check = line(page, 'Check of the files');
+      await check.getByRole('button', { name: /^Start now/ }).click();
+      await expect(check).toContainText('The task status is unknown.');
+      await expect(check.getByRole('button', { name: /^Start now/ })).toHaveCount(0);
+      failed = false;
+      await check.getByRole('button', { name: /Try again/ }).click();
+      await expect(check.getByRole('button', { name: /^Start now/ })).toBeEnabled();
+    });
+
+    test('a failed refresh takes precedence over an old good answer', async ({ page }) => {
+      await answer(page, isFine);
+      await open(page);
+      await expect(state(page)).toHaveAccessibleName(/Everything works\.$/);
+      await page.route('**/api/status/', (route) => route.fulfill({ status: 500, json: {} }));
+      await state(page).click();
+      await expect(dialog(page)).toContainText('The states below are from the last answer.');
+      await page.keyboard.press('Escape');
+      await expect(state(page)).toHaveAccessibleName(/There is a problem\.$/);
+    });
+
+    test('closes an open status when the server withdraws access', async ({ page }) => {
+      await asUser(page, { permissions: ['view_uisettings', 'view_system_monitoring'] });
+      await page.goto('dashboard');
+      const account = page.getByRole('button', { name: /your account/ });
+      await account.click();
+      const entry = page.getByRole('menuitem', { name: 'State of the server' });
+      await entry.click();
+      await expect(line(page, 'Check of the files')).toBeVisible();
+      await asUser(page, { permissions: ['view_uisettings'] });
+      let requests = 0;
+      await page.route('**/api/status/', (route) =>
+        route.fulfill({ status: ++requests === 1 ? 403 : 500, json: {} }),
+      );
+      await expect(dialog(page)).toHaveCount(0, { timeout: 12_000 });
+      await account.click();
+      await expect(entry).toHaveCount(0);
+      expect(requests).toBe(1);
+    });
+
+    test('the monitoring right alone opens a read-only status', async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async () => Promise.reject(new Error('Denied')) },
+        });
+      });
+      await asUser(page, { permissions: ['view_system_monitoring'] });
+      await page.route('**/api/ui_settings/', (route) => route.fulfill({ status: 403, json: {} }));
+      await page.goto('settings');
+      await expect(page.getByText(/view_uisettings/)).toBeVisible();
+      await state(page).click({ timeout: 7_000 });
+      await expect(line(page, 'Check of the files')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Start now/ })).toHaveCount(0);
+      await expect(menu(page)).toHaveCount(0);
+      await button(page, 'Copy for an error report').click();
+      await expect(page.getByText('The browser did not copy the report.')).toBeVisible();
+    });
+
+    test('a temporary error keeps a read-only monitor open', async ({ page }) => {
+      await asUser(page, { permissions: ['view_system_monitoring'] });
+      await page.route('**/api/ui_settings/', (route) => route.fulfill({ status: 403, json: {} }));
+      await page.goto('settings');
+      await expect(state(page)).toBeVisible();
+      await page.route('**/api/status/', (route) => route.fulfill({ status: 500, json: {} }));
+      await state(page).click();
+      await expect(dialog(page)).toContainText('The states below are from the last answer.');
+      await expect(dialog(page).getByRole('button', { name: 'Try again' })).toBeVisible();
+    });
+  });
+
+  test('goes into an error report as JSON', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (text: string) => void Object.assign(window, { copied: text }) },
+      });
+    });
+    await open(page);
+    await state(page).click();
+    await button(page, 'Copy for an error report').click();
+    const copied = await page.evaluate(() => (window as unknown as { copied: string }).copied);
+    const report = JSON.parse(copied);
+    expect(report.depaper_version).toBe('0.1.0');
+    expect(report.live_connection).toMatch(/^(?:OK|WARNING)$/);
+  });
+
+  test('is for people who watch the system, and only a superuser starts something', async ({ page }) => {
+    await asUser(page, { permissions: ['view_uisettings', 'change_uisettings'] });
+    await open(page);
+    await expect(state(page)).toHaveCount(0);
+    // Without the right for the settings, there is no such page. The user menu leads there too.
+    await asUser(page, { permissions: ['view_uisettings', 'view_system_monitoring'] });
+    await page.goto('dashboard');
+    await page.getByRole('button', { name: /your account/ }).click();
+    await page.getByRole('menuitem', { name: 'State of the server' }).click();
+    await expect(line(page, 'Check of the files')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Start now/ })).toHaveCount(0);
+  });
+
+  test('says that the page is older than the server', async ({ page }) => {
+    await answer(page, (status) => Object.assign(status, { depaper_version: '0.2.0' }));
+    await open(page);
+    await state(page).click();
+    await expect(dialog(page)).toContainText(/version \W*0\.2\.0\W* now, and this page is from \W*0\.1\.0/);
   });
 });

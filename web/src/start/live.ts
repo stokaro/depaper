@@ -11,6 +11,8 @@ export interface LiveListener {
 /** The connection that brings the messages of the server to all parts of the page. */
 export interface Live {
   readonly isOpen: boolean;
+  send: (message: LiveMessage) => void;
+  renew: () => void;
   /** The result ends it. */
   listen: (listener: LiveListener) => () => void;
 }
@@ -19,7 +21,8 @@ export interface Live {
 export function startLive(): Live {
   const listeners = new Set<LiveListener>();
   const connection = new LiveConnection({
-    open: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}${pageAddress('ws/status/')}`),
+    open: () =>
+      new WebSocket(`${location.origin.replace(/^http/, 'ws')}${pageAddress('ws/status/')}?imports=1`),
     onMessage: (message) => {
       for (const { onMessage } of listeners) onMessage?.(message);
     },
@@ -37,6 +40,8 @@ export function startLive(): Live {
     else connection.stop();
   });
   return {
+    send: (message) => connection.send(message),
+    renew: () => connection.renew(),
     get isOpen() {
       return connection.isOpen;
     },

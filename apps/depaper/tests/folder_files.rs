@@ -293,25 +293,27 @@ on_every_system! {
 
     /// The server was killed four times while it read the file. The file is not the reason.
     async fn a_file_that_nobody_has_read_is_tried_again(database: TestDatabase) {
-        let importer = Importer::new(database).await;
+        let mut importer = Importer::new(database).await;
+        // Recover the interrupted task without letting a new worker read the file.
+        importer.at_once = 0;
         let path = importer.file("a.txt", b"text");
         let files = importer.imports().folder_files();
         let offered = offer_path(&files, &path, true).await;
         for _ in 0..4 {
             importer.test.sql("UPDATE depaper_tasks SET status = 'started', \
                 started_at = created_at, claimed_by = 'gone'").await;
-            // This one ends before it has read the file.
             let working = importer.start().await;
+            let start = Instant::now();
             while importer.records().await[0].1.status == "started" {
+                assert!(start.elapsed() < Duration::from_secs(30));
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             working.stop().await;
             let records = importer.records().await;
             assert_eq!((records.len(), records[0].1.attempt), (1, 1), "{records:?}");
-            if records[0].1.status == "success" {
-                break;
-            }
+            assert_eq!(records[0].1.status, "pending");
         }
+        importer.at_once = 1;
         let working = importer.start().await;
         assert_eq!(end_of(&importer, offered).await.status, "success");
         assert_eq!(importer.records().await.len(), 1);

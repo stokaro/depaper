@@ -2688,3 +2688,9 @@
   depaper: true
   issue: 493
   reason: Only Depaper has this field. It is false for some minutes after an update, while the server counts the texts of an older version.
+- case: system/status
+  field: body.install_type
+  reference: docker
+  depaper: bare-metal
+  issue: 81
+  reason: The suite runs the reference in a container and Depaper without one. Both say how they were installed.

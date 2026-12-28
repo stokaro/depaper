@@ -49,7 +49,11 @@ export function createImports() {
   /** The task and the content of each key of a user. */
   const keys = new Map<string, { task: string; hash: string }>();
   const contents = new Map<string, Document['duplicate_documents'][number]>();
-  const listeners = new Set<{ owner: number; send: (message: object) => void }>();
+  const listeners = new Set<{
+    owner: number;
+    send: (message: object) => void;
+    update: (id?: string, end?: boolean) => void;
+  }>();
 
   /** Tells the pages of the owner how the import goes on, at the times that `now` has too. */
   const report = ({ task: { task_id, owner }, name, document, next }: (typeof tasks)[number], wait = 0) => {
@@ -66,7 +70,12 @@ export function createImports() {
             groups_can_view: [],
             ...change,
           };
-          for (const one of listeners) if (one.owner === owner) one.send({ type: 'status_update', data });
+          for (const one of listeners) {
+            if (one.owner !== owner) continue;
+            one.send({ type: 'status_update', data });
+            if (after === startsAfter) one.update(task_id);
+            if (after === endsAfter) one.update(task_id, true);
+          }
         },
         wait + after * slowness(name),
       );
@@ -100,8 +109,11 @@ export function createImports() {
     owner,
   });
 
-  const now = ({ task, name, time, document, next, made }: (typeof tasks)[number]): Task => {
-    const age = (Date.now() - time) / slowness(name);
+  const now = (
+    { task, name, time, document, next, made }: (typeof tasks)[number],
+    finished?: string,
+  ): Task => {
+    const age = task.task_id === finished ? endsAfter : (Date.now() - time) / slowness(name);
     if (age < startsAfter) return task;
     if (age < endsAfter || (made && !made.result)) return { ...task, status: 'started' };
     if (next) {
@@ -183,8 +195,26 @@ export function createImports() {
     },
 
     /** Sends the messages about the imports of this user, until somebody calls the result. */
-    listen(owner: number, send: (message: object) => void): () => void {
-      const listener = { owner, send };
+    listen(owner: number, send: (message: object) => void, panel: boolean, mayRead: boolean): () => void {
+      const update = (idOfTask?: string, end = false) => {
+        if (!panel) return;
+        const data = mayRead
+          ? tasks
+              .filter(
+                ({ task, time }) =>
+                  task.owner === owner && (idOfTask ? task.task_id === idOfTask : time <= Date.now()),
+              )
+              .slice(-50)
+              .reverse()
+              .map((one) => {
+                const { id, task_id, status, input_data, result_data } = now(one, end ? idOfTask : undefined);
+                return { id, task_id, status, input_data, result_data };
+              })
+          : null;
+        send({ type: 'import_tasks', data });
+      };
+      update();
+      const listener = { owner, send, update };
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
@@ -195,7 +225,7 @@ export function createImports() {
       return tasks
         .filter(({ task, time }) => time <= Date.now() && (id === null || task.task_id === id))
         .filter((one) => wanted === null || String(one.task.owner) === wanted)
-        .map(now)
+        .map((one) => now(one))
         .reverse();
     },
 

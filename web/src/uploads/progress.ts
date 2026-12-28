@@ -12,6 +12,8 @@ export interface Progress {
 }
 
 interface Heard {
+  /** Only the upload panel gets this flag. Ownership of the document can change. */
+  ownImport: boolean | undefined;
   progress: Progress;
   /** Null for a file that belongs to nobody. */
   owner: number | null;
@@ -27,6 +29,7 @@ export function progressFrom({ type, data }: LiveMessage): Heard | undefined {
   if (type !== 'status_update' || !isObject(data)) return undefined;
   const { task_id, message, status, current_progress, max_progress, owner_id, document_id } = data;
   return {
+    ownImport: typeof data.own_import === 'boolean' ? data.own_import : undefined,
     progress: {
       taskId: String(task_id),
       code: String(message),

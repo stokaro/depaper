@@ -305,14 +305,12 @@ test.describe('the live connection', () => {
   const isConnected = (page: Page) =>
     page.waitForEvent('websocket').then((socket) => socket.waitForEvent('framereceived'));
 
-  test('brings each step, and the page asks for the tasks only at the end', async ({ page }) => {
+  test('brings each step and the result without a task request', async ({ page }) => {
     const questions = taskQuestions(page);
     const connected = isConnected(page);
     await page.goto('dashboard');
     await connected;
-    // The page asks once for what has happened before.
-    await expect.poll(() => questions.count).toBeGreaterThan(0);
-    await page.waitForTimeout(1500);
+    // A request sent before the first live message can still be in flight.
     questions.count = 0;
     await choose(page, [file('slow steps.pdf')]);
     await expect(entry(page, 'slow steps.pdf')).toContainText('Its text is read');
@@ -327,7 +325,7 @@ test.describe('the live connection', () => {
     expect(questions.count).toBe(0);
     await expect(entry(page, 'slow steps.pdf').getByRole('link')).toHaveText('slow steps');
     await page.waitForTimeout(1500);
-    expect(questions.count).toBe(1);
+    expect(questions.count).toBe(0);
   });
 
   test('tells why a file was refused in the language of the user', async ({ page }) => {
@@ -344,6 +342,13 @@ test.describe('the live connection', () => {
       .filter({ hasText: 'slow taken.pdf' });
     await expect(taken).toContainText('Der Text wird gelesen');
     await expect(taken).toContainText('Ein anderes Dokument hat diese Archivnummer schon.');
+  });
+
+  test('uses the fallback when the connection has no import records', async ({ page }) => {
+    await page.routeWebSocket(liveAddress, (socket) => socket.send(JSON.stringify({ type: 'heartbeat' })));
+    await page.goto('dashboard');
+    await choose(page, [file('earlier server.pdf')]);
+    await expect(entry(page, 'earlier server.pdf').getByRole('link')).toHaveText('earlier server');
   });
 
   test('can break in the middle, and comes back', async ({ page }) => {

@@ -103,6 +103,7 @@ const WORKS_ALREADY: &str = "Another fetch of mails is running, so this one did 
 
 fn outcome(round: Round) -> Outcome {
     let mut outcome = Outcome::default()
+        .with("account_count", round.accounts)
         .with("mail_count", round.mails)
         .with("file_count", round.files);
     // Everybody can see the tasks of the schedule. The names are only in the log.

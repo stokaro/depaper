@@ -21,6 +21,7 @@ import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { sendMail } from './send-documents.ts';
 import { statisticsOf } from './statistics.ts';
+import { systemStatus } from './status.ts';
 import { suggestionsFor } from './suggestions.ts';
 import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
@@ -140,7 +141,7 @@ export function createApi(): Api {
   };
   return {
     answer: (request) => apiFor(request.headers.get('Cookie')).answer(request),
-    listen: (cookies, send) => apiFor(cookies).listen(cookies, send),
+    listen: (cookies, send, panel, lookup) => apiFor(cookies).listen(cookies, send, panel, lookup),
   };
 }
 
@@ -152,10 +153,28 @@ function createOne(archive: Archive): Api {
   const notes = createNotes(archive);
   const bulk = createBulkChanges(archive, imports, trash);
   const tasks = createTasks(archive);
-  const listen: Listen = (cookies, send) => {
-    const { id: reader } = rightsWith(cookies);
+  const listen: Listen = (cookies, send, panel, lookup) => {
+    const { id: reader, rights } = rightsWith(cookies);
+    const mayRead = !rights || rights.includes('view_paperlesstask');
+    const owner = userWith(cookies);
+    if (panel)
+      lookup((ids) => {
+        const tasks = imports.tasks(new URLSearchParams({ owner: String(owner) }));
+        const data = mayRead
+          ? tasks
+              .filter((task) => ids.includes(task.task_id))
+              .map(({ id, task_id, status, input_data, result_data }) => ({
+                id,
+                task_id,
+                status,
+                input_data,
+                result_data,
+              }))
+          : null;
+        send({ type: 'import_lookup', data });
+      });
     const stops = [
-      imports.listen(userWith(cookies), send),
+      imports.listen(owner, send, panel, mayRead),
       trash.listen(reader, send),
       bulk.listen(reader, send),
     ];
@@ -213,6 +232,10 @@ function createOne(archive: Archive): Api {
       if (request.method !== 'POST')
         return listAnswer(trash.list(reader.id, reader.rights, url.searchParams), url);
       return trash.change(reader.id, reader.rights, (await request.json()) as object);
+    }
+    if (resource === 'status') {
+      const { rights } = rightsOf(request);
+      return rights?.includes('view_system_monitoring') === false ? forbidden() : json(systemStatus());
     }
     if (resource === 'statistics') {
       const { id: reader, rights } = rightsOf(request);

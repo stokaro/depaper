@@ -2479,3 +2479,71 @@ mail-records-deleted =
         [one] { $count } Eintrag ist gelöscht.
        *[other] { $count } Einträge sind gelöscht.
     }
+
+## Der Zustand des Servers (#174)
+
+server-state = Zustand des Servers
+server-state-good = Alles funktioniert.
+server-state-warning = Etwas braucht Aufmerksamkeit.
+server-state-problem = Es gibt ein Problem.
+server-state-loading = Wird geladen
+server-state-old = Die Zustände darunter sind aus der letzten Antwort.
+server-newer = Der Server hat jetzt die Version { $server }, und diese Seite stammt von { $page }. Laden Sie sie neu.
+page-load-again = Seite neu laden
+server-report-copy = Für einen Fehlerbericht kopieren
+server-report-copied = Der Bericht ist in der Zwischenablage. Er enthält keine Namen von Benutzern oder Dokumenten.
+server-report-not-copied = Der Browser hat den Bericht nicht kopiert.
+state-good = Funktioniert
+state-warning = Braucht Aufmerksamkeit
+state-problem = Problem
+state-off = Aus
+server-installation = Installation
+server-database = Datenbank
+server-tasks = Hintergrundaufgaben
+server-health = Gesundheit
+server-folders = Ordner
+fact-version = Version von Depaper
+fact-contract = Folgt paperless-ngx
+fact-installation = Art der Installation
+fact-system = Betriebssystem
+install-system = Direkt auf dem System
+install-docker = Docker
+install-kubernetes = Kubernetes
+fact-type = Art
+fact-name = Name oder Datei
+fact-migration = Neueste Änderung der Tabellen
+pending-migrations = Ausstehende Migrationen
+fact-broker = Nachrichtenbroker
+broker-not-needed = Nicht erforderlich
+fact-imports = Dateien, die auf ihren Import warten
+fact-oldest = Die älteste kam
+fact-tasks =
+    { $days ->
+        [one] Aufgaben des letzten Tages
+       *[other] Aufgaben der letzten { $days } Tage
+    }
+fact-succeeded = Erfolgreich
+fact-failed = Fehlgeschlagen
+fact-waiting = Wartend
+part-database = Verbindung
+part-queue = Warteschlange
+part-imports = Importe
+part-index = Suchindex
+part-training = Lernen aus Dokumenten
+part-file-check = Prüfung der Dateien
+part-mail = Abholen der Mails
+part-live = Live-Verbindung dieser Seite
+part-data = Daten
+part-media = Dokumente
+part-scratch = Temporäre Dateien
+part-consumption = Eingangsordner
+part-program = Programme für Dokumente
+space-free = { $free } von { $total } frei
+job-start-now = Jetzt starten
+job-start = Jetzt starten: { $name }
+job-runs = Läuft
+job-runs-of = Läuft: { $name }
+job-not-started = Das wurde nicht gestartet: { $name }
+job-unconfirmed = Der Server hat den Start von „{ $name }“ nicht bestätigt. Prüfen Sie vor einem erneuten Start die Aufgabenliste.
+job-unknown = Der Stand der Aufgabe ist unbekannt.
+job-retry = Stand von „{ $name }“ erneut abfragen

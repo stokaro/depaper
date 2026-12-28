@@ -8,7 +8,7 @@ use std::path::Path;
 use depaper_config::{ContainerFolder, Settings};
 use depaper_consumption::Choice;
 use depaper_core::{Archive, Imports};
-use depaper_http::WebFiles;
+use depaper_http::{InstallType, WebFiles};
 use depaper_storage::try_to_write;
 use rustix::fs::{Access, AtFlags, CWD, StatVfsMountFlags, accessat, statvfs};
 use rustix::io::Errno;
@@ -48,6 +48,7 @@ pub struct Parts {
     /// They are there if the checks found no error.
     pub engines: Option<Engines>,
     pub web: Option<WebFiles>,
+    pub install_type: InstallType,
 }
 
 /// Checks everything but the database, and changes nothing. A command signs
@@ -83,7 +84,17 @@ pub fn installation(
         let files = web_files(settings, &mut findings.warnings);
         web = findings.keep(files).flatten();
     }
-    Parts { engines, web }
+    let install_type = match is_container {
+        // Kubernetes sets it in each container.
+        true if std::env::var_os("KUBERNETES_SERVICE_HOST").is_some() => InstallType::Kubernetes,
+        true => InstallType::Docker,
+        false => InstallType::BareMetal,
+    };
+    Parts {
+        engines,
+        web,
+        install_type,
+    }
 }
 
 /// Fails if the database cannot be reached or does not belong to this version.
