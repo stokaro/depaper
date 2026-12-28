@@ -343,7 +343,7 @@ on_every_system! {
 /// the new parent, somebody has moved it to the trash.
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn a_note_waits_for_the_document_that_received_the_file() {
+async fn a_note_waits_for_the_document_that_received_the_file_on_postgres() {
     let test = Test::new(TestDatabase::create(System::Postgres).await).await;
     let root = NewDocument::titled("one").insert(&test.database).await;
     let other = NewDocument::titled("two").insert(&test.database).await;
