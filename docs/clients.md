@@ -74,6 +74,32 @@ python3 trials/clients/check_monitors.py http://reference:8000 admin target/clie
 
 Look for `All checks passed`. The script starts the exporter on the loopback address, reads the two counts and stops the exporter. It then checks that the new Home Assistant integration reports one document and a working database. Unset `TEST_PASSWORD` and discard the test data before repeating with the other server.
 
+## Homepage dashboard
+
+On December 28, 2026, we checked the [Homepage v2.11.0 widget](https://gethomepage.dev/widgets/services/paperlessngx/) in Chromium on Linux arm64. We used a fresh paperless-ngx v3.6.3 archive first, then a Depaper development build. Both servers returned HTTP 200 for `GET /api/statistics/?format=json` at each step. The widget sent no API version.
+
+| State of the test archive | Inbox on both servers | Total on both servers |
+| --- | --- | --- |
+| Empty, no inbox tag | Dash | 0 |
+| One service report, no inbox tag | Dash | 1 |
+| The report has an inbox tag | 1 | 1 |
+
+To repeat the check, use a private test network. Give the dashboard a token for the test account. Set `HOMEPAGE_ALLOWED_HOSTS` to the host and port you use to open Homepage. In `services.yaml`, replace the example address and token below. Keep the file private.
+
+```yaml
+- Study:
+    - Archive:
+        href: http://archive:8000/
+        widget:
+          type: paperlessngx
+          url: http://archive:8000
+          key: REPLACE_WITH_TEST_TOKEN
+```
+
+Open the dashboard. Upload `text-base-fonts.pdf` to the archive and wait for the import task to finish. Reload the dashboard. Create a tag with `is_inbox_tag` set to `true`, assign it to the report and reload again. Compare the two counters with the table. Discard the archive and the dashboard configuration after the test.
+
+The [comparison suite](../comparison/cases/clients.yaml) checks both counts with and without `?format=json` for an administrator and a viewer under API versions 9 and 10.
+
 ## Go and Rust libraries
 
 On December 28, 2026, we ran two more clients on an isolated network. The server was paperless-ngx v3.6.3 first, then a development build of Depaper. We started each server with a fresh archive, English OCR and PDF output. We obtained a test token through `POST /api/token/`. Both programs ran outside Depaper.

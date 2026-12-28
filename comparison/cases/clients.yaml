@@ -107,3 +107,10 @@
     - {request: "GET /api/documents/{document.upload}/", headers: {Accept: application/json}, only: [title, original_file_name]}
     - DELETE /api/documents/{document.upload}/
     - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+
+- case: Homepage 2.11.0 reads the archive counters
+  as: [admin, viewer]
+  steps:
+    # The widget requests JSON explicitly. Both counters must match the default response.
+    - {request: GET /api/statistics/, only: [documents_inbox, documents_total]}
+    - {request: "GET /api/statistics/?format=json", only: [documents_inbox, documents_total]}
