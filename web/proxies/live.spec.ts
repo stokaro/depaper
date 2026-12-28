@@ -32,6 +32,7 @@ const entry = (page: Page, name: string) =>
     .getByRole('listitem')
     .filter({ hasText: `${name}.pdf` });
 const liveAddress = (base: string) => `${base.replace(/^http/, 'ws')}/ws/status/`;
+const panelAddress = (base: string) => `${liveAddress(base)}?imports=1`;
 
 /** Signs in and returns what arrives through the live connections of the page. */
 async function open(page: Page, request: APIRequestContext, base: string) {
@@ -48,7 +49,8 @@ async function open(page: Page, request: APIRequestContext, base: string) {
   await page.goto(`${base}/dashboard`);
   await signIn(page, user);
   await expect.poll(() => messages.map(({ type }) => type)).toContain('heartbeat');
-  expect(connections.opened).toEqual([liveAddress(base)]);
+  expect(connections.opened).toEqual([panelAddress(base)]);
+  expect(messages[0]?.type).toBe('import_tasks');
   return { user, messages, connections };
 }
 
@@ -80,8 +82,13 @@ for (const { name, base } of places) {
     request,
   }) => {
     const { user, messages, connections } = await open(page, request, base);
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/api/tasks/')) requests.push(request.url());
+    });
     await choose(page, 'letter');
     await expect(entry(page, 'letter').getByRole('link')).toBeVisible({ timeout: 60_000 });
+    expect(requests).toEqual([]);
     const steps = messages.filter(({ type }) => type === 'status_update').map(({ data }) => data);
     expect(steps.map(({ message }) => message)).toEqual([
       'new_file',
@@ -122,7 +129,7 @@ test('nginx: the page keeps the connection for longer than a proxy waits', async
   const { messages, connections } = await open(page, request, 'https://localhost:9443');
   // nginx closes a connection that is silent for a minute.
   await page.waitForTimeout(70_000);
-  expect(connections).toEqual({ opened: [liveAddress('https://localhost:9443')], closed: 0 });
+  expect(connections).toEqual({ opened: [panelAddress('https://localhost:9443')], closed: 0 });
   expect(messages.filter(({ type }) => type === 'heartbeat').length).toBeGreaterThanOrEqual(3);
 });
 

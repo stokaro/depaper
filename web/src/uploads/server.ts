@@ -2,8 +2,9 @@ import { apiAddress } from '../address.ts';
 import { api, body, changeHeaders, RequestError } from '../api/client.ts';
 import type { components } from '../api/schema.ts';
 import { answerLimit, fileArrived, fileLost, report } from '../api/server-state.ts';
+import type { Live } from '../start/live.ts';
 import type { UploadServer } from './store.ts';
-import { taskFrom } from './task.ts';
+import { type Task, taskFrom } from './task.ts';
 
 /**
  * Sends one file. It uses the older interface of the browser, because fetch
@@ -62,8 +63,37 @@ const send: UploadServer['send'] = (file, key, onSent) =>
 const tasksOf = (answer: components['schemas']['PaginatedTaskList'] | unknown[]) =>
   'results' in answer ? answer.results.map(taskFrom) : [];
 
+/** Only one batch is in flight. A late reply cannot reach the next batch
+ * because a timeout replaces the connection. */
+function lookUp(live: Live, ids: string[]): Promise<Task[]> {
+  return new Promise((resolve, reject) => {
+    const stop = live.listen({
+      onMessage: ({ type, data }) => {
+        if (type !== 'import_lookup' || (data !== null && !Array.isArray(data))) return;
+        stop();
+        clearTimeout(timer);
+        resolve(data?.map(taskFrom) ?? []);
+      },
+      onChange: () => {
+        stop();
+        clearTimeout(timer);
+        reject(new Error('The connection closed during the lookup'));
+      },
+    });
+    const timer = setTimeout(() => live.renew(), 15_000);
+    try {
+      live.send({ type: 'import_lookup', data: ids });
+    } catch (error) {
+      stop();
+      clearTimeout(timer);
+      reject(error);
+    }
+  });
+}
+
 /** What the uploads need from the server, for the user with this ID. */
-export const uploadServer = (owner: number): UploadServer => ({
+export const uploadServer = (owner: number, live: Live): UploadServer => ({
+  lookUp: (ids) => lookUp(live, ids),
   send,
   readTasks: async (page_size) => {
     const query = { task_type: ['consume_file' as const], owner, ordering: '-date_created', page_size };

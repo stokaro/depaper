@@ -21,7 +21,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval, timeout, timeout_at};
 use crate::State;
 use crate::api::{Failure, local_time};
 use crate::connections::{Connection, Crowd, MOST_LIVE_OF_USER};
-use crate::texts::Text;
+use crate::texts::{Language, Text, language};
 
 pub(crate) const PATH: &str = "/ws/status/";
 
@@ -40,7 +40,7 @@ const LONGEST_SEND: Duration = Duration::from_secs(20);
 /// How long the client may take to say goodbye.
 const LONGEST_GOODBYE: Duration = Duration::from_secs(2);
 
-/// Nobody reads what clients send, so nobody needs the memory for it.
+/// A panel can ask about at most 50 older imports in one message.
 const LARGEST_FROM_CLIENT: usize = 4096;
 
 /// Opens the connection, or refuses it with the status 403.
@@ -61,7 +61,8 @@ pub(crate) async fn answer(state: Arc<State>, request: Request) -> Response {
         state.addresses.log_refused_origin(origin, &visit);
         return StatusCode::FORBIDDEN.into_response();
     }
-    let listener = match listen(&state, &request.headers).await {
+    let panel = request.uri.query() == Some("imports=1");
+    let listener = match listen(&state, &request.headers, panel).await {
         Ok(Some(listener)) => listener,
         Ok(None) => return StatusCode::FORBIDDEN.into_response(),
         Err(failure) => return failure.into_response(),
@@ -82,18 +83,24 @@ pub(crate) async fn answer(state: Arc<State>, request: Request) -> Response {
     // the reason.
     let place = state.requests.place().await;
     let zone = state.settings.time_zone.clone();
+    let language = language(&state.cookies, &request.headers);
     let upgrade = upgrade
         .read_buffer_size(LARGEST_FROM_CLIENT)
         .max_message_size(LARGEST_FROM_CLIENT)
         .max_frame_size(LARGEST_FROM_CLIENT);
     upgrade.on_upgrade(async move |socket| {
-        serve(socket, listener, &zone).await;
+        serve(socket, listener, &zone, language, panel).await;
         drop(place);
     })
 }
 
-async fn listen(state: &State, headers: &HeaderMap) -> Result<Option<Listener>, Failure> {
+async fn listen(
+    state: &State,
+    headers: &HeaderMap,
+    panel: bool,
+) -> Result<Option<Listener>, Failure> {
     match state.cookies.session(headers) {
+        Some(key) if panel => Ok(state.archive.listen_with_imports(key).await?),
         Some(key) => Ok(state.archive.listen(key).await?),
         None => Ok(None),
     }
@@ -101,17 +108,31 @@ async fn listen(state: &State, headers: &HeaderMap) -> Result<Option<Listener>, 
 
 /// Where the messages come from.
 trait Messages {
+    fn panel(&self) -> Option<&Listener> {
+        None
+    }
     fn next(&mut self) -> impl Future<Output = Result<LiveMessage, ListenerEnd>> + Send;
 }
 
 impl Messages for Listener {
+    fn panel(&self) -> Option<&Listener> {
+        Some(self)
+    }
+
     async fn next(&mut self) -> Result<LiveMessage, ListenerEnd> {
         Self::next(self).await
     }
 }
 
 /// Sends the messages until one side ends the connection.
-async fn serve(mut socket: WebSocket, mut listener: impl Messages, zone: &TimeZone) {
+async fn serve(
+    mut socket: WebSocket,
+    mut listener: impl Messages,
+    zone: &TimeZone,
+    language: &Language,
+    panel: bool,
+) {
+    let mut next_lookup = Instant::now();
     let mut sign_of_life = interval(SIGN_OF_LIFE);
     sign_of_life.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut heard = Instant::now();
@@ -119,7 +140,7 @@ async fn serve(mut socket: WebSocket, mut listener: impl Messages, zone: &TimeZo
         let message = tokio::select! {
             biased;
             message = listener.next() => match message {
-                Ok(message) => to_json(message, zone),
+                Ok(message) => to_json(message, zone, language, panel),
                 Err(end) => break end,
             },
             // The first one comes at once.
@@ -130,9 +151,16 @@ async fn serve(mut socket: WebSocket, mut listener: impl Messages, zone: &TimeZo
                 json!({ "type": "heartbeat" })
             }
             received = timeout_at(heard + SILENCE, socket.recv()) => match received {
-                Ok(Some(Ok(_))) => {
+                Ok(Some(Ok(message))) => {
                     heard = Instant::now();
-                    continue;
+                    let (true, Message::Text(request), Some(reader)) = (panel, message, listener.panel()) else { continue };
+                    let Some(ids) = lookup(&request) else { continue };
+                    tokio::time::sleep_until(next_lookup).await;
+                    next_lookup = Instant::now() + Duration::from_millis(100);
+                    let Ok(Some(tasks)) = reader.lookup_imports(ids).await else { return };
+                    let mut answer = to_json(tasks, zone, language, panel);
+                    answer["type"] = "import_lookup".into();
+                    answer
                 }
                 _ => return,
             },
@@ -165,10 +193,56 @@ async fn send(socket: &mut WebSocket, message: Message) -> bool {
     )
 }
 
-fn to_json(message: LiveMessage, zone: &TimeZone) -> Value {
+fn lookup(request: &str) -> Option<Vec<String>> {
+    let message: Value = serde_json::from_str(request).ok()?;
+    if message.get("type")? != "import_lookup" {
+        return None;
+    }
+    let asked = message.get("data")?.as_array()?;
+    if asked.is_empty() || asked.len() > 50 {
+        return None;
+    }
+    asked
+        .iter()
+        .map(|one| {
+            let id = one.as_str()?;
+            (!id.is_empty()
+                && id.len() <= 64
+                && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))
+            .then(|| id.to_owned())
+        })
+        .collect()
+}
+
+fn to_json(message: LiveMessage, zone: &TimeZone, language: &Language, panel: bool) -> Value {
+    let own = matches!(message, LiveMessage::OwnImport(_));
     let (kind, data) = match message {
-        LiveMessage::Import(import) => {
+        LiveMessage::ImportTasks(None) => ("import_tasks", Value::Null),
+        LiveMessage::ImportTasks(Some(tasks)) => {
+            let rows = tasks.iter().map(|task| {
+                let mut result = task.result.clone();
+                if !task.missing.is_empty() {
+                    result["missing"] = task
+                        .missing
+                        .iter()
+                        .map(|text| language.plain_text(text))
+                        .collect();
+                }
+                json!({
+                    "id": task.id,
+                    "task_id": task.task_id,
+                    "status": task.status,
+                    "input_data": { "filename": task.filename },
+                    "result_data": result,
+                })
+            });
+            ("import_tasks", rows.collect())
+        }
+        LiveMessage::Import(import) | LiveMessage::OwnImport(import) => {
             let mut data = audience(import.audience);
+            if panel {
+                data["own_import"] = own.into();
+            }
             data["filename"] = import.file_name.into();
             data["task_id"] = import.task_id.into();
             data["current_progress"] = import.step.progress().into();
@@ -253,7 +327,14 @@ mod tests {
         let answer = async move |upgrade: WebSocketUpgrade| {
             upgrade.on_upgrade(async move |socket| {
                 let start = Instant::now();
-                serve(socket, NoMessages, &TimeZone::UTC).await;
+                serve(
+                    socket,
+                    NoMessages,
+                    &TimeZone::UTC,
+                    Language::english(),
+                    false,
+                )
+                .await;
                 let _ = ended.send(start.elapsed().as_secs());
             })
         };

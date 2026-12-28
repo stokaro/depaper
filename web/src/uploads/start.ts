@@ -9,6 +9,7 @@ import { currentMyself } from '../start/myself.ts';
 import { progressFrom } from './progress.ts';
 import { uploadServer } from './server.ts';
 import { type Upload, UploadStore } from './store.ts';
+import { taskFrom } from './task.ts';
 import { keptLines, outcomeText } from './text.ts';
 
 /**
@@ -72,12 +73,14 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
     );
   };
 
-  const uploads = new UploadStore(uploadServer(myself.user.id), onFinished, () =>
+  const uploads = new UploadStore(uploadServer(myself.user.id, live), onFinished, () =>
     may(currentMyself(app), 'view_paperlesstask'),
   );
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isAsking = false;
+  // A proxy can drop the query string and still deliver heartbeats.
+  let receivesTasks = false;
   /** The connection was closed for a time, and no message tells what has happened. */
   let hasGap = true;
   /** How often the question has failed since the last answer. */
@@ -90,7 +93,7 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
   const ask = async () => {
     if (isAsking) return;
     // A hidden tab asks only for its own files.
-    const isWanted = live.isOpen ? hasQuestion() : uploads.hasOpenTasks() || !document.hidden;
+    const isWanted = receivesTasks ? hasQuestion() : uploads.hasOpenTasks() || !document.hidden;
     if (serverState() === 'ready' && isWanted) {
       isAsking = true;
       hasGap = false;
@@ -108,33 +111,49 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
       if (canPass(error)) return clearTimeout(timer);
     } else setFailing(uploads);
     const slower = failures && Math.min(1000 * 2 ** failures, longestPause);
-    if (!live.isOpen) askSoon(Math.max(uploads.hasOpenTasks() ? pauses.open : pauses.idle, slower));
+    if (!receivesTasks) askSoon(Math.max(uploads.hasOpenTasks() ? pauses.open : pauses.idle, slower));
     else if (hasQuestion()) askSoon(Math.max(pauses.open, slower));
     hadReason = hasReason();
   };
   /** Whether the next question should come soon. */
-  const hasReason = () => (live.isOpen ? hasQuestion() : uploads.hasOpenTasks());
+  const hasReason = () => (receivesTasks ? hasQuestion() : uploads.hasOpenTasks());
   let hadReason = false;
   const askWithReason = () => {
-    if (hasReason() && !hadReason) askSoon(live.isOpen ? pauses.message : pauses.open);
+    if (hasReason() && !hadReason) askSoon(receivesTasks ? pauses.message : pauses.open);
     hadReason = hasReason();
   };
   uploads.subscribe(askWithReason);
 
   live.listen({
     onMessage: (message) => {
+      if (message.type === 'import_lookup' && message.data === null) uploads.receive(null);
+      if (message.type === 'import_tasks' && (message.data === null || Array.isArray(message.data))) {
+        if (!receivesTasks) {
+          receivesTasks = true;
+          uploads.connected(true);
+          hasGap = true;
+        }
+        uploads.receive(message.data?.map(taskFrom) ?? null);
+        if (hasGap) void ask();
+        else askWithReason();
+        return;
+      }
       const heard = progressFrom(message);
       // An administrator hears about the files of all users.
-      if (heard?.owner === myself.user.id) uploads.hear(heard.progress);
+      if (heard && (heard.ownImport ?? heard.owner === myself.user.id)) uploads.hear(heard.progress);
       else if (heard?.hasDocument) loadLists();
       askWithReason();
     },
-    onChange: () => {
+    onChange: (isOpen) => {
+      if (isOpen) return;
+      receivesTasks = false;
+      uploads.connected(false);
       hasGap = true;
       void ask();
     },
   });
-  void ask();
+  // Give the live connection its first chance to send the list.
+  askSoon(pauses.open);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void ask();
   });

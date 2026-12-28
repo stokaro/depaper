@@ -565,7 +565,7 @@ for (const way of ways)
     page.on('request', (one) => {
       if (one.method() === 'PATCH') sent.push(one.postDataJSON());
     });
-    if (!way.isLive) await page.routeWebSocket(/\/ws\/status\/$/, (socket) => socket.close());
+    if (!way.isLive) await page.routeWebSocket(/\/ws\/status\/(?:\?imports=1)?$/, (socket) => socket.close());
     const chip = (name: string) => chosen(page, 'Tags').filter({ hasText: `${name} ${own}` });
     const remove = (name: string) => chip(name).getByRole('button', { name: 'Remove' }).click();
     const sorted = async () =>
@@ -654,7 +654,7 @@ for (const way of ways.filter(({ pause }) => pause !== 300))
     page.on('request', (one) => {
       if (one.method() === 'PATCH') sent.push(one.postDataJSON());
     });
-    if (!way.isLive) await page.routeWebSocket(/\/ws\/status\/$/, (socket) => socket.close());
+    if (!way.isLive) await page.routeWebSocket(/\/ws\/status\/(?:\?imports=1)?$/, (socket) => socket.close());
     await page.goto(`${base}/documents/${id}/details`);
     const mine = {
       Title: 'Mine',

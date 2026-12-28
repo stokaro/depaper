@@ -98,8 +98,8 @@ pub use import::{
 };
 pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{
-    Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, Listener, ListenerEnd,
-    LiveMessage,
+    Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, ImportTask, Listener,
+    ListenerEnd, LiveMessage,
 };
 pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};

@@ -206,7 +206,7 @@ See [commands still planned](commands.md#commands-that-do-not-work-yet) and the 
 
 ### Notifications
 
-The bell keeps errors and the results of imports and bulk work during the current page session. Short confirmations disappear with their popup. If the live connection drops, Depaper reconnects and reloads the visible archive data. The upload panel uses live progress and asks for the final task details when the import ends. It polls for progress while the connection is away.
+The bell keeps errors and the results of imports and bulk work during the current page session. Short confirmations disappear with their popup. If the live connection drops, Depaper reconnects and reloads the visible archive data. The upload panel receives progress and task results through the live connection. It asks the HTTP API for tasks while the connection is down or if the proxy drops the `imports=1` query.
 
 ## File names
 

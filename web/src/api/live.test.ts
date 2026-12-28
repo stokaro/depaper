@@ -25,6 +25,7 @@ beforeEach(() => {
     open: () => {
       const socket: (typeof sockets)[number] = {
         isClosed: false,
+        send: vi.fn(),
         onclose: null,
         onmessage: null,
         close: () => {

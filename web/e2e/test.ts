@@ -33,7 +33,7 @@ const workerScript = 'chrome://juggler/content/content/WorkerMain.js';
 const endOfWorker = /Error: Worker was terminated\b.*\/pdf\.worker\.min-/s;
 
 /** The live connection of the page, see docs/live-connection.md. */
-export const liveAddress = /\/ws\/status\/$/;
+export const liveAddress = /\/ws\/status\/(?:\?imports=1)?$/;
 
 /**
  * Browsers write down each live connection that does not open, also when the page itself ends it because the
