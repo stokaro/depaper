@@ -113,3 +113,38 @@ python3 picture-cmyk.py page.png picture-cmyk.jpg
 ```sh
 python3 make.py <folder>
 ```
+
+## Scans with barcodes
+
+For #193 to #196, generate seven files and a list of the expected page labels and codes in `facts.json`. Use a new directory. No page has a date. The labels name the pages before the split. Count pages from 1, including a separator even if the importer later drops it. A reader can recognize a barcode without recognizing the words beside it.
+
+```sh
+cargo run --locked -p depaper-test-documents --example barcode_samples -- target/barcode-samples
+```
+
+All seven uploads should be accepted. Splitting and reading codes during import are planned in Depaper. On December 28, 2026, a development build with its default settings stored seven documents and returned every original unchanged. The TIFF had all three page labels in the text and no page count in the document record.
+
+For the comparison we used the version 10 API of paperless-ngx v3.6.3 with PDF output and the following settings.
+
+```text
+PAPERLESS_OCR_OUTPUT_TYPE=pdf
+PAPERLESS_CONSUMER_ENABLE_BARCODES=1
+PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT=1
+PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE=1
+PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE=1
+PAPERLESS_CONSUMER_STORE_BARCODE_VALUES=1
+```
+
+| File | Printed codes | Observed result in the reference |
+| --- | --- | --- |
+| `stack.pdf` | Code 39 `PATCHT` on pages 2, 4 and 5 | Three documents with pages 1, 3 and 6 respectively |
+| `keep.pdf` | QR `PATCHT` on pages 1 and 3 | Two documents, one with page 2 and one with page 4 |
+| `lower.pdf` | Code 128 `patcht` on page 2 | One document with all three pages and the lowercase code |
+| `scanner.tiff` | Code 39 `PATCHT` on page 2 | Two documents with pages 1 and 3 respectively |
+| `labels.pdf` | Code 128 `ASN00123` and QR `TAG:invoice` on page 1, Data Matrix `TAG:meter` on page 2 | Both pages, serial number 123, both tags and three codes |
+| `stock.pdf` | Code 39 `ASN00124` on page 1 | One page, serial number 124 and one code |
+| `card.pdf` | QR `PATCHT` on the only page | **No document despite a successful task** |
+
+Use a disposable archive. After splitting, downloads of the resulting documents returned only the parts. With `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES=1`, the reference kept pages 1–2 and 3–4 of `keep.pdf` in two documents. Each had a QR code on its first page. It stored `card.pdf` intact.
+
+We made the patterns in [labels.rs](src/barcodes/labels.rs) with the ZXing-C++ 2.3.0 command `ZXingWriter -size 0x0 -noqz Code39 PATCHT cut.svg` and the other formats and texts above. Each `#` marks a black module. Leave off the blank rows above and below the code and use one row for a linear code. The generator draws the bars and the page labels at 216 dpi. It needs no external program. The test checks the bytes of all seven files and the list.
