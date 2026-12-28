@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { Button, Header } from 'react-aria-components';
 import { documentation } from '../address.ts';
 import { may } from '../pages/table.ts';
-import { ActionButton } from '../parts/button.tsx';
-import { Dialog } from '../parts/dialog.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
 import { Action, ActionLine, MenuOf } from '../parts/menu.tsx';
 import {
@@ -20,43 +18,7 @@ import { loadStatusDialog, mayWatch } from '../system/access.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './user-menu.module.css';
 
-/** The account as the server describes it. #176 makes it possible to change it. */
-function AccountDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { text } = useLanguage();
-  const { user } = useMyself();
-  const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
-  return (
-    <Dialog
-      title={text('account')}
-      isOpen={isOpen}
-      onClose={onClose}
-      actions={
-        <ActionButton main onPress={onClose}>
-          {text('close')}
-        </ActionButton>
-      }
-    >
-      <dl className={styles.facts}>
-        <dt>{text('account-user-name')}</dt>
-        <dd>
-          <bdi>{user.username}</bdi>
-        </dd>
-        {fullName && (
-          <>
-            <dt>{text('account-name')}</dt>
-            <dd>
-              <bdi>{fullName}</bdi>
-            </dd>
-          </>
-        )}
-        <dt>{text('account-kind')}</dt>
-        <dd>{text(user.is_superuser ? 'account-administrator' : 'account-user')}</dd>
-      </dl>
-      <p>{text('account-planned')}</p>
-    </Dialog>
-  );
-}
-
+const loadProfile = async () => (await import('../profile/profile-dialog.tsx')).ProfileDialog;
 const loadLanguage = async () => (await import('../preferences/language-dialog.tsx')).LanguageDialog;
 
 export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
@@ -115,7 +77,7 @@ export function UserMenu({ onKeyboard }: { onKeyboard: () => void }) {
           {text('sign-out')}
         </Action>
       </MenuOf>
-      <AccountDialog isOpen={dialog === 'account'} onClose={close} />
+      <LaterDialog load={loadProfile} isOpen={dialog === 'account'} onClose={close} />
       <LaterDialog load={loadLanguage} isOpen={dialog === 'language'} onClose={close} />
       {mayWatch(myself) && (
         <LaterDialog load={loadStatusDialog} isOpen={dialog === 'server'} onClose={close} />

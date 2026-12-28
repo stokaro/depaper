@@ -1,0 +1,58 @@
+.actions {
+  display: contents;
+}
+
+.part {
+  overflow-wrap: anywhere;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.part:focus {
+  outline: none;
+}
+
+.part h3,
+.part p {
+  margin: 0;
+}
+
+.part h3 {
+  font-size: inherit;
+  font-weight: var(--weight-strong);
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.buttons,
+.secret {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.secret code {
+  overflow-wrap: anywhere;
+}
+
+/* The picture has a light edge of its own, because a camera needs it also in the dark theme. */
+.picture {
+  width: min(100%, 13rem);
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--well);
+  border-radius: var(--radius-control);
+  font-family: ui-monospace, monospace;
+  list-style: none;
+}

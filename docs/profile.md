@@ -2,7 +2,9 @@
 
 Each user can change the own name, mail address and password, see and renew the API token, and remove links to identity providers. This needs no permission, because all requests are about the user who sends them. The user name, the groups, the rights and the status need somebody who [manages accounts](api-resources.md).
 
-The page for it is planned ([#176](https://github.com/stokaro/depaper/issues/176)). Linking an account needs the sign-in through an identity provider ([#77](https://github.com/stokaro/depaper/issues/77)). Until then, only a takeover from paperless-ngx brings links along.
+Open "Your account" in the user menu to edit your profile. Save applies your name, email address and password. Creating a token or changing the second step of sign-in takes effect immediately, even if you cancel the other edits.
+
+The dialog shows connected accounts only when the server offers identity providers. Adding a provider needs [#77](https://github.com/stokaro/depaper/issues/77). Until then, existing links can come from an archive takeover.
 
 ## API
 

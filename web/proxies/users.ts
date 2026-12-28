@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { type APIRequestContext, expect, type Page } from '@playwright/test';
 
 const basic = (name: string, password: string) =>
@@ -37,4 +37,18 @@ export async function signIn(page: Page, { username, password }: Account): Promi
   await page.getByLabel(/^(?:User name|Benutzername)$/).fill(username);
   await page.getByLabel(/^(?:Password|Passwort)$/).fill(password);
   await page.getByRole('button', { name: /^(?:Sign in|Anmelden)$/ }).click();
+}
+
+/** The six digits that an app shows now for this secret in Base32. */
+export function codeOf(secret: string): string {
+  const bits = [...secret].map((letter) =>
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0'),
+  );
+  const bytes = bits.join('').match(/.{8}/g) ?? [];
+  const time = Buffer.alloc(8);
+  time.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const key = Buffer.from(bytes.map((byte) => Number.parseInt(byte, 2)));
+  const hash = createHmac('sha1', key).update(time).digest();
+  const start = (hash.at(-1) ?? 0) & 15;
+  return String((hash.readUInt32BE(start) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
