@@ -1,5 +1,7 @@
 # Add a resource to the REST API
 
+See the [API guide](api.md) for client examples. After changing an operation, run `DEPAPER_UPDATE_DESCRIPTION=1 cargo test -p depaper-http --test description` and then `pnpm generate` in `web`. Review the changes to the [operation list](api-operations.md) and the web client together.
+
 A resource is a kind of objects with two paths, for example `/api/document_types/` and `/api/document_types/{id}/`. This guide shows what you write for a new one, and what you get without writing it. `document_types` is the complete example. Documents have rules of their own, see [documents.md](documents.md).
 
 The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` translates between requests and rules. It has no access to the database, so it cannot go around a rule.

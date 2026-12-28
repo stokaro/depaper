@@ -1,0 +1,39 @@
+# Use the REST API
+
+The [operation index](api-operations.md) lists the methods, paths and response codes in this version. A running server describes its own version at `/api/schema/view/`. Download the description as JSON at `/api/schema/?format=json` or as YAML at `/api/schema/?format=yaml`.
+
+## Make a request
+
+Start with the public address of your archive. Keep the path prefix if you use a [reverse proxy](reverse-proxy.md). For example, an archive at `https://docs.example.com/archive` has the document list at `https://docs.example.com/archive/api/documents/`.
+
+The examples below are read-only requests. You can open each path in a browser where you have signed in. A client can also send its API token in the `Authorization` header with the word `Token` and a space before the value. Keep the token out of URLs and logs.
+
+A list has a `count` and a page of `results`. Follow `next` until it is null. A user sees only objects they may read. For the examples, suppose the user can see documents called *Travel invoice* and *Ticket* and tags called *Travel* and *Home*.
+
+## Find a document by title
+
+```http
+GET /api/documents/?title__icontains=invoice
+```
+
+The page contains *Travel invoice*. Use its `id` for operations on that [document](documents.md). A different archive may have other matches.
+
+## Look up a tag by part of its name
+
+```http
+GET /api/tags/?name__icontains=trav
+```
+
+The result contains the tag *Travel*. The filter ignores the case of the letters.
+
+## Complete a word
+
+```http
+GET /api/search/autocomplete/?term=invo
+```
+
+The [search](search.md) returns an array of words, here `["invoice"]`. The words can come from more than titles.
+
+## When a request fails
+
+Check the path, the trailing slash and the HTTP method in the [index](api-operations.md). A 400 response can name the field to correct. For 401, check the sign-in or token. For 403, check the user's rights. A 404 can also mean the user cannot see this particular object. See the [migration guide for scripts](migration-api.md) before switching an existing client.
