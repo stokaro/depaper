@@ -25,12 +25,21 @@ const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 // A page asks the server after each new connection. It could notice the end of a session before the user saves.
 test.beforeEach(({ page }) => withoutLiveConnection(page));
 
-/** Ends the session of the page. Every answer of the API is then 401. */
+/** End the session on the document write. Earlier reads must not open the dialog over Save. */
 async function endSession(page: Page) {
-  // The preview would notice it too while its file is on the way, and before the user saves.
-  await expect(page.locator('.textLayer span').first()).toBeVisible();
-  await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: { detail: 'No session' } }));
-  return () => page.unroute('**/api/**');
+  let ended = false;
+  const expire = (route: Route) => {
+    const request = route.request();
+    if (!ended) {
+      if (request.method() !== 'PATCH' || !/\/api\/documents\/\d+\/$/.test(new URL(request.url()).pathname)) {
+        return route.fallback();
+      }
+      ended = true;
+    }
+    return route.fulfill({ status: 401, json: { detail: 'No session' } });
+  };
+  await page.route('**/api/**', expire);
+  return () => page.unroute('**/api/**', expire);
 }
 
 test('after the end of the session, the user signs in again and loses nothing', async ({ page }) => {
