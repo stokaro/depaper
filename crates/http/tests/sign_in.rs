@@ -169,12 +169,17 @@ async fn the_page_shows_no_text_of_a_visitor_as_markup() {
         "{}",
         answer.content()
     );
-    assert!(!answer.text.contains("<script"), "{}", answer.content());
+    // The page has one script of its own, and only that one has the word of the policy.
+    assert_eq!(answer.text.matches("<script").count(), 1);
     let policy = answer.header("content-security-policy");
-    assert!(
-        policy.starts_with("default-src 'none'; style-src 'nonce-"),
-        "{policy}"
-    );
+    let (_, nonce) = policy
+        .split_once("default-src 'none'; script-src 'nonce-")
+        .unwrap();
+    let (nonce, rest) = nonce.split_once('\'').unwrap();
+    assert!(nonce.len() >= 20, "{policy}");
+    assert!(rest.starts_with("; style-src 'nonce-"), "{policy}");
+    let own = format!(r#"<script nonce="{nonce}">"#);
+    assert!(answer.text.contains(&own), "{}", answer.content());
 }
 
 #[tokio::test]

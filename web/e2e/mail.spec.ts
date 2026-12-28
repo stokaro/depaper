@@ -53,9 +53,14 @@ test.describe('a mail account', () => {
     await field(dialog(page), 'Mail server').fill('imap.example.org');
     await field(dialog(page), 'User name').fill('anna@example.org');
     await field(dialog(page), 'Password').fill('wrong');
+    const show = button(dialog(page), 'Show the password');
+    await show.click();
+    await expect(field(dialog(page), 'Password')).toHaveAttribute('type', 'text');
     // No name yet. The test needs none.
     await test_.click();
     await expect(dialog(page).getByText('did not accept the user name or the password')).toBeVisible();
+    await expect(show).toHaveAttribute('aria-pressed', 'false');
+    await expect(field(dialog(page), 'Password')).toHaveAttribute('type', 'password');
     await field(dialog(page), 'Password').fill('right');
     // The old result says nothing about the new password.
     await expect(dialog(page).getByText('did not accept')).toHaveCount(0);
@@ -86,6 +91,19 @@ test.describe('a mail account', () => {
     const password = field(dialog(page), 'Password');
     await expect(password).toHaveValue('');
     await expect(password).toHaveAttribute('placeholder', '••••••••••');
+    // Nobody can read the stored one.
+    const show = button(dialog(page), 'Show the password');
+    await expect(show).toHaveCount(0);
+    await password.fill('x');
+    await expect(show).toBeVisible();
+    await show.click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await password.fill('');
+    await expect(show).toHaveCount(0);
+    await expect(password).toHaveAttribute('type', 'password');
+    await password.fill('y');
+    await expect(show).toHaveAttribute('aria-pressed', 'false');
+    await password.fill('');
     await button(dialog(page), 'Test the connection').click();
     await expect(dialog(page).getByText('The connection works.')).toBeVisible();
     // The asterisks say that the stored one counts.

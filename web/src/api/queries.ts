@@ -240,6 +240,16 @@ export const groupsQuery = queryOptions({
   ...names,
 });
 
+/** Whole words with this beginning, from everything that the user may search. */
+export const wordsQuery = (beginning: string) =>
+  queryOptions({
+    queryKey: ['words', beginning],
+    queryFn: async ({ signal }) => {
+      const query = { term: beginning };
+      return body(await api.GET('/api/search/autocomplete/', { params: { query }, signal }));
+    },
+  });
+
 /** The titles of these documents. One that is missing in the answer is gone, or the user may not see it. */
 export const titlesQuery = (ids: readonly number[]) =>
   queryOptions({

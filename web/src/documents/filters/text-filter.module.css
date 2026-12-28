@@ -96,30 +96,3 @@
     flex-basis: 8rem;
   }
 }
-
-.completion {
-  position: absolute;
-  z-index: 3;
-  inset-block-start: 100%;
-  inset-inline: 0;
-  display: grid;
-  max-height: 14rem;
-  overflow: auto;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-control);
-  background: var(--sheet);
-}
-
-.search .completion button {
-  min-height: var(--control);
-  padding-inline: var(--space-3);
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  text-align: start;
-}
-
-.search .completion button:hover,
-.search .completion button[aria-selected="true"] {
-  background: var(--steel);
-}

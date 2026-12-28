@@ -1,5 +1,6 @@
 //! The few pages that the server writes itself. They work without scripts and
-//! without the files of the web interface. `depaper-texts` has their texts.
+//! without the files of the web interface. `depaper-texts` has their texts. The
+//! only script adds a button to a field for a password that shows the text.
 
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, VARY,
@@ -17,6 +18,10 @@ use crate::web;
 
 const TOKENS: &str = include_str!("../../../web/src/styles/tokens.css");
 const STYLE: &str = include_str!("page.css");
+const SCRIPT: &str = include_str!("page.js");
+
+/// The same eye as in the interface.
+const EYE: &str = r#"<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8C3 5 5.25 3.5 8 3.5S13 5 14.5 8C13 11 10.75 12.5 8 12.5S3 11 1.5 8zM8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5z" /></svg>"#;
 
 /// Nobody may keep a page with a token or a user name.
 const NOT_STORED: &str = "max-age=0, no-cache, no-store, must-revalidate, private";
@@ -88,8 +93,14 @@ impl FieldKind {
     fn attributes(self) -> &'static str {
         match self {
             Self::UserName => r#"autocomplete="username" autocapitalize="none" spellcheck="false""#,
-            Self::CurrentPassword => r#"type="password" autocomplete="current-password""#,
-            Self::NewPassword => r#"type="password" autocomplete="new-password""#,
+            // Shown as a usual text, a browser could send it to a server that
+            // checks the spelling.
+            Self::CurrentPassword => {
+                r#"type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false""#
+            }
+            Self::NewPassword => {
+                r#"type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false""#
+            }
             Self::MailAddress { .. } => {
                 r#"type="email" autocomplete="email" autocapitalize="none" spellcheck="false""#
             }
@@ -100,7 +111,27 @@ impl FieldKind {
     }
 }
 
+impl Field {
+    /// The name of the button that shows the typed text. Only a password has one.
+    fn show(&self) -> Option<Text> {
+        let is_password = matches!(
+            self.kind,
+            FieldKind::CurrentPassword | FieldKind::NewPassword
+        );
+        // Two buttons on one page need two names.
+        let is_repeated = matches!(self.label, Text::RepeatPassword);
+        is_password.then_some(match is_repeated {
+            true => Text::ShowRepeatedPassword,
+            false => Text::ShowPassword,
+        })
+    }
+}
+
 impl Form {
+    fn has_password(&self) -> bool {
+        self.fields.iter().any(|field| field.show().is_some())
+    }
+
     /// The field that the user has to fill in first: a wrong one before the
     /// others, and an empty one before one with a value.
     fn first(&self) -> Option<&'static str> {
@@ -179,8 +210,12 @@ impl Page {
             Some(other) => format!("'self' {other}"),
             None => "'self'".into(),
         };
+        let script = match self.form.as_ref().is_some_and(Form::has_password) {
+            true => format!("script-src 'nonce-{nonce}'; "),
+            false => String::new(),
+        };
         let policy = format!(
-            "default-src 'none'; style-src 'nonce-{nonce}'; img-src 'self'; \
+            "default-src 'none'; {script}style-src 'nonce-{nonce}'; img-src 'self'; \
              form-action {form_action}; base-uri 'none'; frame-ancestors 'self'"
         );
         let language = texts::language(&state.cookies, headers);
@@ -266,7 +301,11 @@ impl Page {
             }
             line("      </p>".into());
         }
-        html.push_str("    </main>\n  </body>\n</html>\n");
+        html.push_str("    </main>\n");
+        if self.form.as_ref().is_some_and(Form::has_password) {
+            html += &format!("    <script nonce=\"{nonce}\">\n{SCRIPT}    </script>\n");
+        }
+        html.push_str("  </body>\n</html>\n");
         html
     }
 
@@ -340,8 +379,16 @@ impl Page {
                 attributes += attribute;
             }
         }
+        let input = match field.show() {
+            Some(show) => format!(
+                "<div class=\"secret\"><input {attributes} /><button class=\"show\" type=\"button\" \
+                 aria-controls=\"{name}\" aria-pressed=\"false\" aria-label=\"{}\" hidden>{EYE}</button></div>",
+                text(&show)
+            ),
+            None => format!("<input {attributes} />"),
+        };
         format!(
-            "        <label for=\"{name}\">{label}</label>\n        <input {attributes} />\n{}",
+            "        <label for=\"{name}\">{label}</label>\n        {input}\n{}",
             hint.unwrap_or_default()
         )
     }

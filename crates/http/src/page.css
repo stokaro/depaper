@@ -115,6 +115,51 @@ input[aria-invalid] {
   border: 2px solid var(--alarm);
 }
 
+.secret {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block-end: var(--space-4);
+}
+
+/* The button lies in the end of the field, and the text ends before it. */
+.secret > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.secret:has(.show:not([hidden])) input {
+  padding-inline-end: var(--control);
+}
+
+.show:not([hidden]) {
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  inline-size: var(--control);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--ink-soft);
+}
+
+.show:not([hidden]):hover {
+  color: var(--ink);
+}
+
+.show[aria-pressed="true"]:not([hidden]) {
+  background: var(--press-wash);
+  color: var(--press);
+}
+
+.show svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: square;
+  stroke-width: 1.75;
+}
+
 .hint {
   margin-block-start: calc(var(--space-2) * -1);
   color: var(--ink-soft);

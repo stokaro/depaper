@@ -236,7 +236,7 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 | `MoneyField`               | an amount as `EUR99.90`                                                                           |
 | `LinkField`                | an address. It is a link only with `http`, `https`, `mailto` or `tel`                             |
 | `ColorField`               | a color as `#7722aa`, to type, to pick or by chance. An empty text is no color.                   |
-| `SecretField`              | a new password. Nobody can read it there, and the browser does not fill it in                     |
+| `SecretField`              | a new password. The browser does not fill it in, and a button shows what the user has typed       |
 | `YesNoField`               | yes, no, or no answer                                                                             |
 | `ChoiceField`, `TagsField` | one entry of a list, and tags with the ones above them                                            |
 | `ManyField`                | any number of entries. `TagsField`, the linked documents and the users and groups are built on it |
@@ -340,7 +340,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 `src/mail/` has the page. `account.ts` and `rule.ts` have what the forms know without a page, and what goes to the server.
 
-- **No password comes from the server.** Its answers have asterisks. The form begins with an empty field, and its dots are only a placeholder. An empty field means that the stored password stays. This holds for every `SecretField` with `isStored`.
+- **No password comes from the server.** Its answers have asterisks. The form begins with an empty field, and its dots are only a placeholder. An empty field means that the stored password stays. This holds for every `SecretField` with `isStored`. The button that shows a password is there only for a typed one.
 - **A new server, port or encryption needs the password again.** The API wants this too, so that nobody with the right to change an account can send its password to another server.
 - **The test of the connection takes the values of the form** and stores nothing. The words for a failure come from the server. The page adds where a user finds the right values, and takes the result away when a value changes.
 - **Nobody turns on a rule that empties its folder without reading it.** "Delete" says below the choice what goes and what stays. If a rule without a condition deletes or moves mails, a note stands beside "Save", and the switch in the list asks with the same words (`emptyingWords()`). If only the change of somebody else makes it such a rule, the save stops once (`needsLook`). The list shows the action of each rule.
@@ -478,7 +478,7 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 
 `pnpm build` writes the interface to `dist/`. All addresses in it are relative, so that one build works under each path prefix. The server reads the folder `web` next to the program, or the folder in `DEPAPER_WEB_DIR`. The code is in `crates/http/src/web.rs`:
 
-- Each address that is no file and does not belong to the API gets `index.html`, if the user has a session. Otherwise it leads to the sign-in page. That page is no part of `dist/`: the server writes it in plain HTML, so it works without scripts.
+- Each address that is no file and does not belong to the API gets `index.html`, if the user has a session. Otherwise it leads to the sign-in page. That page is no part of `dist/`: the server writes it in plain HTML, so it works without scripts. Its only script adds the button that shows a typed password.
 - A missing file below `assets/` gets the status 404.
 - `<base href="/">` becomes the path prefix, for example `<base href="/paperless/">`.
 - `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy allows only frames with a file of the server itself. The viewer of the browser stands in one, if the user prefers it.

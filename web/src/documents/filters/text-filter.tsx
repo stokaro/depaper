@@ -18,8 +18,8 @@ import {
   type TextMode,
   writeText,
 } from './choices.ts';
-import { useCompletion } from './completion.tsx';
 import styles from './text-filter.module.css';
+import { useQueryField } from './use-query-field.ts';
 
 /** Milliseconds after the last key, until the list follows. */
 const patience = 500;
@@ -115,19 +115,27 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
     if (mode !== 'duplicates') requestAnimationFrame(() => input.current?.focus());
   };
 
-  const completion = useCompletion(choice.value, choice.mode === 'query', (value) =>
-    setChoice({ ...choice, value }),
-  );
+  const { Field: QueryField, load, onType, onLeave } = useQueryField(choice.mode === 'query', input);
 
   if (choice.mode === 'similar') {
     return <Similar id={Number(choice.value)} onRemove={() => change({ ...nothing })} />;
   }
   const { mode, value, test } = choice;
+  const type = (next: string) => {
+    setChoice({ ...choice, value: next });
+    // Nothing is ever unclear about an empty field.
+    if (!next) send({ ...choice, value: next }, false);
+  };
+  const onEscape = () => {
+    if (value) change({ ...choice, value: '' });
+    else input.current?.blur();
+  };
   const isShort = value.trim().length > 0 && !isReady(choice) && written(choice) !== applied;
   return (
     <search className={styles.search}>
       <MenuOf
         aria-label={text('search-what')}
+        onOpenChange={(isOpen) => isOpen && void load()}
         button={
           <ActionButton aria-label={text('search-what-is', { mode: text(modes[mode]) })}>
             <SearchIcon />
@@ -199,7 +207,18 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
           </MenuPart>
         </MenuOf>
       )}
-      {!needsNoText(choice) && (
+      {QueryField && (
+        <QueryField
+          input={input}
+          label={text(modes[mode])}
+          hintId={hintId}
+          value={value}
+          onChange={type}
+          onSearch={() => send(choice, false)}
+          onEscape={onEscape}
+        />
+      )}
+      {!QueryField && !needsNoText(choice) && (
         <TextField
           className={styles.field ?? ''}
           aria-label={text(modes[mode])}
@@ -207,29 +226,20 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
           type={mode === 'serial' ? 'text' : 'search'}
           inputMode={mode === 'serial' ? 'numeric' : 'search'}
           value={value}
-          {...completion.field}
           onChange={(typed) => {
-            completion.reset();
-            const next = mode === 'serial' ? typed.replace(/\D/g, '').slice(0, 10) : typed;
-            setChoice({ ...choice, value: next });
-            // Nothing is ever unclear about an empty field.
-            if (!next) send({ ...choice, value: next }, false);
+            onType();
+            type(mode === 'serial' ? typed.replace(/\D/g, '').slice(0, 10) : typed);
           }}
+          onBlur={onLeave}
           onKeyDown={(event) => {
-            if (completion.onKey(event)) return;
             if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Enter') {
-              completion.close();
-              send(choice, false);
-            }
-            if (event.key !== 'Escape') return;
-            if (value) change({ ...choice, value: '' });
-            else input.current?.blur();
+            if (event.key === 'Enter') send(choice, false);
+            if (event.key === 'Escape') onEscape();
           }}
         >
           <Input
             ref={input}
-            {...completion.input}
+            onCompositionStart={onType}
             className={styles.input ?? ''}
             placeholder={text(mode === 'query' ? 'search-query-hint' : 'search-hint')}
             {...(value && { dir: 'auto' })}
@@ -246,7 +256,6 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
           }}
         />
       )}
-      {completion.popup}
       <span id={hintId} role="status" className={isShort ? styles.hint : styles.unseen}>
         {isShort && text('search-short')}
       </span>

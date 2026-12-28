@@ -2334,6 +2334,8 @@ user-password-hint = Ohne Passwort kann sich niemand mit einem Passwort bei dies
 user-new-password = Neues Passwort
 user-new-password-hint = Wenn das Feld leer bleibt, gilt das jetzige weiter. Ein neues meldet den Benutzer überall ab.
 password-rules = Mindestens 8 Zeichen und nicht nur Ziffern. Häufige Wörter und der Name des Benutzers gehen nicht.
+secret-show = Passwort zeigen
+secret-show-again = Wiederholtes Passwort zeigen
 password-hidden-text = Ein Passwort braucht noch etwas anderes als Sternchen.
 own-password-note = Das ist Ihr eigenes Passwort. Nach dem Speichern melden Sie sich mit dem neuen wieder an.
 user-first-name = Vorname
@@ -2416,11 +2418,6 @@ global-search-count = { $count ->
 global-search-edit = { $name } bearbeiten
 global-search-download = { $name } herunterladen
 global-search-rename = Namen ändern in { $group }
-search-completions = Wortvorschläge
-search-completion-count = { $count ->
-    [one] Ein Wortvorschlag.
-   *[other] { $count } Wortvorschläge.
-  }
 
 ## Mail accounts and mail rules
 

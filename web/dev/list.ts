@@ -54,6 +54,16 @@ function queryTest(query: string): Test {
     });
 }
 
+/** Words of these documents with this beginning, the most frequent first. */
+export function wordsWith(documents: Document[], beginning: string): string[] {
+  const counts = new Map<string, number>();
+  for (const { title, content } of documents)
+    for (const word of new Set(plain(`${title}\n${content}`).match(/[\p{L}\p{N}]+/gu)))
+      if (word.startsWith(plain(beginning))) counts.set(word, (counts.get(word) ?? 0) + 1);
+  const words = [...counts].sort(([one, count], [other, more]) => more - count || (one < other ? -1 : 1));
+  return words.slice(0, 10).map(([word]) => word);
+}
+
 const customValue = (document: Document, id: number) =>
   document.custom_fields.find(({ field }) => field === id)?.value;
 

@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import formStyles from '../accounts/account-dialog.module.css';
 import { AccountDialogFrame, useNotices } from '../accounts/dialog-frame.tsx';
 import { type RecordKind, useRecordForm } from '../accounts/use-record-form.ts';
@@ -78,6 +78,7 @@ export function MailAccountDialog(props: Props) {
 
 function OpenDialog({ id, onClose }: Props) {
   const { text } = useLanguage();
+  const hide = useRef<() => void>(null);
   const notices = useNotices(onClose);
   const form = useRecordForm({
     kind: accounts,
@@ -171,6 +172,7 @@ function OpenDialog({ id, onClose }: Props) {
             error={reasons.username}
           />
           <SecretField
+            hide={hide}
             label={text(values.is_token ? 'mail-token-field' : 'mail-password')}
             value={values.password}
             onChange={(password) => form.change('password', password)}
@@ -194,6 +196,7 @@ function OpenDialog({ id, onClose }: Props) {
           />
           {draft && (
             <ConnectionTest
+              onBeforeTest={() => hide.current?.()}
               id={id}
               draft={draft}
               values={values}
@@ -208,11 +211,13 @@ function OpenDialog({ id, onClose }: Props) {
 
 /** Signs in with the entries of the form. Nothing is stored, also not by a login that works. */
 function ConnectionTest({
+  onBeforeTest,
   id,
   draft,
   values,
   isIncomplete,
 }: {
+  onBeforeTest: () => void;
   id: number | undefined;
   draft: Draft<AccountFields>;
   values: AccountFields;
@@ -251,6 +256,7 @@ function ConnectionTest({
       <ActionButton
         isDisabled={isIncomplete || test.isPending}
         onPress={() => {
+          onBeforeTest();
           setTested(draft);
           test.mutate();
         }}
