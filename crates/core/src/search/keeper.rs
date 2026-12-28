@@ -84,7 +84,7 @@ impl Archive {
                         tracing::error!("the search index in {folder} is not in step: {problem}");
                     }
                     keeper.start_again();
-                    search.set_progress(Progress::Failed(problem));
+                    search.set_progress(Progress::Failed);
                     known_problem = Some(general);
                     sleep(pause).await;
                     pause = Ord::min(pause * 2, LONGEST_PAUSE);

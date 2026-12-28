@@ -32,6 +32,7 @@ mod keeper;
 mod key;
 mod names;
 mod outcome;
+mod pulse;
 mod queue;
 mod schedule;
 mod task;
@@ -41,6 +42,7 @@ pub use jobs::{Jobs, is_new_job};
 pub use key::{Key, Known};
 pub use names::{Kind, Status, Trigger};
 pub use outcome::{Cause, Failure, Outcome, Unfinished};
+pub use pulse::{Pulse, QueueState};
 pub use queue::{Bell, Limits, Patience, Queue, Running, Waiting, Work};
 pub use schedule::{Cron, NotASchedule, Schedule};
 pub use task::{

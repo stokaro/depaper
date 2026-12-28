@@ -37,9 +37,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
 use depaper_config::{
-    Accounts, MailSettings, Problems, Proxy, Schedule, SecretKey, SignIn, TimeZone,
+    Accounts, DatabaseSettings, MailSettings, Problems, Proxy, Schedule, SecretKey, SignIn,
+    TimeZone,
 };
-use depaper_core::{Appearance, Archive, Imports, TaskKind, Trash};
+use depaper_core::{
+    Appearance, Archive, FolderName, Imports, Pulse, SystemWatch, TaskKind, Trash, latest_migration,
+};
 use depaper_mail::Mailboxes;
 use depaper_storage::MediaStore;
 use futures_util::FutureExt;
@@ -57,6 +60,7 @@ use requests::Requests;
 use resources::documents::bulk_download::Downloads;
 use resources::documents::files::from_old_address;
 use resources::mail_accounts::MailTests;
+pub use resources::status::InstallType;
 use web::Web;
 pub use web::WebFiles;
 
@@ -101,6 +105,58 @@ pub struct Settings {
     pub connections: depaper_config::Connections,
     pub log_folder: PathBuf,
     pub scratch: PathBuf,
+    pub installation: Installation,
+}
+
+/// What the status of the system says about this installation.
+#[derive(Clone, Debug)]
+pub struct Installation {
+    /// Only the program knows it, so the caller sets it.
+    pub install_type: InstallType,
+    /// `postgresql`, `mysql` or `sqlite`.
+    database_type: &'static str,
+    /// Only the database name or file name, without the directory, user or address.
+    database: String,
+    latest_migration: &'static str,
+    folders: Vec<(FolderName, PathBuf)>,
+    /// The queue of this process. The caller adds it.
+    pub queue: Option<Pulse>,
+    /// Whether the schedule fetches mails. The caller knows it.
+    pub fetches_mails: bool,
+}
+
+impl Installation {
+    fn new(settings: &depaper_config::Settings) -> Self {
+        let directories = &settings.directories;
+        let mut folders = vec![
+            (FolderName::Data, directories.data.clone()),
+            (FolderName::Media, directories.media.clone()),
+            (FolderName::Scratch, directories.scratch.clone()),
+        ];
+        if settings.consumption.is_on {
+            folders.push((FolderName::Consumption, directories.consumption.clone()));
+        }
+        let (database_type, database) = match &settings.database {
+            DatabaseSettings::Sqlite { file, .. } => (
+                "sqlite",
+                file.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            DatabaseSettings::Postgres(server) => ("postgresql", server.name.clone()),
+            DatabaseSettings::MariaDb(server) => ("mysql", server.name.clone()),
+        };
+        Self {
+            install_type: InstallType::default(),
+            database_type,
+            database,
+            latest_migration: latest_migration(settings.database.system()),
+            folders,
+            queue: None,
+            fetches_mails: false,
+        }
+    }
 }
 
 impl Settings {
@@ -135,6 +191,7 @@ impl Settings {
             trash: None,
             connections: settings.connections,
             log_folder: settings.log_files.folder.clone(),
+            installation: Installation::new(settings),
             scratch: settings.directories.scratch.clone(),
         })
     }
@@ -164,6 +221,7 @@ pub(crate) struct State {
     account_mail: AccountMail,
     mailboxes: Mailboxes,
     mail_tests: MailTests,
+    watch: SystemWatch,
     downloads: Downloads,
 }
 
@@ -269,7 +327,13 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
         .with_secret_key(settings.secret_key.expose())
         .with_confirmation(account_mail.needs_confirmation());
     let trash = settings.trash.take();
+    let installation = &mut settings.installation;
+    let folders = std::mem::take(&mut installation.folders);
+    let (queue, fetches_mails) = (installation.queue.take(), installation.fetches_mails);
+    let jobs = settings.jobs.clone();
+    let watch = SystemWatch::new(imports.clone(), queue, jobs, fetches_mails, folders);
     Arc::new(State {
+        watch,
         account_mail,
         mailboxes: settings.mailboxes.clone(),
         mail_tests: MailTests::new(),

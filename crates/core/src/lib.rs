@@ -52,6 +52,7 @@ mod sharing;
 mod sign_in;
 mod statistics;
 mod storage_path;
+mod system;
 mod tag;
 mod task;
 mod templates;
@@ -78,9 +79,10 @@ pub use configuration::{
 pub use correspondent::Correspondent;
 pub use custom_field::{CustomField, CustomFieldInput, DataType};
 pub use depaper_database::DatePart;
+pub use depaper_database::latest_migration;
 pub use depaper_processing::{Error as ProcessingError, Property, has_properties};
 pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
-pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
+pub use depaper_tasks::{Kind as TaskKind, Pulse, Status as TaskStatus, Trigger};
 pub use document::{
     Barcode, BulkAction, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts,
     DocumentDetails, DocumentInput, DocumentSelection, DownloadVersion, Duplicate, FieldQuery,
@@ -139,6 +141,10 @@ pub use sharing::{
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use statistics::{Characters, Inbox, Statistics};
 pub use storage_path::{StoragePath, StoragePathInput};
+pub use system::{
+    DAYS_OF_TASKS, FolderHealth, FolderName, Health, LastRun, SystemStatus, SystemWatch,
+    TaskNumbers, WaitingImports,
+};
 pub use tag::{Tag, TagInput};
 pub use task::{
     DuplicateOfTask, SeenTasks, TaskChoices, TaskCounts, TaskDetails, TaskRecord, TaskSummary,

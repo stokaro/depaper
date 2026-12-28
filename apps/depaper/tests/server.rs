@@ -285,6 +285,71 @@ async fn only_accepted_options_count_as_user_arguments() {
 }
 
 #[tokio::test]
+async fn the_status_knows_the_queue_and_the_index_and_names_missing_programs() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let folder = |name: &str| {
+        let folder = test.directory.path().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    };
+    let (admin, broker) = (random_password(), random_password());
+    let mut start = program("serve", &test.settings);
+    start
+        .env("PAPERLESS_ADMIN_USER", "admin")
+        .env("PAPERLESS_ADMIN_PASSWORD", &admin)
+        .env(
+            "PAPERLESS_REDIS",
+            format!("redis://user:{broker}@no.example:6379"),
+        )
+        .env("PAPERLESS_CONSUMPTION_DIR", folder("consume"))
+        .env("PAPERLESS_SCRATCH_DIR", folder("scratch"))
+        // Here is no program.
+        .env("PATH", folder("nothing"));
+    let server = Server::run(&mut start);
+    let address = server.wait_for("listening on ");
+    let ask = || {
+        let answer = get_with(&address, "/api/status/", &basic("admin", &admin));
+        assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+        assert!(
+            !reveals(&answer, &broker) && !answer.contains("no.example"),
+            "{answer}"
+        );
+        let (_, body) = answer.split_once("\r\n\r\n").unwrap();
+        serde_json::from_str::<Value>(body).unwrap()
+    };
+    // An empty archive has its index at once, and one look counts for five seconds.
+    let mut status = ask();
+    for _ in 0..30 {
+        if status["tasks"]["index_status"] == "OK" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        status = ask();
+    }
+    let tasks = &status["tasks"];
+    for part in ["index", "celery", "redis"] {
+        assert_eq!(tasks[format!("{part}_status")], "OK", "{tasks}");
+        assert_eq!(tasks[format!("{part}_error")], Value::Null, "{tasks}");
+    }
+    assert!(tasks["index_last_modified"].is_string(), "{tasks}");
+    assert_eq!(tasks["redis_url"], "");
+    let own = &status["depaper"];
+    let programs = own["programs"].as_array().unwrap().iter();
+    let programs: Vec<_> = programs
+        .map(|program| program["name"].as_str().unwrap())
+        .collect();
+    for name in ["file", "qpdf", "tesseract"] {
+        assert!(programs.contains(&name), "{programs:?}");
+    }
+    let folders = own["folders"].as_array().unwrap();
+    assert_eq!(folders.len(), 4, "{own}");
+    assert!(
+        folders.iter().all(|folder| folder["total"].is_u64()),
+        "{own}"
+    );
+}
+
+#[tokio::test]
 async fn the_reason_names_a_folder_for_imports_that_does_not_work() {
     let test = TestDatabase::create(System::Sqlite).await;
     let folder = test.directory.path().join("depaper-imports");
