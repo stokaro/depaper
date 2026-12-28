@@ -81,6 +81,12 @@
   color: var(--ink-soft);
 }
 
+/* A button that is on, for example the one that shows a password. */
+.inner[aria-pressed="true"] {
+  background: var(--press-wash);
+  color: var(--press);
+}
+
 .inner[data-hovered] {
   background: var(--well);
   color: var(--ink);

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { FieldError, Form, Input, Label, Text, TextField } from 'react-aria-components';
+import { FieldError, Form, Label, Text, TextField } from 'react-aria-components';
 import { ActionButton } from '../parts/button.tsx';
 // Only the look. The fields themselves bring a calendar and lists, and this form belongs to a small window.
 import fields from '../parts/fields.module.css';
+import { SecretInput } from '../parts/secret-input.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { Locked } from './file-message.tsx';
 import styles from './viewer.module.css';
@@ -41,7 +42,7 @@ export function PasswordForm({
         isInvalid={!!error}
       >
         <Label className={fields.label}>{text('file-password')}</Label>
-        <Input className={fields.input} autoComplete="off" />
+        <SecretInput autoComplete="off" />
         <Text slot="description" className={fields.hint}>
           {text('file-password-note')}
         </Text>

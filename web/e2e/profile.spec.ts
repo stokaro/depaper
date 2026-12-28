@@ -47,6 +47,24 @@ test.describe('a value that the server refuses', () => {
   });
 });
 
+test('the two password fields have separate switches and start hidden', async ({ page }) => {
+  await open(page);
+  const first = field(page, 'New password');
+  await first.fill('**********');
+  const repeated = field(page, 'Password again');
+  await repeated.fill('**********');
+  const show = button(dialog(page), 'Show the password');
+  const repeat = button(dialog(page), 'Show the repeated password');
+  await expect(show).toHaveCount(1);
+  await expect(repeat).toHaveAttribute('aria-pressed', 'false');
+  await show.click();
+  await expect(first).toHaveAttribute('type', 'text');
+  await expect(repeated).toHaveAttribute('type', 'password');
+  await repeat.press('Enter');
+  await expect(repeated).toHaveAttribute('type', 'text');
+  await expect(repeat).toBeFocused();
+});
+
 test('a placeholder cannot be saved as a new password', async ({ page }) => {
   await open(page);
   for (const name of ['New password', 'Password again']) await field(page, name).fill('**********');

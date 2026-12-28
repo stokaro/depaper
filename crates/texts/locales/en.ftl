@@ -96,6 +96,9 @@ mail-address-missing = Enter your mail address.
 password-hint = At least 8 characters, and not only digits. Avoid common words and your name.
 new-password-missing = Enter the password in both fields.
 repeat-password = Repeat the password
+# Buttons inside of the fields. They are on while somebody can read the typed text.
+show-password = Show the password
+show-repeated-password = Show the repeated password
 passwords-differ = The two passwords are not the same. Enter them again.
 # After too many forms from one place. $minutes is a number from 1 to 60.
 too-many-forms =

@@ -162,6 +162,7 @@ function OpenDialog({ onClose }: { onClose: () => void }) {
             <>
               <SecretField
                 label={text('profile-password-again')}
+                showLabel={text('secret-show-again')}
                 value={again.password}
                 onChange={(password) => setAgain((before) => ({ ...before, password }))}
                 error={mistake('password')}

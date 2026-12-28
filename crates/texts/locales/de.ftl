@@ -61,6 +61,8 @@ mail-address-missing = Geben Sie Ihre E-Mail-Adresse ein.
 password-hint = Mindestens 8 Zeichen und nicht nur Ziffern. Vermeiden Sie häufige Wörter und Ihren Namen.
 new-password-missing = Geben Sie das Passwort in beide Felder ein.
 repeat-password = Passwort wiederholen
+show-password = Passwort zeigen
+show-repeated-password = Wiederholtes Passwort zeigen
 passwords-differ = Die beiden Passwörter sind nicht gleich. Geben Sie sie noch einmal ein.
 too-many-forms =
     { $minutes ->

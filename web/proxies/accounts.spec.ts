@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
 import { violations } from '../e2e/violations.ts';
 import { empty, mailbox, startEmpty } from './server.ts';
-import { signIn } from './users.ts';
+import { newUser, signIn } from './users.ts';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 
@@ -22,6 +22,15 @@ async function linkIn(request: APIRequestContext, address: string, subject: stri
   const link = /https?:\/\/\S+/.exec(Text)?.[0];
   if (!link) throw new Error('the mail has no link');
   return link;
+}
+
+/** Goes on to the repeated password. A button stands between the two fields, and Safari leaves buttons out. */
+async function goToRepeated(page: Page): Promise<void> {
+  const repeated = page.getByLabel('Repeat the password');
+  const isThere = () => repeated.evaluate((field) => field === document.activeElement);
+  await page.keyboard.press('Tab');
+  if (!(await isThere())) await page.keyboard.press('Tab');
+  await expect(repeated).toBeFocused();
 }
 
 /** Another person with the same browser. */
@@ -49,7 +58,7 @@ test('accounts: the first visitor signs up, and gets a new password later', asyn
   await page.keyboard.type(email);
   await page.keyboard.press('Tab');
   await page.keyboard.type('12345678');
-  await page.keyboard.press('Tab');
+  await goToRepeated(page);
   await page.keyboard.type('12345678');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('digits');
@@ -57,7 +66,7 @@ test('accounts: the first visitor signs up, and gets a new password later', asyn
   await expect(page.getByLabel('User name')).toHaveValue(username);
   await check(page, 'Create the first account');
   await page.keyboard.type(password);
-  await page.keyboard.press('Tab');
+  await goToRepeated(page);
   await page.keyboard.type(password);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${empty}/dashboard`);
@@ -90,7 +99,7 @@ test('accounts: the first visitor signs up, and gets a new password later', asyn
   const next = randomBytes(12).toString('hex');
   await expect(second.getByLabel('Password', { exact: true })).toBeFocused();
   await second.keyboard.type(next);
-  await second.keyboard.press('Tab');
+  await goToRepeated(second);
   await second.keyboard.type(next);
   await second.keyboard.press('Enter');
   await check(second, 'Your new password is saved');
@@ -104,6 +113,41 @@ test('accounts: the first visitor signs up, and gets a new password later', asyn
   await signIn(second, { id: 0, username, password: next });
   await expect(second).toHaveURL(`${empty}/dashboard`);
   await second.context().close();
+});
+
+test('accounts: a typed password can be shown, and the page needs no script', async ({
+  browser,
+  request,
+}) => {
+  const base = 'http://localhost:9480';
+  const user = await newUser(request, base, ['view_uisettings']);
+  const page = await other(browser);
+  await page.goto(`${base}/accounts/login/`);
+  await page.getByLabel('User name').fill(user.username);
+  const password = page.getByLabel('Password', { exact: true });
+  const show = page.getByRole('button', { name: 'Show the password' });
+  await password.fill(`${user.password}x`);
+  await expect(password).toHaveAttribute('type', 'password');
+  await expect(show).toHaveAttribute('aria-pressed', 'false');
+  await show.click();
+  await expect(show).toHaveAttribute('aria-pressed', 'true');
+  await expect(password).toHaveAttribute('type', 'text');
+  // The cursor stays at its place in the field.
+  await expect(password).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await expect(password).toHaveValue(user.password);
+  await check(page, 'Sign in');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${base}/dashboard`);
+  await page.context().close();
+
+  const plain = await (await browser.newContext({ locale: 'en-US', javaScriptEnabled: false })).newPage();
+  await plain.goto(`${base}/accounts/login/`);
+  await expect(plain.getByRole('button')).toHaveCount(1);
+  await signIn(plain, user);
+  // The interface itself needs scripts, so only the address says that somebody is signed in.
+  await expect(plain).toHaveURL(`${base}/dashboard`);
+  await plain.context().close();
 });
 
 test('accounts: the pages are in German too, and fit on a phone', async ({ browser }) => {

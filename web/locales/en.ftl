@@ -2678,6 +2678,9 @@ user-new-password = New password
 user-new-password-hint = Leave it empty to keep the present one. A new one signs the user out everywhere.
 # Below the fields for a password
 password-rules = At least 8 characters, and not only digits. Common words and the name of the user do not work.
+# A button in the field for a password. It is on while the typed text can be read.
+secret-show = Show the password
+secret-show-again = Show the repeated password
 password-hidden-text = A password needs something else than asterisks.
 own-password-note = This is your own password. After saving, you sign in again with the new one.
 user-first-name = First name
@@ -2770,11 +2773,6 @@ global-search-count = { $count ->
 global-search-edit = Edit { $name }
 global-search-download = Download { $name }
 global-search-rename = Change name in { $group }
-search-completions = Word suggestions
-search-completion-count = { $count ->
-    [one] One word suggestion.
-   *[other] { $count } word suggestions.
-  }
 
 ## Mail accounts and mail rules
 

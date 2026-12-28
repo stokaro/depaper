@@ -14,7 +14,7 @@ import { answerFields } from './fields.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
 import { answerLabels, changeMany, isLabelKind } from './labels.ts';
-import { filtered, selectionData, sorted, withHit } from './list.ts';
+import { filtered, selectionData, sorted, withHit, wordsWith } from './list.ts';
 import type { Listen } from './live.ts';
 import { linesOf, logNames } from './logs.ts';
 import { answerMail, isMailResource } from './mail.ts';
@@ -260,8 +260,10 @@ function createOne(archive: Archive): Api {
       return json(statisticsOf({ ...archive, documents }));
     }
     if (resource === 'search' && id === 'autocomplete') {
-      const { rights } = rightsOf(request);
-      return rights?.includes('view_document') === false ? forbidden() : json([]);
+      const { id: reader, rights } = rightsOf(request);
+      if (rights?.includes('view_document') === false) return forbidden();
+      const seen = archive.documents.filter((one) => accessOf(one, reader, rights).view);
+      return json(wordsWith(seen, url.searchParams.get('term') ?? ''));
     }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {

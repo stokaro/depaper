@@ -119,7 +119,7 @@ async fn a_strange_language_does_no_harm() {
     let page = page.header("cookie", format!("django_language={markup}"));
     let page = page.send().await;
     assert!(is_in(&page, "en"));
-    assert!(!page.text.contains("<script"), "{}", page.content());
+    assert!(!page.text.contains("<script>"), "{}", page.content());
     let call = server.get(LOGIN).header("accept-language", b"\xff\xfe, de");
     assert_eq!(call.send().await.status, StatusCode::OK);
 }
@@ -202,8 +202,13 @@ async fn every_address_has_a_page_with_a_way_back() {
         }
         // The page works without a second request, apart from its pictures.
         let page = server.get(path).send().await;
-        assert!(!page.text.contains("<script"), "{path}");
+        assert!(!page.text.contains("<script src"), "{path}");
         assert!(!page.text.contains("rel=\"stylesheet\""), "{path}");
+        // Only a field for a password needs a script. No other page may run one.
+        let has_password = page.text.contains(r#"type="password""#);
+        assert_eq!(page.text.contains("<script nonce="), has_password, "{path}");
+        let policy = page.header("content-security-policy");
+        assert_eq!(policy.contains("script-src"), has_password, "{path}");
 
         let head = server.request("HEAD", path).send().await;
         assert_eq!((head.status, &*head.text), (page.status, ""), "{path}");
@@ -256,6 +261,42 @@ fn field<'a>(page: &'a Answer, name: &str) -> &'a str {
     let start = format!(r#"<input id="{name}""#);
     let (_, rest) = page.text.split_once(&start).unwrap();
     rest.split_once("/>").unwrap().0
+}
+
+/// Without a script, the button would do nothing. So only the script takes `hidden` away.
+#[tokio::test]
+async fn a_typed_password_has_a_button_that_waits_for_the_script() {
+    let server = server_with(&[("PAPERLESS_ACCOUNT_ALLOW_SIGNUPS", "true")]).await;
+    for (path, language, names) in [
+        (LOGIN, "en", &["Show the password"][..]),
+        (LOGIN, "de", &["Passwort zeigen"]),
+        (
+            SIGN_UP,
+            "en",
+            &["Show the password", "Show the repeated password"],
+        ),
+    ] {
+        let page = in_language(&server, path, language).await;
+        let buttons: Vec<_> = page.text.split(r#"<button class="show""#).skip(1).collect();
+        assert_eq!(buttons.len(), names.len(), "{path}: {}", page.content());
+        for (button, name) in buttons.iter().zip(names) {
+            let (button, _) = button.split_once('>').unwrap();
+            // It does not send the form.
+            assert!(button.contains(r#"type="button""#), "{button}");
+            assert!(button.contains(r#"aria-pressed="false""#), "{button}");
+            assert!(button.contains(&format!(r#"aria-label="{name}""#)));
+            assert!(button.ends_with(" hidden"), "{button}");
+        }
+        // Shown as a usual text, no browser may send it to a server for the spelling.
+        let fields = page.text.matches(r#"type="password""#).count();
+        assert_eq!(fields, names.len());
+        let name = if path == LOGIN {
+            "password"
+        } else {
+            "password1"
+        };
+        assert!(field(&page, name).contains(r#"spellcheck="false""#));
+    }
 }
 
 #[tokio::test]

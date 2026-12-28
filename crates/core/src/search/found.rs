@@ -22,6 +22,9 @@ use crate::{Action, Actor, Archive, Error, Found, Kind, Problems, Right};
 /// passage yet get an empty one.
 const LONGEST_WORK: Duration = Duration::from_secs(10);
 
+/// Time allowed for the index lookup after checking visibility.
+const LONGEST_COMPLETION: Duration = Duration::from_secs(3);
+
 /// How much of a text the passage for a document can come from, in characters.
 /// These are about 100 pages.
 const LONGEST_TEXT: u32 = 300_000;
@@ -172,6 +175,8 @@ impl Archive {
     }
 
     /// Completes a word in the current documents and the names of their visible labels.
+    /// There is no word if the term is not the beginning of a single one, and if they need
+    /// too long.
     pub async fn complete_words(
         &self,
         actor: &Actor,
@@ -179,6 +184,7 @@ impl Archive {
         limit: usize,
     ) -> Result<Vec<String>, Error> {
         actor.require(Right::To(Action::View, Kind::Document))?;
+        let term = term.trim();
         if term.is_empty() || term.chars().count() > LONGEST || term.contains([' ', '-']) {
             return Ok(Vec::new());
         }
@@ -204,14 +210,13 @@ impl Archive {
                 .into_iter()
                 .filter_map(|(id, stamp)| stamp.map(|stamp| (id, stamp)))
                 .collect();
-            index.complete(&term, &among, &names, limit, Instant::now() + LONGEST_WORK)
+            let until = Instant::now() + LONGEST_COMPLETION;
+            index.complete(&term, &among, &names, limit, until)
         })
         .await;
         match completed {
             Ok(words) => Ok(words),
-            Err(Error::SearchIndex(depaper_search::Error::TooExpensive)) => {
-                Err(Problems::one("term", Message::SearchTooSlow).into())
-            }
+            Err(Error::SearchIndex(depaper_search::Error::TooExpensive)) => Ok(Vec::new()),
             Err(error) => search.suspect(error).map(|_| Vec::new()),
         }
     }

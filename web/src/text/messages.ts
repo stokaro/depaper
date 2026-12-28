@@ -1499,6 +1499,8 @@ export interface Messages {
   'user-new-password': undefined;
   'user-new-password-hint': undefined;
   'password-rules': undefined;
+  'secret-show': undefined;
+  'secret-show-again': undefined;
   'password-hidden-text': undefined;
   'own-password-note': undefined;
   'user-first-name': undefined;
@@ -1568,8 +1570,6 @@ export interface Messages {
   'global-search-edit': { name: string | number };
   'global-search-download': { name: string | number };
   'global-search-rename': { group: string | number };
-  'search-completions': undefined;
-  'search-completion-count': { count: number };
   'mail-accounts': undefined;
   'new-mail-account': undefined;
   'edit-mail-account': undefined;

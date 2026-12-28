@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { FieldError, Input, Label, Text, TextArea, TextField } from 'react-aria-components';
 import styles from './fields.module.css';
 import { LabelText } from './label-text.tsx';
+import { SecretInput, type SecretOptions } from './secret-input.tsx';
 
 export interface FieldProps<Value> {
   label: string;
@@ -62,18 +63,20 @@ export function TextInputField({
 }
 
 /**
- * A new password. Nobody can read it here, and the browser does not put an old one into the field. With `isStored`,
- * the server has one already, and the empty field shows dots for it.
+ * A new password. The browser does not put an old one into the field, and a button shows what the user has typed.
+ * With `isStored`, the server has one already: the empty field shows dots for it, and nobody can read it.
  */
 export function SecretField({
   label,
+  showLabel,
+  hide,
   value,
   onChange,
   error,
   hint,
   isStored = false,
   isReadOnly = false,
-}: FieldProps<string> & { isStored?: boolean }) {
+}: FieldProps<string> & SecretOptions & { isStored?: boolean }) {
   return (
     <TextField
       className={styles.field}
@@ -86,10 +89,11 @@ export function SecretField({
       <Label className={styles.label}>
         <LabelText>{label}</LabelText>
       </Label>
-      <Input
-        className={`${styles.input} ${styles.secret}`}
+      <SecretInput
+        showLabel={showLabel}
+        hide={hide}
         autoComplete="new-password"
-        {...(isStored && { placeholder: '••••••••••' })}
+        {...(isStored && { placeholder: '••••••••••', hasNothingToShow: !value })}
       />
       <Notes hint={hint} error={error} />
     </TextField>

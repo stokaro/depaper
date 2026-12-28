@@ -98,6 +98,173 @@ test.describe('the filter by text', () => {
     await expect(page.locator('[data-document]').first()).toContainText('Piano tuning');
   });
 
+  test('offers whole words for the end of a query', async ({ page }) => {
+    await page.goto('documents');
+    await page.getByRole('button', { name: /^Search in:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Full text' }).click();
+    const field = page.getByRole('combobox', { name: 'Full text' });
+    const words = page.getByRole('option');
+    await field.pressSequentially('piano t');
+    await page.waitForTimeout(500);
+    await expect(words).toHaveCount(0);
+
+    await field.press('u');
+    await expect(words.filter({ hasText: /^tuning$/ })).toBeVisible();
+    // A screen reader hears how many there are.
+    await expect(page.locator('[data-live-announcer]')).toContainText(/\d+ options? available/);
+    await field.press('n');
+    await expect(words).toHaveText(['tuning']);
+    await field.press('ArrowDown');
+    await field.press('Enter');
+    await expect(field).toHaveValue('piano tuning');
+    await expect(words).toHaveCount(0);
+    await expect(page).toHaveURL(/\/documents$/);
+    await field.press('Enter');
+    await expect(page).toHaveURL(/\?query=piano(\+|%20)tuning$/);
+
+    // Escape closes the list first, and then it empties the field.
+    await field.press('End');
+    await field.pressSequentially(' pia');
+    await expect(words.filter({ hasText: /^piano$/ })).toBeVisible();
+    await field.press('Escape');
+    await expect(words).toHaveCount(0);
+    await expect(field).toHaveValue('piano tuning pia');
+    await field.press('Escape');
+    await expect(field).toHaveValue('');
+  });
+
+  test('searches with Enter, also while words are offered', async ({ page }) => {
+    await page.goto('documents?query=piano');
+    const field = page.getByRole('combobox', { name: 'Full text' });
+    await field.press('End');
+    await field.pressSequentially(' tun');
+    await expect(page.getByRole('option')).toHaveText(['tuning']);
+    await field.press('Enter');
+    await expect(page).toHaveURL(/\?query=piano(\+|%20)tun$/);
+    await expect(page.getByRole('option')).toHaveCount(0);
+
+    // With a finger or a mouse.
+    await field.press('End');
+    await field.press('i');
+    await page.getByRole('option', { name: 'tuning' }).click();
+    await expect(field).toHaveValue('piano tuning');
+    await expect(field).toBeFocused();
+  });
+
+  test('takes a query before the script for the words is there, and loses no letter', async ({ page }) => {
+    let send = () => {};
+    const isSent = new Promise<void>((done) => {
+      send = done;
+    });
+    await page.route('**/assets/query-field-*.js', async (route) => {
+      await isSent;
+      await route.continue();
+    });
+    await page.goto('documents');
+    await page.getByRole('button', { name: /^Search in:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Full text' }).click();
+    const plain = page.getByRole('searchbox', { name: 'Full text' });
+    await expect(plain).toBeFocused();
+    await plain.pressSequentially('piano');
+    const script = page.waitForResponse('**/assets/query-field-*.js');
+    send();
+    await (await script).finished();
+    await page.waitForTimeout(300);
+    // The other field does not come while somebody types.
+    await expect(plain).toBeFocused();
+    await plain.pressSequentially(' tun');
+    await plain.press('Enter');
+    await expect(page).toHaveURL(/\?query=piano(\+|%20)tun$/);
+    await plain.blur();
+    await expect(page.getByRole('combobox', { name: 'Full text' })).toHaveValue('piano tun');
+  });
+
+  test('keeps the focus when the field with the words comes', async ({ page }) => {
+    let send = () => {};
+    const isSent = new Promise<void>((done) => {
+      send = done;
+    });
+    await page.route('**/assets/query-field-*.js', async (route) => {
+      await isSent;
+      await route.continue();
+    });
+    await page.goto('documents');
+    await page.getByRole('button', { name: /^Search in:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Full text' }).click();
+    await expect(page.getByRole('searchbox', { name: 'Full text' })).toBeFocused();
+    send();
+    await expect(page.getByRole('combobox', { name: 'Full text' })).toBeFocused();
+  });
+
+  for (const action of ['selection', 'composition']) {
+    test(`keeps the ${action} in a query when the words arrive`, async ({ page }) => {
+      let send = () => {};
+      const isSent = new Promise<void>((done) => {
+        send = done;
+      });
+      await page.route('**/assets/query-field-*.js', async (route) => {
+        await isSent;
+        await route.continue();
+      });
+      await page.goto('documents?query=piano', { waitUntil: 'domcontentloaded' });
+      const plain = page.getByRole('searchbox', { name: 'Full text' });
+      const query = page.getByRole('combobox', { name: 'Full text' });
+      await plain.focus();
+      await plain.evaluate((input: HTMLInputElement) => input.setSelectionRange(1, 4, 'backward'));
+      if (action === 'composition') await plain.dispatchEvent('compositionstart');
+      const script = page.waitForResponse('**/assets/query-field-*.js');
+      send();
+      await (await script).finished();
+      if (action === 'composition') {
+        await page.waitForTimeout(300);
+        await expect(plain).toBeFocused();
+        await plain.dispatchEvent('compositionend');
+        await plain.blur();
+        await expect(query).toHaveValue('piano');
+      } else {
+        await expect(query).toBeFocused();
+        await expect(query).toHaveJSProperty('selectionDirection', 'backward');
+        await page.keyboard.insertText('X');
+        await expect(query).toHaveValue('pXo');
+      }
+    });
+  }
+
+  test('keeps the chosen word in sight, and the list open while somebody types on', async ({ page }) => {
+    const words = Array.from({ length: 10 }, (_, index) => `wonderful${index}`);
+    await page.route('**/api/search/autocomplete/**', (route) => route.fulfill({ json: words }));
+    await page.goto('documents?query=piano');
+    const field = page.getByRole('combobox', { name: 'Full text' });
+    const list = page.getByRole('listbox');
+    // Only somebody who types needs words.
+    await field.click();
+    await page.waitForTimeout(500);
+    await expect(list).toHaveCount(0);
+
+    await field.press('End');
+    await field.pressSequentially(' wo');
+    await expect(list).toBeVisible();
+    const hasClosed = await list.evaluateHandle((element) => {
+      const closed = { isTrue: false };
+      new MutationObserver(() => {
+        closed.isTrue ||= !element.isConnected;
+      }).observe(document.body, { childList: true, subtree: true });
+      return closed;
+    });
+    for (const letter of 'nderf') {
+      await field.press(letter);
+      await page.waitForTimeout(300);
+    }
+    expect(await hasClosed.evaluate(({ isTrue }) => isTrue)).toBe(false);
+
+    for (const word of words) {
+      await field.press('ArrowDown');
+      const chosen = page.getByRole('option', { name: word });
+      await expect(chosen).toHaveAttribute('data-focused', 'true');
+      await expect(chosen).toBeInViewport({ ratio: 1 });
+    }
+  });
+
   test('finds serial numbers', async ({ page, request }) => {
     const { ids } = await documentsOfServer(request, 'archive_serial_number__gt=10500');
     await page.goto('documents');

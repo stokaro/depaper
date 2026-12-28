@@ -89,6 +89,8 @@ texts! {
     "password-hint" => PasswordHint,
     "new-password-missing" => NewPasswordMissing,
     "repeat-password" => RepeatPassword,
+    "show-password" => ShowPassword,
+    "show-repeated-password" => ShowRepeatedPassword,
     "passwords-differ" => PasswordsDiffer,
     "too-many-forms" => TooManyForms { minutes: u64 },
     "confirm-address" => ConfirmAddress,

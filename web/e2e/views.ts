@@ -417,6 +417,20 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the words for the end of a query',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.goto('documents?query=piano');
+      await expect(page.locator('[data-document]').first()).toBeVisible();
+      const field = page.getByRole('combobox', { name: 'Full text' });
+      await field.press('End');
+      await field.pressSequentially(' tun');
+      await expect(page.getByRole('option', { name: 'tuning' })).toBeVisible();
+      // With a finger, React Aria shows the list a moment later, when the keyboard is on the screen.
+      await expect(page.getByRole('listbox').locator('..')).toHaveCSS('opacity', '1');
+    },
+  },
+  {
     name: 'the open filter by tags',
     accepted: behindOpenChoices,
     prepare: async (page) => {

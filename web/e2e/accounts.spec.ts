@@ -241,10 +241,38 @@ test.describe('a user', () => {
     expect((await user(page, office)).is_mfa_enabled).toBe(true);
   });
 
+  test('hides a shown password when it goes to the server', async ({ page }) => {
+    await edit(page, 'bert');
+    const password = dialog(page).getByLabel('New password');
+    await password.fill('********');
+    await page.keyboard.press('Tab');
+    const show = button(dialog(page), 'Show the password');
+    if (await show.evaluate((one) => one === document.activeElement)) await page.keyboard.press('Enter');
+    else await show.click();
+    await expect(password).toHaveAttribute('type', 'text');
+    // The dialog stays open, because these asterisks are no password.
+    await save(page);
+    await expect(dialog(page)).toContainText('something else than asterisks');
+    await expect(password).toHaveAttribute('type', 'password');
+    await expect(password).toHaveValue('********');
+  });
+
   test('leads to the sign-in after a change of the own password', async ({ page }) => {
     await page.route('**/accounts/login/**', (route) => route.fulfill({ body: 'Sign in' }));
     await edit(page, 'anna');
-    await dialog(page).getByLabel('New password').fill('a long new password');
+    const password = dialog(page).getByLabel('New password');
+    const show = button(dialog(page), 'Show the password');
+    await password.fill('a lomg new password');
+    // Nobody can see the mistake, until the text is shown. The cursor stays where it is.
+    await expect(password).toHaveAttribute('type', 'password');
+    await expect(show).toHaveAttribute('aria-pressed', 'false');
+    await password.evaluate((field: HTMLInputElement) => field.setSelectionRange(4, 5));
+    await show.click();
+    await expect(show).toHaveAttribute('aria-pressed', 'true');
+    await expect(password).toHaveAttribute('type', 'text');
+    await expect(password).toBeFocused();
+    await page.keyboard.type('n');
+    await expect(password).toHaveValue('a long new password');
     await expect(dialog(page)).toContainText('This is your own password');
     await save(page);
     await expect(page).toHaveURL(/\/accounts\/login\/\?next=%2F.*usersgroups$/);

@@ -189,7 +189,7 @@ We compared the answers for the queries in `comparison/data/corpus.yaml`, and fo
 | `税` | finds it only where it stands alone | also finds `所得税` |
 | `dj's*` | finds `dj` | needs a word with `s` too |
 
-`more_like_id` ([#208](https://github.com/stokaro/depaper/issues/208)) and the completion of words ([#137](https://github.com/stokaro/depaper/issues/137)) are planned.
+`more_like_id` ([#208](https://github.com/stokaro/depaper/issues/208)) is planned.
 
 ## Who sees what
 
@@ -287,13 +287,16 @@ search settings can limit document matches to titles and can choose the type
 of search used by the document list. A result can only be edited by a user
 with the right to make that change.
 
-In the document list, choose **Full text** and type the start of a word.
-Arrow Down and Enter pick a suggestion. The next Enter runs the updated
-query. Suggestions are ordered by the number of visible documents that
+In the document list, choose **Full text** and type the start of a word, at
+least two characters. Arrow Down and Enter pick a suggestion. The next Enter
+runs the updated query. Suggestions are ordered by the number of visible documents that
 contain the word. The title, content and visible tags, correspondents and
 document types can contribute a word.
 
 Clients can call `GET /api/search/?query=...` and add `db_only=true` to search
 only titles for document results. `GET /api/search/autocomplete/?term=...`
 requires permission to view documents. Its optional `limit` defaults to 10
-and is capped at 1,000.
+and is capped at 1,000. The term is the start of one word: with a space or a
+sign inside, the answer has no words. The index checks a three-second time
+limit and returns no suggestions if it reaches that limit. Waiting for a
+turn and looking up visible documents happen before the timer starts.

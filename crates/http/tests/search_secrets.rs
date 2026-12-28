@@ -142,6 +142,66 @@ async fn answer(user: &User<'_>, query: &str) -> Value {
     ])
 }
 
+/// The words that the server offers, and the objects that it finds everywhere.
+async fn offers(user: &User<'_>, text: &str) -> [Value; 3] {
+    let words = format!("/api/search/autocomplete/?limit=1000&term={text}");
+    let objects = format!("/api/search/?query={text}");
+    let titles = format!("{objects}&db_only=true");
+    let answer = async |path: &str| {
+        let answer = user.get(path).await;
+        json!([answer.status.as_u16(), answer.json])
+    };
+    [
+        answer(&words).await,
+        answer(&objects).await,
+        answer(&titles).await,
+    ]
+}
+
+#[tokio::test]
+async fn words_and_objects_for_a_beginning_tell_nothing_about_hidden_ones() {
+    let archives = [archive(&SECRETS[0]).await, archive(&SECRETS[1]).await];
+    let [one, other] = &archives;
+    let rights = ["view_document"];
+    let reader = [
+        one.user("reader", &rights).await,
+        other.user("reader", &rights).await,
+    ];
+    let hidden = SECRETS.iter().flat_map(|secrets| {
+        let all = [
+            secrets.label,
+            secrets.field,
+            secrets.note,
+            secrets.writer,
+            secrets.name,
+        ];
+        all.map(|text| text.rsplit(' ').next().unwrap().to_lowercase())
+    });
+    let words = hidden.chain(["policy", "another", "two", "1312"].map(String::from));
+    // Each word, and each beginning of it.
+    let beginnings = words.flat_map(|word| (1..=word.len()).map(move |end| word[..end].to_owned()));
+    for beginning in beginnings {
+        let answers = [
+            offers(&reader[0], &beginning).await,
+            offers(&reader[1], &beginning).await,
+        ];
+        assert_eq!(answers[0], answers[1], "{beginning}");
+    }
+    // The questions hit the right places: the reader gets the words of the visible titles, and
+    // who may see everything also gets the hidden ones.
+    let visible = offers(&reader[0], "pol").await;
+    assert_eq!(visible[0], json!([200, ["policy"]]));
+    assert_eq!(visible[1][1]["total"], 2);
+    let boss = [one.superuser("boss").await, other.superuser("boss").await];
+    let words = [
+        offers(&boss[0], "harb").await,
+        offers(&boss[1], "harb").await,
+    ];
+    assert_eq!(words[0][0], json!([200, ["harbor"]]));
+    assert_eq!(words[0][1][1]["total"], 3);
+    assert_eq!(words[1][0], json!([200, []]));
+}
+
 #[tokio::test]
 async fn a_search_tells_nothing_about_hidden_words() {
     let archives = [archive(&SECRETS[0]).await, archive(&SECRETS[1]).await];
