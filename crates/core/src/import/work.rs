@@ -2350,7 +2350,7 @@ fn edited_version_changed(name: &str) -> End {
 /// can see that document, so the words must not repeat it.
 fn refused(name: &str, file: &Opened, found: &Match, step: ImportStep) -> End {
     let failure = failure("ConsumerError", name, "The archive has this file already.")
-        .with("duplicate_of", found.id)
+        .with_duplicate(found.id, found.file_id)
         .with("duplicate_in_trash", found.is_in_trash);
     let found = Box::new(found.clone());
     let fate = Fate::Goes(file.identity.clone(), file.checksum.clone(), found);

@@ -67,6 +67,7 @@ pub struct TaskRecord {
     result_text: Option<String>,
     shows_document: bool,
     shows_duplicate: bool,
+    duplicate_is_active: bool,
 }
 
 /// The document that was there before the file of a task.
@@ -270,6 +271,11 @@ impl TaskRecord {
         if result.get("duplicate_in_trash") != Some(&Value::Bool(true)) {
             return;
         }
+        if self.duplicate_is_active {
+            // A restored document or version opens from the document list again.
+            result.insert("duplicate_in_trash".into(), false.into());
+            return;
+        }
         if let Some(Value::String(message)) = result.get_mut("error_message") {
             message.push_str(IN_TRASH);
         }
@@ -325,6 +331,40 @@ fn is_own(reader: &Actor) -> Expr {
     TaskRecord::KIND.column("owner_id").eq(reader.user_id())
 }
 
+/// A refused import can match a deleted version of an active document. The
+/// task records both numbers because a later merge can move the file.
+fn matching_duplicate(reader: &Actor, with_trash: bool) -> Condition {
+    let document = || TaskRecord::KIND.column(DUPLICATE_OF);
+    let file = || TaskRecord::KIND.column("duplicate_file_id");
+    let documents = |access| {
+        Query::select()
+            .expr(Kind::Document.column("id"))
+            .from(Alias::new(Kind::Document.place().table))
+            .cond_where(access)
+            .take()
+    };
+    let mut files = Query::select()
+        .expr(column(FILES, "id"))
+        .from(Alias::new(FILES))
+        .and_where(column(FILES, "document_id").eq(document()))
+        .take();
+    // Older records lack the file number. Only someone who can see the
+    // document even in the trash may see those results.
+    if with_trash {
+        let own = documents(reader.condition(Access::Share, Kind::Document));
+        return Condition::all()
+            .add(document().in_subquery(own))
+            .add(file().is_null().or(file().in_subquery(files)));
+    }
+    let active = Condition::all()
+        .add(Kind::Document.column("deleted_at").is_null())
+        .add(reader.condition(Access::See, Kind::Document));
+    files.and_where(column(FILES, "deleted_at").is_null());
+    Condition::all()
+        .add(document().in_subquery(documents(active)))
+        .add(file().in_subquery(files))
+}
+
 /// Whether the reader may know the document in this column. Only the owner of
 /// the task still sees the number of one that is gone, because nobody knows who
 /// could see it.
@@ -347,16 +387,15 @@ fn shows(reader: &Actor, name: &'static str) -> Condition {
         shown = shown.add(is_own(reader).and(id().not_in_subquery(files())));
     }
     if reader.may(Right::To(Action::View, Kind::Document)) {
-        // A previous grant does not let the reader see a deleted duplicate.
-        let access = if name == DUPLICATE_OF {
-            crate::document::parts::can_be_found(reader)
-        } else {
-            reader.condition(Access::See, Kind::Document)
-        };
+        if name == DUPLICATE_OF {
+            return shown
+                .add(matching_duplicate(reader, true))
+                .add(matching_duplicate(reader, false));
+        }
         let documents = Query::select()
             .expr(Kind::Document.column("id"))
             .from(Alias::new(Kind::Document.place().table))
-            .cond_where(access)
+            .cond_where(reader.condition(Access::See, Kind::Document))
             .take();
         let mut visible = files();
         visible.and_where(column(FILES, "document_id").in_subquery(documents));
@@ -405,6 +444,8 @@ impl Object for TaskRecord {
             let shown = Expr::case(shows(reader, stored), true).finally(false);
             columns.push(Column::computed(name, shown.into()));
         }
+        let active = Expr::case(matching_duplicate(reader, false), true).finally(false);
+        columns.push(Column::computed("duplicate_is_active", active.into()));
         columns
     }
 
