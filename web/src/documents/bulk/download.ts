@@ -66,12 +66,15 @@ export function saveFiles(
   // An attachment has no load event. Clearing the marker works even if the
   // browser suspends the tab while the server is packing a large selection.
   markDownload(id, true);
+  const interval = 500;
   const watch = window.setInterval(() => {
     if (!readCookie(`depaper_download_${id}`)) {
       window.clearInterval(watch);
-      frame.remove();
+      // The response can start just before this check. Give the browser
+      // a full interval to take the attachment out of the frame.
+      window.setTimeout(() => frame.remove(), interval);
     }
-  }, 500);
+  }, interval);
   frame.addEventListener('load', () => {
     // A new frame begins with an empty page.
     if (frame.contentDocument?.URL === 'about:blank') return;

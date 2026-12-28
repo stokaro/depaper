@@ -160,6 +160,9 @@ export function DocumentPage() {
   // Somebody who comes back with the browser stays here. Another step would make this a trap.
   const isOnTheWay = useNavigationType() !== 'POP' && step !== undefined;
   const target = step === 'previous' ? previous : next;
+  // Navigate starts over if its state changes while the next document loads.
+  const targetList = target?.list;
+  const onward = useMemo<Way>(() => ({ list: targetList, step, before: id }), [targetList, step, id]);
   // The user reads now that nothing comes next. A new document in the list must not take the page away.
   const [end, setEnd] = useState<number>();
   if (isGone && isOnTheWay && !isLoading && !target && end !== id) setEnd(id);
@@ -234,7 +237,7 @@ export function DocumentPage() {
   const missing = () => {
     if (isOnTheWay && end === id && step === 'save') return <Navigate to={listAddress} replace />;
     if (!isOnTheWay || end === id) return <Missing list={listAddress} />;
-    return target ? <Navigate to={addressOf(target)} state={wayTo(target, step)} replace /> : <Loading />;
+    return target ? <Navigate to={addressOf(target)} state={onward} replace /> : <Loading />;
   };
   return (
     <div className={styles.page}>

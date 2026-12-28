@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page, Request } from '@playwright/test';
 import { serverSettings } from '../dev/trash.ts';
-import { asUser, documentCount, expect, test } from './test.ts';
+import { asUser, documentCount, expect, messages, test, withoutLiveConnection } from './test.ts';
 
 /** The files of many documents as one ZIP file (#500). */
 
@@ -50,6 +50,38 @@ test('the browser saves the files as one ZIP file, and the page stays', async ({
   expect((await page.context().cookies()).filter(({ name }) => name.includes('depaper_download_'))).toEqual(
     [],
   );
+});
+
+test('the frame stays while the browser takes over the attachment', async ({ page }) => {
+  await page.clock.install();
+  await openDialog(page, [101]);
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route('**/api/documents/bulk_download/**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const sent = page.waitForRequest(isDownload);
+  const saving = page.waitForEvent('download');
+  await dialog(page).getByRole('button', { name: 'Download' }).click();
+  const id = new URL((await sent).url()).searchParams.get('download_id');
+  const frame = page.locator('iframe');
+  await page.clock.pauseAt(Date.now() + 1000);
+  try {
+    // The marker can disappear just before a cleanup check, while the
+    // attachment still belongs to the frame.
+    const name = `depaper_download_${id}`;
+    expect((await page.context().cookies()).some((cookie) => cookie.name === name)).toBe(true);
+    await page.context().clearCookies({ name });
+    await page.clock.runFor(500);
+  } finally {
+    release();
+    await page.clock.resume();
+  }
+  expect((await saving).suggestedFilename()).toBe('documents.zip');
+  await expect(frame).toHaveCount(0);
 });
 
 test('the choices stay as confirmed while the browser checks the session', async ({ page }) => {
@@ -153,7 +185,31 @@ test.describe('without success', () => {
   });
 });
 
+test('download waits for a check of the selection after a live change', async ({ page }) => {
+  const say = await messages(page);
+  await openDialog(page, [101, 102]);
+  const send = dialog(page).getByRole('button', { name: 'Download' });
+  await expect(send).toBeEnabled();
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(/\/api\/documents\/\?.*\bfields=id$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    say({ type: 'document_updated', data: { document_id: 101, modified: '2026-03-01T10:00:00Z' } });
+    await expect(send).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(send).toBeEnabled();
+});
+
 test('a user who may only read can download, and nothing else', async ({ page }) => {
+  // A live update can disable the button between the permission check and the click.
+  await withoutLiveConnection(page);
   await asUser(page, {
     permissions: ['view_document', 'view_tag', 'view_uisettings'],
     ofServer: { ...serverSettings, email_enabled: false },
