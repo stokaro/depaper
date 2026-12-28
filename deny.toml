@@ -40,6 +40,8 @@ unknown-git = "deny"
 # The four of ArtCraft read office files and draw their pages, see
 # docs/decisions/office-files.md. That record also says why pdf-writer is here.
 allow-git = [
+    # #856. The 4.1.0 release still depends on rsa 0.9.
+    "https://github.com/ramosbugs/openidconnect-rs",
     "https://github.com/stokaro/arcforge",
     "https://github.com/stokaro/rars",
     "https://github.com/stokaro/uturis",
