@@ -2825,3 +2825,411 @@
   depaper: bare-metal
   issue: 81
   reason: The suite runs the reference in a container and Depaper without one. Both say how they were installed.
+
+# Document clients (#5). Keep the request and both values exact. In a
+# selection, the comparison sorts the (count, field ID) pairs. One
+# additional link can therefore change the positions of several IDs.
+- case: 'bulk/documents that are refused: POST /api/documents/bulk_edit/ {"documents":["{document.contract}"],"method":"add_tag","parameters":{"tag":"{tag.paid}"}} as viewer'
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'bulk/documents that are refused: POST /api/documents/bulk_edit/ {"documents":["{document.contract}"],"method":"add_tag","parameters":{"tag":"{tag.paid}"}} as viewer'
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'bulk/documents that are refused: POST /api/documents/delete/ {"documents":["{document.contract}"]} as viewer'
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'bulk/documents that are refused: POST /api/documents/delete/ {"documents":["{document.contract}"]} as viewer'
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'bulk/documents that are refused: POST /api/documents/reprocess/ {"documents":["{document.contract}"]} as viewer'
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'bulk/documents that are refused: POST /api/documents/reprocess/ {"documents":["{document.contract}"]} as viewer'
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'bulk/download: POST /api/documents/bulk_download/ {"documents":["{document.payslip}"]} as viewer'
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'bulk/download: POST /api/documents/bulk_download/ {"documents":["{document.payslip}"]} as viewer'
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: A refused bulk operation returns a JSON error, as other API requests do.
+- case: 'document-files/suggestions: GET /api/documents/{document.payslip}/suggestions/'
+  field: status
+  reference: 403
+  depaper: 404
+  issue: 25
+  reason: A hidden document gets the same answer as a missing one, including for suggestions.
+- case: documents-change/positions of incomplete custom fields
+  field: 'body.custom_fields[0]'
+  reference: {"field": "{custom_field.pages}", "value": 3}
+  issue: 814
+  reason: If a field is incomplete, the entire edit fails. The reference keeps the other two values after the error.
+- case: documents-change/positions of incomplete custom fields
+  field: 'body.custom_fields[1]'
+  reference: {"field": "{custom_field.website}", "value": "https://example.org/contract"}
+  issue: 814
+  reason: If a field is incomplete, the entire edit fails. The reference keeps the other two values after the error.
+- case: 'documents/filter by custom fields: GET /api/documents/?custom_field_query=["Related documents","contains",[{document.contract}]]'
+  field: body.count
+  reference: 0
+  depaper: 1
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'documents/filter by custom fields: GET /api/documents/?custom_field_query=["Related documents","contains",[{document.contract}]]'
+  field: 'body["results[].title"][0]'
+  depaper: "Annual report 2017"
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'documents/filter by custom fields: GET /api/documents/?has_custom_fields=false'
+  field: body.count
+  reference: 5
+  depaper: 4
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'documents/filter by custom fields: GET /api/documents/?has_custom_fields=false'
+  field: 'body["results[].title"][3]'
+  reference: "washing machine"
+  depaper: "Apple cake"
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'documents/filter by custom fields: GET /api/documents/?has_custom_fields=false'
+  field: 'body["results[].title"][4]'
+  reference: "Apple cake"
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'documents/filter by custom fields: GET /api/documents/?has_custom_fields=true'
+  field: body.count
+  reference: 6
+  depaper: 7
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'documents/filter by custom fields: GET /api/documents/?has_custom_fields=true'
+  field: 'body["results[].title"][6]'
+  depaper: "washing machine"
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[2].id'
+  reference: "{custom_field.related}"
+  depaper: "{custom_field.remark}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[3].id'
+  reference: "{custom_field.remark}"
+  depaper: "{custom_field.state}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[4].id'
+  reference: "{custom_field.state}"
+  depaper: "{custom_field.website}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[5].document_count'
+  reference: 0
+  depaper: 1
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[5].id'
+  reference: "{custom_field.website}"
+  depaper: "{custom_field.amount}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[6].id'
+  reference: "{custom_field.amount}"
+  depaper: "{custom_field.checked}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[7].id'
+  reference: "{custom_field.checked}"
+  depaper: "{custom_field.due}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[8].id'
+  reference: "{custom_field.due}"
+  depaper: "{custom_field.reference}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data by request: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[9].id'
+  reference: "{custom_field.reference}"
+  depaper: "{custom_field.related}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[3].id'
+  reference: "{custom_field.related}"
+  depaper: "{custom_field.remark}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[4].id'
+  reference: "{custom_field.remark}"
+  depaper: "{custom_field.website}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[5].document_count'
+  reference: 1
+  depaper: 2
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[5].id'
+  reference: "{custom_field.website}"
+  depaper: "{custom_field.checked}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[6].id'
+  reference: "{custom_field.checked}"
+  depaper: "{custom_field.state}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[7].document_count'
+  reference: 2
+  depaper: 3
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[7].id'
+  reference: "{custom_field.state}"
+  depaper: "{custom_field.amount}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[8].id'
+  reference: "{custom_field.amount}"
+  depaper: "{custom_field.reference}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection data: GET /api/documents/?include_selection_data=true&page_size=1'
+  field: 'body.selection_data.selected_custom_fields[9].id'
+  reference: "{custom_field.reference}"
+  depaper: "{custom_field.related}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[2].id'
+  reference: "{custom_field.related}"
+  depaper: "{custom_field.remark}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[3].id'
+  reference: "{custom_field.remark}"
+  depaper: "{custom_field.state}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[4].id'
+  reference: "{custom_field.state}"
+  depaper: "{custom_field.website}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[5].document_count'
+  reference: 0
+  depaper: 1
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[5].id'
+  reference: "{custom_field.website}"
+  depaper: "{custom_field.amount}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[6].id'
+  reference: "{custom_field.amount}"
+  depaper: "{custom_field.checked}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[7].id'
+  reference: "{custom_field.checked}"
+  depaper: "{custom_field.due}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[8].id'
+  reference: "{custom_field.due}"
+  depaper: "{custom_field.reference}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: 'documents/selection of a user who does not see all labels: POST /api/documents/selection_data/ {"documents":["{document.invoice-march}","{document.manual}"]}'
+  field: 'body.selected_custom_fields[9].id'
+  reference: "{custom_field.reference}"
+  depaper: "{custom_field.related}"
+  issue: 100
+  reason: The reverse link exists on upload. Its count changes its position in the comparison, which sorts the pairs by count and ID.
+- case: live/a new version of a file
+  field: 'body[3].data.current_progress'
+  reference: 90
+  depaper: 95
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[3].data.message'
+  reference: "parse_date"
+  depaper: "save_document"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.current_progress'
+  reference: 95
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.document_id'
+  reference: null
+  depaper: "{document.live}"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.filename'
+  reference: "contract-signed.pdf"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.max_progress'
+  reference: 100
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.message'
+  reference: "save_document"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.owner_id'
+  reference: "{user.admin}"
+  depaper: "{user.editor}"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.status'
+  reference: "WORKING"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.task_id'
+  reference: "<uuid>"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].data.modified'
+  depaper: "<local time of this case>"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[4].type'
+  reference: "status_update"
+  depaper: "document_updated"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.document_id'
+  reference: "{document.live}"
+  depaper: "{document.version}"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.modified'
+  reference: "<local time of this case>"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.owner_id'
+  reference: "{user.editor}"
+  depaper: "{user.admin}"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.current_progress'
+  depaper: 100
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.filename'
+  depaper: "contract-signed.pdf"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.max_progress'
+  depaper: 100
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.message'
+  depaper: "finished"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.status'
+  depaper: "SUCCESS"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].data.task_id'
+  depaper: "<uuid>"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[5].type'
+  reference: "document_updated"
+  depaper: "status_update"
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: live/a new version of a file
+  field: 'body[6]'
+  reference: {"data": {"current_progress": 100, "document_id": "{document.version}", "filename": "contract-signed.pdf", "groups_can_view": [], "max_progress": 100, "message": "finished", "owner_id": "{user.admin}", "status": "SUCCESS", "task_id": "<uuid>", "users_can_view": []}, "type": "status_update"}
+  issue: 113
+  reason: A new version keeps the document date. Skipping the date step moves the later events one place earlier.
+- case: 'search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.name:"related documents"'
+  field: body.count
+  reference: 1
+  depaper: 3
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.name:"related documents"'
+  field: 'body["results[].title"][1]'
+  depaper: "Rental contract"
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
+- case: 'search/notes and custom fields: GET /api/documents/?ordering=title&query=custom_fields.name:"related documents"'
+  field: 'body["results[].title"][2]'
+  depaper: "washing machine"
+  issue: 100
+  reason: A link gives both documents the field on upload. Filters and search see it on both documents.
