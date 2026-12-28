@@ -277,6 +277,11 @@ test.describe('the reason of the server', () => {
       await button(page, 'Choose a logo').click();
       await (await chooser).setFiles({ name: 'new.png', mimeType: 'image/png', buffer: Buffer.from('x') });
       await expect.poll(async () => (await stored(page)).app_logo).not.toBeNull();
+      await tab(page, 'Text recognition').click();
+      await tab(page, 'General').click();
+      await expect(page.getByRole('region', { name: 'Logo' }).getByRole('button').first()).toBeDisabled({
+        timeout: 2000,
+      });
       await button(page, 'Save').click();
       await expect(saved(page)).toBeVisible();
     } finally {

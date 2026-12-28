@@ -26,7 +26,7 @@ import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { isMask, problemOf } from './checks.ts';
-import { configurationQuery, readConfiguration, saveConfiguration } from './requests.ts';
+import { configurationQuery, readConfiguration, saveConfiguration, saveLogo } from './requests.ts';
 import { type Configuration, type Fields, fieldsOf, isSetting, type Setting, settings } from './table.ts';
 
 /** The address of the page. All its parts are below it. */
@@ -54,6 +54,14 @@ export function useConfigurationForm() {
   const myself = useMyself();
   const [stored, setStored] = useState<Configuration>();
   const [logo, setLogo] = useState<Configuration>();
+  // The logo section can close and open again before the server replies.
+  const logoChange = useMutation({
+    mutationFn: saveLogo,
+    onSuccess: (answer: Configuration) => {
+      setLogo(answer);
+      void queries.invalidateQueries({ queryKey: myselfQuery.queryKey });
+    },
+  });
   const [draft, setDraft] = useState<Draft<Fields>>();
   const [sent, setSent] = useState<Partial<Fields>>({});
   const first = useQuery({ ...configurationQuery, enabled: !draft });
@@ -149,10 +157,7 @@ export function useConfigurationForm() {
             settings_in_use: { ...stored.settings_in_use, app_logo: logo.settings_in_use.app_logo! },
           }
         : stored,
-    takeLogo: (answer: Configuration) => {
-      setLogo(answer);
-      void queries.invalidateQueries({ queryKey: myselfQuery.queryKey });
-    },
+    logoChange,
     /** The entry of the user, or what is saved. */
     value: (name: Setting): unknown => values?.[name] ?? null,
     change: (name: Setting, value: unknown) => {

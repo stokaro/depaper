@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { FileTrigger } from 'react-aria-components';
 import { configurationHelp } from '../address.ts';
@@ -9,7 +8,6 @@ import { Group } from '../settings/fields.tsx';
 import { useAppearance } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './configuration.module.css';
-import { saveLogo } from './requests.ts';
 import { stateOf } from './state.ts';
 import { useForm } from './use-configuration-form.ts';
 
@@ -22,9 +20,8 @@ const types = ['image/jpeg', 'image/png', 'image/gif', 'image/svg+xml'];
  */
 export function Logo() {
   const { text } = useLanguage();
-  const { stored, takeLogo, isReadOnly } = useForm();
+  const { stored, logoChange: save, isReadOnly } = useForm();
   const { logo } = useAppearance();
-  const save = useMutation({ mutationFn: saveLogo, onSuccess: takeLogo });
   const place = useRef<HTMLDivElement>(null);
   if (!stored) return null;
   const { variable, from, isSetOutside, isWrongOutside } = stateOf(stored, 'app_logo');
