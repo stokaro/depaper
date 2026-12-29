@@ -783,14 +783,15 @@ on_every_system! {
         let id = away.result["document_id"].as_i64().unwrap();
         assert_eq!(in_trash(test).await, [(id, "Thrown away".to_owned())]);
         assert_eq!(runs(test).await.len(), 1);
-        // Depaper cannot send the mail yet. Without it, the document would only be gone.
+        // No mail server is configured. Without the message the document would only be gone.
         for _ in 0..2 {
             let name = format!("sent {}.txt", runs(test).await.len());
             let sent = import(&importer, &working, &name, ImportValues::default()).await;
             assert_eq!(sent.title, "Sent");
         }
         import(&importer, &working, "early.txt", ImportValues::default()).await;
-        assert_eq!(log.lines("Depaper cannot do this yet").len(), 2, "{:?}", log.lines(""));
+        assert_eq!(log.lines("Depaper cannot do this yet").len(), 1, "{:?}", log.lines(""));
+        assert_eq!(log.lines("configure PAPERLESS_EMAIL_HOST").len(), 1);
         assert_eq!(log.lines("should send a mail").len(), 1);
         assert_eq!(log.lines("should throw the file away").len(), 1);
         working.stop().await;

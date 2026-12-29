@@ -58,7 +58,7 @@ pub(crate) struct Outcome {
     pub messages: Vec<super::delivery::Request>,
     /// Whether the document goes to the trash after everything else.
     pub goes_to_trash: bool,
-    /// The actions that Depaper cannot do yet.
+    /// The actions that Depaper could not run.
     pub left_out: Vec<LeftOut>,
     /// How many workflows did not run although they can be for the document, because the rule
     /// for the text has no answer.
@@ -91,13 +91,15 @@ impl Fitting {
     }
 }
 
-/// An action that Depaper cannot do yet, for the log.
+/// A skipped action, for the log.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct LeftOut {
     pub workflow: i64,
     pub name: String,
     /// What it would do, in words.
     pub action: &'static str,
+    /// What an administrator can do to enable it, when supported.
+    pub remedy: Option<&'static str>,
     /// Whether the document stays out of the trash because of it.
     pub keeps_document: bool,
 }
@@ -342,7 +344,7 @@ impl Workflows {
 
     fn act(&self, workflow: &Workflow, subject: &mut Subject, outcome: &mut Outcome) {
         outcome.ran.push((workflow.id, workflow.name.clone()));
-        let mut missing: Vec<&'static str> = Vec::new();
+        let mut missing = Vec::new();
         let mut goes_to_trash = false;
         for action in &workflow.actions {
             match action.work() {
@@ -366,21 +368,22 @@ impl Workflows {
                             subject: subject.clone(),
                         });
                     } else {
-                        missing.push("send a mail");
-                        tracing::error!(
-                            workflow = workflow.id,
-                            "a workflow mail needs PAPERLESS_EMAIL_HOST and an action saved by a local administrator"
-                        );
+                        let remedy = if !self.mail_configured {
+                            "An administrator must configure PAPERLESS_EMAIL_HOST"
+                        } else {
+                            "A local administrator must review and save the mail action"
+                        };
+                        missing.push(("send a mail", Some(remedy)));
                     }
                 }
                 Work::Trash => goes_to_trash = true,
-                Work::Missing(action) => missing.push(action),
+                Work::Missing(action) => missing.push((action, None)),
             }
         }
         // The file of an import would be gone for good, so nobody has decided yet whether
         // Depaper does this (#207).
         if goes_to_trash && self.event == Event::ConsumptionStarted {
-            missing.push("throw the file away before its import");
+            missing.push(("throw the file away before its import", None));
         }
         // Somebody sends a document away and then throws it away. Without the first step, it
         // would only be gone. The trash is always the last step, wherever it is in the list.
@@ -388,10 +391,11 @@ impl Workflows {
         outcome.goes_to_trash |= goes_to_trash && !stays;
         outcome
             .left_out
-            .extend(missing.into_iter().map(|action| LeftOut {
+            .extend(missing.into_iter().map(|(action, remedy)| LeftOut {
                 workflow: workflow.id,
                 name: workflow.name.clone(),
                 action,
+                remedy,
                 keeps_document: stays,
             }));
     }
