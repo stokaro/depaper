@@ -51,6 +51,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/{id}/` | PATCH | Yes | 200 |
 | `/api/documents/{id}/` | PUT | Yes | 200 |
 | `/api/documents/{id}/download/` | GET | Yes | 200, 206, 304 |
+| `/api/documents/{id}/edit_pdf/` | POST | Yes | 200 |
 | `/api/documents/{id}/email/` | POST | Yes | 200 |
 | `/api/documents/{id}/history/` | GET | Yes | 200 |
 | `/api/documents/{id}/metadata/` | GET | Yes | 200, 304 |
@@ -58,6 +59,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/{id}/notes/` | GET | Yes | 200 |
 | `/api/documents/{id}/notes/` | POST | Yes | 200 |
 | `/api/documents/{id}/preview/` | GET | Yes | 200, 206, 304 |
+| `/api/documents/{id}/remove_password/` | POST | Yes | 200 |
 | `/api/documents/{id}/root/` | GET | Yes | 200 |
 | `/api/documents/{id}/run-zone-ocr/` | POST | Yes | 200 |
 | `/api/documents/{id}/share_links/` | GET | Yes | 200 |

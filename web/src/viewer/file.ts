@@ -16,6 +16,8 @@ export interface StoredFile {
    * the interface that asks more than once names it.
    */
   version?: number | undefined;
+  /** Page numbers for qpdf belong to the original, even when OCR made an archive copy. */
+  original?: boolean;
   /** The bytes that the viewer actually received, before any subsequent refresh. */
   onMark?: (mark: string) => void;
 }
@@ -109,12 +111,15 @@ export async function previewMark({ id, version }: StoredFile, signal: AbortSign
 
 /** Asks for the file with the methods of the API, so that the frame hears of an ended session. */
 export async function fetchFile(
-  { id, version }: StoredFile,
+  { id, version, original }: StoredFile,
   signal?: AbortSignal,
   range?: string,
 ): Promise<Response> {
-  const answer = await api.GET('/api/documents/{id}/preview/', {
-    params: { path: { id }, ...(version !== undefined && { query: { version } }) },
+  const answer = await api.GET(original ? '/api/documents/{id}/download/' : '/api/documents/{id}/preview/', {
+    params: {
+      path: { id },
+      query: { ...(version !== undefined && { version }), ...(original && { original }) },
+    },
     parseAs: 'stream',
     ...(signal && { signal }),
     ...(range && { headers: { Range: range } }),

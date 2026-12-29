@@ -136,6 +136,25 @@ export function createBulkChanges(
   };
 
   return {
+    pdf(
+      operation: string,
+      document: number,
+      body: Schemas['DocumentEditPdfRequest'] | Schemas['DocumentRemovePdfPasswordRequest'],
+      reader: Reader,
+    ): Response {
+      const record = archive.documents.find((one) => one.id === document);
+      if (
+        !record ||
+        record.versions[0]?.id !== body.current_version_id ||
+        !record.versions.some((file) => file.id === body.documents[0])
+      )
+        return refused('The document has changed.', 404);
+      const access = accessOf(record, reader.id, reader.rights);
+      if (!access.share || (body.delete_original && !access.delete)) return forbidden();
+      // Only a real archive runs qpdf. The test server reports the handoff to the import queue.
+      return run(operation, 1, reader, () => ({ result: { left_out: [] } }));
+    },
+
     rotate(body: Schemas['RotateDocumentsRequest'], reader: Reader): Response {
       const found = chosen(body as Selection, reader);
       if (found instanceof Response) return found;

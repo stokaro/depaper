@@ -451,7 +451,9 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 A file is hostile until the opposite is shown. Never put its content into the page as HTML, never open it in a frame except a PDF, and never give PDF.js a scripting manager or form fields. `dev/files.ts` has a document for each kind of file, also with scripts, damaged, slow and with a connection that breaks. They are not in the list: open `/documents/900001` and the numbers after it, or the list of files at `/parts`.
 
-The password of a protected file stays in `passwords.ts`, in the memory of the page. It is gone when the last of the parts above has left the page of the document. Do not put it into a query, an address or a message.
+Viewing and printing a protected file keep the password in `passwords.ts`, in the memory of the page. It is gone when the last part using the file leaves the page. Only confirming password removal sends it to Depaper, in the body of the POST. Keep it out of query and mutation caches, addresses, notices and task records.
+
+The page editor loads the selected original through the same range reader as the viewer. It draws only visible pages. The plan stays in memory until the user confirms. The server runs qpdf and hands the results to the import queue. See [PDF operations](../docs/documents.md#changes-of-the-pages).
 
 [The decision record](../docs/decisions/web-stack.md#the-preview-of-a-file) has the reasons for printing, TIFF and loading in parts.
 

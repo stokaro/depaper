@@ -1606,8 +1606,57 @@ async function fileMenu(page: Page) {
   return page.getByRole('button', { name: /^File versions/ });
 }
 
+const editPdf = async (page: Page) => {
+  await ownArchive(page);
+  const body = Buffer.from(createPdf('The receipt', 'Depaper', 3));
+  await page.route('**/download/*', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
+  await page.goto('documents/101/details');
+  return page.getByRole('button', { name: 'Edit PDF pages', exact: true });
+};
+
+const openEditor = async (page: Page, opener: Locator) => {
+  await press(page, opener);
+  await expect(page.getByRole('img', { name: /^Page \W*1\W*$/ })).toBeVisible();
+};
+
 /** Each dialog of the interface, under the name of its title in the catalog. */
 export const dialogs: Record<string, DialogView> = {
+  'pdf-edit': { opener: editPdf, open: openEditor },
+  'pdf-review': {
+    opener: editPdf,
+    open: async (page, opener) => {
+      await openEditor(page, opener);
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Next', exact: true }).press('Enter');
+      await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeVisible();
+    },
+  },
+  'pdf-discard': {
+    opener: async (page) => {
+      await openEditor(page, await editPdf(page));
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: /^Turn page \W*1\W* left/ }).press('Enter');
+      return dialog.getByRole('button', { name: 'Cancel' });
+    },
+    open: async (page, opener) => {
+      await press(page, opener);
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+    },
+  },
+  'pdf-unlock': {
+    opener: async (page) => {
+      await ownArchive(page);
+      const phrase = randomBytes(8).toString('hex');
+      const body = Buffer.from(createPdf('The receipt', 'Depaper', 2, { phrase }));
+      await page.route('**/preview/*', (route) => route.fulfill({ body, contentType: 'application/pdf' }));
+      await page.goto('documents/101/preview');
+      const password = page.getByLabel('Password of the file');
+      await password.fill(phrase);
+      await password.press('Enter');
+      return page.getByRole('button', { name: 'Remove PDF password', exact: true });
+    },
+    open: press,
+  },
   'file-upload': { opener: fileMenu, open: fromMenu('Upload a version') },
   'combine-attach': { opener: fileMenu, open: fromMenu('Add another document') },
   'combine-versions': fromActions(3, 'Combine as versions', (page) =>

@@ -312,6 +312,8 @@ function createOne(archive: Archive): Api {
       return answer;
     }
     if (id === 'rotate') return bulk.rotate(await request.json(), { id: reader, rights });
+    if (action === 'edit_pdf' || action === 'remove_password')
+      return bulk.pdf(action, Number(id), await request.json(), { id: reader, rights });
     if (id === 'delete') return bulk.delete(await request.json(), { id: reader, rights });
     if (id === 'reprocess') return bulk.reprocess(await request.json(), { id: reader, rights });
     if (id === 'email' && !action)

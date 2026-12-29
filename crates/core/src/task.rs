@@ -183,7 +183,7 @@ impl TaskRecord {
         let number: Option<i64> = text.trim().parse().ok();
         let text = TextMatch::Contains(text);
         Filter::new(move |reader, _| {
-            let message = text.condition(Self::KIND.column("message_fold"));
+            let message = text.condition(result_column(reader, "message_fold"));
             let shown = Condition::all()
                 .add(shows(reader, DOCUMENT))
                 .add(shows(reader, DUPLICATE_OF));
@@ -415,6 +415,17 @@ fn shows_input(reader: &Actor) -> Condition {
     Condition::any().add(is_own(reader)).add(all)
 }
 
+/// A file check counts the whole archive. Even the message of a failed
+/// check can give the numbers, so apply the same rule to a result search.
+fn result_column(reader: &Actor, name: &'static str) -> Expr {
+    let value = Kind::Task.column(name);
+    if reader.may(Right::ViewGlobalStatistics) {
+        return value;
+    }
+    let other = Kind::Task.column("kind").ne(TaskKind::SanityCheck.name());
+    Expr::case(other, value).into()
+}
+
 impl Object for TaskRecord {
     const KIND: Kind = Kind::Task;
     type Details = TaskDetails;
@@ -438,9 +449,11 @@ impl Object for TaskRecord {
         ]
         .map(|name| Column::stored(Self::KIND, name))
         .into();
-        for (name, stored) in [("input_text", "input"), ("result_text", "result")] {
-            columns.push(Column::computed(name, Self::KIND.column(stored)));
-        }
+        columns.push(Column::computed("input_text", Self::KIND.column("input")));
+        columns.push(Column::computed(
+            "result_text",
+            result_column(reader, "result"),
+        ));
         for (name, stored) in [
             ("shows_document", DOCUMENT),
             ("shows_duplicate", DUPLICATE_OF),

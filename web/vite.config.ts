@@ -138,6 +138,8 @@ function compressedFiles(): Plugin {
  * weak connection loads 200 KB in a second. So the interface starts there in
  * little more than a second, and each further page takes half a second at most.
  * Only the preview and printing may be larger, because PDF.js alone has 270 KB.
+ * The page editor loads this same preview reader (pdf-file) separately when
+ * it needs pictures. Removing a password does not need it.
  *
  * React, React Aria and the router are 180 KB of the start. The rest is the
  * frame around the pages, and everything that can appear on each of them. A new
@@ -194,7 +196,7 @@ function sizeLimit(): Plugin {
           .sort((one, other) => other.source.length - one.source.length);
         const scripts = [...needs(chunk.fileName)].filter((name) => !start.has(name));
         const more = [...scripts, ...(texts ? [texts.fileName] : [])];
-        const hasPdf = ['pdf-viewer', 'print-pages'].includes(chunk.name);
+        const hasPdf = ['pdf-viewer', 'print-pages', 'pdf-file'].includes(chunk.name);
         const limit = hasPdf ? sizeLimits.preview : sizeLimits.page;
         report(chunk.name, more, limit);
       }
