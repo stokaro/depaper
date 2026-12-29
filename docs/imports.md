@@ -193,6 +193,18 @@ The same rule applies when only the matching version is in the trash. A new task
 
 ### A new version of a document
 
+The web page uses `POST /api/documents/{id}/versions/add/`. This Depaper
+endpoint requires the ID of the document itself. It takes the same fields
+and returns the same task ID as `update_version/`. It returns 404 if the
+document has become a version of another one. The client must not retry
+that request through the other endpoint. The remaining document can have
+different readers.
+
+The existing `update_version/` endpoint also accepts a file ID. Both
+endpoints check that the destination is still the same document after
+the transfer. If the merge happens after the import enters the queue,
+the task fails and keeps the file for recovery.
+
 `POST /api/documents/{id}/update_version/` takes a file and a `version_label`, and answers with a task like the upload of a new document. The import is the same up to the last transaction. This one locks the document, gives the version the next number, and makes it the newest one. The older files stay where they are, and nobody writes to them. The name of the new file ends with `_v2`, `_v3` and so on. [documents.md](documents.md#versions) says which parts of the document change then.
 
 - The user needs the permissions to add and to change documents, and the right to change this one. The server checks them before it takes the file, and again in the last transaction. If the document is in the trash then, or the user may not change it anymore, the task fails, and the file stays, see [the file after a failure](#the-file-after-a-failure).

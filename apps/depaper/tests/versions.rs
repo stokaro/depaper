@@ -212,6 +212,51 @@ on_every_system! {
         working.stop().await;
     }
 
+    async fn a_version_never_follows_a_document_through_a_merge(database: TestDatabase) {
+        use depaper_core::{Import, Trigger, VersionMerge};
+
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let (user, _) = test.user("ada", &USER).await;
+        let ada = test.actor(user).await;
+        let working = importer.start().await;
+        let root = add(&importer, &working, &ada, "kept", owned_by(&ada)).await;
+        let other = add(&importer, &working, &ada, "moved", owned_by(&ada)).await;
+        working.stop().await;
+
+        let imports = importer.imports();
+        let receive = async |bytes: &[u8]| {
+            let mut file = imports.receive(&ada, None).await.unwrap();
+            file.write(bytes).await.unwrap();
+            Import {
+                file,
+                name: "private.txt".into(),
+                trigger: Trigger::WebUi,
+                target: version_of(other, None),
+            }
+        };
+        let merge = VersionMerge {
+            documents: vec![root, other],
+            root,
+            label: None,
+            trigger: Trigger::WebUi,
+        };
+        // One worker starts the merge first. A version is already in the
+        // queue, and another upload is still sending its bytes.
+        let joined = imports.start_version_merge(&ada, &merge).await.unwrap();
+        let pending = receive(b"still in transit").await;
+        let queued = imports.add_for_document(&ada, receive(b"queued").await).await.unwrap();
+        let working = importer.start().await;
+        let record = importer.end_of(&joined).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        let denied = imports.add_for_document(&ada, pending).await;
+        assert!(matches!(denied, Err(Error::NotFound)), "{denied:?}");
+        is_kept(&importer, &importer.end_of(&queued).await, "queued");
+        assert_eq!(numbers(&importer, root).await, [1, 0]);
+        assert_eq!(importer.document(&ada, root).await.content, "moved");
+        working.stop().await;
+    }
+
     async fn a_document_that_is_gone_gets_no_version(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;

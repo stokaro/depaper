@@ -192,7 +192,9 @@ pub(crate) async fn choose_newest(
 pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Result<bool, Error> {
     let document = new.document_id;
     let connection = &mut *change.connection;
-    hold(connection, change.actor, Access::Change, document).await?;
+    if hold(connection, change.actor, Access::Change, document).await? != document {
+        return Err(Error::NotFound);
+    }
     let last = || Alias::new("last_version_number");
     let number = Query::select()
         .column(last())
@@ -247,7 +249,9 @@ pub(crate) async fn check_target(
     actor: &Actor,
     document: i64,
 ) -> Result<(), Error> {
-    let document = main_document(connection, document).await?;
+    if main_document(connection, document).await? != document {
+        return Err(Error::NotFound);
+    }
     require(connection, actor, Access::Change, document).await
 }
 

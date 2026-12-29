@@ -537,6 +537,7 @@ async fn the_description_is_open_and_complete() {
             "/api/documents/{id}/suggestions/",
             "/api/documents/{id}/thumb/",
             "/api/documents/{id}/update_version/",
+            "/api/documents/{id}/versions/add/",
             "/api/documents/{id}/versions/{version_id}/",
             "/api/groups/",
             "/api/groups/{id}/",

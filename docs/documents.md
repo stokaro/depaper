@@ -46,6 +46,49 @@ remove it. If you have permission to change and delete the document,
 **Delete version** moves the selected file to the trash after you confirm.
 The original file always stays with the document.
 
+### Adding a version
+
+Choose **Upload a version** in **File versions**. Choose a file and
+optionally give this version a name. The menu shows the transfer and
+the import. You can visit another page of the archive while they run.
+Keep the browser tab open until the server has the file. The import
+panel shows the document number so that you can tell two uploads with
+the same file name apart.
+
+If the connection drops, **Send it again** uses the same upload key.
+If someone combined this document into another one while you were
+waiting, the page cannot add your file to that other document. Check
+who can read it before starting a new upload. See [the two upload
+addresses](imports.md#a-new-version-of-a-document).
+
+When the import succeeds, the new file appears unless you chose
+another file in the meantime or still have a text correction to finish.
+Without the right to see tasks, the panel can only confirm that the
+server accepted the upload. The document shows the new version when
+it next receives the updated list of files.
+
+### Combining documents as versions
+
+To keep the document on screen, open **File versions** and choose
+**Add another document**. Find the other document by title and check
+its number. You can give the added file a name.
+
+To start from the list, select documents individually. In **Actions**
+(**Change** on narrow screens), choose **Combine as versions**. Choose which document to keep. Its
+files come first. Drag the other files into order or move them with
+the arrow buttons. The last file becomes the current version.
+
+You need permission to change and delete documents. You must own
+each document or it must have no owner. An administrator with full
+access can also combine documents. Finish any edits and uploads
+first. Only the document you keep can already have several versions.
+
+**You cannot undo a merge.** The other documents disappear from the
+list. Their titles and tags do not transfer. Readers of the remaining
+document can see all the added files and notes. Public share links
+still serve the files their creators chose. See the [rules for file
+operations](#changes-of-the-pages) for the other effects.
+
 ### When a new file arrives during a correction
 
 The Content tab keeps a correction with the file you were reading. If

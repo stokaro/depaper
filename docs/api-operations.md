@@ -65,6 +65,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/{id}/suggestions/` | GET | Yes | 200, 304 |
 | `/api/documents/{id}/thumb/` | GET | Yes | 200, 206, 304 |
 | `/api/documents/{id}/update_version/` | POST | Yes | 200 |
+| `/api/documents/{id}/versions/add/` | POST | Yes | 200 |
 | `/api/documents/{id}/versions/{version_id}/` | DELETE | Yes | 200 |
 | `/api/documents/{id}/versions/{version_id}/` | PATCH | Yes | 200 |
 | `/api/groups/` | GET | Yes | 200 |

@@ -18,7 +18,7 @@ const FILE: &str = "document";
 /// The size of the file that the client wants to send, in bytes.
 const SIZE: &str = "file_size";
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 2] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
     let permission = Permission::Always(Right::To(Action::Add, Kind::Document));
     let parameters = || {
         vec![Parameter::header(
@@ -35,6 +35,9 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 2] {
             .parameters(parameters()),
         Endpoint::new("documents/{id}/update_version/", permission)
             .post("create", upload_version)
+            .parameters(parameters()),
+        Endpoint::new("documents/{id}/versions/add/", permission)
+            .post("create", upload_to_document)
             .parameters(parameters()),
     ]
 }
@@ -56,10 +59,30 @@ async fn upload(call: Call, body: Body<Upload>) -> Result<Json<String>, Failure>
 
 /// The same for a file that becomes the newest version of a document.
 async fn upload_version(call: Call, body: Body<UploadVersion>) -> Result<Json<String>, Failure> {
+    receive_version(call, body, None).await
+}
+
+/// A pending browser upload must not follow the file into a different document.
+async fn upload_to_document(
+    call: Call,
+    body: Body<UploadVersion>,
+) -> Result<Json<String>, Failure> {
+    let expected = call.request.id()?;
+    receive_version(call, body, Some(expected)).await
+}
+
+async fn receive_version(
+    call: Call,
+    body: Body<UploadVersion>,
+    expected: Option<i64>,
+) -> Result<Json<String>, Failure> {
     let archive = &call.request.state.archive;
     // Nobody sends a large file for nothing.
     let document = archive.document_for_version(&call.actor, call.request.id()?);
     let document = document.await?;
+    if expected.is_some_and(|id| id != document) {
+        return Err(Failure::not_found());
+    }
     let (input, file) = body.read_with_file(&call, FILE).await?;
     let label = input.label;
     let target = ImportTarget::Version { document, label };
@@ -88,7 +111,9 @@ async fn add(
         target,
     };
     let imports = &call.request.state.imports;
-    Ok(Json(imports.add(&call.actor, import).await?))
+    // Both URLs have resolved the target before reading the file. Check it
+    // again in case a merge took place during the transfer.
+    Ok(Json(imports.add_for_document(&call.actor, import).await?))
 }
 
 struct UploadVersion {

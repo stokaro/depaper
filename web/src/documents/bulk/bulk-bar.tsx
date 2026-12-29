@@ -47,6 +47,7 @@ const loadLabelDialog = async () => (await import('../../attributes/label-dialog
 const loadFieldDialog = async () => (await import('../../custom-fields/field-dialog.tsx')).FieldDialog;
 const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
+const loadVersions = async () => (await import('./versions-dialog.tsx')).VersionsDialog;
 const loadMailDialog = async () => (await import('../mail-dialog.tsx')).MailDialog;
 const loadRunWorkflow = async () => (await import('./run-workflow.tsx')).RunWorkflow;
 const loadRunZones = async () => (await import('./run-zones.tsx')).RunZones;
@@ -96,6 +97,7 @@ const actionTexts = {
   mail: 'send-by-mail',
   turn: 'turn',
   join: 'join',
+  versions: 'combine-versions',
   read: 'read-again',
   workflow: 'run-workflow',
   zones: 'zones-run',
@@ -199,6 +201,10 @@ export function BulkBar({
     mail: oldDay ?? (count > mostMailed ? text('mail-too-many', { count: mostMailed }) : undefined),
     turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
     join: refusal ?? whyNoJoin(),
+    versions:
+      refusal ??
+      whyNoDeletion() ??
+      (chosen.isAll ? text('combine-filter') : chosen.ids.size < 2 ? text('combine-few') : undefined),
     read: refusal,
     zones: refusal,
     workflow: refusal ?? (hasForeign ? text('run-not-owner') : undefined),
@@ -645,6 +651,16 @@ export function BulkBar({
           error={sending.error}
           change={other}
           onSend={(degrees) => target && sending.send({ kind: 'turn', degrees }, target)}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'versions' && target && (
+        <LaterDialog
+          load={loadVersions}
+          ids={[...target.chosen.ids]}
+          isOpen
+          onAnswer={onAnswer}
           onClose={close}
           onFocusLost={focusOpener}
         />

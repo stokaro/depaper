@@ -158,7 +158,7 @@ function createOne(archive: Archive): Api {
   const imports = createImports();
   const trash = createTrash(archive);
   const notes = createNotes(archive);
-  const bulk = createBulkChanges(archive, imports, trash);
+  const bulk = createBulkChanges(archive, imports, trash, earlierTexts);
   const tasks = createTasks(archive);
   const shares = createShares(archive);
   const answerProfile = createProfile(archive);
@@ -319,6 +319,7 @@ function createOne(archive: Archive): Api {
         notes.noteMail(document, { id: reader, rights }, addresses),
       );
     if (id === 'merge') return bulk.merge(await request.json(), { id: reader, rights });
+    if (id === 'merge_as_versions') return bulk.versions(await request.json(), { id: reader, rights });
     if (id === 'next_asn') {
       const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);
       return json(numbers.reduce((highest, number) => Math.max(highest, number), 0) + 1);
@@ -352,6 +353,10 @@ function createOne(archive: Archive): Api {
       imports.document(Number(id)) ??
       trash.document(Number(id), reader, !!action) ??
       sampleDocument(Number(id));
+    if (!document && action === 'root') {
+      const root = archive.documents.find((one) => one.versions.some((file) => file.id === Number(id)));
+      if (root && accessOf(root, reader, rights).view) return json({ root_id: root.id });
+    }
     if (!document || !accessOf(document, reader, rights).view) return missing();
     if (action === 'root') return json({ root_id: document.id });
     const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
@@ -364,7 +369,7 @@ function createOne(archive: Archive): Api {
     if (action === 'suggestions') {
       return may.change ? json(suggestionsFor(document, archive)) : forbidden();
     }
-    if (action === 'versions') {
+    if (action === 'versions' && child !== 'add') {
       if (!may.change) return forbidden();
       const file = document.versions.find((file) => file.id === Number(child));
       if (!file) return missing();
@@ -382,12 +387,24 @@ function createOne(archive: Archive): Api {
       document.modified = new Date().toISOString();
       return json({ current_version_id: current });
     }
-    if (action === 'update_version') {
-      const sent = (await request.formData()).get('document');
+    if (action === 'update_version' || (action === 'versions' && child === 'add')) {
+      const form = await request.formData();
+      const sent = form.get('document');
       if (!(sent instanceof File)) return json({ document: ['No file was sent.'] }, 400);
-      // The name of the file says whether the import makes an archive version of it.
-      earlierTexts.set(document.versions[0]?.id ?? document.id, document.content);
-      addVersion(document, sent.type, sent.name.startsWith('archived'));
+      const save = () => {
+        // The name of the file says whether the import makes an archive version of it.
+        earlierTexts.set(document.versions[0]?.id ?? document.id, document.content);
+        addVersion(document, sent.type, sent.name.startsWith('archived'));
+        const label = form.get('version_label');
+        if (document.versions[0] && typeof label === 'string') document.versions[0].version_label = label;
+      };
+      // The page sends a key. Tests without one seed a version immediately.
+      const key = request.headers.get('Idempotency-Key');
+      if (key) {
+        if (!may.change || rights?.includes('add_document') === false) return forbidden();
+        return imports.receive(form, reader, key, { document, save });
+      }
+      save();
       return json(document.versions[0]?.id);
     }
     if (request.method === 'DELETE') {

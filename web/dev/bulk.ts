@@ -6,7 +6,7 @@ import type { Archive } from './archive.ts';
 import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
 import type { Imports } from './imports.ts';
 import { filtered, selectionData } from './list.ts';
-import { join, turn, type Work } from './pages.ts';
+import { addVersion, join, turn, type Work } from './pages.ts';
 import type { Trash } from './trash.ts';
 
 type Schemas = components['schemas'];
@@ -72,7 +72,12 @@ function changeFor(document: Document, method: Body['method'], parameters: Param
   }
 }
 
-export function createBulkChanges(archive: Archive, imports: Imports, trash: Trash) {
+export function createBulkChanges(
+  archive: Archive,
+  imports: Imports,
+  trash: Trash,
+  earlierTexts: Map<number, string>,
+) {
   const listeners = new Set<{ reader: number; send: (message: object) => void }>();
   const tasks = new Map<string, Partial<Schemas['Task']>>();
   /** One for each document that is read again, one after the other. */
@@ -137,6 +142,33 @@ export function createBulkChanges(archive: Archive, imports: Imports, trash: Tra
       if (found.some((one) => !accessOf(one, reader.id, reader.rights).share)) return forbidden();
       const work = () => turn(found, { archive, imports, trash, reader: reader.id, tell: tellChanged });
       return run('rotate', found.length, reader, work);
+    },
+
+    versions(body: Schemas['MergeDocumentsAsVersionsRequest'], reader: Reader): Response {
+      const found = chosen(body as Selection, reader);
+      if (found instanceof Response) return found;
+      const root = found.find((one) => one.id === body.root_document_id);
+      const others = body.documents.flatMap((id) => found.find((one) => one.id === id && one !== root) ?? []);
+      if (!root || !others.length || others.some((one) => one.versions.length > 1))
+        return refused('Choose single files to add.');
+      for (const one of found) {
+        const access = accessOf(one, reader.id, reader.rights);
+        if (!access.change || !access.delete) return forbidden();
+      }
+      const work = () => {
+        if (found.some((one) => !archive.documents.includes(one))) return { error: 'A document is gone.' };
+        for (const one of others) {
+          earlierTexts.set(root.versions[0]?.id ?? root.id, root.content);
+          addVersion(root, one.mime_type, !!one.archived_file_name);
+          const file = root.versions[0];
+          if (file) Object.assign(file, { id: one.id, version_label: body.version_label ?? null });
+          root.content = one.content;
+          archive.documents.splice(archive.documents.indexOf(one), 1);
+        }
+        tellChanged(root);
+        return {};
+      };
+      return run('merge_as_versions', found.length, reader, work);
     },
 
     merge(body: Schemas['MergeDocumentsRequest'], reader: Reader): Response {

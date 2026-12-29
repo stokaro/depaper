@@ -10,16 +10,18 @@ import { type Task, taskFrom } from './task.ts';
  * Sends one file. It uses the older interface of the browser, because fetch
  * does not tell how much of a file has left the browser.
  */
-const send: UploadServer['send'] = (file, key, onSent) =>
+const send: UploadServer['send'] = (file, key, onSent, version) =>
   new Promise((accept, refuse) => {
     const form = new FormData();
     // The server refuses a file with another size, so a browser cannot lose a part of it without a word.
     form.append('file_size', String(file.size));
     // Without the name, Chromium and Firefox send the path of a file in a folder.
     form.append('document', file, file.name);
-    form.append('from_webui', 'true');
+    if (!version) form.append('from_webui', 'true');
+    else if (version.label) form.append('version_label', version.label);
     const request = new XMLHttpRequest();
-    request.open('POST', apiAddress('/api/documents/post_document/'));
+    const target = version ? `${version.document}/versions/add` : 'post_document';
+    request.open('POST', apiAddress(`/api/documents/${target}/`));
     request.setRequestHeader('Accept', 'application/json; version=10');
     for (const [name, value] of Object.entries(changeHeaders())) request.setRequestHeader(name, value);
     request.setRequestHeader('Idempotency-Key', key);

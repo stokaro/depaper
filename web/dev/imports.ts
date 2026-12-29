@@ -128,7 +128,12 @@ export function createImports() {
   };
 
   return {
-    async receive(form: FormData, owner: number, key: string | null): Promise<Response> {
+    async receive(
+      form: FormData,
+      owner: number,
+      key: string | null,
+      version?: { document: Document; save: () => void },
+    ): Promise<Response> {
       const file = form.get('document');
       if (!(file instanceof File)) return Response.json({ document: ['No file was sent.'] }, { status: 400 });
       if (isRefused(file.name)) {
@@ -142,6 +147,7 @@ export function createImports() {
         return Response.json({ document: ['The file is empty.'] }, { status: 400 });
       }
       const hash = createHash('sha256')
+        .update(String(version?.document.id ?? 'new'))
         .update(Buffer.from(await file.arrayBuffer()))
         .digest('hex');
       const keyOfUser = key && `${owner} ${key}`;
@@ -150,6 +156,14 @@ export function createImports() {
         const isSame = known.hash === hash;
         const answer = isSame ? known.task : { detail: 'This user has sent another file with this key.' };
         return Response.json(answer, { status: isSame ? 200 : 422 });
+      }
+      if (version) {
+        const task = this.take(file.name, owner, version.document, () => {
+          if (!isDamaged(file.name) && !isTaken(file.name)) version.save();
+          return {};
+        });
+        if (keyOfUser) keys.set(keyOfUser, { task, hash });
+        return Response.json(task);
       }
       const copy = contents.get(hash);
       const id = 20_001 + tasks.length;
@@ -183,7 +197,7 @@ export function createImports() {
     },
 
     /** A file that the server has made of stored ones. `store` puts it into the archive, and returns the result. */
-    take(name: string, owner: number, document: Document, store: () => object): void {
+    take(name: string, owner: number, document: Document, store: () => object): string {
       const made: { result: object | undefined } = { result: undefined };
       const one = { name, time: Date.now(), task: taskOf(name, owner), document, made };
       tasks.push(one);
@@ -192,6 +206,7 @@ export function createImports() {
         made.result = store();
       }, endsAfter * slowness(name));
       report(one);
+      return one.task.task_id;
     },
 
     /** Sends the messages about the imports of this user, until somebody calls the result. */

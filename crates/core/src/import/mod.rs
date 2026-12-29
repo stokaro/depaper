@@ -336,12 +336,37 @@ impl Imports {
     /// the newest task for the first file, or an error if the content is not
     /// the same.
     pub async fn add(&self, actor: &Actor, import: Import) -> Result<String, Error> {
+        self.add_import(actor, import, None).await
+    }
+
+    /// Like [`Self::add`], but a version already names its destination document.
+    /// A merge can have moved the file since the client chose that document.
+    pub async fn add_for_document(&self, actor: &Actor, import: Import) -> Result<String, Error> {
+        let expected = match &import.target {
+            ImportTarget::Version { document, .. } => Some(*document),
+            ImportTarget::Document(_) => None,
+        };
+        self.add_import(actor, import, expected).await
+    }
+
+    async fn add_import(
+        &self,
+        actor: &Actor,
+        import: Import,
+        expected: Option<i64>,
+    ) -> Result<String, Error> {
         actor.require(Right::To(Action::Add, Kind::Document))?;
         let target = match import.target {
-            ImportTarget::Version { document, label } => ImportTarget::Version {
-                document: self.0.archive.document_for_version(actor, document).await?,
-                label: version::checked_label(label.as_deref())?,
-            },
+            ImportTarget::Version { document, label } => {
+                let document = self.0.archive.document_for_version(actor, document).await?;
+                if expected.is_some_and(|id| id != document) {
+                    return Err(Error::NotFound);
+                }
+                ImportTarget::Version {
+                    document,
+                    label: version::checked_label(label.as_deref())?,
+                }
+            }
             target @ ImportTarget::Document(_) => target,
         };
         let mut received = import.file;

@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { Button, FileTrigger, VisuallyHidden } from 'react-aria-components';
+import { useRef, useSyncExternalStore } from 'react';
+import { Button, VisuallyHidden } from 'react-aria-components';
 import { may } from '../pages/table.ts';
 import { AlarmIcon, UploadIcon } from '../parts/start-icons.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
@@ -12,6 +12,7 @@ export function UploadControls({ isOpen, onOpen }: { isOpen: boolean; onOpen: (i
   const { text } = useLanguage();
   const { uploads } = useApp();
   const mayAdd = may(useMyself(), 'add_document');
+  const chooser = useRef<HTMLInputElement>(null);
   const list = useSyncExternalStore(uploads.subscribe, uploads.current);
   const open = list.filter((upload) => !isFinished(upload)).length;
   const failed = list.filter(({ step }) => step === 'failed').length;
@@ -34,12 +35,27 @@ export function UploadControls({ isOpen, onOpen }: { isOpen: boolean; onOpen: (i
         </Button>
       )}
       {mayAdd && (
-        <FileTrigger allowsMultiple onSelect={(files) => files && uploads.add([...files])}>
-          <Button className={styles.add ?? ''} aria-label={text('upload-files')}>
+        <>
+          <input
+            ref={chooser}
+            type="file"
+            hidden
+            multiple
+            onChange={({ currentTarget }) => {
+              if (currentTarget.files) uploads.add([...currentTarget.files]);
+              // The next selection can include the same file.
+              currentTarget.value = '';
+            }}
+          />
+          <Button
+            className={styles.add ?? ''}
+            aria-label={text('upload-files')}
+            onPress={() => chooser.current?.click()}
+          >
             <UploadIcon />
             <span>{text('upload')}</span>
           </Button>
-        </FileTrigger>
+        </>
       )}
     </>
   );

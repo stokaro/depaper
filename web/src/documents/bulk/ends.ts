@@ -8,6 +8,7 @@ import { may } from '../../pages/table.ts';
 import type { App } from '../../start/app.tsx';
 import { currentMyself } from '../../start/myself.ts';
 import { restore } from '../../trash/undo.ts';
+import { chooseVersion, closeGone, openDocument } from '../open/list.ts';
 import { type End, Operations } from './operations.ts';
 import {
   failuresIn,
@@ -55,31 +56,38 @@ async function askForNotes(taskId: string): Promise<Notes | undefined> {
 
 /** What the notices about an operation need. */
 export interface Sent {
-  kind: 'change' | 'turn' | 'join' | 'delete' | 'read' | 'workflow' | 'zones';
+  kind: 'change' | 'turn' | 'join' | 'versions' | 'delete' | 'read' | 'workflow' | 'zones';
   count: number;
   /** The documents, if the page knows them. */
   documents?: readonly number[] | undefined;
+  /** The version selected in the remaining document when a merge started. */
+  selected?: number | undefined;
   /** Of a single document. */
   title?: string | undefined;
 }
 
-export const sentOf = ({ kind }: Work, count: number): Sent => ({
-  kind:
-    kind === 'turn' ||
-    kind === 'join' ||
-    kind === 'delete' ||
-    kind === 'read' ||
-    kind === 'workflow' ||
-    kind === 'zones'
-      ? kind
-      : 'change',
-  count,
-});
+export const sentOf = (work: Work, count: number): Sent => {
+  const { kind } = work;
+  if (kind === 'versions') return { kind, count, selected: work.selected };
+  return {
+    kind:
+      kind === 'turn' ||
+      kind === 'join' ||
+      kind === 'delete' ||
+      kind === 'read' ||
+      kind === 'workflow' ||
+      kind === 'zones'
+        ? kind
+        : 'change',
+    count,
+  };
+};
 
 const waitingTexts = {
   change: 'bulk-waiting',
   turn: 'turn-waiting',
   join: 'join-waiting',
+  versions: 'combine-waiting',
   delete: 'delete-waiting',
   read: 'read-waiting',
   workflow: 'run-waiting',
@@ -89,6 +97,7 @@ export const failedTexts = {
   change: 'bulk-failed',
   turn: 'turn-failed',
   join: 'join-failed',
+  versions: 'combine-failed',
   delete: 'delete-failed',
   read: 'read-failed',
   workflow: 'run-failed',
@@ -98,6 +107,7 @@ export const lostTexts = {
   change: 'bulk-unanswered',
   turn: 'turn-unanswered',
   join: 'join-unanswered',
+  versions: 'combine-unanswered',
   delete: 'delete-unanswered',
   read: 'read-unanswered',
   workflow: 'run-unanswered',
@@ -108,6 +118,7 @@ const unknownTexts = {
   change: 'bulk-unknown',
   turn: 'turn-unknown',
   join: 'join-unknown',
+  versions: 'combine-unknown',
   delete: 'delete-unknown',
   read: 'read-unknown',
   workflow: 'run-unknown',
@@ -185,7 +196,7 @@ export function createOperations(app: App): Operations<Sent> {
         { kind: 'info', text: language.current().text(waitingTexts[kind], { count }) },
         { isKept: true, stays: true },
       ),
-    tellEnd: ({ kind, count, documents, title }, end, taskId) => {
+    tellEnd: ({ kind, count, documents, title, selected }, end, taskId) => {
       const { text } = language.current();
       if (!end) {
         setTimeout(loadLists, guess);
@@ -193,7 +204,7 @@ export function createOperations(app: App): Operations<Sent> {
         return;
       }
       // With the live connection, the lists load anyway.
-      if (!live.isOpen) loadLists();
+      if (!live.isOpen || kind === 'versions') loadLists();
       if (kind === 'turn' || kind === 'join') return tellPages(kind, count, end, taskId);
       if (!end.isDone) {
         notify({
@@ -203,6 +214,28 @@ export function createOperations(app: App): Operations<Sent> {
           ...taskLink(taskId),
         });
         return;
+      }
+      if (kind === 'versions') {
+        const [root, ...others] = documents ?? [];
+        closeGone(others);
+        // A visit through Back must resolve the old number to its new
+        // document. Leave a newer unsaved edit available for recovery.
+        for (const id of others) {
+          if (!openDocument(id)?.entries)
+            queries.removeQueries({ queryKey: ['document', id], type: 'inactive' });
+        }
+        if (root !== undefined && selected !== undefined && openDocument(root)?.version === selected)
+          chooseVersion(root, undefined);
+        return void notify(
+          {
+            kind: 'good',
+            text: text('combine-done', { count }),
+            ...(root !== undefined && {
+              link: { to: `/documents/${root}/details`, text: text('combine-open') },
+            }),
+          },
+          { isKept: true },
+        );
       }
       if (kind === 'zones')
         return void notify({ kind: 'good', text: text('zones-done'), ...taskLink(taskId) }, { isKept: true });

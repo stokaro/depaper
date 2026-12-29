@@ -224,6 +224,211 @@ async function signed(page: Page) {
   return id;
 }
 
+test('combine as versions finds another document by title and leaves the open one out', async ({ page }) => {
+  await page.request.patch('api/documents/101/', { data: { title: 'Renewal original' } });
+  await page.request.patch('api/documents/102/', { data: { title: 'Renewal signed' } });
+  await page.goto('documents/101/details');
+  await versions(page).press('Enter');
+  await page.getByRole('menuitem', { name: 'Add another document' }).press('Enter', { timeout: 3500 });
+  const dialog = page.getByRole('dialog', { name: 'Add another document' });
+  const field = dialog.getByRole('combobox');
+  const confirm = dialog.getByRole('button', { name: 'Combine' });
+  await expect(confirm).toBeDisabled();
+  await field.fill('Renewal');
+  await expect(page.getByRole('option', { name: /Renewal signed/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Renewal original/ })).toHaveCount(0);
+  await page.getByRole('option', { name: /Renewal signed/ }).click();
+  await dialog.getByRole('textbox', { name: /Version name/ }).fill('Signed copy');
+  await expect(dialog).toContainText(/notes/);
+  const sent = page.waitForRequest(/\/api\/documents\/merge_as_versions\/$/);
+  await confirm.press('Enter');
+  expect((await sent).postDataJSON()).toEqual({
+    documents: [101, 102],
+    root_document_id: 101,
+    version_label: 'Signed copy',
+    from_webui: true,
+  });
+  await expect(versions(page)).toHaveAccessibleName(/Signed copy/);
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Renewal original');
+});
+
+test('combine as versions checks for unsaved work on the document being added', async ({ page }) => {
+  await page.request.patch('api/documents/102/', { data: { title: 'Renewal signed' } });
+  await page.goto('documents/102/content');
+  await content(page).fill(edit);
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Open documents' }).getByRole('link')).toHaveAccessibleName(
+    /unsaved changes/,
+  );
+  await page.goto('documents/101/content');
+  await versions(page).click();
+  await page.getByRole('menuitem', { name: 'Add another document' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add another document' });
+  await dialog.getByRole('combobox').fill('Renewal');
+  await page.getByRole('option', { name: /Renewal signed/ }).click();
+  await expect(dialog).toContainText('Save or discard');
+  await expect(dialog.getByRole('button', { name: 'Combine' })).toBeDisabled();
+});
+
+test('combine as versions keeps lookalikes distinct and clears the old label when another file is chosen', async ({
+  page,
+}) => {
+  for (const id of [102, 103])
+    await page.request.patch(`api/documents/${id}/`, {
+      data: { title: 'Renewal', created: '2025-03-14' },
+    });
+  await page.goto('documents/101/content');
+  await versions(page).click();
+  await page.getByRole('menuitem', { name: 'Add another document' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add another document' });
+  const field = dialog.getByRole('combobox');
+  await field.fill('Renewal');
+  await page.getByRole('option', { name: /102.*Renewal/ }).click({ timeout: 3000 });
+  const name = dialog.getByRole('textbox', { name: /Version name/ });
+  await name.fill('Signed');
+  await field.fill('Renew');
+  await page.getByRole('option', { name: /103.*Renewal/ }).click();
+  await expect(field).toHaveValue(/103.*Renewal/);
+  await expect(name).toHaveValue('');
+});
+
+test('combine as versions keeps a choice made while the server is working', async ({ page }) => {
+  await signed(page);
+  await page.request.patch('api/documents/102/', { data: { title: 'Renewal signed' } });
+  await page.goto('documents/101/content');
+  await versions(page).click();
+  await page.getByRole('menuitem', { name: 'Add another document' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add another document' });
+  await dialog.getByRole('combobox').fill('Renewal');
+  await page.getByRole('option', { name: /Renewal signed/ }).click();
+  let release = () => {};
+  const wait = new Promise<void>((done) => {
+    release = done;
+  });
+  const started = page.waitForRequest('**/api/documents/merge_as_versions/');
+  await page.route('**/api/documents/merge_as_versions/', async (route) => {
+    await wait;
+    await route.continue();
+  });
+  try {
+    await dialog.getByRole('button', { name: 'Combine' }).click();
+    await started;
+    await page.keyboard.press('Escape');
+    await versions(page).click();
+    await original(page).click();
+    await expect(versions(page)).toHaveAccessibleName(/Original/);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('alertdialog').filter({ hasText: /combined as versions/ })).toBeVisible();
+  await expect(versions(page)).toHaveAccessibleName(/3.*Original/);
+});
+
+test.describe('upload a version', () => {
+  const action = (page: Page) => page.getByRole('menuitem', { name: 'Upload a version' });
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'Upload a version' });
+  async function send(page: Page, name: string, label = '') {
+    await versions(page).press('Enter');
+    await action(page).press('Enter', { timeout: 3500 });
+    const choose = page.waitForEvent('filechooser');
+    await dialog(page).getByRole('button', { name: 'Choose a file' }).press('Enter');
+    const chooser = await choose;
+    expect(chooser.isMultiple()).toBe(false);
+    await chooser.setFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from('new') });
+    await dialog(page).getByRole('textbox', { name: 'Version name' }).fill(label);
+    await dialog(page).getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(dialog(page)).toHaveCount(0);
+  }
+
+  test('the named file arrives after leaving the page', async ({ page }) => {
+    await page.goto('documents/101/content');
+    const sent = page.waitForRequest('**/api/documents/101/versions/add/');
+    await send(page, 'slow-signed.pdf', 'Approved');
+    expect((await sent).headers()['idempotency-key']).toBeTruthy();
+    await versions(page).click();
+    await expect(page.getByRole('menu')).toContainText('slow-signed.pdf');
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+    await expect(page).toHaveURL(/dashboard$/);
+    await page.goBack();
+    await expect(versions(page)).toHaveAccessibleName(/Approved/, { timeout: 16000 });
+    await versions(page).click();
+    await expect(page.getByRole('menuitemradio', { name: /Approved/ })).toBeChecked();
+    await expect(original(page)).toBeVisible();
+  });
+
+  test('a server failure leaves the existing version available', async ({ page }) => {
+    await page.goto('documents/101/content');
+    await send(page, 'damaged.pdf');
+    await versions(page).click();
+    await expect(page.getByRole('menu')).toContainText('the file is damaged');
+    await expect(page.getByRole('menuitemradio')).toHaveCount(1);
+    await expect(original(page)).toBeChecked();
+  });
+
+  test('an editor without task rights can see a version after the server takes it', async ({ page }) => {
+    await signed(page);
+    await asUser(page, { permissions: ['view_document', 'change_document', 'add_document'] });
+    await page.goto('documents/101/content');
+    await versions(page).click();
+    await original(page).click();
+    await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+    await send(page, 'revision.pdf', 'Revision');
+    await expect
+      .poll(async () => (await (await page.request.get('api/documents/101/')).json()).versions.length)
+      .toBe(3);
+    await comeBack(page);
+    await expect(versions(page)).toHaveAccessibleName(/Revision/, { timeout: 7200 });
+    await expect(content(page)).toHaveValue('Signed by Morgan');
+  });
+
+  test('an upload from an earlier file shows the new version after success', async ({ page }) => {
+    await signed(page);
+    await page.goto('documents/101/content');
+    await versions(page).click();
+    await original(page).click();
+    await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+    await send(page, 'revision.pdf', 'Revision');
+    await expect(versions(page)).toHaveAccessibleName(/Revision/);
+    await expect(versions(page)).toContainText('3');
+    await expect(page.getByText(/You are viewing an earlier file/)).toHaveCount(0);
+    await expect(content(page)).toHaveValue('Signed by Morgan');
+  });
+
+  test.describe('an unsupported type', () => {
+    test.use({ expectedMessages: [/Failed to load resource.*400.*documents\/101\/versions\/add\//] });
+    test('a refused upload explains the problem and keeps the original', async ({ page }) => {
+      await page.goto('documents/101/content');
+      await send(page, 'unsupported.bin');
+      await versions(page).click();
+      await expect(page.getByRole('menu')).toContainText('This type of file cannot be imported.');
+      await expect(page.getByRole('menuitemradio')).toHaveCount(1);
+      await expect(original(page)).toBeChecked();
+    });
+  });
+
+  test('a text correction stays on the earlier file during an upload', async ({ page }) => {
+    await page.goto('documents/101/content');
+    const words = await stored(page);
+    await content(page).fill(edit);
+    await send(page, 'signed.pdf');
+    await expect(page.getByText(/A newer file is available/)).toBeVisible();
+    await expect(content(page)).toHaveValue(edit);
+    await save(page).click();
+    await expect(content(page)).toHaveValue(words);
+    expect(await stored(page, 101)).toBe(edit);
+    expect(await stored(page)).toBe(words);
+  });
+
+  test('changing a document alone does not grant upload permission', async ({ page }) => {
+    await asUser(page, { permissions: ['view_uisettings', 'view_document', 'change_document'] });
+    await page.goto('documents/101/details');
+    await versions(page).click();
+    await expect(page.getByRole('menuitem', { name: 'Rename version' })).toBeVisible();
+    await expect(action(page)).toHaveCount(0);
+  });
+});
+
 test.describe('file menu', () => {
   test('changes the file by keyboard, keeps the title and remembers the file', async ({ page }) => {
     const first = await stored(page);
