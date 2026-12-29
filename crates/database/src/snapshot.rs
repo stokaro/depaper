@@ -30,6 +30,9 @@ impl Snapshot {
                 let options = SqliteConnectOptions::new()
                     .filename(file)
                     .read_only(true)
+                    // A row of a manifest can hold a complete book. Let the
+                    // SQLite worker read only one ahead of the exporter.
+                    .row_buffer_size(1)
                     .busy_timeout(*timeout)
                     // The time of a statement has the work of the caller in it, so it would
                     // look slow.
