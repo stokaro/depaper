@@ -678,7 +678,17 @@ impl Scene<'_> {
     }
 
     fn stored_files(&self, folder: &str, operation: &Operation) -> Result<Answer> {
-        let files = self.host()?.files(folder)?;
+        let files = if let Some(name) = folder.strip_prefix("export-zip/") {
+            let files = self.host()?.files("export-zip")?;
+            ensure!(files.len() == 1, "expected one ZIP export");
+            let content = files.get(name).context("missing ZIP export")?;
+            crate::zip::read(content)?
+                .into_iter()
+                .map(|(name, entry)| (name, entry.content))
+                .collect()
+        } else {
+            self.host()?.files(folder)?
+        };
         let context = self.context(operation, false);
         Ok(Answer {
             status: 200,

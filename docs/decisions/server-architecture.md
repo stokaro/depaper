@@ -61,7 +61,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
 | `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |
 | `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started |
-| `depaper-archive` | Writes ZIP files with names that each system can use, for bulk downloads and share link bundles. It knows no documents and no permissions | bulk downloads (#95) and share link bundles (#188) use it. ZIP exports (#534) are planned |
+| `depaper-archive` | Reads and writes ZIP files. It knows no documents and no permissions | bulk downloads (#95), share link bundles (#188), restores (#144) and ZIP exports (#534) use it |
 
 A crate is added when it has content. The dependencies go one way: `depaper-http` and the commands call `depaper-core`, and `depaper-core` calls the database, the queue and the storage.
 

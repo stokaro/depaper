@@ -505,6 +505,15 @@ impl Processing {
     ) -> Result<Processed> {
         let plan = rules::plan_picture(settings);
         let Some(reading) = plan.conversion else {
+            if let Some(limit) = settings.input_pixels {
+                let _place = enter(&self.gate, 1, stop)?;
+                let folder = self.folder()?;
+                let task = Task::CheckPicture(limit);
+                let answer = clock.run(|end| self.work(file, folder.path(), task, 1, end, stop))?;
+                if !matches!(answer, Answer::PictureChecked) {
+                    return Err(unexpected());
+                }
+            }
             return Ok(Processed::default());
         };
         self.converted(

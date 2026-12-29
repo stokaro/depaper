@@ -37,6 +37,12 @@ async fn answer(Shared(state): Shared<Arc<State>>, mut request: Request, next: N
     let origin = request.headers().get(ORIGIN).cloned();
     let language = texts::language(&state.cookies, request.headers());
     let is_head = request.method() == Method::HEAD;
+    let gzip = match &path {
+        Path::Of(uri) if state.settings.compression => {
+            crate::compression::request(request.method(), uri.path(), request.headers())
+        }
+        _ => None,
+    };
     let visit = state
         .addresses
         .visit(request.headers(), request.extensions());
@@ -67,6 +73,9 @@ async fn answer(Shared(state): Shared<Arc<State>>, mut request: Request, next: N
         }
     };
     texts::translate(&mut response, language, is_head);
+    if let Some(accepts) = gzip {
+        response = crate::compression::answer(&state.compression_places, accepts, response).await;
+    }
     let headers = response.headers_mut();
     if let Some(origin) = origin.filter(|origin| state.addresses.is_reader(origin)) {
         open_to(origin, is_options, headers);

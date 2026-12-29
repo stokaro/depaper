@@ -1,5 +1,7 @@
 # What protects an archive
 
+[Report a security issue privately](../SECURITY.md). The reporting guide explains what to include and what to leave out.
+
 **Treat each copy of an archive as private.** The database and search index can hold the text of the documents. File names and log messages can reveal details too. A person who controls the server can read the entire archive. Application permissions apply to people who use Depaper through its web interface and API.
 
 ## Before opening the archive
@@ -24,7 +26,7 @@
 
 ## Threats and checks
 
-The [security baseline](https://github.com/stokaro/depaper/issues/64) also calls for automatic checks across all API operations and a private reporting policy.
+The [security baseline](https://github.com/stokaro/depaper/issues/64) covers permissions at three levels. The tests below check visitors and accounts without grants across the API. Checking the rights on an individual object also requires a fixture for that resource. A response time for private reports remains open.
 
 ### Someone without an account
 
@@ -33,6 +35,8 @@ The [security baseline](https://github.com/stokaro/depaper/issues/64) also calls
 - Anyone who knows a working public address can read its content. A single-document link checks the creator's current access. A bundle stores a snapshot. Permanent removal blocks the old ZIP. A suspect ZIP from a migration stays unavailable until someone checks it and requests a rebuild. See [single files](../crates/http/tests/share_links.rs) and [bundles](../crates/http/tests/share_link_bundles.rs).
 
 ### Someone with access to part of the archive
+
+The [permission tests](../crates/http/tests/hidden_objects.rs) send every method in the [API index](api-operations.md) twice, first without signing in and then with an account that has no global grants. A new method gets both checks. The usual replies are 401 and 403. The test names exceptions such as the public token request, the user's own profile and searches limited to visible results. A separate test compares replies in two archives that differ only in what the reader cannot see.
 
 The server checks global rights and access to individual objects. An ID or a count can reveal a document even when the file stays hidden. A hidden object usually looks like a missing one. Some [file requests return 403](api-resources.md#what-you-get-for-free). Check [permissions](../crates/http/tests/permissions.rs), [hidden objects](../crates/http/tests/hidden_objects.rs), [statistics](../crates/http/tests/statistics.rs), [search](../crates/http/tests/search_secrets.rs), [suggestions](../crates/http/tests/suggestions.rs) and [files and thumbnails](../crates/http/tests/document_files.rs).
 

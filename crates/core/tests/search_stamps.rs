@@ -173,6 +173,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::end_session",
     "Archive::existing_token",
     "Archive::export",
+    "Archive::export_with_names",
     "Archive::finish_client_code",
     "Archive::finish_second_step",
     "Archive::forget_live_events",

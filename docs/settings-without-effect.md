@@ -28,7 +28,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_CONVERT_TMPDIR` | The document worker creates a private directory for each job. |
 | `PAPERLESS_DB_READ_CACHE_ENABLED` | Depaper has no database read cache. Restore scripts can still run [`invalidate_cachalot`](commands.md#commands-that-work). |
 | `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
-| `PAPERLESS_ENABLE_COMPRESSION` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
 | `PAPERLESS_ENABLE_FLOWER` | See running and finished tasks on the [tasks page](decisions/python-services.md) or at `/api/tasks/`. |
 | `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
@@ -60,7 +59,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_START_TIME_S` | Depaper starts without a timestamp from the launcher. |
 | `PAPERLESS_STATICDIR` | Use `DEPAPER_WEB_DIR` for the built web interface. |
 | `PAPERLESS_SUPERVISORD_WORKING_DIR` | The image starts Depaper without Supervisord. |
-| `PAPERLESS_TASK_WORKERS` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
 | `PAPERLESS_TIKA_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |

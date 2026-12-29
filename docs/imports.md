@@ -5,7 +5,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 ## What an import does
 
 1. The source gives the file and what it knows about the document. The server checks both, writes a task and answers.
-2. The queue takes the oldest task and starts the import, one after the other. A [new reading of a document](documents.md#reading-a-document-again) comes after all imports.
+2. The queue takes the oldest eligible task. By default one worker handles imports in order. With [more workers](settings.md#imports), later imports can finish first. A [new reading of a document](documents.md#reading-a-document-again) comes after all imports.
 3. The import calculates the checksum of the file, and looks for documents with the same one.
 4. It finds the type from the content. The name of the file matters only for a PDF whose first bytes are damaged, and for a [text that looks like something else](#texts).
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
@@ -77,7 +77,7 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 
 A file fails if Depaper cannot read it, if its conversion needs more than 5 minutes or 1 GB of memory, and if most of its text is neither in the text nor on the pages. No setting changes these limits.
 
-The conversion of a long file is the smaller part of its import. On one processor, a table with 2,000 pages needs 13 to 19 seconds for the pages, and 82 to 88 seconds for the archive file. More than half of the second time is the comparison of each page with the pages before, which every PDF gets. Other imports wait for this time, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)).
+The conversion of a long file is the smaller part of its import. On one processor, a table with 2,000 pages needs 13 to 19 seconds for the pages, and 82 to 88 seconds for the archive file. More than half of the second time is the comparison of each page with the pages before, which every PDF gets. With one worker, other imports wait during this time.
 
 ### Mails
 
@@ -501,7 +501,7 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
 | Time of the conversion of an office file or a mail | 5 minutes, or the time of one import if that is shorter | the task fails |
-| Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
+| Imports at the same time | 1 by default. [`PAPERLESS_TASK_WORKERS`](settings.md#imports) sets the limit | |
 
 A change of a document, a tag or another object also gets the answer 507 when the disk of the database or of the documents is full. Nothing is changed then, and the log names the reason.
 

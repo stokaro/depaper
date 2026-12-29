@@ -110,6 +110,7 @@ pub struct Request {
 pub enum Task {
     /// Only for a PDF.
     Facts,
+    CheckPicture(u64),
     FormPage(i32),
     Barcodes {
         source: Source,
@@ -184,6 +185,7 @@ pub enum Task {
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Answer {
     Facts(Facts),
+    PictureChecked,
     Converted(Converted),
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
@@ -210,6 +212,7 @@ impl Task {
             | Self::ZonePage { source, .. } => *source == Source::Pdf,
             // PDFium has no part in these.
             Self::Properties
+            | Self::CheckPicture(_)
             | Self::Zone { .. }
             | Self::OfficeProperties
             | Self::MailProperties { .. }
@@ -368,6 +371,10 @@ fn work() -> Result<Answer> {
     let viewer = || Viewer::load(&request.programs.pdfium, &request.programs.fonts);
     match request.task {
         Task::Facts => document::facts(&viewer()?, &context, input).map(Answer::Facts),
+        Task::CheckPicture(limit) => {
+            picture_file::check_dimensions(input, limit)?;
+            Ok(Answer::PictureChecked)
+        }
         Task::FormPage(page) => zone::preview(&context, input, page),
         Task::Barcodes { source, settings } => barcodes::read(&context, input, source, settings),
         Task::ZonePage {

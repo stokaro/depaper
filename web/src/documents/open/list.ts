@@ -23,16 +23,18 @@ export function needsRoom(id: number): number | undefined {
 }
 
 /** Notes that the page shows this document. An open one keeps its place, so that the list does not jump. */
-export function noteOpen({ id, title, list }: Omit<OpenDocument, 'entries'>): void {
+export function noteOpen({ id, title, list, isMissing }: Omit<OpenDocument, 'entries'>): void {
   const known = openDocument(id);
   if (known) {
-    if (known.title !== title || (list !== undefined && known.list !== list))
+    if (known.title !== title || known.isMissing !== isMissing || (list !== undefined && known.list !== list))
       setOpen(
-        openDocuments().map((one) => (one.id === id ? { ...one, title, list: list ?? one.list } : one)),
+        openDocuments().map((one) =>
+          one.id === id ? { ...one, title, list: list ?? one.list, isMissing } : one,
+        ),
       );
     return;
   }
-  const all = [{ id, title, list }, ...openDocuments()];
+  const all = [{ id, title, list, isMissing }, ...openDocuments()];
   if (!needsRoom(id)) setOpen(all.slice(0, most));
 }
 
@@ -70,6 +72,11 @@ const guards = new Map<number, () => void>();
 
 function guard({ id }: OpenDocument): () => void {
   const title = () => openDocument(id)?.title ?? '';
+  const save = async () => {
+    const isSaved = await saveKept(id);
+    if (isSaved) closeDocuments([id]);
+    return isSaved;
+  };
   const unsaved: Unsaved = {
     isDocument: true,
     path: `/documents/${id}`,
@@ -78,10 +85,8 @@ function guard({ id }: OpenDocument): () => void {
         title: (text) => text('open-ask', { title: title() }),
         reason: (text) => text('open-ask-oldest', { count: most }),
         isKept: ({ pathname }) => pushedOutAt(pathname)?.id !== id,
-        save: async () => {
-          const isSaved = await saveKept(id);
-          if (isSaved) closeDocuments([id]);
-          return isSaved;
+        get save() {
+          return openDocument(id)?.isMissing ? undefined : save;
         },
         drop: () => closeDocuments([id]),
       },

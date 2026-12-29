@@ -29,6 +29,24 @@ Look at the exit code. Cron sends the messages of a command by mail, so send the
 | 1 | It is not complete, or something is wrong with a file. The messages say what to do. |
 | 2 | An option is wrong, and nothing was done. |
 
+## Write one ZIP file
+
+Use an existing folder on a disk with room for both the complete folder export and the new ZIP. The previous backup stays there during the export. For example, this writes `letters.2026.zip` in the export folder.
+
+```sh
+document_exporter ../export -z -zn letters.2026
+```
+
+By default the name is `export-YYYY-MM-DD.zip`, with the date in the time zone of the archive. A name can contain dots. Give only a file name, without a path. Depaper keeps every part of it and adds `.zip` if needed. In v3.6.3 the last part could disappear, so check the name in a script before switching.
+
+The command writes a fresh copy in a private folder, then packs it with ArcForge. It replaces a file of the same name only after the new ZIP is complete. If an original is missing or damaged, the previous ZIP stays. A ZIP can contain readable passwords. Keep it as private as the archive.
+
+Use a different directory for folder exports. A document in a folder export can itself be a ZIP file with the name you chose. Depaper refuses to write a ZIP beside a manifest or an unfinished folder export. After a sudden stop, the next export reclaims the private work space under the export lock.
+
+Large backups use ZIP64. The writer and the importer both allow up to two million files, including thumbnails, shared ZIPs and manifests. If you reach that limit, try a single manifest and omit thumbnails with `-nt`.
+
+Choose a different name to keep a previous ZIP. `-z -d` stops before the command opens the export folder. Automatic removal of older ZIP backups remains open in [#534](https://github.com/stokaro/depaper/issues/534).
+
 ## If something is wrong
 
 | What | What the export does | What to do |
@@ -97,13 +115,13 @@ So all files and folders of an export belong to the user of the server, and nobo
 
 ## Delete old files
 
-With `-d`, the export deletes everything in the folder that is not a part of it. It does this only after it is complete. A wrong folder could cost you other files, so the command refuses
+For a folder export, `-d` deletes everything in the folder that is outside the export. It does this only after the export is complete. A [ZIP export](#write-one-zip-file) has separate rules. A wrong folder could cost you other files, so the command refuses
 
 - a folder with other files and without an export. Call it once without `-d`, or use an empty folder,
 - a folder that has the media folder, the data folder, the folder for new documents or the one for removed documents in it, or that is in one of them,
 - a folder that has the documents of any archive at any depth, for example through a mount.
 
-For this deletion check, the target directory must contain `metadata.json` or the older `version.json`, and a `manifest.json` with a list of records. A ZIP file in the directory does not qualify it for deletion.
+For this deletion check, a complete export has `metadata.json` or the older `version.json`, and a `manifest.json` with a list of records. You can also retry a first folder export if Depaper recorded that it started in an empty directory. A ZIP file or a leftover work directory alone never qualifies a directory for deletion.
 
 The files of the documents go too if this export does not have them. So `--data-only` with `-d` deletes all of them, `-na` with `-d` the archive files, and `-nt` with `-d` the thumbnails.
 
@@ -117,7 +135,7 @@ It never follows a link: only the link itself goes. It deletes nothing on anothe
 | --- | --- |
 | `-c`, `--compare-checksums` | Compare the copies by their content |
 | `-cj`, `--compare-json` | Leave a JSON file as it is if nothing in it is new. This helps programs that copy only new files. |
-| `-d`, `--delete` | [Delete](#delete-old-files) what is not a part of the export |
+| `-d`, `--delete` | For a folder export, [delete](#delete-old-files) files outside the export |
 | `-f`, `--use-filename-format` | Use the names and folders of the media folder, see [file-names.md](file-names.md) |
 | `-na`, `--no-archive` | Leave out the archive files |
 | `-nt`, `--no-thumbnail` | Leave out the thumbnails |
@@ -126,8 +144,12 @@ It never follows a link: only the link itself goes. It deletes nothing on anothe
 | `--data-only` | Write only the JSON files |
 | `--batch-size <number>` | How many documents are read at once, 500 by default |
 | `--no-progress-bar` | Do not say how many files are done |
+| `-z`, `--zip` | Write one [ZIP file](#write-one-zip-file). Omit `-c`, `-cj` and `-d`. |
+| `-zn`, `--zip-name <name>` | Name for the ZIP |
+| `--zip-compression <method>` | With `-z`, use `deflated` (default), `stored`, `bzip2` or `lzma` |
+| `--zip-compression-level <number>` | With `-z`, 0 to 9 for `deflated` or 1 to 9 for `bzip2`. Leave it out for the other methods. |
 
-`-z` and the options for a ZIP file are known, but they are an error until [#534](https://github.com/stokaro/depaper/issues/534) brings them.
+Depaper can read a ZIP with Zstandard compression. The ArcForge writer cannot yet create one. Asking for `zstd` stops the command before it changes the target. See [#534](https://github.com/stokaro/depaper/issues/534).
 
 ## Names
 
@@ -136,6 +158,7 @@ By default, a document has the name `<date> <correspondent> <title>` with the en
 - Characters that some systems do not allow become `-`, and a long name is cut so that all names of a document fit.
 - If two documents have the same name, the second one gets `_01`. This is also so if only the case is different, because `Rent.pdf` and `rent.pdf` are one file on many disks.
 - Files of share links for several documents are in `share_link_bundles`, and the logo is in `logo`.
+- At the top level, `.depaper-export` is reserved for the export in progress. A media path such as `.depaper-export/one.pdf` becomes `_.depaper-export/one.pdf` with `-f` and no folder prefix. The manifest uses the new name.
 - A scan that Depaper split or tried to split is in `scan_sources` under a unique storage name. The folder also includes the saved inputs of [two-sided scans](imports.md#scan-both-sides-in-two-passes). Treat these originals as private. They can include separator sheets, attachments and pages that did not become documents. An export keeps the saved fronts but ends the wait for backs. After a restore, download the fronts from the task and start both passes again.
 
 The export keeps each ZIP file until it finishes copying the snapshot, even if somebody removes the link in the meantime. The server uses a packing number, a checksum and a list of files awaiting removal to manage these ZIP files. Those details stay in the database.

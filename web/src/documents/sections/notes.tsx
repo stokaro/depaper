@@ -71,7 +71,7 @@ export function NotesSection({ id, notes }: NotesSectionProps) {
       </section>
       <Deletion
         id={id}
-        note={asked}
+        note={notes.mayDelete ? asked : undefined}
         notes={notes}
         onClose={() => setAsked(undefined)}
         onFocusLost={focusNext}

@@ -39,6 +39,8 @@ export interface PdfFile {
   file: Promise<PDFDocumentProxy>;
   /** Asks again for lost parts. Returns false if nothing is missing. */
   goOn(): boolean;
+  /** Cancel requests but leave already rendered pages alone. */
+  stopReading(): void;
   close(): void;
 }
 
@@ -73,6 +75,7 @@ export function loadPdf({ source, password, isSparing = false, onQuestion, onLos
   return {
     file: load(),
     goOn: () => content instanceof FileParts && content.goOn(),
+    stopReading: () => closing.abort(),
     close: () => {
       closing.abort();
       loading?.destroy();

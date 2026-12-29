@@ -97,6 +97,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_EMPTY_TRASH_DELAY` | [Trash](settings.md#trash) |
 | `PAPERLESS_EMPTY_TRASH_DIR` | [Trash](settings.md#trash) |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_ENABLE_COMPRESSION` | [Container](settings.md#container) |
 | `PAPERLESS_ENABLE_UPDATE_CHECK` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_FILENAME_DATE_ORDER` | [Imports](settings.md#imports) |
 | `PAPERLESS_FILENAME_FORMAT` | [File names](settings.md#file-names) |
@@ -145,6 +146,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_SOCIAL_AUTO_SIGNUP` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_STATIC_URL` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_TASK_WORKERS` | [Imports](settings.md#imports) |
 | `PAPERLESS_THREADS_PER_WORKER` | [Imports](settings.md#imports) |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | [Imports](settings.md#imports) |
 | `PAPERLESS_TIKA_ENABLED` | [Imports](settings.md#imports) |

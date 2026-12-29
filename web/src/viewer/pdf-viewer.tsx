@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
   Group,
@@ -36,11 +36,12 @@ interface Props {
   words: string[];
   /** Only the pages, for a small window beside something else. */
   isSmall: boolean;
+  isPaused?: boolean;
   place?: RefObject<Place> | undefined;
 }
 
 /** Shows all pages of a PDF below each other, with selectable text, zoom, page number and search. */
-export default function PdfViewer({ file, content, words, isSmall, place }: Props) {
+export default function PdfViewer({ file, content, words, isSmall, place, isPaused = false }: Props) {
   const { text } = useLanguage();
   const { number } = useFormats();
   const id = numberOf(file);
@@ -61,7 +62,8 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
 
   const open = useEffectEvent((area: HTMLDivElement) => {
     let given = passwordOf(id);
-    setState({ ...closed, page: opening.page });
+    const page = place?.current.id === file.id ? place.current.page : opening.page;
+    setState({ ...closed, page });
     setShown(false);
     setError(undefined);
     setQuestion(undefined);
@@ -70,7 +72,7 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
       source: content ?? file,
       password: given,
       isSparing: isSmall,
-      start: { page: opening.page, zoom: isSmall ? 'page-width' : zoom, query },
+      start: { page, zoom: isSmall ? 'page-width' : zoom, query },
       pageName: (page) => text('page-number', { page }),
       onChange: (change) => {
         setState((current) => ({ ...current, ...change }));
@@ -97,12 +99,24 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
       },
     });
   });
-  useEffect(() => {
+  // Closing the viewer removes its canvases. Pause requests first and keep the pages
+  // in place until the user can load the file again or leaves this view.
+  useLayoutEffect(() => {
+    if (isPaused) {
+      pdf.current?.pause();
+      return;
+    }
     if (!container.current || !opening) return;
-    const opened = open(container.current);
-    pdf.current = opened;
-    return () => opened.close();
-  }, [opening]);
+    pdf.current?.close();
+    pdf.current = open(container.current);
+  }, [opening, isPaused]);
+  useLayoutEffect(
+    () => () => {
+      pdf.current?.close();
+      pdf.current = null;
+    },
+    [],
+  );
 
   // The pages before and after the change do not belong together.
   const isOtherFile = error instanceof ChangedFile;
@@ -178,7 +192,7 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
   };
   return (
     <>
-      {!isSmall && (
+      {!isSmall && !isPaused && (
         <Toolbar aria-label={text('viewer-tools')} className={styles.tools}>
           <NumberField
             className={styles.group}
@@ -276,7 +290,7 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
           )}
         </Toolbar>
       )}
-      {!isEmpty && failure}
+      {!isPaused && !isEmpty && failure}
       <div className={styles.desk}>
         {/* biome-ignore lint/a11y/useSemanticElements: PDF.js accepts only a div as scroll area */}
         <div
@@ -289,13 +303,13 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
         >
           <div className="pdfViewer" />
         </div>
-        {isEmpty && failure}
-        {question && !error && (
+        {!isPaused && isEmpty && failure}
+        {!isPaused && question && !error && (
           <div className={styles.message}>
             {isSmall ? <Locked /> : <PasswordForm question={question} onAnswer={answerHere} />}
           </div>
         )}
-        {!isShown && !error && !question && <Waiting file={file} />}
+        {!isPaused && !isShown && !error && !question && <Waiting file={file} />}
       </div>
     </>
   );

@@ -86,9 +86,13 @@ pub struct Settings {
     pub thumbnail_font: Option<PathBuf>,
     /// The most pixels of a picture that the server opens. 0 is no limit.
     pub max_image_pixels: Option<i64>,
-    /// How many pages of one document are read at the same time. Without it,
-    /// the number depends on the processor.
+    /// The number of ordinary tasks the queue can run together. At least one.
+    pub task_workers: usize,
+    /// How many pages of one document are read at the same time. By default
+    /// the workers divide the available processors between them.
     pub threads_per_worker: Option<u32>,
+    /// Serve smaller copies of static files and eligible API lists.
+    pub compression: bool,
     /// The names of all variables `PAPERLESS_…` in the environment and in the
     /// configuration file, in their order.
     pub variables: Vec<String>,
@@ -420,8 +424,20 @@ impl Settings {
                 .get("PAPERLESS_FILENAME_FORMAT_REMOVE_NONE")
                 .unwrap_or(false),
             thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),
-            max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
+            max_image_pixels: values.get_usable(
+                "PAPERLESS_MAX_IMAGE_PIXELS",
+                "a whole number from 0",
+                |limit: i64| (limit >= 0).then_some(limit),
+            ),
+            task_workers: values
+                .get_usable(
+                    "PAPERLESS_TASK_WORKERS",
+                    "a positive whole number",
+                    |n: i64| u32::try_from(n).ok().filter(|n| *n > 0),
+                )
+                .unwrap_or(1) as usize,
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
+            compression: values.get("PAPERLESS_ENABLE_COMPRESSION").unwrap_or(true),
             variables: values.variables(),
             without_effect: Vec::new(),
             mail: mail(values),

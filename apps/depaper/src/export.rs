@@ -1,5 +1,7 @@
 //! The command that writes the backup of an archive.
 
+mod zip;
+
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -55,16 +57,16 @@ pub struct Exporter {
     /// Write one JSON file for each document (also `-sm`)
     #[arg(long)]
     split_manifest: bool,
-    /// Write one ZIP file. Depaper cannot do this yet
+    /// Write one ZIP file instead of separate files
     #[arg(short, long)]
     zip: bool,
     /// The name of the ZIP file (also `-zn`)
     #[arg(long, value_name = "NAME")]
     zip_name: Option<String>,
-    /// How the ZIP file is compressed
+    /// How the ZIP file is compressed (deflated, stored, bzip2 or lzma)
     #[arg(long, value_name = "METHOD")]
     zip_compression: Option<String>,
-    /// How much the ZIP file is compressed
+    /// Compression level (0 to 9 for deflated, 1 to 9 for bzip2)
     #[arg(long, value_name = "NUMBER", allow_negative_numbers = true)]
     zip_compression_level: Option<i32>,
     /// Write only the JSON files
@@ -95,17 +97,16 @@ impl Exporter {
         if self.zip && (self.compare_checksums || self.compare_json) {
             bail!("--zip works neither with --compare-checksums nor with --compare-json");
         }
+        if self.zip && self.delete {
+            bail!(
+                "--delete with --zip is unavailable. Use --zip alone to keep earlier backups. See {}",
+                issue(534)
+            );
+        }
         let has_compression =
             self.zip_compression.is_some() || self.zip_compression_level.is_some();
         if has_compression && !self.zip {
             bail!("--zip-compression and --zip-compression-level need --zip");
-        }
-        if self.zip {
-            bail!(
-                "Depaper cannot write a ZIP file yet, and nothing was written; {} is about it; \
-                 without --zip, the export is a folder",
-                issue(534)
-            );
         }
         Ok(())
     }
@@ -140,6 +141,10 @@ impl Maintenance for Exporter {
     async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
         self.check()?;
         let settings = work.settings;
+        let zip = self
+            .zip
+            .then(|| zip::Zip::from_options(&self, settings))
+            .transpose()?;
         own_folders::check_export(settings, &self.target, self.delete)?;
         let target = std::path::absolute(&self.target).context("the folder has no name")?;
         let shown = escaped(target.display());
@@ -157,11 +162,15 @@ impl Maintenance for Exporter {
                 tracing::info!("{done} of {all} files are done");
             }
         };
-        let archive = work.archive;
-        let prepare = async { Ok(archive.export(export, &show).await?) };
         let left = format!("the last export in {shown} is as it was");
-        let prepared = work.unless_stopped(prepare, &left).await?;
-        let exported = prepared.publish().await?;
+        let exported = if let Some(zip) = zip {
+            zip.write(export, &mut work, &show, &left).await?
+        } else {
+            let archive = work.archive;
+            let prepare = async { Ok(archive.export(export, &show).await?) };
+            let prepared = work.unless_stopped(prepare, &left).await?;
+            prepared.publish().await?
+        };
         if exported.missing > 0 {
             bail!("the export in {shown} is not complete, for the reasons above");
         }

@@ -253,6 +253,8 @@ The image sets `DEPAPER_CONTAINER` in the environment to enable container startu
 
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
 
+`PAPERLESS_ENABLE_COMPRESSION` defaults to `true`. A client that accepts gzip can receive smaller copies of static files. Large JSON lists of documents, tags, correspondents, types, storage paths and custom fields can also use gzip for same-origin requests and clients that send an authorization header. The server compresses lists between 1 KiB and 16 MiB when a compression slot is free and the result is smaller. It leaves sign-in and account pages, files and live updates alone. Set the option to `false` to turn off both kinds of compression.
+
 ## Folders and logs
 
 Use absolute paths. The default `PAPERLESS_DATA_DIR` is `/usr/src/paperless/data` and the default `PAPERLESS_MEDIA_ROOT` is `/usr/src/paperless/media`. Keep both on persistent storage. `PAPERLESS_SCRATCH_DIR` defaults to a folder called `paperless` in the system temporary directory.
@@ -486,7 +488,11 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 
 ## Imports
 
-`PAPERLESS_THREADS_PER_WORKER` sets how many pages a worker can process at once. If it is zero or absent, Depaper uses the parallelism available to the process, falling back to one page.
+`PAPERLESS_TASK_WORKERS` is the number of ordinary tasks the server can run at once. The default is one. Tasks with dedicated slots, such as training the classifier, can still run alongside imports.
+
+`PAPERLESS_THREADS_PER_WORKER` sets how many pages of one document can use OCR at once. If it is zero or absent, Depaper divides the processors available to the process by the number of workers, rounds down and uses at least one. Each Tesseract process uses one thread. With two workers and three threads each, up to six pages can use OCR together. The OCR option `jobs` can lower the per-document limit. File identification and previews have two places each.
+
+Increasing the number of workers can use more memory and temporary storage. The queue still takes the oldest eligible tasks across users. A large batch can delay another user's imports.
 
 [imports.md](imports.md) explains what an import does and how it ends. The settings for text recognition and archive files (`PAPERLESS_OCR_*`, `PAPERLESS_ARCHIVE_FILE_GENERATION`) work too. A language without data stops the start. If Tesseract is missing, the server starts with a warning, and the import of a scan fails with the reason.
 
@@ -496,7 +502,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_WORKER_TIMEOUT` | Seconds until an import ends with a failure, 1800 by default. 0 is no limit. |
 | `PAPERLESS_TIKA_ENABLED` | `false` refuses [office files](imports.md#office-files). By default they are imported. |
 | `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | Which pages a [mail](imports.md#mails) gets, `1` by default. `1`: the header with the plain text, then the HTML. `2`: the HTML first. `3`: only the HTML. `4`: only the header with the plain text. Another value stops the start. |
-| `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
+| `PAPERLESS_MAX_IMAGE_PIXELS` | A picture import fails if a frame exceeds this many pixels, even with OCR off. The default is 100 million. Set 0 for no limit. This setting also applies to logos and previews. The [OCR limit](#application-configuration) is separate. |
 | `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | How long the search for one [regular expression](matching.md#regular-expressions) in one document may take, 0.1 seconds by default. It counts the time of the processor, not the time on the clock, and not the preparation of the expression. After it, the rule does not fit this document, and the log has a warning with the expression. |
 | `PAPERLESS_DATE_ORDER` | How to read a [date on the paper](imports.md#the-date-on-the-paper) such as `03/04/2021`: the letters `D`, `M` and `Y` in one order, `DMY` by default |
 | `PAPERLESS_FILENAME_DATE_ORDER` | The same for a date in the name of the file. Without it, Depaper does not look there. |
