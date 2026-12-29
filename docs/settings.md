@@ -86,6 +86,8 @@ A setting can have a value in three places, and an administrator should not have
 
 A change counts for new documents. The others keep their text and their archive file until somebody [reads them again](documents.md#reading-a-document-again).
 
+When moving an older configuration, replace `PAPERLESS_OCR_MODE=skip` or `PAPERLESS_OCR_MODE=skip_noarchive` with `PAPERLESS_OCR_MODE=auto`. Both older names select automatic recognition. To stop creating archive copies, also set `PAPERLESS_ARCHIVE_FILE_GENERATION=never`. See [fixed choices](settings-index.md#fixed-choices) for accepted names.
+
 | Setting | Variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `mode` | `PAPERLESS_OCR_MODE` | `auto` | When Depaper reads the picture of a page. `auto`: if the file has no usable text. `redo`: always, and visible text stays. `force`: always, and each page becomes a picture. `off`: never. |

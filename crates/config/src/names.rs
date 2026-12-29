@@ -397,6 +397,8 @@ pub(crate) static SETTINGS: &[Setting] = &[
 ];
 
 #[cfg(test)]
+mod choices;
+#[cfg(test)]
 mod defaults;
 
 #[cfg(test)]
@@ -470,6 +472,7 @@ mod tests {
             missing.is_empty(),
             "Missing in docs/settings.md: {missing:?}"
         );
+        choices::append(&mut index);
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/settings-index.md");
         if std::env::var_os("DEPAPER_UPDATE_SETTINGS").is_some() {
             std::fs::write(path, index).unwrap();

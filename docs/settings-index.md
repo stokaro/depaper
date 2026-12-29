@@ -168,3 +168,21 @@ The default column covers the tables in the guide. A dash means you need the lin
 | `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | `5 * * * *` | [Regular jobs](settings.md#regular-jobs) |
 | `USERMAP_GID` | — | [Container](settings.md#container) |
 | `USERMAP_UID` | — | [Container](settings.md#container) |
+
+## Fixed choices
+
+Use the first spelling of a mode in a new configuration. See [text recognition](settings.md#text-recognition) before changing an old OCR mode. For the connection options, see [database settings](settings.md#database).
+
+| Variable | Option | Values |
+| --- | --- | --- |
+| `PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL` | — | `https`, `http` |
+| `PAPERLESS_ACCOUNT_EMAIL_VERIFICATION` | — | `optional`, `mandatory`, `none` |
+| `PAPERLESS_ARCHIVE_FILE_GENERATION` | — | `auto`, `always`, `never` |
+| `PAPERLESS_DBENGINE` | — | `sqlite`, `postgresql`, `mariadb` |
+| `PAPERLESS_DB_OPTIONS` | `sslmode` | `disable`, `prefer`, `allow` (same as `prefer`), `require`, `verify-ca`, `verify-full` |
+| `PAPERLESS_DB_OPTIONS` | `ssl_mode` | `DISABLED`, `PREFERRED`, `REQUIRED`, `VERIFY_CA`, `VERIFY_IDENTITY` |
+| `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | — | `1`, `2`, `3`, `4` |
+| `PAPERLESS_OCR_CLEAN` | — | `clean`, `clean-final`, `none` |
+| `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | — | `RGB`, `LeaveColorUnchanged`, `UseDeviceIndependentColor`, `Gray`, `CMYK` |
+| `PAPERLESS_OCR_MODE` | — | `auto`, `skip` (same as `auto`), `skip_noarchive` (same as `auto`), `redo`, `force`, `off` |
+| `PAPERLESS_OCR_OUTPUT_TYPE` | — | `pdfa`, `pdf`, `pdfa-1`, `pdfa-2`, `pdfa-3` |
