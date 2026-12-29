@@ -8450,6 +8450,11 @@
             ],
             "description": "Only with the parameter `link_details`. Only Depaper has it."
           },
+          "pinned_version": {
+            "description": "Only Depaper returns this field. Absent when the link follows uploads.",
+            "format": "int64",
+            "type": "integer"
+          },
           "slug": {
             "description": "The last part of the public address, which is `/share/<slug>`",
             "type": "string"
@@ -10412,6 +10417,23 @@
         "required": [
           "username"
         ],
+        "type": "object"
+      },
+      "VersionShareLinkCreateRequest": {
+        "properties": {
+          "expiration": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "file_version": {
+            "enum": [
+              "archive",
+              "original"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Workflow": {
@@ -17325,6 +17347,84 @@
                     "$ref": "#/components/schemas/ShareLink"
                   },
                   "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "operationId": "documents_share_links_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionShareLinkCreateRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionShareLinkCreateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionShareLinkCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLink"
                 }
               }
             },

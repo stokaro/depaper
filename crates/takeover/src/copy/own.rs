@@ -57,6 +57,16 @@ impl Copy<'_, '_> {
             .await
     }
 
+    /// Links to the first file use the same number as links to the document.
+    pub(super) async fn links_to_first_file(&mut self) -> Result<HashSet<i64>, Error> {
+        let links = self.own_numbers("documents.sharelink", "first_file", Kind::Int);
+        let links = links.await?.into_iter();
+        Ok(links
+            .filter(|(_, first)| *first != 0)
+            .map(|(id, _)| id)
+            .collect())
+    }
+
     /// The values that have a column of their own, and that no other step needs.
     pub(super) async fn own_values(&mut self) -> Result<(), Error> {
         let layouts = self.own_numbers("documents.document", "mail_layout", Kind::Int);

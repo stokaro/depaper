@@ -82,7 +82,10 @@ pub async fn read(source: ExportSource, file: PathBuf) -> Result<Exported, Error
     let (sender, mut records) = mpsc::channel(WAITING);
     let reader = tokio::task::spawn_blocking(move || read_all(&source, &sender));
     let mut mistake = None;
+    let mut has_first_file = false;
     while let Some(record) = records.recv().await {
+        has_first_file |=
+            record.model == "documents.sharelink" && record.depaper.contains_key("first_file");
         if let Err(error) = tables.add(record) {
             mistake = Some(error);
             break;
@@ -100,6 +103,10 @@ pub async fn read(source: ExportSource, file: PathBuf) -> Result<Exported, Error
         return Err(mistake.into());
     }
     let installation = installation?;
+    // Without the installation record the importer would skip the file choice.
+    if installation.is_none() && has_first_file {
+        return Err(Mistake::MissingInstallation.into());
+    }
     let database = tables.finish().await?;
     Ok(Exported {
         database,

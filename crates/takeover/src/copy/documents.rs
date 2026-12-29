@@ -170,6 +170,7 @@ impl Copy<'_, '_> {
     }
 
     pub async fn share_links(&mut self) -> Result<(), Error> {
+        let first = self.links_to_first_file().await?;
         self.each("ORDER BY id", |known, portion, link: ShareLink| {
             let id = link.document_id;
             let Some((document, file)) = known.document(id) else {
@@ -181,6 +182,7 @@ impl Copy<'_, '_> {
                 return Ok(());
             }
             known.add("share_link", link.id);
+            let file = file.or_else(|| first.contains(&link.id).then_some(document));
             portion.add(
                 "depaper_share_links",
                 row! {

@@ -285,6 +285,35 @@ async fn a_visitor_does_not_learn_why_a_link_is_not_valid() {
 }
 
 #[tokio::test]
+async fn a_link_to_the_first_file_keeps_its_bytes_after_an_upload() {
+    let server = server().await;
+    let anna = server.user("anna", &SHARES).await;
+    let id = document(&server, "Rent", anna.id).await;
+    let input = json!({ "file_version": "original" });
+    let pinned = anna.create(&of_document(id), input.clone()).await;
+    let follows = share(&anna, id).await;
+    let original = format!("original {id}");
+    assert_eq!(seen(&server, &pinned).await, original);
+    let next = version(&server, id).await;
+    assert_eq!(seen(&server, &pinned).await, original);
+    assert_eq!(seen(&server, &follows).await, format!("original {next}"));
+    assert_eq!(pinned["pinned_version"], id);
+    let earlier = anna.create(&of_document(id), input.clone()).await;
+    assert_eq!(seen(&server, &earlier).await, original);
+    let signed = anna.create(&of_document(next), input).await;
+    version(&server, id).await;
+    assert_eq!(seen(&server, &signed).await, format!("original {next}"));
+    assert_eq!(seen(&server, &earlier).await, original);
+    let path = format!("/api/documents/{id}/versions/{next}/");
+    anna.delete(&path).await.ok();
+    assert_eq!(seen(&server, &signed).await, INVALID);
+    assert_eq!(seen(&server, &earlier).await, original);
+    let back = json!({ "documents": [next], "action": "restore" });
+    anna.send("POST", "/api/trash/", back).await.ok();
+    assert_eq!(seen(&server, &signed).await, format!("original {next}"));
+}
+
+#[tokio::test]
 async fn a_link_sends_the_newest_version_or_always_the_same() {
     let server = server().await;
     let anna = server.user("anna", &SHARES).await;
@@ -579,6 +608,16 @@ async fn a_new_link_has_its_address() {
     let link = share(&anna, id).await;
     assert_eq!(seen(&server, &link).await, "original 1");
     let blind = server.user("blind", &["add_sharelink"]).await;
+    let path = of_document(id);
+    let exact = anna.create(&path, json!({})).await;
+    assert_eq!(seen(&server, &exact).await, "original 1");
+    blind.send("POST", &path, json!({})).await.refused(403);
+    let reader = server
+        .user("reader", &["view_document", "view_sharelink"])
+        .await;
+    reader.send("POST", &path, json!({})).await.refused(403);
+    let options = reader.request("OPTIONS", &path).send().await;
+    assert!(options.ok()["actions"].is_null());
     blind
         .send("POST", LINKS, json!({ "document": id }))
         .await

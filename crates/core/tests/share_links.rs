@@ -25,6 +25,7 @@ const END: i64 = 1_924_991_999_000_000;
 async fn share(test: &Test, actor: &Actor, file: i64, expires_at: Option<i64>) -> ShareLink {
     let input = ShareLinkInput {
         file,
+        pin_version: false,
         linked: LinkedFile::Archive,
         expires_at,
     };
@@ -75,11 +76,19 @@ on_every_system! {
         };
         let document = new.insert(database).await;
         let link = share(test, &actor, document, None).await;
+        let input = ShareLinkInput {
+            file: document,
+            pin_version: true,
+            linked: LinkedFile::Original,
+            expires_at: None,
+        };
+        let first = test.archive.create_share_link(&actor, &input).await.unwrap().object;
         let always = NewFile::default().insert_version(database, document).await;
         let of_version = share(test, &actor, always, None).await;
         let newest = NewFile::default().insert_version(database, document).await;
         let shared = visited(test, &link).await.unwrap();
         assert_eq!(shared.version.id, newest);
+        assert_eq!(visited(test, &first).await.unwrap().version.id, document);
         // The creator has no permission to view correspondents.
         assert_eq!(shared.version.file_name("pdf"), "2024-03-31 Rent.pdf");
         assert_eq!(visited(test, &of_version).await.unwrap().version.id, always);
@@ -95,9 +104,11 @@ on_every_system! {
         let (root, scan) = (root.insert(database).await, scan.insert(database).await);
         let [of_root, of_scan] =
             [share(test, &actor, root, None).await, share(test, &actor, scan, None).await];
+        let input = ShareLinkInput { file: scan, ..input };
+        let fixed = test.archive.create_share_link(&actor, &input).await.unwrap().object;
         let admin = &many::administrator(test).await;
         many::join_documents(test, admin, root, &[scan], None).await.unwrap().unwrap();
-        for (link, file) in [(&of_root, root), (&of_scan, scan)] {
+        for (link, file) in [(&of_root, root), (&of_scan, scan), (&fixed, scan)] {
             assert_eq!(visited(test, link).await.unwrap().version.id, file);
         }
 

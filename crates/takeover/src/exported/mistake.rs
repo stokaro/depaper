@@ -29,6 +29,9 @@ pub enum Mistake {
     #[error("the export has the format {found}, and this version of Depaper reads formats 1 and 2")]
     Format { found: i64 },
 
+    #[error("the export names the first file of a public link but lacks depaper.installation")]
+    MissingInstallation,
+
     #[error("Depaper cannot read {record}, a record that only it writes")]
     Own { record: String },
 

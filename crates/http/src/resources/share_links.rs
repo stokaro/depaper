@@ -35,6 +35,10 @@ pub(crate) struct ShareLinkJson {
     slug: String,
     /// The ID of the document, or of the version that the link always sends
     document: i64,
+    /// Only Depaper returns this field. Absent when the link follows uploads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "i64")]
+    pinned_version: Option<i64>,
     /// Empty if you cannot see the document
     document_title: String,
     /// `archive` or `original`
@@ -100,6 +104,7 @@ impl Resource for ShareLink {
             created: call.local_time(self.created_at),
             expiration: self.expires_at().map(|end| call.local_time(end)),
             document: self.file(),
+            pinned_version: self.pinned_version(),
             file_version: self.file_version().to_owned(),
             slug: self.slug,
             document_title: self.document_title,
@@ -138,11 +143,44 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
         Box::pin(async move { Ok(call.actor.may(Right::To(Action::Add, Kind::ShareLink))) })
     }));
     let one = one.delete("destroy", delete);
-    let permission = Permission::Always(Right::To(Action::View, Kind::ShareLink));
+    let permission = Permission::ByMethod(Kind::ShareLink);
     let of_document = Endpoint::new("documents/{id}/share_links/", permission)
         .get("list", of_document)
-        .parameters(vec![details_parameter()]);
+        .parameters(vec![details_parameter()])
+        .post("create", pin)
+        .may_change(Box::new(|call| {
+            Box::pin(async move { Ok(call.actor.may(Right::To(Action::Add, Kind::ShareLink))) })
+        }));
     [list, one, of_document]
+}
+
+/// This path always names one file. Older servers refuse the request before
+/// creating a link, so a client cannot accidentally publish a newer version.
+struct VersionLink {
+    linked: LinkedFile,
+    expires_at: Option<i64>,
+}
+
+impl Input for VersionLink {
+    fn name() -> String {
+        "VersionShareLinkCreate".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        let linked = fields.field("file_version").word(&FILE_VERSIONS);
+        let end = fields.field("expiration").time_or_null();
+        Self {
+            linked: linked.unwrap_or_default(),
+            expires_at: end.flatten(),
+        }
+    }
+}
+
+async fn pin(call: Call, body: Body<VersionLink>) -> Result<Created<Shown<ShareLink>>, Failure> {
+    let file = call.request.id()?;
+    let options = body.read(&call.request).await?;
+    let input = options.for_file(file, true);
+    share(call, input).await
 }
 
 async fn create(
@@ -150,6 +188,10 @@ async fn create(
     body: Body<ShareLinkInput>,
 ) -> Result<Created<Shown<ShareLink>>, Failure> {
     let input = body.read(&call.request).await?;
+    share(call, input).await
+}
+
+async fn share(call: Call, input: ShareLinkInput) -> Result<Created<Shown<ShareLink>>, Failure> {
     let archive = &call.request.state.archive;
     let link = archive.create_share_link(&call.actor, &input).await?;
     Shown::new(link, &call).map(Created)
@@ -174,6 +216,17 @@ async fn of_document(call: Call) -> Result<Json<Vec<Shown<ShareLink>>>, Failure>
     links.collect::<Result<_, _>>().map(Json)
 }
 
+impl VersionLink {
+    fn for_file(self, file: i64, pin_version: bool) -> ShareLinkInput {
+        ShareLinkInput {
+            file,
+            pin_version,
+            linked: self.linked,
+            expires_at: self.expires_at,
+        }
+    }
+}
+
 impl Input for ShareLinkInput {
     fn name() -> String {
         "ShareLinkCreate".into()
@@ -185,12 +238,6 @@ impl Input for ShareLinkInput {
             .required()
             .about("The ID of a document, or of a version that the link always sends")
             .id();
-        let linked = fields.field("file_version").word(&FILE_VERSIONS);
-        let end = fields.field("expiration").time_or_null();
-        Self {
-            file: file.unwrap_or_default(),
-            linked: linked.unwrap_or_default(),
-            expires_at: end.flatten(),
-        }
+        VersionLink::read(fields).for_file(file.unwrap_or_default(), false)
     }
 }
