@@ -34,6 +34,7 @@ enum Action {
     Redirect,
     Token,
     Register,
+    ProviderSignup,
 }
 
 pub(crate) fn router(state: &Arc<State>) -> Router {
@@ -45,6 +46,7 @@ pub(crate) fn router(state: &Arc<State>) -> Router {
             ("auth/login", Action::Login),
             ("auth/signup", Action::Register),
             ("auth/provider/token", Action::Token),
+            ("auth/provider/signup", Action::ProviderSignup),
             ("auth/provider/redirect", Action::Redirect),
             ("auth/2fa/authenticate", Action::Code),
         ] {
@@ -84,6 +86,20 @@ fn invalid() -> Response {
     )
 }
 
+fn service(provider: &depaper_config::Provider) -> Value {
+    let issuer = provider.issuer.trim_end_matches('/');
+    json!({
+        "name":provider.name,"id":provider.id,"client_id":provider.client_id,
+        "openid_configuration_url":format!("{issuer}/.well-known/openid-configuration"),
+        "flows":["provider_redirect","provider_token"]
+    })
+}
+
+enum Pending {
+    Code,
+    Registration,
+}
+
 fn config(state: &State, client: LoginClient) -> Response {
     let passwords = client == LoginClient::App || !state.settings.sign_in.disable_passwords;
     let login_methods = if passwords {
@@ -94,17 +110,7 @@ fn config(state: &State, client: LoginClient) -> Response {
     let settings = &state.settings;
     let mut providers: Vec<_> = settings.sign_in.providers.iter().collect();
     providers.sort_by_key(|provider| &provider.name);
-    let services: Vec<_> = providers
-        .into_iter()
-        .map(|provider| {
-            let issuer = provider.issuer.trim_end_matches('/');
-            json!({
-                "name":provider.name,"id":provider.id,"client_id":provider.client_id,
-                "openid_configuration_url":format!("{issuer}/.well-known/openid-configuration"),
-                "flows":["provider_redirect","provider_token"]
-            })
-        })
-        .collect();
+    let services: Vec<_> = providers.into_iter().map(service).collect();
     reply(
         StatusCode::OK,
         json!({"data":{
@@ -143,6 +149,7 @@ async fn handle(
     };
     let allowed = match action {
         Action::Config => "GET, HEAD, OPTIONS",
+        Action::ProviderSignup => "GET, HEAD, POST, OPTIONS",
         Action::Status => "GET, HEAD, DELETE, OPTIONS",
         Action::Login | Action::Code | Action::Token | Action::Redirect | Action::Register => {
             "POST, OPTIONS"
@@ -214,6 +221,10 @@ async fn handle(
                 .await?
         }
         Action::Register => call.register(&fields).await?,
+        Action::ProviderSignup => {
+            call.provider_signup((method == Method::POST).then_some(&fields))
+                .await?
+        }
     };
     if browser && method.is_safe() && state.cookies.csrf_token(headers).is_none() {
         let token = random_text().ok_or(depaper_core::Error::NoRandomNumbers)?;
@@ -239,7 +250,12 @@ impl SignIn<'_> {
         }
     }
 
-    fn choices(&self, status: StatusCode, waiting: bool, new_step: Option<&str>) -> Response {
+    fn choices(
+        &self,
+        status: StatusCode,
+        waiting: Option<Pending>,
+        new_step: Option<&str>,
+    ) -> Response {
         let browser = self.client == LoginClient::Browser;
         let settings = &self.state.settings;
         let mut flows = Vec::new();
@@ -256,8 +272,10 @@ impl SignIn<'_> {
             }
             flows.push(json!({"id":"provider_token","providers":providers}));
         }
-        if waiting {
-            flows.push(json!({"id":"mfa_authenticate","is_pending":true,"types":["recovery_codes","totp"]}));
+        match waiting {
+            Some(Pending::Code) => flows.push(json!({"id":"mfa_authenticate","is_pending":true,"types":["recovery_codes","totp"]})),
+            Some(Pending::Registration) => flows.push(json!({"id":"provider_signup","is_pending":true})),
+            None => {}
         }
         let mut meta = json!({"is_authenticated":false});
         if !browser && let Some(key) = new_step {
@@ -280,17 +298,23 @@ impl SignIn<'_> {
             return self.signed_in(actor, methods, None).await;
         }
         let waiting = match self.step() {
-            Some(key) => archive
-                .client_second_step(self.client, key)
-                .await?
-                .is_some(),
-            None => false,
+            Some(key)
+                if archive
+                    .client_second_step(self.client, key)
+                    .await?
+                    .is_some() =>
+            {
+                Some(Pending::Code)
+            }
+            Some(key) if self.registration(key).await?.is_some() => Some(Pending::Registration),
+            _ => None,
         };
-        let status = if !waiting && self.client == LoginClient::App && self.session().is_some() {
-            StatusCode::GONE
-        } else {
-            StatusCode::UNAUTHORIZED
-        };
+        let status =
+            if waiting.is_none() && self.client == LoginClient::App && self.session().is_some() {
+                StatusCode::GONE
+            } else {
+                StatusCode::UNAUTHORIZED
+            };
         Ok(self.choices(status, waiting, None))
     }
 
@@ -302,7 +326,7 @@ impl SignIn<'_> {
         if let Some(key) = self.step() {
             archive.end_client_code(self.client, key).await?;
         }
-        let mut answer = self.choices(StatusCode::UNAUTHORIZED, false, None);
+        let mut answer = self.choices(StatusCode::UNAUTHORIZED, None, None);
         if self.client == LoginClient::Browser {
             sign_in::cancel_provider(self.state, self.headers, answer.headers_mut());
             answer
@@ -370,7 +394,7 @@ impl SignIn<'_> {
                 else {
                     return Ok(invalid());
                 };
-                Ok(self.choices(StatusCode::UNAUTHORIZED, true, Some(&key)))
+                Ok(self.choices(StatusCode::UNAUTHORIZED, Some(Pending::Code), Some(&key)))
             }
             PasswordCheck::Wrong | PasswordCheck::Inactive | PasswordCheck::Unconfirmed(_) => {
                 Ok(invalid())
@@ -382,7 +406,7 @@ impl SignIn<'_> {
         let state = self.state;
         let archive = &state.archive;
         let Some(key) = self.step() else {
-            return Ok(self.choices(StatusCode::UNAUTHORIZED, false, None));
+            return Ok(self.choices(StatusCode::UNAUTHORIZED, None, None));
         };
         let Some(name) = archive.client_second_step(self.client, key).await? else {
             return self.status().await;
@@ -413,7 +437,7 @@ impl SignIn<'_> {
                     "Check the code and try again.",
                 ))
             }
-            CodeCheck::Over => Ok(self.choices(StatusCode::UNAUTHORIZED, false, None)),
+            CodeCheck::Over => Ok(self.choices(StatusCode::UNAUTHORIZED, None, None)),
         }
     }
 

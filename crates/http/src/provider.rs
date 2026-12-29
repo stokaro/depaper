@@ -314,12 +314,46 @@ pub(crate) fn rules(state: &State) -> ProviderRules<'_> {
     }
 }
 
+/// Settings used to interpret a verified identity. A server with a different
+/// source for the account data needs a fresh visit to its provider.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct RegistrationSource {
+    service: String,
+    issuer: String,
+    client: String,
+    group_claim: String,
+    fetch_userinfo: bool,
+}
+
+impl RegistrationSource {
+    pub fn new(provider: &Provider, settings: &depaper_config::SignIn) -> Self {
+        Self {
+            service: provider.id.clone(),
+            issuer: provider.issuer.clone(),
+            client: provider.client_id.clone(),
+            group_claim: settings.group_claim.clone(),
+            fetch_userinfo: provider.fetch_userinfo,
+        }
+    }
+
+    pub fn current<'a>(&self, settings: &'a depaper_config::SignIn) -> Option<&'a Provider> {
+        settings.providers.iter().find(|p| {
+            p.id == self.service
+                && p.issuer == self.issuer
+                && p.client_id == self.client
+                && p.fetch_userinfo == self.fetch_userinfo
+                && settings.group_claim == self.group_claim
+        })
+    }
+}
+
 pub(crate) async fn register(
     state: &State,
     provider: &Provider,
     person: &protocol::Person,
     name: &str,
     email: &str,
+    pending: Option<&depaper_core::PendingProviderStep>,
 ) -> Result<Option<depaper_core::NewAccount>, depaper_core::Error> {
     let settings = &state.settings.sign_in;
     let mut groups = state.settings.accounts.default_groups.clone();
@@ -330,6 +364,13 @@ pub(crate) async fn register(
     };
     state
         .archive
-        .sign_up_with_provider(name, email, signup, person.identity(provider), rules(state))
+        .sign_up_with_provider(
+            name,
+            email,
+            signup,
+            person.identity(provider),
+            rules(state),
+            pending,
+        )
         .await
 }
