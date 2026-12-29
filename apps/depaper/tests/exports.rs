@@ -404,7 +404,7 @@ async fn the_records_are_those_of_the_old_database() {
 
 /// Tables that are not in an export. `docs/export.md` names the ones that a user can miss, and
 /// the others are for the work of the server.
-const OTHER_TABLES: [&str; 23] = [
+const OTHER_TABLES: [&str; 24] = [
     "depaper_api_tokens",
     "depaper_file_identities",
     "depaper_folder_files",
@@ -428,6 +428,8 @@ const OTHER_TABLES: [&str; 23] = [
     "depaper_unfinished_removals",
     "depaper_upload_keys",
     "depaper_user_email_addresses",
+    // A restore must never replay mail queued on the server that made the export.
+    "depaper_workflow_deliveries",
     "depaper_workflow_events",
     "depaper_workflow_runs",
 ];
@@ -482,8 +484,12 @@ const OTHER_COLUMNS: &[(&str, &[&str])] = &[
     ("depaper_workflow_action_objects", &["object_kind"]),
     ("depaper_workflow_trigger_objects", &["object_kind"]),
     ("depaper_workflow_triggers", &["position"]),
-    // The restore sets the flag from the triggers because the export has no run history.
-    ("depaper_workflows", &["schedule_needs_review"]),
+    // Mail approval is local. The restore determines which schedules need a review
+    // from the triggers because the export has no run history.
+    (
+        "depaper_workflows",
+        &["mail_revision", "schedule_needs_review"],
+    ),
 ];
 
 /// Changes one column after the other, and looks whether the export is another one then.
