@@ -25,7 +25,7 @@ pub use input::{
 };
 pub use references::References;
 pub use secrets::ActionSecrets;
-pub(crate) use secrets::{headers_in_clear, passwords_in_clear};
+pub(crate) use secrets::{headers_in_clear, passwords_in_clear, restored_secrets};
 pub use trigger::WorkflowTrigger;
 
 /// Triggers, and what happens when one of them fits.

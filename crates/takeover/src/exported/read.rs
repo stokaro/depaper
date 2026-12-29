@@ -18,7 +18,7 @@ const MAIN_MANIFEST: &str = "manifest.json";
 
 /// The version of the format that this program can read. A newer one says something that nobody
 /// here knows.
-const FORMAT: i64 = 2;
+const FORMAT: i64 = 3;
 
 /// So many records wait for the database. A text can have some megabytes.
 const WAITING: usize = 16;
@@ -53,6 +53,9 @@ impl ExportedScan {
 /// The first record of an export of Depaper.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Installation {
+    /// From the bytes that actually reached the parser, never from a second open.
+    #[serde(skip)]
+    pub manifest_sum: Option<String>,
     pub format: i64,
     #[serde(default)]
     pub version: serde_json::Value,
@@ -92,6 +95,7 @@ pub async fn read(
     source: ExportSource,
     file: PathBuf,
     protect: Option<&ProtectFields<'_>>,
+    omit_links: bool,
 ) -> Result<Exported, Error> {
     let mut tables = Tables::create(file).await?;
     let (sender, mut records) = mpsc::channel(WAITING);
@@ -102,6 +106,14 @@ pub async fn read(
     let mut mistake = None;
     let mut has_first_file = false;
     while let Some(mut record) = records.recv().await {
+        if omit_links
+            && matches!(
+                record.model.as_str(),
+                "documents.sharelink" | "documents.sharelinkbundle"
+            )
+        {
+            continue;
+        }
         if let Some(protect) = protect
             && let Err(error) = protect(&record.model, record.pk, &mut record.fields)
         {
@@ -152,7 +164,8 @@ pub(super) fn read_all(
 ) -> Result<Option<Installation>, Error> {
     let (mut installation, mut parts) = (None, Vec::new());
     let mut has_documents = false;
-    let main = BufReader::new(source.open(MAIN_MANIFEST)?.file);
+    let mut summed = Summed::new(source.open(MAIN_MANIFEST)?.file);
+    let main = BufReader::new(&mut summed);
     let result = record::read(main, |record| match record.model.as_str() {
         "depaper.installation" => {
             let own: Installation = own(
@@ -164,7 +177,7 @@ pub(super) fn read_all(
             }
             let mut keys = std::collections::HashSet::new();
             if installation.is_some()
-                || (own.format == 1) != own.scan_sources.is_empty()
+                || (own.format < 3 && (own.format == 1) != own.scan_sources.is_empty())
                 || own
                     .scan_sources
                     .iter()
@@ -188,6 +201,14 @@ pub(super) fn read_all(
     });
     if !finish(result, MAIN_MANIFEST)? {
         return Ok(None);
+    }
+    if let Some(own) = &mut installation
+        && own.format == 3
+    {
+        own.manifest_sum = Some(summed.sum().map_err(|source| Error::Read {
+            path: PathBuf::from(MAIN_MANIFEST),
+            source,
+        })?);
     }
     if installation.is_none() && !has_documents && parts.is_empty() {
         for name in separate(source)? {

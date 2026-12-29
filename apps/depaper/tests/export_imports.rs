@@ -815,6 +815,319 @@ async fn a_records_only_restore_accepts_existing_media_and_leaves_it_alone() {
     }
 }
 
+#[tokio::test]
+async fn recovery_without_a_phrase_is_explicit_and_never_weakens_a_login() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup
+        .old
+        .test
+        .run_sql("UPDATE depaper_workflows SET is_enabled=TRUE")
+        .await;
+    let protected = backup.old.rows("user_id", "depaper_second_factors").await;
+    assert!(!protected.is_empty());
+    let recovery = ["--skip-secrets"];
+    let new = Empty::new(System::Sqlite).await;
+    let folder = backup.target.path();
+    backup.run_well(&[]);
+    assert_eq!(new.import(folder, &recovery).0, Some(1));
+    backup.run_well(&["--passphrase", PHRASE]);
+    for option in [
+        &["--skip-secrets", "--passphrase", PHRASE][..],
+        &["--skip-secrets", "--data-only"],
+    ] {
+        assert_eq!(new.import(folder, option).0, Some(2));
+    }
+    let (code, log) = new.import(folder, &recovery);
+    assert_eq!(code, Some(0), "{log}");
+    assert!(log.contains("createsuperuser") && log.contains("disabled") && !log.contains(PHRASE));
+    let active = new.0.rows("id", "depaper_users WHERE is_active").await;
+    assert!(protected.iter().all(|id| !active.contains(id)));
+    for source in [
+        "depaper_share_links",
+        "depaper_share_link_bundles",
+        "depaper_second_factors",
+        "depaper_mail_rules WHERE is_enabled",
+        "depaper_workflows WHERE is_enabled",
+        "depaper_workflow_actions WHERE passwords IS NOT NULL",
+        "depaper_workflow_webhooks WHERE headers IS NOT NULL",
+        "depaper_configuration WHERE name LIKE '%api_key'",
+    ] {
+        assert!(new.0.rows("1", source).await.is_empty(), "{source}");
+    }
+    let table = "depaper_documents ORDER BY id";
+    assert_eq!(
+        backup.old.rows("id", table).await,
+        new.0.rows("id", table).await
+    );
+    let links = Folder::ShareLinkBundles;
+    assert!(new.folder(links).is_empty());
+}
+
+#[tokio::test]
+async fn recovery_discards_encrypted_mail_in_a_reference_backup() {
+    let folder = tempfile::tempdir().unwrap();
+    example(folder.path(), FIELD, FIELD, 1_000_000);
+    let new = Empty::new(System::Sqlite).await;
+    let (code, log) = new.import(folder.path(), &["--skip-secrets"]);
+    assert_eq!(code, Some(0), "{log}");
+    assert!(log.contains("mail") && !log.contains(FIELD));
+    assert_eq!(
+        new.0
+            .rows("id", "depaper_mail_accounts WHERE refresh_token IS NULL")
+            .await,
+        ["1"]
+    );
+    let target = tempfile::tempdir().unwrap();
+    let mut command = program(
+        &new.0.places,
+        "another key of the tests",
+        "document_exporter",
+    );
+    let (code, log) = answer(
+        command
+            .arg("--data-only")
+            .arg(target.path())
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(code, Some(0), "{log}");
+    let rows: Vec<Value> =
+        serde_json::from_slice(&fs::read(target.path().join("manifest.json")).unwrap()).unwrap();
+    let account = rows
+        .iter()
+        .find(|r| r["model"] == "paperless_mail.mailaccount")
+        .unwrap();
+    assert!(account["fields"]["password"] == "");
+}
+
+#[tokio::test]
+async fn protected_backups_keep_their_passphrase_file_outside_the_target() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let folder = backup.target.path();
+    let home = tempfile::tempdir().unwrap();
+    let key = folder.join("private.txt");
+    let alias = home.path().join("key");
+    std::os::unix::fs::symlink(&key, &alias).unwrap();
+    fs::write(&key, PHRASE).unwrap();
+    let before = fs::read(folder.join("manifest.json")).unwrap();
+    for (path, extra) in [(&key, &["-d"][..]), (&alias, &[][..])] {
+        let mut args = vec!["--passphrase-file", path.to_str().unwrap()];
+        args.extend_from_slice(extra);
+        let (status, log) = backup.run(&args);
+        assert!(key.is_file(), "removed the file needed for recovery");
+        assert!(
+            status == Some(1) && log.contains("outside") && !log.contains(PHRASE),
+            "{log}"
+        );
+        assert!(fs::read(folder.join("manifest.json")).unwrap() == before);
+    }
+}
+
+#[tokio::test]
+async fn protected_backups_replace_only_verified_archives_for_the_same_phrase() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let nightly = backup.target.path().join("nightly.zip");
+    let other = backup.target.path().join("other.zip");
+    let write = ["-z", "-zn", "nightly", "--passphrase", PHRASE];
+    backup.run_well(&write);
+    let original = fs::read(&nightly).unwrap();
+    let wrong = ["-z", "-zn", "nightly", "--passphrase", "a different phrase"];
+    assert_eq!(backup.run(&wrong).0, Some(1));
+    assert!(fs::read(&nightly).unwrap() == original);
+    backup.run_well(&write);
+    assert!(fs::read(&nightly).unwrap() != original);
+    backup.run_well(&["-z", "-zn", "other", "--passphrase", "a different phrase"]);
+    let kept = fs::read(&other).unwrap();
+    backup.run_well(&["-z", "-zn", "next", "-d", "--passphrase", PHRASE]);
+    assert!(!nightly.exists());
+    assert!(fs::read(&other).unwrap() == kept);
+}
+
+async fn ready_bundle() -> Backup {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let media = depaper_storage::MediaStore::open(&backup.old.places.media_directory).unwrap();
+    let folder = Folder::ShareLinkBundles;
+    fs::create_dir_all(media.folder(folder)).unwrap();
+    let name = "private-token-213.zip";
+    fs::write(media.folder(folder).join(name), "test content").unwrap();
+    let sum = media.checksum(folder, name).unwrap().sha256;
+    backup.old.test.run_sql(&format!(
+        "UPDATE depaper_share_link_bundles SET slug = 'private-token-213', status='ready', file_path='{name}', file_checksum='{sum}'"
+    )).await;
+    backup
+}
+
+#[tokio::test]
+async fn protected_backups_do_not_leave_plain_link_names_alongside() {
+    let backup = ready_bundle().await;
+    backup.run_well(&[]);
+    let plain = backup
+        .target
+        .path()
+        .join("share_link_bundles/private-token-213.zip");
+    assert!(plain.is_file());
+    let (code, log) = backup.run(&["--passphrase", PHRASE]);
+    assert!(code == Some(1) && log.contains("fresh folder") && !log.contains("private-token-213"));
+    assert_eq!(fs::read_to_string(plain).unwrap(), "test content");
+}
+
+#[tokio::test]
+async fn protected_backups_never_print_the_link_on_a_restore_conflict() {
+    let backup = ready_bundle().await;
+    backup.run_well(&["--passphrase", PHRASE]);
+    let saved = files(backup.target.path());
+    assert!(
+        saved
+            .iter()
+            .all(|(name, data)| !name.contains("private-token-213")
+                && !data.contains("private-token-213"))
+    );
+    let new = Empty::new(System::Sqlite).await;
+    new.0.start().await.unwrap();
+    let folder = new
+        .0
+        .places
+        .media_directory
+        .join(Folder::ShareLinkBundles.path());
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("private-token-213.zip"), "keep this").unwrap();
+    let (code, log) = new.import(backup.target.path(), &["--passphrase", PHRASE]);
+    assert_eq!(code, Some(1));
+    assert!(log.contains("share link bundle") && !log.contains("private-token-213"));
+    assert_eq!(
+        fs::read_to_string(folder.join("private-token-213.zip")).unwrap(),
+        "keep this"
+    );
+}
+
+const PHRASE: &str = "the test backup façade";
+
+fn saved_metadata(backup: &Backup) -> Value {
+    serde_json::from_slice(&fs::read(backup.target.path().join("metadata.json")).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn protected_backups_need_the_phrase_and_every_value_intact() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let options = ["--passphrase", PHRASE];
+    let write = || {
+        let log = backup.run_well(&options);
+        assert!(!log.contains(PHRASE));
+        (saved_metadata(&backup), backup.records())
+    };
+    let (meta, records) = write();
+    let (again, mut changed) = write();
+    assert_eq!(meta["depaper"]["format"], 3);
+    assert_ne!(
+        meta["__crypto__"]["__salt_hex__"],
+        again["__crypto__"]["__salt_hex__"]
+    );
+    let mut protected = 0;
+    for (before, after) in records.iter().zip(&changed) {
+        for (name, value) in before["fields"].as_object().unwrap() {
+            if value.get("__protected__").is_some() {
+                assert!(after["fields"][name] != *value);
+                protected += 1;
+            }
+        }
+    }
+    assert!(protected >= 8);
+    let new = Empty::new(System::Sqlite).await;
+    let refuse = |args: &[&str]| {
+        let (code, log) = new.import(backup.target.path(), args);
+        assert_eq!(code, Some(1));
+        assert!(log.contains("passphrase") && !log.contains(PHRASE), "{log}");
+        assert!(!new.0.places.data_directory.join("depaper.sqlite3").exists());
+    };
+    refuse(&[]);
+    refuse(&["--passphrase", "some other test phrase"]);
+    // Nothing about the protected fields has changed. A new delivery
+    // address must invalidate the main manifest nevertheless.
+    let mut redirected = changed.clone();
+    let account = redirected
+        .iter_mut()
+        .find(|row| row["model"] == "paperless_mail.mailaccount")
+        .unwrap();
+    account["fields"]["imap_server"] = "wrong.example.invalid".into();
+    fs::write(
+        backup.target.path().join("manifest.json"),
+        serde_json::to_vec(&redirected).unwrap(),
+    )
+    .unwrap();
+    refuse(&options);
+    let record = changed
+        .iter_mut()
+        .find(|row| row["model"] == "mfa.authenticator")
+        .unwrap();
+    record["fields"]["data"] = Value::Null;
+    fs::write(
+        backup.target.path().join("manifest.json"),
+        serde_json::to_vec(&changed).unwrap(),
+    )
+    .unwrap();
+    refuse(&options);
+}
+
+on_every_old_system! {
+    async fn protected_backups_keep_credentials_links_and_second_factors(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        let keys=["llm_api_key","remote_ocr_api_key","llm_embedding_api_key"];
+        for key in keys {
+            backup.old.test.run_sql(&format!("DELETE FROM depaper_configuration WHERE name='{key}'")).await;
+            backup.old.test.run_sql(&format!(
+                r#"INSERT INTO depaper_configuration (name,value) VALUES ('{key}','"private-test-213-{key}"')"#
+            )).await;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("key");
+        fs::write(&file,format!("{PHRASE}\r\n")).unwrap();
+        let log = backup.run_well(&["-z", "-sm", "-zn","full.v1", "--passphrase-file", file.to_str().unwrap()]);
+        assert!(!log.contains(PHRASE));
+        let path = backup.target.path().join("full.v1.zip");
+        let unpacked = dir.path().join("files");
+        depaper_archive::unpack_export(&path, &unpacked, 1 << 30, Job::new()).unwrap();
+        let text = fs::read_to_string(unpacked.join("manifest.json")).unwrap();
+        let records: Vec<Value> = serde_json::from_str(&text).unwrap();
+        assert!(!text.contains(PHRASE));
+        assert!(!text.contains("private-test-213-")&&!log.contains("private-test-213-"));
+        let settings=records.iter().find(|row|row["model"]=="paperless.applicationconfiguration").unwrap();
+        for key in keys {
+            assert!(settings["fields"][key]["__protected__"].is_string());
+        }
+        for (model, name) in [
+            ("paperless_mail.mailaccount","password"),
+            ("mfa.authenticator","data"),
+            ("documents.sharelink","slug"),
+            ("documents.sharelinkbundle","slug"),
+            ("documents.workflowaction","passwords"),
+            ("documents.workflowactionwebhook","headers"),
+        ] {
+            assert!(records.iter().any(|row| row["model"] == model && row["fields"][name]["__protected__"].is_string()), "{model}.{name}");
+        }
+        let new = Empty::new(system).await;
+        let (code, log) = new.import(&path, &["--passphrase",PHRASE]);
+        assert_eq!(code,Some(0),"{log}");
+        let sealed="depaper_configuration WHERE name LIKE '%api_key' AND value LIKE 'sealed:1:%'";
+        assert_eq!(new.0.rows("name",sealed).await.len(),3);
+        assert!(protected_records(&backup.old,&backup.key) == protected_records(&new.0,"another key of the tests"));
+        for (table, columns) in [
+            ("depaper_second_factors","user_id, kind, secret"),
+            ("depaper_share_links","id, slug"),
+            ("depaper_share_link_bundles","id, slug"),
+        ] {
+            // JSON whitespace and the database row order are not part of the backup.
+            let canonical = |rows: Vec<String>| {
+                let mut values: Vec<_> = rows.iter().map(|row| compact(&format!("{table}: {row}"))).collect();
+                values.sort();
+                values
+            };
+            assert!(canonical(backup.old.rows(columns,table).await)==canonical(new.0.rows(columns,table).await),"{table}");
+        }
+    }
+}
+
 // The synthetic Fernet example in #213, also used in the token records that never become logins.
 const FIELD: &str = "674141414141426c555f45414141414141414141414141414141414141414141414754707931614c7869565278377643612d4a47656a31304f5a6b45523143733044502d4f7036384f766d4539337a4d716c7850326770526e66707a3878364c6f413d3d";
 

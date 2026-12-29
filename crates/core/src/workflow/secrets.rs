@@ -283,6 +283,23 @@ impl Stored {
     }
 }
 
+/// The backup reader has opened the whole field. Even a value that looks
+/// like a database marker is a literal password or header at this point.
+pub(crate) fn restored_secrets(
+    seal: &Seal,
+    id: i64,
+    url: Option<&str>,
+    values: &Value,
+) -> Result<Value, Error> {
+    let column = match url {
+        Some(url) => Column::Headers { webhook: id, url },
+        None => Column::Passwords { action: id },
+    };
+    each(values, &mut Vec::new(), &mut |value, names| {
+        close(seal, value, &column.place(names))
+    })
+}
+
 /// The passwords of an action in clear text, for an export. The second value says whether
 /// all of them could be opened. The others are `null`.
 pub(crate) fn passwords_in_clear(seal: &Seal, action: i64, stored: String) -> (Value, bool) {

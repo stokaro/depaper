@@ -170,6 +170,7 @@ impl Copy<'_, '_> {
     }
 
     pub async fn share_links(&mut self) -> Result<(), Error> {
+        let credentials = self.credentials;
         let first = self.links_to_first_file().await?;
         self.each("ORDER BY id", |known, portion, link: ShareLink| {
             let id = link.document_id;
@@ -189,7 +190,7 @@ impl Copy<'_, '_> {
                     id: link.id,
                     document_id: document,
                     file_id: file,
-                    slug: link.slug,
+                    slug: credentials.open("documents.sharelink",link.id,"slug",link.slug)?,
                     file_version: link.file_version,
                     created_at: link.created,
                     expires_at: link.expiration,
@@ -218,7 +219,7 @@ impl Copy<'_, '_> {
                 "depaper_share_link_bundles",
                 row! {
                     id: bundle.id,
-                    slug: bundle.slug,
+                    slug: credentials.open("documents.sharelinkbundle",bundle.id,"slug",bundle.slug)?,
                     packing: 0_i64,
                     file_checksum: Option::<String>::None,
                     packed_files: Option::<String>::None,
@@ -228,7 +229,7 @@ impl Copy<'_, '_> {
                     status: bundle.status,
                     size_bytes: bundle.size_bytes,
                     last_error: last_error,
-                    file_path: Some(bundle.file_path).filter(|path| !path.is_empty()),
+                    file_path: Some(credentials.open("documents.sharelinkbundle",bundle.id,"file_path",bundle.file_path)?).filter(|path| !path.is_empty()),
                     built_at: bundle.built_at,
                     owner_id: known.owner_or_superuser(bundle.owner_id),
                 },

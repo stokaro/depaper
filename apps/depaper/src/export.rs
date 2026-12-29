@@ -72,9 +72,13 @@ pub struct Exporter {
     /// Write only the JSON files
     #[arg(long)]
     data_only: bool,
-    /// Encrypt the stored passwords. Depaper cannot do this yet
+    /// Protect secrets only. Documents, text and password hashes remain readable.
+    /// Other users may see this argument in the process list
     #[arg(long, value_name = "TEXT")]
     passphrase: Option<String>,
+    /// Protect secrets with a passphrase from a private UTF-8 file
+    #[arg(long, value_name = "FILE", conflicts_with = "passphrase")]
+    passphrase_file: Option<PathBuf>,
     /// How many documents are read at once
     #[arg(long, value_name = "NUMBER", default_value_t = 500, value_parser = clap::value_parser!(u32).range(1..=100_000))]
     batch_size: u32,
@@ -87,13 +91,6 @@ impl Exporter {
     /// Refuses what this version cannot do. A backup must not be silently another one than the
     /// one that somebody wants.
     fn check(&self) -> anyhow::Result<()> {
-        let issue = |number: u16| format!("https://github.com/stokaro/depaper/issues/{number}");
-        if self.passphrase.is_some() {
-            bail!(
-                "Depaper cannot encrypt an export yet, and nothing was written; {} is about it",
-                issue(213)
-            );
-        }
         if self.zip && (self.compare_checksums || self.compare_json) {
             bail!("--zip works neither with --compare-checksums nor with --compare-json");
         }
@@ -105,8 +102,20 @@ impl Exporter {
         Ok(())
     }
 
-    fn choices(&self) -> ExportChoices {
-        ExportChoices {
+    fn choices(&mut self) -> anyhow::Result<ExportChoices> {
+        let passphrase = match self.passphrase.take() {
+            Some(text) => Some(depaper_core::Secret::new(text)),
+            None => self
+                .passphrase_file
+                .as_deref()
+                .map(crate::passphrase::from_file)
+                .transpose()?,
+        };
+        if passphrase.as_ref().is_some_and(|s| s.expose().is_empty()) {
+            bail!("an empty passphrase cannot protect a backup");
+        }
+        Ok(ExportChoices {
+            passphrase,
             compare_checksums: self.compare_checksums,
             compare_json: self.compare_json,
             delete: self.delete && !self.zip,
@@ -117,7 +126,7 @@ impl Exporter {
             split_manifest: self.split_manifest,
             data_only: self.data_only,
             batch_size: self.batch_size,
-        }
+        })
     }
 }
 
@@ -132,7 +141,7 @@ impl Maintenance for Exporter {
         ("-zn", "--zip-name"),
     ];
 
-    async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
+    async fn run(mut self, mut work: Work<'_>) -> anyhow::Result<()> {
         self.check()?;
         let settings = work.settings;
         let zip = self
@@ -140,13 +149,16 @@ impl Maintenance for Exporter {
             .then(|| zip::Zip::from_options(&self, settings))
             .transpose()?;
         own_folders::check_export(settings, &self.target, self.delete)?;
+        if let Some(path) = &self.passphrase_file {
+            crate::passphrase::outside(path, &self.target)?;
+        }
         let target = std::path::absolute(&self.target).context("the folder has no name")?;
         let shown = escaped(target.display());
         let export = Export {
             database: settings.database.clone(),
             media: MediaStore::open(&settings.directories.media)?,
             target,
-            choices: self.choices(),
+            choices: self.choices()?,
             version: VERSION,
         };
         let last = Cell::new(Instant::now());
