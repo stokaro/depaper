@@ -51,6 +51,8 @@ pub struct Settings {
     pub image_dpi: Option<u32>,
     /// 0 is no limit, and a negative number counts as not set.
     pub max_image_pixels: Option<f64>,
+    /// Hard limit for each frame of an input picture, independent of OCR.
+    pub input_pixels: Option<u64>,
     pub clean: Clean,
     pub deskew: bool,
     pub rotate: bool,
@@ -83,6 +85,7 @@ impl Default for Settings {
             colors: Colors::Unchanged,
             image_dpi: None,
             max_image_pixels: None,
+            input_pixels: Some(USUAL_PIXELS),
             clean: Clean::Input,
             deskew: true,
             rotate: true,

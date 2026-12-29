@@ -262,6 +262,7 @@ pub fn pictures(
     let mut file = PictureFile::open(input)?;
     let rules = picture_file::Rules {
         pixels: settings.pixel_limit(),
+        input_pixels: settings.input_pixels,
         dpi: settings.image_dpi.map(|dpi| dpi as f32),
         dpi_wins: settings.mode == Mode::Off,
     };

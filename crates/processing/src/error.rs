@@ -95,6 +95,10 @@ pub enum FileError {
          previews"
     )]
     PictureTooLarge { pixels: u64, limit: u64 },
+    #[error(
+        "a picture has {pixels} pixels, more than the limit of {limit} set by PAPERLESS_MAX_IMAGE_PIXELS"
+    )]
+    InputTooLarge { pixels: u64, limit: u64 },
     #[error("a logo must be a JPEG, PNG, GIF or SVG file")]
     NoLogo,
     #[error(

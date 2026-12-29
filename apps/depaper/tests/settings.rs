@@ -114,6 +114,8 @@ async fn names_without_an_effect_are_in_the_log() {
         .env("PAPERLESS_OCR_LANGUAGE", "deu")
         .env("PAPERLESS_THUMBNAIL_FONT_NAME", "/does/not/exist")
         .env("PAPERLESS_CONSUMER_ENABLE_BARCODES", "true")
+        .env("PAPERLESS_LLM_INDEX_TASK_CRON", "disable")
+        .env("PAPERLESS_ENABLE_COMPRESSION", "false")
         .env("PAPERLESS_TASK_WORKERS", "2")
         .env("PAPERLESS_NLTK_DIR", "/does/not/exist")
         .env("PAPERLESS_REDIS", "redis://broker:6379");
@@ -126,8 +128,7 @@ async fn names_without_an_effect_are_in_the_log() {
     assert!(unknown.ends_with(": PAPERLESS_OCR_LANGUGE"), "{unknown}");
     let planned =
         server.wait_for("WARN depaper: this version of Depaper does not use these settings yet: ");
-    // The enabled barcode reader must not appear among the planned settings.
-    assert_eq!(planned, "PAPERLESS_TASK_WORKERS");
+    assert_eq!(planned, "PAPERLESS_LLM_INDEX_TASK_CRON");
     let font = server.wait_for("/does/not/exist");
     assert!(font.contains("the font that Depaper has itself"), "{font}");
     server.wait_for("listening on ");

@@ -18,6 +18,8 @@ pub struct BarcodeSettings {
     pub dpi: u32,
     pub upscale: f64,
     pub pixels: Option<u64>,
+    /// Hard limit for input picture frames before reading barcodes.
+    pub input_pixels: Option<u64>,
 }
 
 impl Default for BarcodeSettings {
@@ -29,6 +31,7 @@ impl Default for BarcodeSettings {
             dpi: 300,
             upscale: 0.0,
             pixels: None,
+            input_pixels: Some(crate::settings::USUAL_PIXELS),
         }
     }
 }

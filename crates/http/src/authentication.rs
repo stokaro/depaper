@@ -54,6 +54,11 @@ impl Credential {
     }
 }
 
+/// Whether authentication will use an explicit credential instead of a session.
+pub(crate) fn explicit(headers: &HeaderMap) -> bool {
+    !matches!(Credential::of(headers), Credential::Session)
+}
+
 /// The actor of a request, or nothing if the request has no credential. The
 /// first kind of credential decides, and a wrong one is an error.
 pub(crate) async fn actor(
