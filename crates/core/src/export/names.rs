@@ -18,6 +18,24 @@ const MANIFEST: &str = "-manifest.json";
 pub(super) const MAIN_MANIFEST: &str = "manifest.json";
 pub(super) const METADATA: &str = "metadata.json";
 const BUNDLES: &str = "share_link_bundles";
+
+/// A folder that once held plain backups can still have bearer links in
+/// filenames. Leave it intact, even if the caller asked for cleanup.
+pub(super) fn check_bundle_names(root: &std::path::Path) -> std::io::Result<()> {
+    use depaper_storage::SourceFolder;
+    let folder = match SourceFolder::open(root, BUNDLES.as_ref()) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        other => other?,
+    };
+    let mut found = false;
+    folder.each(|name, _| found |= name.as_encoded_bytes().ends_with(b".zip"))?;
+    if found {
+        return Err(std::io::Error::other(
+            "a previous export may name public links. Choose a fresh folder for a protected export",
+        ));
+    }
+    Ok(())
+}
 const LOGO: &str = "logo";
 
 /// Where the name of a document comes from.

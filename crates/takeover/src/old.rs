@@ -207,7 +207,7 @@ tables! {
     EmailAddress = "account_emailaddress" { user_id: int, email: text, primary: bool, verified: bool, }
     Token = "authtoken_token" { user_id: int, key: text, created: time, }
     Authenticator = "mfa_authenticator" {
-        user_id: int, kind = "type": text, data: json, created_at: time, last_used_at: time null,
+        id: int, user_id: int, kind = "type": text, data: json, created_at: time, last_used_at: time null,
     }
     SocialAccount = "socialaccount_socialaccount" {
         id: int, user_id: int, provider: text, uid: text, extra_data: json, date_joined: time,

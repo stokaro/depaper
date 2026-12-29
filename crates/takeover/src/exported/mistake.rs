@@ -5,7 +5,7 @@ pub enum Mistake {
     #[error("the passphrase is wrong or a protected field is damaged, and nothing was imported")]
     Protected,
 
-    #[error("cannot protect the imported mail account with this installation's secret key")]
+    #[error("cannot protect imported credentials with this installation's secret key")]
     Seal,
 
     #[error("the archive now has documents, so the import stopped")]
@@ -32,7 +32,7 @@ pub enum Mistake {
         wanted: &'static str,
     },
 
-    #[error("the export has the format {found}, and this version of Depaper reads formats 1 and 2")]
+    #[error("the export has the format {found}, and this version of Depaper reads formats 1 to 3")]
     Format { found: i64 },
 
     #[error("the export names the first file of a public link but lacks depaper.installation")]

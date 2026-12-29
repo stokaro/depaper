@@ -19,12 +19,12 @@ mod labels;
 mod list;
 mod mail;
 mod names;
+mod protection;
 mod record;
 mod records;
 mod workflows;
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
 use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -43,6 +43,7 @@ use files::{Copier, Damaged};
 use known::{Known, is_manifest};
 use list::{List, Reader};
 use names::{MAIN_MANIFEST, METADATA, Names};
+use protection::{Protection, Target};
 use record::{Manifest, OWN, Record, fields, write_json};
 
 /// The version of the format. A change that an old reader cannot understand needs a new one.
@@ -74,6 +75,8 @@ pub struct ExportChoices {
     pub data_only: bool,
     /// How many documents are in the memory at once.
     pub batch_size: u32,
+    /// Protect exported secrets under a separate key.
+    pub passphrase: Option<crate::Secret>,
 }
 
 impl Default for ExportChoices {
@@ -89,6 +92,7 @@ impl Default for ExportChoices {
             split_manifest: false,
             data_only: false,
             batch_size: 500,
+            passphrase: None,
         }
     }
 }
@@ -150,7 +154,7 @@ struct Out<'a> {
     folder: &'a ExportFolder,
     remember: &'a mut dyn FnMut(&str) -> io::Result<()>,
     media: &'a MediaStore,
-    manifest: Manifest<BufWriter<File>>,
+    manifest: Manifest<BufWriter<Target>>,
     list: List,
     choices: Choices,
     version: &'static str,
@@ -239,7 +243,11 @@ fn at_target(folder: &ExportFolder, error: io::Error) -> Error {
 
 impl Out<'_> {
     fn add(&mut self, record: &Record) -> Result<(), Error> {
-        let added = self.manifest.add(record);
+        let protected = match &self.manifest.writer().get_ref().protection {
+            Some(key) => key.protected(record)?,
+            None => None,
+        };
+        let added = self.manifest.add(protected.as_ref().unwrap_or(record));
         added.map_err(|error| at_target(self.folder, error))
     }
 
@@ -332,11 +340,28 @@ impl Archive {
             database,
             media,
             target,
-            choices,
+            mut choices,
             version,
         } = export;
+        let protection = choices
+            .passphrase
+            .take()
+            .as_ref()
+            .map(Protection::new)
+            .transpose()?;
+        let format = if protection.is_some() { 3 } else { FORMAT };
         let deletes = choices.delete;
-        let folder = Arc::new(blocking(move || prepare(&target, deletes)).await?);
+        let folder = Arc::new(
+            blocking(move || {
+                let folder = prepare(&target, deletes)?;
+                if format == 3 {
+                    names::check_bundle_names(folder.path())
+                        .map_err(|error| at_target(&folder, error))?;
+                }
+                Ok::<_, Error>(folder)
+            })
+            .await?,
+        );
         self.check_media(&media).await?;
         let mark = {
             let media = media.clone();
@@ -353,7 +378,7 @@ impl Archive {
 
         let (path, file) = folder.create()?;
         let (_, list) = folder.create()?;
-        let started = Manifest::new(BufWriter::new(file));
+        let started = Manifest::new(BufWriter::new(Target { file, protection }));
         let mut records = Records {
             snapshot,
             out: Out {
@@ -365,7 +390,7 @@ impl Archive {
                 version,
                 names: Names::new(folder.tells_apart()),
                 numbers: Numbers::new(),
-                format: FORMAT,
+                format,
                 seal: self.seal()?,
                 data_types: HashMap::new(),
                 documents: 0,
@@ -378,7 +403,17 @@ impl Archive {
         // A long transaction would stand in the way of others.
         let Records { snapshot, out } = records;
         drop(snapshot);
-        if out.has_secrets {
+        if format == 3 {
+            tracing::warn!(
+                "only secret fields are encrypted. Documents, text and password hashes are still readable"
+            );
+            if out.problems != 0 {
+                return Err(at_target(
+                    &folder,
+                    io::Error::other("cannot read all secrets for the protected backup"),
+                ));
+            }
+        } else if out.has_secrets {
             tracing::warn!(
                 "the export has passwords and other secrets that everybody can read who gets its \
                  files; keep it in a safe place"
@@ -386,7 +421,8 @@ impl Archive {
         }
         let written = out.manifest.finish();
         let written = written.and_then(|file| Ok(file.into_inner()?));
-        let file = written.map_err(|error| at_target(&folder, error))?;
+        let Target { file, protection } = written.map_err(|error| at_target(&folder, error))?;
+        let crypto = protection.map(Protection::finish).transpose()?;
         let list = out.list.read();
         let list = list.map_err(|error| at_target(&folder, error))?;
         let (documents, names, problems) = (out.documents, out.names, out.problems);
@@ -415,6 +451,7 @@ impl Archive {
         drop(mark);
         Ok(PreparedExport {
             format: out.format,
+            crypto,
             folder,
             choices,
             version,
@@ -437,6 +474,7 @@ impl Archive {
 /// An export with all of its files. The last one is still in the target.
 pub struct PreparedExport {
     format: i64,
+    crypto: Option<Value>,
     folder: Arc<ExportFolder>,
     choices: Choices,
     version: &'static str,
@@ -455,6 +493,7 @@ impl PreparedExport {
         let Self {
             folder,
             format,
+            crypto,
             choices,
             version,
             manifest,
@@ -479,7 +518,7 @@ impl PreparedExport {
             );
             return Ok(exported);
         }
-        let metadata = json!({
+        let mut metadata = json!({
             "version": version,
             OWN: {
                 "format": format,
@@ -490,6 +529,9 @@ impl PreparedExport {
                 "damaged": damaged,
             },
         });
+        if let Some(settings) = crypto {
+            metadata["__crypto__"] = settings;
+        }
         let mut text = Vec::new();
         let written = write_json(&mut text, &metadata);
         written.map_err(|error| at_target(&folder, error))?;
