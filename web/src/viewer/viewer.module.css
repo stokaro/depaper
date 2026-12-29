@@ -110,6 +110,12 @@
   overflow: auto;
 }
 
+.pages {
+  /* Let PDF.js position the page after a scale change. Browser scroll
+     anchoring can move it again as the page finishes rendering. */
+  overflow-anchor: none;
+}
+
 /* base.css has another rule for all elements. The text to select would then not lie on the drawn text. */
 .pages :global(.page) {
   box-sizing: content-box;

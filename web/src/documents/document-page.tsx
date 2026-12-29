@@ -507,6 +507,7 @@ function DocumentView({
         <LaterPart
           load={loadPreview}
           document={document}
+          loadedAt={loadedAt}
           words={words}
           isPaused={isGone}
           failedClass={styles.message}
@@ -542,7 +543,8 @@ function wayOf(state: unknown): Way {
 
 function DownloadMenu({ document }: { document: Document }) {
   const { text } = useLanguage();
-  const address = `/api/documents/${document.id}/download/`;
+  const file = fileOf(document);
+  const address = `/api/documents/${document.id}/download/?version=${file.version ?? file.id}`;
   return (
     <MenuOf
       aria-label={text('download')}
@@ -556,15 +558,15 @@ function DownloadMenu({ document }: { document: Document }) {
         </ActionButton>
       }
     >
-      {fileOf(document).hasArchive && (
+      {file.hasArchive && (
         <Action href={address} download>
           {text('download-archive')}
         </Action>
       )}
-      <Action href={`${address}?original=true`} download>
+      <Action href={`${address}&original=true`} download>
         {text('download-original')}
       </Action>
-      <Action href={`${address}?follow_formatting=true`} download>
+      <Action href={`${address}&follow_formatting=true`} download>
         {text('download-named')}
       </Action>
     </MenuOf>

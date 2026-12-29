@@ -93,7 +93,14 @@ export function openPdf({ container, start, pageName, ...options }: Options): Pd
 
   let zoom = start.zoom;
   const applyZoom = () => {
-    if (viewer.pagesCount) viewer.currentScaleValue = zoom;
+    if (!viewer.pagesCount) return;
+    // PDF.js normally preserves the offset within the page when the scale changes.
+    // Fit the whole page even when the toolbar changed the height during startup.
+    const page = viewer.currentPageNumber;
+    const changed = viewer.currentScaleValue !== zoom;
+    const scale = viewer.currentScale;
+    viewer.currentScaleValue = zoom;
+    if (zoom === 'page-fit' && (changed || viewer.currentScale !== scale)) viewer.currentPageNumber = page;
   };
   const resized = new ResizeObserver(() => {
     // It has no size while the page is printed.

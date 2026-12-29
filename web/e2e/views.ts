@@ -327,7 +327,7 @@ const documentViews: View[] = [
   {
     name: 'the file data with barcodes and properties',
     prepare: async (page) => {
-      await page.route('**/api/documents/12/metadata/', async (route) => {
+      await page.route('**/api/documents/12/metadata/?version=12', async (route) => {
         const answer = await (await route.fetch()).json();
         const barcodes = [
           { page: 1, format: 'QR', value: 'ASN00042' },

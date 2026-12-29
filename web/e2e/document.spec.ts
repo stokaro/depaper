@@ -1172,13 +1172,13 @@ test('the files can be downloaded', async ({ page }) => {
   const id = ownDocument(38);
   await page.goto(`documents/${id}/details`);
   await page.getByRole('button', { name: 'Download' }).click();
-  const file = `/paperless/api/documents/${id}/download/`;
+  const file = `/paperless/api/documents/${id}/download/?version=${id}`;
   await expect(page.getByRole('menuitem', { name: 'Original file' })).toHaveAttribute(
     'href',
-    `${file}?original=true`,
+    `${file}&original=true`,
   );
   await expect(page.getByRole('menuitem', { name: /storage path/ })).toHaveAttribute(
     'href',
-    `${file}?follow_formatting=true`,
+    `${file}&follow_formatting=true`,
   );
 });

@@ -59,6 +59,45 @@ const openLong = async (page: Page, request: APIRequestContext) => {
 
 test.describe('document access in the preview', () => {
   test.use({ expectedMessages: [/status of 404/] });
+  test('an archived file is not checked again until access returns', async ({ page }) => {
+    const id = sample('hostilePdf');
+    let hasAccess = true;
+    let checks = 0;
+    await page.route(requestsOf(id), async (route) => {
+      if (!hasAccess) return route.fulfill({ status: 404, json: {} });
+      const doc: Document = await (await route.fetch()).json();
+      await route.fulfill({
+        json: { ...doc, versions: [{ ...doc.versions[0], has_archive_version: true }] },
+      });
+    });
+    await page.route('**/preview/*', async (route) => {
+      const head = route.request().method() === 'HEAD';
+      if (head) checks++;
+      await route.fulfill({
+        headers: { 'Depaper-File-Mark': 'same' },
+        ...(head ? {} : { body: Buffer.from(createPdf('Kept', 'Depaper', 1)) }),
+        contentType: 'application/pdf',
+      });
+    });
+    await page.goto(`documents/${id}/preview`);
+    const kept = sheet(page, 1).getByText('Kept', { exact: true });
+    await expect(kept).toBeVisible();
+    const before = checks;
+    hasAccess = false;
+    await comeBack(page);
+    const notice = page.getByRole('alert').filter({ hasText: 'This document was deleted' });
+    await expect(notice).toBeVisible();
+    const answer = page.waitForResponse(requestsOf(id));
+    await comeBack(page);
+    await answer;
+    await expect(kept).toBeVisible();
+    expect(checks).toBe(before);
+    hasAccess = true;
+    await comeBack(page);
+    await expect(notice).toHaveCount(0);
+    await expect.poll(() => checks).toBeGreaterThan(before);
+  });
+
   test('a late image error after access loss makes no diagnostic request', async ({ page }) => {
     const id = sample('picture');
     await page.goto(`documents/${id}/preview`);
@@ -152,6 +191,29 @@ test.describe('the pages of a PDF', () => {
     await number.press('Enter');
     await expect(number).toHaveValue(String(pages));
     await expect(page.getByText(`Sheet ${pages} of ${pages}`)).toBeVisible();
+  });
+
+  test('Whole page fits the current page after scrolling and resizing', async ({ page, request }) => {
+    await openLong(page, request);
+    const number = page.getByRole('textbox', { name: 'Page' });
+    await number.fill('3');
+    await number.press('Enter');
+    const drawing = sheet(page, 3).locator('canvas');
+    await expect(drawing).toBeInViewport();
+    const scroll = () =>
+      pages(page).evaluate((area) => {
+        area.scrollTop += 110;
+      });
+    await scroll();
+    await expect(number).toHaveValue('3');
+    await page.getByRole('button', { name: /Zoom$/ }).filter({ hasText: 'Page width' }).click();
+    await page.getByRole('option', { name: 'Whole page' }).click();
+    await expect(drawing).toBeInViewport({ ratio: 1 });
+    await scroll();
+    await expect(drawing).not.toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1280, height: 660 });
+    await expect(drawing).toBeInViewport({ ratio: 1 });
+    await expect(number).toHaveValue('3');
   });
 
   test('changes the zoom, and only page width follows the window', async ({ page, request }) => {
@@ -597,6 +659,90 @@ test.describe('the preferences', () => {
 
 test.describe('a new version of the file', () => {
   const word = (page: Page, text: string) => preview(page).getByText(text, { exact: true });
+
+  test('refreshes a rebuilt archive on the same page without reloading on a rename', async ({ page }) => {
+    const id = sample('hostilePdf');
+    let mark = 'First';
+    let title = 'One';
+    const checks: string[] = [];
+    let reads = 0;
+    await page.route(requestsOf(id), async (route) => {
+      const doc: Document = await (await route.fetch()).json();
+      await route.fulfill({
+        json: {
+          ...doc,
+          title,
+          archived_file_name: 'file.pdf',
+          versions: [{ ...doc.versions[0], has_archive_version: true }],
+        },
+      });
+    });
+    await page.route('**/preview/*', async (route) => {
+      const request = route.request();
+      const head = request.method() === 'HEAD';
+      if (head) checks.push(new URL(request.url()).searchParams.get('version') ?? '');
+      else reads++;
+      await route.fulfill({
+        headers: { 'Depaper-File-Mark': mark, ETag: `"${title}-${mark}"` },
+        ...(head ? {} : { body: Buffer.from(createPdf(mark, 'Depaper', 8)) }),
+        contentType: 'application/pdf',
+      });
+    });
+    await page.goto(`documents/${id}/preview`);
+    const number = page.getByRole('textbox', { name: 'Page' });
+    await expect(sheet(page, 1).getByText('First', { exact: true })).toBeVisible();
+    await number.fill('6');
+    await number.press('Enter');
+    await expect(sheet(page, 6).getByText('First', { exact: true })).toBeInViewport();
+    const before = checks.length;
+    title = 'Two';
+    await comeBack(page);
+    await expect.poll(() => checks.length).toBeGreaterThan(before);
+    expect(checks.at(-1)).toBe(String(id));
+    mark = 'Rebuilt';
+    await comeBack(page);
+    await expect(sheet(page, 6).getByText('Rebuilt', { exact: true })).toBeInViewport();
+    expect(reads).toBe(2);
+  });
+
+  test('downloads and file data name the version in the preview', async ({ page }) => {
+    const id = sample('hostilePdf');
+    let version = id + 500;
+    await page.route(requestsOf(id), async (route) => {
+      const doc: Document = await (await route.fetch()).json();
+      const file = { ...doc.versions[0], id: version, is_root: false, has_archive_version: true };
+      await route.fulfill({ json: { ...doc, versions: [file, ...doc.versions] } });
+    });
+    await serve(page, createPdf('On screen', 'Depaper', 1));
+    let finish = () => {};
+    const wait = new Promise<void>((done) => {
+      finish = done;
+    });
+    await page.route(`**/api/documents/${id}/metadata/*`, async (route) => {
+      const file = new URL(route.request().url()).searchParams.get('version');
+      if (file === String(id + 501)) await wait;
+      const response = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...response, original_filename: `file-${file}.pdf` } });
+    });
+    await page.goto(`documents/${id}/metadata`);
+    const name = page.getByText(`file-${version}.pdf`, { exact: true });
+    await expect(name).toBeVisible();
+    await page.getByRole('button', { name: 'Download' }).click();
+    const url = `/paperless/api/documents/${id}/download/?version=${version}`;
+    const item = (name: string | RegExp) => page.getByRole('menuitem', { name });
+    await expect(item('Archive file (PDF)')).toHaveAttribute('href', url);
+    await expect(item('Original file')).toHaveAttribute('href', `${url}&original=true`);
+    await expect(item(/storage path/)).toHaveAttribute('href', `${url}&follow_formatting=true`);
+    await page.keyboard.press('Escape');
+    // The modification time has not changed, but this is another version.
+    version++;
+    const next = page.waitForRequest(`**/api/documents/${id}/metadata/?version=${version}`);
+    await comeBack(page);
+    await next;
+    await expect(name).toHaveCount(0);
+    finish();
+    await expect(page.getByText(`file-${version}.pdf`, { exact: true })).toBeVisible();
+  });
 
   test('takes the place of the old one on an open page, with its own kind', async ({ page }) => {
     const id = sample('hostilePdf');
