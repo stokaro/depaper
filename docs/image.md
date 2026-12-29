@@ -41,9 +41,12 @@ To check a build without running it, open the CI run in GitHub Actions. The
 image jobs keep `software-amd64` and `software-arm64` as artifacts for seven
 days. These are inventories of test builds. Check the job result separately.
 
-The first three lines give the revision, local image ID and platform. The
-first list gives the version and source of each part. In the second list,
-look up a path such as `usr/local/bin/tesseract` to see the components and
+The first three lines give the revision, local image ID and platform.
+Then come the [build images](#update-a-build-image) from that revision.
+CI uses these defaults. If you override a build argument locally, the list
+still shows the defaults. The versions list gives the version and source
+of each part. In the file list, look up a path such as
+`usr/local/bin/tesseract` to see the components and
 licenses of that file. The check compares both entries for Tesseract with
 the program in the image. Full license texts stay in the image.
 
@@ -347,19 +350,48 @@ The image has no file under the GPL, the LGPL or the AGPL. It has no Linux distr
 
 ### Updates
 
+The [release checks](../.github/workflows/release.yml) repeat the Rust
+dependency check on the tagged commit without restoring the CI cache.
+If the fetch or policy check fails, the workflow fails even if the screen
+reader check passes. The workflow has read access and publishes no files.
+
+#### Update a build image
+
+The five global arguments at the top of [the Dockerfile](../image/Dockerfile)
+name the images for the build stages. Each tag has a SHA-256 digest for
+one index with both Linux platforms. The final stage starts from `scratch`.
+These digests do not fix the versions of packages fetched during a build.
+For example, the Alpine package server can have a newer version of OpenSSL.
+
+The weekly **Check build images** job compares those tags with Docker Hub.
+To repeat the check, use Python 3 and Docker Buildx from the repository root.
+
+```sh
+python3 -B image/test/bases.py --check-tags "$context" < image/Dockerfile
+```
+
+If a tag moved, review the new index and its upstream changes. Check for
+both `linux/amd64` and `linux/arm64` before updating the matching `ARG`.
+Run the check again and test both native builds in CI. A network failure
+also stops the weekly check. Retry it before changing a digest. The job
+never edits the Dockerfile. Pull requests check for missing digests without
+requiring the tag to keep its old value.
+
+#### Update a component
+
 No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first:
 
 | Part | Where its version is | Where news about security come from |
 | --- | --- | --- |
-| Rust packages in Depaper | `Cargo.lock`, `cargo update --package <name>` | CI compares them with the [RustSec](https://rustsec.org) list for each pull request. |
+| Rust packages in Depaper | `Cargo.lock`, `cargo update --package <name>` | CI and version tags use the [same dependency check](../.github/actions/dependencies/action.yml), including the [RustSec](https://rustsec.org) list. |
 | `coreutils`, `diffutils`, `find`, `xargs`, `grep` | `cargo install` in `image/Dockerfile` | the releases of [uutils](https://github.com/uutils), and RustSec for the packages in `rust-tools.txt` |
 | Tesseract, Leptonica | [`tools/install-tesseract.sh`](../tools/install-tesseract.sh) | the releases of [Tesseract](https://github.com/tesseract-ocr/tesseract/releases) and [Leptonica](https://github.com/DanBloomberg/leptonica/releases) |
 | PDFium | [`tools/install-pdfium.sh`](../tools/install-pdfium.sh) | [the releases of Chrome](https://chromereleases.googleblog.com). PDFium reads files of strangers, so it needs a new version often. |
 | qpdf, `file`, curl, `awk`, pigz, tini, toybox, Oils, dash | `ADD` lines in `image/Dockerfile` | the page of each project in `versions.txt`, and for curl [its own list](https://curl.se/docs/security.html) |
 | Ptah | [`tools/install-ptah.sh`](../tools/install-ptah.sh) and `crates/database/src/ptah.rs` | its [releases](https://github.com/stokaro/ptah/releases) |
 | gosu | `ADD` line, and the version of Go in `GO` | its [notes about security](https://github.com/tianon/gosu/blob/master/SECURITY.md) |
-| musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | none: the build takes the newest packages of the Alpine version in `ALPINE` and `RUST` | [the list of Alpine](https://security.alpinelinux.org) |
-| Fonts | none: the newest packages of Debian 13 | [the list of Debian](https://www.debian.org/security/) |
+| musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | The pinned `ALPINE` and `RUST` images and packages installed by `apk` | [the list of Alpine](https://security.alpinelinux.org) |
+| Fonts | Packages installed from Debian 13 | [the list of Debian](https://www.debian.org/security/) |
 | Packages of the web interface | `web/pnpm-lock.yaml` | `pnpm audit` in `web/` |
 
 To update a part, change its version and its checksum, build the image and run its [tests](#tests). With a wrong checksum the build stops. A new version of `bash` or `sh` can change the [list of differences](#the-shell), and the tests say so. Three of the files in `image/shells/repairs` go away with the next version of Oils, and each file says when. The build stops if one does not fit any more. The packages of Alpine and Debian have no checksum in this repository, but the signature of the distribution. For new ones, build without old layers:
@@ -368,7 +400,11 @@ To update a part, change its version and its checksum, build the image and run i
 docker build --pull --no-cache --file image/Dockerfile --tag depaper .
 ```
 
-`versions.txt` says what a finished image has.
+This refreshes downloads during the build. Packages already in a pinned
+image can keep their old versions. For example, the musl loader comes
+from the `files` stage based on `RUST`. To pick up a new loader from that
+image, [update its digest](#update-a-build-image) too. Check the installed
+versions in `/usr/share/licenses/depaper/versions.txt` after rebuilding.
 
 ### Speed
 
