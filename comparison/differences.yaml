@@ -2483,6 +2483,11 @@
   depaper: 7
   issue: 164
   reason: Only Depaper has the parameter `is_top`. With it, a list of tags shows each tag once. v3.6.3 ignores the parameter.
+- case: 'storage_paths/test of a path: POST /api/storage_paths/test/ {"document":"{document.invoice-march}","path":"{{ nonsense"}'
+  field: headers.content-type
+  depaper: "application/json"
+  issue: 98
+  reason: An unfinished template gives JSON null. The reference leaves the response empty.
 - case: "file-names/*"
   field: headers.content-type
   depaper: "application/json"

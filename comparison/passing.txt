@@ -2517,6 +2517,7 @@ storage_paths/templates that are refused: POST /api/storage_paths/ {"name":"new"
 storage_paths/templates that are refused: POST /api/storage_paths/ {"name":"new","path":"{{ nope }}/x"} (admin, v10)
 storage_paths/templates that are refused: POST /api/storage_paths/ {"name":"new","path":"{{ title | nofilter }}"} (admin, v10)
 storage_paths/test of a path: POST /api/storage_paths/test/ {"document":"{document.invoice-march}","path":"{{ created_year }}/{{ correspondent }}/{{ title }}"} (admin, v10)
+storage_paths/test of a path: POST /api/storage_paths/test/ {"document":"{document.invoice-march}","path":"{{ nonsense"} (admin, v10)
 storage_paths/test of a path: POST /api/storage_paths/test/ {"document":4711,"path":"x"} (admin, v10)
 storage_paths/test of a path: POST /api/storage_paths/test/ {} (admin, v10)
 storage_paths/values that are refused: POST /api/storage_paths/ {"is_insensitive":"maybe","name":"new","path":"x/{{ title }}"} (admin, v10)
