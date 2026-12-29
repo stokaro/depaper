@@ -771,6 +771,7 @@ bulk-tags-below =
        *[other] These tags lie below and are removed too, from each document that has one of them: { $names }
     }
 # Nobody knows whether there are any, so this only says what would happen.
+bulk-tags-blocked = A document would lose a tag that is missing from this list. Keep the parent tag or ask an administrator to review the selection.
 bulk-tags-below-private = If a document would lose a tag you cannot see, the change stops for all documents.
 # Opens the complete sentences below the short ones.
 bulk-all-names = All names
@@ -1387,6 +1388,7 @@ save-next-short = and open next
 save-close-short = and go to list
 discard = Discard changes
 # $title is the title of a document.
+inbox-skipped = Skipped automatic inbox tag removal because the list of tags was incomplete. Your other changes were saved.
 saved-title = Saved: { $title }
 saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.

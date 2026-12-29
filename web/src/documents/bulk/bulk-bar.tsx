@@ -111,8 +111,12 @@ type PageAction = keyof typeof actionTexts;
 type Open = { type: 'wish'; wish: Wish; isShown: boolean } | { type: PageAction };
 
 /** The change for an effect that needs no more entries. */
-const changeOf = (effect: Effect): Change =>
-  effect.kind === 'field' ? { ...effect, added: new Map() } : effect;
+const changeOf = (effect: Effect): Change => {
+  if (effect.kind === 'field') return { ...effect, added: new Map() };
+  // The question names descendants even when no selected document carries them yet.
+  if (effect.kind === 'tag') return { ...effect, removed: [...effect.removed, ...effect.below] };
+  return effect;
+};
 /** The tree that the question is about. */
 const tagsOf = ({ kind, items }: Wish) => (kind === 'tag' ? (items as NonNullable<Names['tag']>) : undefined);
 const needsValues = (effect: Effect) => effect.kind === 'field' && effect.added.length > 0;
@@ -571,7 +575,7 @@ export function BulkBar({
           title={text('bulk-question', { count: target?.count ?? count })}
           confirm={text('bulk-confirm')}
           isOpen={open.isShown || news !== undefined || sending.error !== null}
-          isBusy={isBusy}
+          isBusy={isBusy || sending.isBlocked}
           error={sending.error}
           change={other}
           onConfirm={() => target && wish && sending.send(changeOf(effect), target, { tags: tagsOf(wish) })}

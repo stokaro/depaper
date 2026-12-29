@@ -525,6 +525,7 @@ export interface Messages {
   'bulk-tags-added': { count: number; names: string | number };
   'bulk-tags-removed': { count: number; names: string | number };
   'bulk-tags-below': { count: number; names: string | number };
+  'bulk-tags-blocked': undefined;
   'bulk-tags-below-private': undefined;
   'bulk-all-names': undefined;
   'bulk-fields-removed': { count: number; names: string | number };
@@ -913,6 +914,7 @@ export interface Messages {
   'save-next-short': undefined;
   'save-close-short': undefined;
   'discard': undefined;
+  'inbox-skipped': undefined;
   'saved-title': { title: string | number };
   'saved-no-access': undefined;
   'entries-kept': undefined;

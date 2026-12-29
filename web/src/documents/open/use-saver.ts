@@ -58,7 +58,9 @@ export function useSaver(): void {
         onNewer: () => {},
       };
       // The user cannot read here that a tag takes others with it. So the save stops then, and the page says it.
-      const { answer } = await saveDocument(id, queries, { ...order, announced: [] });
+      const { answer, skippedInbox } = await saveDocument(id, queries, { ...order, announced: [] });
+      if (skippedInbox)
+        notify({ kind: 'info', text: language.current().text('inbox-skipped') }, { isKept: true });
       if (isStillSeen(answer)) rememberDocument(queries, answer, version);
     } catch (error) {
       if (error instanceof Unanswered)

@@ -460,6 +460,8 @@ Only one document can have a number, and documents in the trash keep theirs. The
 
 A client can send `expected_removed_tags` to limit which tags may disappear from documents. Suppose that you confirm the removal of Office (ID 5) and somebody then moves Furniture (ID 8) below it. A request to remove Office with `"expected_removed_tags": [5]` gets 409 if any selected document would lose Furniture. Even a change to the title in the same request is undone. The web interface reads the tags again so you can review the new names. A bulk change cannot remove a hidden tag that the page could not list.
 
+If a bulk edit would remove a tag missing from the list, cancel the edit and keep its parent or ask an administrator to review the selection. When a private tag blocks automatic inbox removal on a single document, the editor retries the other changes on the same revision and tells you it skipped automatic removal. It still checks the tags you chose to remove.
+
 For a bulk edit, put the list in `parameters`. The server checks before adding a task. If a tag moves after the task has been added, the task checks again before writing and reports the conflict in its result. Review the tags and start a new edit. The list never removes tags by itself. A tag that the same edit adds back needs no confirmation. Clients that omit the list keep the previous behavior.
 
 These rules also hold when a tag and its documents change at the same moment. Two locks are the reason, and code that writes the tags of documents needs both:

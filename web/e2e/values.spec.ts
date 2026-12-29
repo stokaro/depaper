@@ -923,6 +923,41 @@ test.describe('tags', () => {
       expect(changes).toEqual([]);
     });
 
+    for (const hidden of [true, false])
+      test(`rechecks automatic inbox removal after a conflict with a ${hidden ? 'private' : 'new'} inbox tag`, async ({
+        page,
+      }) => {
+        await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
+        await change(page.request, id, { tags: [inbox] });
+        let fresh = false;
+        await page.route('**/api/tags/*', async (route) => {
+          const answer = await (await route.fetch()).json();
+          const results = answer.results
+            .filter((one: { id: number }) => !hidden || one.id !== inbox)
+            .map((one: { id: number }) => (one.id === inbox ? { ...one, is_inbox_tag: fresh } : one));
+          await route.fulfill({ json: { ...answer, count: results.length, results } });
+        });
+        await open(page, id);
+        await expect(
+          chosen(page, 'Tags').filter({ hasText: hidden ? /private tag/ : /Inbox/ }),
+        ).toBeVisible();
+        await title(page).fill('Another title');
+        const sent: number[][] = [];
+        await page.route(requestsOf(id), async (route) => {
+          if (route.request().method() !== 'PATCH') return route.fallback();
+          const data = route.request().postDataJSON();
+          sent.push(data.expected_removed_tags ?? []);
+          fresh = true;
+          if (data.remove_inbox_tags && !data.expected_removed_tags?.includes(inbox))
+            return route.fulfill({ status: 409, json: { detail: 'The tags changed.' } });
+          return route.fallback();
+        });
+        await saves(page);
+        expect(sent).toEqual([[], hidden ? [] : [inbox]]);
+        expect((await stored(page.request, id)).tags).toEqual(hidden ? [inbox] : []);
+        if (hidden) await expect(page.getByText(/Skipped automatic inbox tag removal/).first()).toBeVisible();
+      });
+
     test('below the inbox tag have their names before a save takes them away with it', async ({ page }) => {
       await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
       await move(page, car, inbox);

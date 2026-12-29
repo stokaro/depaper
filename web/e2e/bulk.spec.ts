@@ -738,6 +738,7 @@ test.describe('the present state of the documents', () => {
 
   test('checks the confirmed removals again when a tag moves during the bulk edit', async ({ page }) => {
     const { car, flat } = await planFlat(page);
+    const below = [await idOf(page, 'tags', 'Kitchen'), await idOf(page, 'tags', 'Appliances')];
     await apply(page).click();
     const sent: number[][] = [];
     await page.route('**/api/documents/bulk_edit/', async (route) => {
@@ -749,12 +750,39 @@ test.describe('the present state of the documents', () => {
     await confirm(question(page, 3));
     await expect(question(page, 3)).toContainText('These tags are removed: \u2068Car, Flat\u2069');
     await expect(question(page, 3)).toBeFocused();
-    expect(sent).toEqual([[flat]]);
+    expect(sent).toHaveLength(1);
+    expect(new Set(sent[0])).toEqual(new Set([flat, ...below]));
     await confirm(question(page, 3));
     await expect(done(page, 3)).toBeVisible();
     expect(sent).toHaveLength(2);
-    expect(new Set(sent[1])).toEqual(new Set([car, flat]));
+    expect(new Set(sent[1])).toEqual(new Set([car, flat, ...below]));
     expect((await stored(page, 101)).tags).toEqual([]);
+  });
+
+  test('stops asking when a refused removal has no new names to confirm', async ({ page }) => {
+    await planFlat(page);
+    await apply(page).click();
+    await page.route('**/api/documents/bulk_edit/', (route) =>
+      route.fulfill({ status: 409, json: { detail: 'The tags changed.' } }),
+    );
+    const dialog = question(page, 3);
+    await confirm(dialog);
+    await expect(dialog).toContainText('a tag that is missing from this list');
+    await expect(dialog.getByRole('button', { name: 'Change', exact: true })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('reports a failed count after a refused removal as an unsent change', async ({ page }) => {
+    const { car, flat } = await planFlat(page);
+    await apply(page).click();
+    await page.route('**/api/documents/bulk_edit/', async (route) => {
+      await move(page, car, flat);
+      await page.route(states, (read) => read.fulfill({ status: 503, json: { detail: 'Later.' } }));
+      await route.fulfill({ status: 409, json: { detail: 'The tags changed.' } });
+    });
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('Nothing has changed yet, because the server');
   });
 
   test('has another tag below the removed one, and the dialog is closed: the notice asks for nothing', async ({
