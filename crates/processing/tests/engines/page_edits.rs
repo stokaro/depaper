@@ -28,6 +28,32 @@ fn three_pages(folder: &Path) -> PathBuf {
     write(folder, "three.pdf", &pages(&WORDS.map(Some)))
 }
 
+#[test]
+fn a_two_sided_scan_interleaves_the_reversed_backs() {
+    let folder = folder("pages-collated");
+    let front = three_pages(&folder);
+    let stop = Stop::new();
+    let [one, three, five] = WORDS;
+    let [two, four, six] = ["Cupboards", "Crosswalk", "Gardeners"];
+    for (backs, all) in [
+        (vec![six, four, two], vec![one, two, three, four, five, six]),
+        (vec![four, two], vec![one, two, three, four, five]),
+        (vec![two], vec![one, two, three, five]),
+    ] {
+        let sheets: Vec<_> = backs.into_iter().map(Some).collect();
+        let back = write(&folder, "back.pdf", &pages(&sheets));
+        let result = PROCESSING.collate(&front, &back, &stop).unwrap();
+        let wanted: Vec<_> = all.into_iter().map(|word| (word, 0)).collect();
+        assert_eq!(content(&result), expected(&wanted));
+        if sheets.len() < WORDS.len() {
+            assert!(matches!(
+                PROCESSING.collate(&back, &front, &stop),
+                Err(Error::File(FileError::ExtraBackPages { .. }))
+            ));
+        }
+    }
+}
+
 /// A file with one page and one bookmark.
 fn with_bookmark(folder: &Path, word: &str) -> PathBuf {
     let mut objects = pages(&[Some(word)]);

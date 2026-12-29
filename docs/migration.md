@@ -12,6 +12,8 @@ Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later
 
 [The record about the takeover](decisions/takeover.md) explains what Depaper does with an old database and how the way back works.
 
+If you use an identity provider, [check local administrator access](#check-sign-in-through-a-provider) before the trial. A sign-in through the provider can remove the last administrator's rights.
+
 ## Versions
 
 Depaper supports databases of paperless-ngx **v3.6.0 to v3.6.3**. It checks the database changes, so it can also accept a newer release that has exactly the same schema and migration history. An unknown database change stops the takeover before Depaper writes anything. Check the [supported versions](decisions/reference-versions.md) before upgrading.
@@ -174,6 +176,17 @@ You need no tables for time zones, and you do not have to run `convert_mariadb_u
 Depaper builds its own [search index](search.md#a-new-index) in the data folder and trains its [classifier](automatic-matching.md) after indexing. Large archives can need time before search and automatic matching give their full results. AI indexing is [planned](https://github.com/stokaro/depaper/issues/211).
 
 Old sessions, task history, and waiting uploads do not move across. Keep the files for uploads you have to submit again.
+
+### Check sign-in through a provider
+
+**Before the first sign-in**, keep password sign-in available on the trial server. Set `PAPERLESS_DISABLE_REGULAR_LOGIN=false` and restart the trial service if you changed the setting. Open `/accounts/login/?loggedout=1` to skip automatic redirection. Test a local administrator account before trying a linked account in another browser.
+
+1. Review the [OpenID Connect settings](settings.md#openid-connect-settings). Record any settings stored only in the old database. Configure the provider in the trial environment and register its callback at the trial address. Keep each `provider_id` with its original issuer. Depaper uses that ID and the provider's subject to find a link. A matching email address alone cannot identify the account.
+2. Set `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS=false` and `PAPERLESS_ACCOUNT_ALLOW_SIGNUPS=false` in the trial. Restart the service with those settings. Sign in with a linked account that has limited permissions. If asked, complete the local second step. In [Your account](profile.md), check the username and the linked provider. If sign-in fails, check the issuer, subject and provider ID before allowing new accounts.
+3. If you also use an [application](application-sign-in.md), start a new session against the trial address. Compare the user ID and username with those in the old archive. Check that the account can open a document shared with it and cannot see a private document of another user. Keep session and API tokens out of the report.
+4. Compare group memberships and administrator rights before and after the provider sign-in. With `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS=true`, an empty or missing claim clears all memberships, including those assigned by hand. The superuser and staff group settings can change roles even when group synchronization is off.
+
+**If the last administrator loses access**, look for the warning in the server log. Run `depaper createsuperuser` on that server. In the trial Compose project, use `docker compose -f compose.trial.yaml -p depaper-trial exec webserver depaper createsuperuser`. Choose a new local account and sign in through the password page above. Correct the group assignment at the provider. Verify administrator access in a fresh session before restoring the intended password and registration settings.
 
 ## The message broker
 

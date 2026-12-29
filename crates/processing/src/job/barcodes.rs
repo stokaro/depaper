@@ -21,6 +21,7 @@ pub fn read(
 ) -> Result<Answer> {
     let rules = Rules {
         pixels: settings.pixels,
+        input_pixels: None,
         dpi: None,
         dpi_wins: false,
     };
@@ -82,6 +83,10 @@ pub fn read(
             }
         }
         Source::Picture => {
+            let rules = Rules {
+                input_pixels: settings.input_pixels,
+                ..rules
+            };
             let mut file = PictureFile::open(input)?;
             let count = file.frame_count(&rules);
             if file.lacks_frames()

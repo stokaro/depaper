@@ -1,6 +1,9 @@
 //! The work of one import, from the file to the document.
 
+mod barcodes;
+mod collate;
 mod forms;
+mod stack;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
@@ -91,9 +94,8 @@ pub(super) enum End {
     /// The server stops, the time is over, or another server has the work now.
     /// The queue finds the words for the record.
     Stopped,
-    /// The folder of the file does not answer, see [`shares`](super::shares). The task
-    /// waits in the queue until it does.
-    FolderIsAway,
+    /// Waiting for an unresponsive folder or the children of a scan.
+    Waits,
 }
 
 /// What happens to the file after a failure. The sender has perhaps deleted
@@ -181,9 +183,14 @@ impl Work for Imports {
         was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
         let place = task.private_input.as_deref().and_then(Place::read);
-        let end = match was_interrupted {
-            true => Known::Interrupted,
-            false => Known::Failed,
+        let end = if matches!(place, Some(Place::Folder(_)))
+            && collate::abandon(connection, task.id).await?
+        {
+            Known::Unpaired
+        } else if was_interrupted {
+            Known::Interrupted
+        } else {
+            Known::Failed
         };
         folder::end(connection, place.as_ref(), end).await?;
         if let Some(part) = pages::part_of(task) {
@@ -201,6 +208,10 @@ impl Work for Imports {
         connection: &mut Connection,
         task: &Task,
     ) -> Result<bool, depaper_database::Error> {
+        // A task that handed over its parts must keep its ID on a restart.
+        if stack::source(connection, task.id).await?.is_some() {
+            return Ok(false);
+        }
         // To read a file cannot stop a server. People stop it when their share hangs.
         let place = task.private_input.as_deref().and_then(Place::read);
         Ok(!folder::is_unread(connection, place.as_ref()).await?)
@@ -266,14 +277,14 @@ impl Imports {
                 Err(failure.into())
             }
             Err(End::Again(_)) => unreachable!("the import began again"),
-            Err(end @ (End::Stopped | End::FolderIsAway)) => {
+            Err(end @ (End::Stopped | End::Waits)) => {
                 // The note about the files can be gone already, when another
                 // server took this one for dead.
                 if !traces.is_commit_unclear {
                     self.discard(task, traces.files).await;
                 }
                 Err(match end {
-                    End::FolderIsAway => Unfinished::Waits,
+                    End::Waits => Unfinished::Waits,
                     _ => Failure::new("Stopped", "The import was stopped.").into(),
                 })
             }
@@ -287,7 +298,15 @@ impl Imports {
         traces: &mut Traces,
     ) -> Result<Outcome, End> {
         let name = file_name(task);
+        if let Some(done) = self.finish_scan(task, &name).await? {
+            return Ok(done);
+        }
         self.remove_traces(task, &name, stop, traces).await?;
+        if matches!(task.trigger_source, depaper_tasks::Trigger::FolderConsume)
+            && let Some(side) = self.scan_side(task, &name).await?
+        {
+            return self.collate(task, &name, side, stop).await;
+        }
         let mut target = ImportTarget::of_task(task);
         // Before anybody hears of the file, also of one that the archive has already.
         let started = match &mut target {
@@ -315,7 +334,63 @@ impl Imports {
             false => self.identify(&name, &file, stop).await?,
         };
         self.tell(task, ImportStep::ParsingDocument).await;
-        let (processed, barcodes) = self.read(task, &name, &file, &identified, stop).await?;
+        let effect = self.effect(task, &name).await?;
+        let rules = effect.settings.barcode_rules.clone();
+        let mut store = effect.settings.barcodes.store_values;
+        let mut reading = effect;
+        let part = stack::Reading::of(task);
+        let from_pages = made::from_pages(task);
+        if part.is_some() {
+            reading.settings.barcodes.store_values = false;
+        } else if matches!(target, ImportTarget::Document(_)) {
+            reading.settings.barcodes.store_values |= rules.split || rules.tags || rules.asn;
+        }
+        let picture_settings = (rules.split && identified.media_type == "image/tiff")
+            .then(|| reading.settings.clone());
+        let (processed, mut barcodes) = self
+            .read(task, &name, &file, &identified, reading, stop)
+            .await?;
+        if let ImportTarget::Document(values) = &mut target {
+            if let Some(part) = part {
+                if let Some(prefix) = part.prefix {
+                    self.assign_number(task, &name, &part.codes, &prefix, values)
+                        .await?;
+                }
+                self.assign_tags(task, &name, part.tags, values).await?;
+                store = part.store;
+                barcodes = Some(part.codes);
+            } else if let Some(labels) = barcodes.as_deref() {
+                let mut pages = processed.page_count.and_then(|n| u32::try_from(n).ok());
+                let mut converted = None;
+                if !labels.is_empty()
+                    && !from_pages
+                    && let Some(settings) = picture_settings
+                {
+                    let (pdf, count) = self.scan_pdf(&file, &name, settings, stop).await?;
+                    converted = Some(pdf);
+                    pages = Some(count);
+                }
+                let plan = self.scan_labels(labels, &rules, pages, stop).await?;
+                if !from_pages && let Some(ranges) = plan.ranges {
+                    let stack = stack::Stack {
+                        file: &file,
+                        converted,
+                        incomplete: plan.incomplete,
+                        ranges,
+                        rules: &rules,
+                        codes: labels,
+                        tags: plan.tags,
+                        store,
+                    };
+                    return self.split(task, &name, stack, stop).await;
+                }
+                if rules.asn {
+                    self.assign_number(task, &name, labels, &rules.prefix, values)
+                        .await?;
+                }
+                self.assign_tags(task, &name, plan.tags, values).await?;
+            }
+        }
         self.tell(task, ImportStep::GeneratingThumbnail).await;
         let thumbnail = self
             .thumbnail(&name, &file, identified.processor, &processed, stop)
@@ -364,7 +439,7 @@ impl Imports {
             mail_layout: made::layout_of(task),
             archive: self.archive_copy(&name, &contents).await?,
             notes: FileNotes::default(),
-            barcodes: barcodes.unwrap_or_default(),
+            barcodes: barcodes.filter(|_| store).unwrap_or_default(),
             text,
         };
         let mut supplied = forms::Supplied::default();
@@ -422,13 +497,15 @@ impl Imports {
         };
         let outcome = loop {
             let id = self.free_number(task, &name, &contents).await?;
+            let mut transferred = None;
             if let (Some(before), New::Document(new)) = (&before, &mut new) {
                 new.go_back_to(before);
                 if let Some(forms) = &forms {
                     forms.fill(new);
                 }
                 if let Some(part) = pages::part_of(task) {
-                    new.archive_serial_number = self.number_for(task, &name, part).await?;
+                    transferred = self.number_for(task, &name, part).await?;
+                    new.archive_serial_number = transferred.or(new.archive_serial_number);
                 }
                 // Each try has another number, which a title can have in it.
                 self.run_workflows(task, &name, id, new, stop).await?;
@@ -444,7 +521,14 @@ impl Imports {
                 list.push(missing_workflows(new.unanswered));
                 outcome = outcome.with("missing", list);
             }
-            let committed = self.commit(task, (&new, &mut forms), &outcome, &file, &lost, traces);
+            let committed = self.commit(
+                task,
+                (&new, &mut forms, transferred),
+                &outcome,
+                &file,
+                &lost,
+                traces,
+            );
             if committed.await? {
                 break outcome;
             }
@@ -866,7 +950,7 @@ impl Imports {
         };
         let visit = self.0.shares.visit(at, too_late(task), work);
         visit.await.map_err(|reason| match reason {
-            NoAnswer::Silent => End::FolderIsAway,
+            NoAnswer::Silent => End::Waits,
             NoAnswer::Stopped => End::Stopped,
         })
     }
@@ -986,13 +1070,14 @@ impl Imports {
         name: &str,
         file: &Arc<Opened>,
         identified: &Identified,
+        effect: Effect,
         stop: &Stop,
     ) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), End> {
         let Effect {
             settings,
             pixels_from,
             ..
-        } = self.effect(task, name).await?;
+        } = effect;
         let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
         let identified = identified.clone();
         let layout = made::layout_of(task);
@@ -1371,7 +1456,7 @@ impl Imports {
     async fn commit(
         &self,
         task: &Running,
-        (new, forms): (&New, &mut Option<forms::Forms>),
+        (new, forms, transferred): (&New, &mut Option<forms::Forms>, Option<i64>),
         outcome: &Outcome,
         file: &Opened,
         lost: &[i64],
@@ -1384,7 +1469,7 @@ impl Imports {
             let committed = self.persist(task, &name, || async {
                 let answer = self.try_to_commit(
                     task,
-                    (new, forms.as_ref()),
+                    (new, forms.as_ref(), transferred),
                     outcome,
                     file,
                     &lost,
@@ -1455,7 +1540,7 @@ impl Imports {
     async fn try_to_commit(
         &self,
         task: &Running,
-        (new, forms): (&New, Option<&forms::Forms>),
+        (new, forms, transferred): (&New, Option<&forms::Forms>, Option<i64>),
         outcome: &Outcome,
         file: &Opened,
         lost: &[i64],
@@ -1506,8 +1591,7 @@ impl Imports {
         let id = match new {
             New::Document(new) => {
                 if let Some(part) = pages::part_of(task) {
-                    let number = new.archive_serial_number;
-                    match pages::settle(archive, &mut transaction, part, number).await? {
+                    match pages::settle(archive, &mut transaction, part, transferred).await? {
                         Settled::Done => {}
                         // The user has these pages twice now, and learns here why.
                         Settled::Kept(kept) if !kept.is_empty() => {
@@ -1667,7 +1751,14 @@ impl Imports {
                     note.write(&mut transaction, task.id).await?;
                 }
             } else if stays {
-                folder::end(&mut transaction, place.as_ref(), Known::Failed).await?;
+                let end = if matches!(place, Some(Place::Folder(_)))
+                    && collate::abandon(&mut transaction, task.id).await?
+                {
+                    Known::Unpaired
+                } else {
+                    Known::Failed
+                };
+                folder::end(&mut transaction, place.as_ref(), end).await?;
             } else {
                 folder::forget(&mut transaction, place.as_ref()).await?;
             }
@@ -1723,7 +1814,34 @@ impl Imports {
         owner: Option<i64>,
         file: &StoredFile,
     ) -> Result<bool, Error> {
-        let (StoredFile::Seen(checksum) | StoredFile::Given { checksum, .. }) = file;
+        let checksum = match file {
+            StoredFile::Seen(checksum) | StoredFile::Given { checksum, .. } => checksum,
+            StoredFile::Scan { scan, checksum } => {
+                let Some((key, recorded, parts, sender)) = stack::source(connection, *scan).await?
+                else {
+                    return Ok(false);
+                };
+                if parts == 0 || &recorded != checksum || sender != owner {
+                    return Ok(false);
+                }
+                let check = Query::select()
+                    .column(Alias::new("owner_id"))
+                    .from(Alias::new("depaper_tasks"))
+                    .and_where(Expr::col(Alias::new("id")).eq(*scan))
+                    .and_where(Expr::col(Alias::new("status")).eq("success"))
+                    .take();
+                if connection.fetch_optional::<(Option<i64>,)>(&check).await? != Some((owner,)) {
+                    return Ok(false);
+                }
+                let media = self.0.media.clone();
+                return Ok(blocking(move || {
+                    media
+                        .open_verified(Folder::ScanSources, &key, &recorded)
+                        .is_ok()
+                })
+                .await);
+            }
+        };
         if self.is_stored_for(connection, owner, checksum).await? {
             return Ok(true);
         }

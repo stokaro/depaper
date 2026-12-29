@@ -8,7 +8,7 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 /** The variables that somebody has set on this server. The last one has a wrong value. */
 const outside = {
   PAPERLESS_OCR_LANGUAGE: 'deu+eng',
-  PAPERLESS_CONSUMER_ENABLE_BARCODES: null,
+  PAPERLESS_CONSUMER_ENABLE_BARCODES: true,
   PAPERLESS_OCR_IMAGE_DPI: undefined,
 } as const;
 
@@ -23,6 +23,18 @@ const defaults: Partial<Record<Setting, unknown>> = {
   rotate_pages: true,
   rotate_pages_threshold: 12,
   max_image_pixels: 100_000_000,
+  barcode_string: 'PATCHT',
+  barcode_asn_prefix: 'ASN',
+  barcode_enable_asn: false,
+  barcode_enable_tag: false,
+  barcode_enable_tiff_support: false,
+  barcode_retain_split_pages: false,
+  barcode_store_values: false,
+  barcode_tag_split: false,
+  barcode_max_pages: 0,
+  barcode_dpi: 300,
+  barcode_upscale: 0,
+  barcode_tag_mapping: '{"TAG:(.*)": "\\\\g<1>"}',
 };
 
 const names = Object.keys(settings) as Setting[];
@@ -50,7 +62,7 @@ function variableOf(name: string): string {
   return `PAPERLESS_${prefix}${name.toUpperCase()}`;
 }
 
-const isLater = (name: string) => /^(barcode|remote_ocr_|ai_|llm_)/.test(name);
+const isLater = (name: string) => /^(remote_ocr_|ai_|llm_)/.test(name);
 
 type Saved = Partial<Record<Setting, unknown>> & { app_logo?: string | null };
 

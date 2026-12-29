@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use depaper_database::folded_path;
-use depaper_storage::bundle_name;
+use depaper_storage::{EXPORT_WORK, bundle_name};
 use ring::digest::{SHA256, digest};
 
 use super::Choices;
@@ -118,6 +118,16 @@ impl Names {
             Stem::Name(name) => (name.as_str(), extension),
             // The extension in the media folder can be another one than the usual one.
             Stem::Path(path) => parts(path),
+        };
+        // A media directory can have the same name as our private scratch
+        // directory. Reserve it before choosing the names for the manifest.
+        let safe;
+        let top = stem.split('/').next().unwrap_or_default();
+        let stem = if !choices.use_folder_prefix && folded_path(top) == EXPORT_WORK {
+            safe = format!("_{stem}");
+            &safe
+        } else {
+            stem
         };
         let first = sum(stem);
         let longest = extension.len().max(THUMBNAIL.len());

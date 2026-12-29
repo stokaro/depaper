@@ -26,6 +26,34 @@ A document names other objects. What the reader learns about them follows #32:
 
 A count of documents, such as `document_count` of a tag, uses `reader.visible(Kind::Document)`. It never counts documents that the reader cannot see, or that are in the trash. A document with several versions counts once.
 
+### When a new file arrives during a correction
+
+The Content tab keeps a correction with the file you were reading. If
+another file arrives, the page tells you that the text belongs to the
+earlier file. Save writes to that file even after a reload or a lost
+reply. The title, tags and other shared fields apply to the whole
+document.
+
+If that file is no longer available, copy your edits before closing the
+document. A draft from an older client can also lack the file ID. In
+that case the page lets you copy the entries but cannot save them.
+
+### When access changes while a document is open
+
+The web page checks the document every 30 seconds while the tab is active. If the server returns 404, the document may have gone to the trash or the reader may have lost access. The page stays open and announces both possibilities. The reader can copy unsaved text, including a draft note, or move to another document. Saving, printing and downloading stop until the server confirms access again. A network failure alone does not mean access changed.
+
+The built-in PDF viewer keeps the visible pages and stops requesting more data. If the reader chose the browser's own PDF viewer, Depaper closes that frame because only the browser controls its requests. After access returns, the page loads the preview again and offers the actions the reader can use.
+
+[See the warning on a desktop and a phone](../screenshots/document-access/README.md).
+
+### When the file changes
+
+The download menu and **File data** ask for the version on the screen. A newer upload can be waiting for the next refresh. When that version appears, its file data replace the old values.
+
+An archive PDF can change without a new version. On each successful document refresh, the viewer checks the [file mark](#files) with a `HEAD` request. A new mark reloads the file. The built-in viewer stays on the same page, or the last one if the file is shorter. Changing the title alone leaves the pages in place.
+
+See [Whole page at desktop and phone sizes](../screenshots/whole-page/README.md).
+
 ### Filters
 
 `document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:
@@ -328,6 +356,12 @@ A bulk action names the tags to remove and the tags to add. It removes first, so
 - A value that changes writes an entry in the history for each field. A field that goes away has the value `None` there, like a field without a value.
 
 ### Queries for custom fields
+
+In **Documents**, open **Custom fields** in the filters. On a phone, open **Filters** first. The menu is available to people who can see custom fields. For example, choose an amount field, **At least** and `10.00`. Choose **Add a condition**, a payment field, **Equals** and **Yes**. Set **Match** to **All conditions**. In a language that uses a decimal comma, type `10,00`.
+
+The list follows the last complete query. Finish or remove an incomplete condition to apply the other changes. **Saved views** keeps the filter, including a date relative to the day the view opens. For example, **On or after**, **In the past**, `30` and **Days** include today and the 30 days before it. The server uses the time zone of the archive.
+
+Use **Add a group** to combine different kinds of matches. **Not** is available for a single nested group. The menu lets you add up to five entries in a group and four levels. It also shows deeper saved queries, conditions from older lists of required fields and values that only the API can express. You can remove a condition for a deleted field.
 
 `document/field_query.rs` reads the parameter `custom_field_query`, a query in JSON:
 

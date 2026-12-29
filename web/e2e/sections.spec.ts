@@ -434,7 +434,7 @@ test.describe('the history', () => {
 });
 
 test('the file data name the checksum of the original, and barcodes', async ({ page, context }) => {
-  await page.route(`**/api/documents/${id}/metadata/`, async (route) => {
+  await page.route(`**/api/documents/${id}/metadata/?version=${id}`, async (route) => {
     const answer = await (await route.fetch()).json();
     const barcodes = [
       { page: 1, format: 'QR', value: 'ASN00042' },

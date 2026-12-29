@@ -124,8 +124,10 @@ impl Maintenance for Importer {
             // done.
             tracing::info!("writing the records into the database");
             let bundles = records.bundle_ids().await?;
+            let scans = std::mem::take(&mut records.scans);
             let finish = async |transaction: &mut Transaction| {
                 restore.finish(restored, transaction, &bundles).await?;
+                restore_scans(transaction, &scans).await?;
                 if !self.data_only {
                     depaper_takeover::verify_restored_bundles(
                         transaction,
@@ -381,12 +383,14 @@ fn restored_file(file: ExportedFile, damaged: &HashSet<(&str, &str)>) -> Restore
         Folder::ArchiveFiles => format!("the archive file of document {id}"),
         Folder::Thumbnails | Folder::OldThumbnails => format!("the thumbnail of document {id}"),
         Folder::ShareLinkBundles => format!("the file of the share link bundle {id}"),
+        Folder::ScanSources => format!("the original scan of task {id}"),
         Folder::Logo => "the logo".into(),
     };
     let known = damaged.iter().find(|(name, _)| *name == file.from);
     RestoredFile {
         what,
         checksum: match known {
+            _ if file.folder == Folder::ScanSources => file.checksum,
             // The export says what the content is, although it is not the right one.
             Some((_, sha256)) => Some((*sha256).to_owned()),
             None => file.checksum,
@@ -426,7 +430,7 @@ fn check(metadata: &Metadata) -> anyhow::Result<()> {
                 escaped(&damaged.name)
             );
         }
-        if own.format != 1 {
+        if !(1..=2).contains(&own.format) {
             bail!(
                 "a newer version of Depaper has written this export; import it with that one, and \
                  nothing was imported"
@@ -455,6 +459,81 @@ fn check(metadata: &Metadata) -> anyhow::Result<()> {
              the export only if each record fits",
             escaped(version)
         );
+    }
+    Ok(())
+}
+/// Restore a terminal record for each original. Never enqueue historical
+/// imports, even if an export was taken in the middle of a split.
+async fn restore_scans(
+    transaction: &mut Transaction,
+    scans: &[depaper_takeover::ExportedScan],
+) -> anyhow::Result<()> {
+    use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+    use depaper_tasks::{Kind, NewTask, Trigger};
+    use serde_json::json;
+
+    for scan in scans {
+        let known = Query::select()
+            .column(Alias::new("checksum"))
+            .from(Alias::new("depaper_scan_sources"))
+            .and_where(Expr::col(Alias::new("storage_id")).eq(&scan.storage_id))
+            .take();
+        if let Some((sum,)) = transaction.fetch_optional::<(String,)>(&known).await? {
+            if sum != scan.checksum {
+                bail!("the archive has another original scan under this ID")
+            }
+            continue;
+        }
+        let trigger =
+            Trigger::from_name(&scan.trigger_source).context("unknown source of a scan")?;
+        let task = NewTask {
+            kind: Kind::ConsumeFile,
+            trigger,
+            owner: scan.sender_id,
+            input: serde_json::Map::from_iter([("filename".into(), scan.filename.clone().into())]),
+            private_input: None,
+        };
+        let row = depaper_tasks::add(transaction, &task).await?;
+        let (status, reason) = if scan.complete {
+            ("success", "The scan was imported before the export.")
+        } else {
+            (
+                "failure",
+                "The scan was incomplete at export. Download the original to try again.",
+            )
+        };
+        let mut result = json!({"reason":reason,"scan_original":true,"parts":scan.parts});
+        if !scan.complete {
+            result["error_type"] = "ScanIncomplete".into();
+            result["error_message"] = format!("{}: {reason}", scan.filename).into();
+        }
+        let update = Query::update()
+            .table(Alias::new("depaper_tasks"))
+            .value(Alias::new("status"), status)
+            .value(Alias::new("is_acknowledged"), scan.complete)
+            .value(Alias::new("created_at"), scan.created_at)
+            .value(
+                Alias::new("finished_at"),
+                scan.finished_at
+                    .unwrap_or_else(|| jiff::Timestamp::now().as_microsecond()),
+            )
+            .value(Alias::new("result"), result.to_string())
+            .value(Alias::new("message_fold"), depaper_database::folded(reason))
+            .and_where(Expr::col(Alias::new("id")).eq(row.id))
+            .take();
+        transaction.execute(&update).await?;
+        let insert = Query::insert()
+            .into_table(Alias::new("depaper_scan_sources"))
+            .columns(["task_id", "sender_id", "storage_id", "checksum", "parts"].map(Alias::new))
+            .values_panic([
+                row.id.into(),
+                scan.sender_id.into(),
+                scan.storage_id.clone().into(),
+                scan.checksum.clone().into(),
+                scan.parts.into(),
+            ])
+            .take();
+        transaction.execute(&insert).await?;
     }
     Ok(())
 }

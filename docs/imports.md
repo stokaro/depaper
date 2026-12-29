@@ -5,7 +5,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 ## What an import does
 
 1. The source gives the file and what it knows about the document. The server checks both, writes a task and answers.
-2. The queue takes the oldest task and starts the import, one after the other. A [new reading of a document](documents.md#reading-a-document-again) comes after all imports.
+2. The queue takes the oldest eligible task. By default one worker handles imports in order. With [more workers](settings.md#imports), later imports can finish first. A [new reading of a document](documents.md#reading-a-document-again) comes after all imports.
 3. The import calculates the checksum of the file, and looks for documents with the same one.
 4. It finds the type from the content. The name of the file matters only for a PDF whose first bytes are damaged, and for a [text that looks like something else](#texts).
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
@@ -77,7 +77,7 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 
 A file fails if Depaper cannot read it, if its conversion needs more than 5 minutes or 1 GB of memory, and if most of its text is neither in the text nor on the pages. No setting changes these limits.
 
-The conversion of a long file is the smaller part of its import. On one processor, a table with 2,000 pages needs 13 to 19 seconds for the pages, and 82 to 88 seconds for the archive file. More than half of the second time is the comparison of each page with the pages before, which every PDF gets. Other imports wait for this time, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)).
+The conversion of a long file is the smaller part of its import. On one processor, a table with 2,000 pages needs 13 to 19 seconds for the pages, and 82 to 88 seconds for the archive file. More than half of the second time is the comparison of each page with the pages before, which every PDF gets. With one worker, other imports wait during this time.
 
 ### Mails
 
@@ -123,6 +123,22 @@ Enable [barcode storage](settings.md#barcodes) to read labels independently of O
 Each file version keeps its own list in page order. Read `barcodes` in [document metadata](documents.md) to see each `page` (starting at 1), `value` and `format`. Search for `barcodes:ASN00123` or `barcodes.format:Code128` to find documents by their current version.
 
 To add barcodes to existing documents, select them and run reprocessing. A complete reading replaces the previous list, including when it finds no codes. If the setting is off, the file type is outside the selection or the reader fails, the previous list stays. Check the log for reader errors. Rebuilding only the thumbnail leaves the list alone.
+
+### Split a scan
+
+Turn on [stack splitting](settings.md#barcodes) to file several letters from one PDF. A page with the exact code `PATCHT` separates them. By default that sheet is left out. With retention on it starts the next letter. Leading, trailing and consecutive separators never create empty documents. A page with a serial number or a tag that starts a part stays with that part.
+
+For example, the parts of `letters.tiff` are `letters_document_0.pdf`, `letters_document_1.pdf` and so on. Turn on TIFF support first. Each part goes through its own import. It inherits the source, upload values, file time and mail rule. A path filter sees the original path. The pages beyond the reading limit stay in the last part. Each part stores only labels from its own pages, starting at page 1. Uploading a new version and reprocessing a document never split it.
+
+Open **Tasks** to see how the whole scan ended. The parent succeeds only when at least one part was created and all parts succeeded. It has no document ID. A scan consisting only of separators or one with a failed part has a failed parent. Successful parts stay. Before trying again, check which ones were imported and correct any conflicting numbers.
+
+Choose **Download original scan** on the parent task to recover the exact input, including a TIFF or the attachments of a PDF. This requires permission to view the task. Only the sender or a superuser can download it. For an input with no sender, ask an administrator. A workflow recipient does not get the original by receiving a part. The archive keeps a separate copy in `documents/depaper-scans` even after a successful split. Include it in backups and allow space for both the originals and the parts.
+
+### Serial numbers and tags
+
+A code starting with `ASN` supplies the archive serial number. The prefix is case sensitive. Depaper takes the digits after the first matching prefix. For instance, `ASN 30-1 a` gives 301. A number from the caller is checked first, then the one from the code. A value must be in the range 0 through 4294967295 and unused, including in the trash. A label with no digits clears the suggested number. A matching page begins a new part when splitting is on.
+
+Tag rules apply to comma-separated values. For each value the first matching expression wins. Send `barcode_tag_mapping` as a JSON string containing an ordered object. The API rejects a nested object because its keys can change order. The default mapping `{"TAG:(.*)": "\\g<1>"}` turns `TAG:invoice` into `invoice`. An empty replacement uses the matched value. A tag can be created automatically. Choose this setting only for sources you trust. Without tag splitting, all parts receive the tags from the whole stack. With tag splitting, a matching page begins a part and only its tags go with it.
 
 ### OCR templates
 
@@ -248,6 +264,20 @@ A file becomes a document when all of this is true:
 - If it is a PDF file, a picture or a new office file, its end is there. [Without an end](#a-file-without-an-end), it waits until nobody has changed it for five minutes.
 
 The document has no owner, so everybody with the permission to view documents sees it. Its task has the source `folder_consume`.
+
+### Scan both sides in two passes
+
+Set `PAPERLESS_CONSUMER_RECURSIVE=true` and `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED=true`. Create a folder such as `Bills/double-sided` in the consumption folder. Give each scanner its own folder. Files in different folders never form a pair.
+
+1. Scan the front pages into that folder as a PDF. For example, put pages 1, 3 and 5 in `a.pdf`. Wait for the task to say that the front pages are saved. They survive a server restart.
+2. Within 30 minutes scan the backs in reverse order into the same folder. Pages 6, 4 and 2 in `b.pdf` give one document named `b-collated` with pages 1 through 6. If the last sheet has a blank back, scan only pages 4 and 2. Page 5 stays at the end.
+3. Check the import task of the combined file. Depaper runs workflows and reads barcodes on this file. Folder tags and workflow paths leave out `double-sided`. With folder tags enabled, both `double-sided/Bills` and `Bills/double-sided` supply the tag `Bills`.
+
+The [scanner settings](settings.md) let you change the folder name and allow TIFF input. The combined document is always a PDF. A file in another format stays in the folder.
+
+Each saved input has its own task. A superuser can choose **Download original scan** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the next valid file starts a new pair. When it arrives, the earlier task explains that the time ran out. The original stays available.
+
+If there are more backs than fronts, the second task fails and names both tasks. An unreadable second file also ends the wait. Move any remaining files out of the consumption folder, check the page counts and start again with the front pages. A restart alone will not process the same rejected file again.
 
 ### Where the folder can be
 
@@ -471,7 +501,7 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
 | Time of the conversion of an office file or a mail | 5 minutes, or the time of one import if that is shorter | the task fails |
-| Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
+| Imports at the same time | 1 by default. [`PAPERLESS_TASK_WORKERS`](settings.md#imports) sets the limit | |
 
 A change of a document, a tag or another object also gets the answer 507 when the disk of the database or of the documents is full. Nothing is changed then, and the log names the reason.
 

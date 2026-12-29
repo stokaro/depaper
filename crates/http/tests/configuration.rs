@@ -247,6 +247,29 @@ async fn a_client_can_send_the_complete_object_back() {
 }
 
 #[tokio::test]
+async fn a_barcode_mapping_must_keep_the_priority_of_its_rules() {
+    let server = server_with(&[]).await;
+    let anna = server.superuser("anna").await;
+    let mapping = r#"{"TAG:urgent":"Rush",".*":"Other"}"#;
+    let saved = anna
+        .send("PATCH", ONE, json!({"barcode_tag_mapping":mapping}))
+        .await;
+    assert_eq!(saved.ok()["barcode_tag_mapping"], mapping);
+    // A nested object would be sorted with the catch-all rule first.
+    let answer = anna
+        .request("PATCH", ONE)
+        .content(
+            "application/json",
+            &format!(r#"{{"barcode_tag_mapping":{mapping}}}"#),
+        )
+        .send()
+        .await;
+    assert_eq!(answer.status, 400, "{}", answer.json["barcode_tag_mapping"]);
+    assert!(answer.json.get("barcode_tag_mapping").is_some());
+    assert_eq!(anna.get(ONE).await.ok()["barcode_tag_mapping"], mapping);
+}
+
+#[tokio::test]
 async fn a_wrong_value_changes_nothing() {
     let server = server_with(&[]).await;
     let anna = server.superuser("anna").await;

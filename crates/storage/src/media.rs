@@ -29,16 +29,20 @@ pub enum Folder {
     /// one of a document that goes for good.
     OldThumbnails,
     ShareLinkBundles,
+    /// The unmodified input of a split import. Only its sender and
+    /// administrators can retrieve it through the source task.
+    ScanSources,
     Logo,
 }
 
 impl Folder {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Originals,
         Self::ArchiveFiles,
         Self::Thumbnails,
         Self::OldThumbnails,
         Self::ShareLinkBundles,
+        Self::ScanSources,
         Self::Logo,
     ];
 
@@ -50,6 +54,7 @@ impl Folder {
             Self::Thumbnails => "documents/depaper-thumbnails",
             Self::OldThumbnails => "documents/thumbnails",
             Self::ShareLinkBundles => "documents/share_link_bundles",
+            Self::ScanSources => "documents/depaper-scans",
             Self::Logo => "logo",
         }
     }

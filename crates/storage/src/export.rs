@@ -41,6 +41,11 @@ const WAITING: &str = "waiting";
 /// the target can have files of two exports.
 const MIXED: &str = "mixed";
 
+/// A folder export began here. Only the first kind can be retried with
+/// --delete before it has written a manifest. A ZIP never sets either mark.
+const EMPTY_START: &str = "empty-start";
+const OTHER_START: &str = "other-start";
+
 /// It is in a folder of the target only for a moment.
 const TRIAL: &str = ".depaper-trial";
 
@@ -66,8 +71,7 @@ pub struct ExportFolder {
     tells_apart: bool,
     /// The number of the next unfinished file.
     next: AtomicU64,
-    /// Whether the target has a manifest. Without one, the folder for work stays. It says
-    /// that the files beside it come from an export.
+    /// Once the target has a manifest we can discard the retry markers.
     has_export: AtomicBool,
     /// Whether the target can have files of two exports.
     is_mixed: AtomicBool,
@@ -153,6 +157,30 @@ impl ExportFolder {
     /// The target has an export already.
     pub fn mark_as_export(&self) {
         self.has_export.store(true, Ordering::Relaxed);
+    }
+
+    pub fn began_empty(&self) -> bool {
+        fs::symlink_metadata(self.work.join(EMPTY_START)).is_ok_and(|stat| stat.is_file())
+    }
+
+    pub fn unfinished_folder(&self) -> bool {
+        self.began_empty() || self.work.join(OTHER_START).exists() || self.is_mixed()
+    }
+
+    /// Record the initial state only after the caller has checked the target.
+    pub fn begin_folder(&self, empty: bool) -> Result<(), Error> {
+        if !self.unfinished_folder() {
+            let path = self
+                .work
+                .join(if empty { EMPTY_START } else { OTHER_START });
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(FILE_MODE)
+                .open(&path)
+                .map_err(|error| Error::at(path, error))?;
+        }
+        Ok(())
     }
 
     /// Whether the target has a complete export.
@@ -293,6 +321,13 @@ impl ExportFolder {
         create_own(&waiting)?;
         let place = Place::new(&waiting, name)?;
         new.rename(&place, &place.create_folder_with(FOLDER_MODE)?)
+    }
+
+    /// A ZIP replaces just one file. It cannot mix the files of two backups.
+    /// Leave any repair marker from a folder export alone.
+    pub fn publish_zip(&self, file: ExportFile, name: &str) -> Result<(), Error> {
+        self.look(name)?;
+        self.replace(&[], vec![(file, name)])
     }
 
     /// Ends the export: the waiting files replace the old ones, and then the files of `last`
@@ -455,6 +490,9 @@ impl Drop for ExportFolder {
     fn drop(&mut self) {
         let _ = remove_leftovers(&self.work);
         if *self.has_export.get_mut() && !*self.is_mixed.get_mut() {
+            for name in [EMPTY_START, OTHER_START] {
+                let _ = fs::remove_file(self.work.join(name));
+            }
             let _ = fs::remove_file(self.work.join(TURN));
             let _ = fs::remove_dir(&self.work);
         }
@@ -658,7 +696,10 @@ fn remove_leftovers(work: &Path) -> Result<(), Error> {
     for entry in fs::read_dir(work).map_err(failed)? {
         let entry = entry.map_err(failed)?;
         let path = entry.path();
-        if entry.file_name() == TURN || entry.file_name() == MIXED {
+        if [TURN, MIXED, EMPTY_START, OTHER_START]
+            .iter()
+            .any(|name| entry.file_name() == *name)
+        {
             continue;
         }
         let removed = match entry.file_type().map_err(failed)?.is_dir() {

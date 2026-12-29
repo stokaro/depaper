@@ -19,6 +19,7 @@ use depaper_database::{Database, Snapshot, Transaction};
 pub use files::{ExportedFile, ExportedVersion, Named};
 pub use fill::EXTRAS;
 pub use mistake::Mistake;
+pub use read::ExportedScan;
 
 use crate::check::OldDatabase;
 use crate::portion::Writer;
@@ -30,6 +31,7 @@ pub struct Records {
     /// Whether Depaper has written them.
     is_own: bool,
     last_document_id: i64,
+    pub scans: Vec<ExportedScan>,
 }
 
 impl Records {
@@ -45,10 +47,27 @@ impl Records {
         let highest: Vec<(i64,)> = snapshot.all(sql.into()).await?;
         let highest = highest.first().map_or(0, |(id,)| *id);
         let installation = exported.installation;
-        let given = installation.map_or(0, |installation| installation.last_document_id);
+        let given = installation
+            .as_ref()
+            .map_or(0, |installation| installation.last_document_id);
+        let mut scans = Vec::new();
+        let is_own = installation.is_some();
+        if let Some(own) = installation
+            && !own.scan_sources.is_empty()
+        {
+            scans = own.scan_sources;
+            let ids: Vec<(i64,)> = snapshot
+                .all("SELECT CAST(id AS BIGINT) FROM auth_user".into())
+                .await?;
+            let users: std::collections::HashSet<_> = ids.into_iter().map(|(id,)| id).collect();
+            for scan in &mut scans {
+                scan.sender_id = scan.sender_id.filter(|id| users.contains(id));
+            }
+        }
         Ok(Self {
+            scans,
             snapshot,
-            is_own: installation.is_some(),
+            is_own,
             last_document_id: highest.max(given),
         })
     }
@@ -71,7 +90,17 @@ impl Records {
 
     /// The files that belong to no document.
     pub async fn other_files(&mut self) -> Result<Vec<ExportedFile>, Error> {
-        files::others(&mut self.snapshot).await
+        let mut files = files::others(&mut self.snapshot).await?;
+        for (index, scan) in self.scans.iter().enumerate() {
+            files.push(ExportedFile {
+                id: i64::try_from(index + 1).expect("a scan has a record number"),
+                folder: depaper_storage::Folder::ScanSources,
+                from: format!("scan_sources/{}", scan.storage_id),
+                to: scan.storage_id.clone(),
+                checksum: Some(scan.checksum.clone()),
+            });
+        }
+        Ok(files)
     }
 
     /// Writes the records into the database, all of them or none. A record with the number of an

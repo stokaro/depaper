@@ -221,17 +221,15 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
     {
       title: 'config-separators',
       settings: ['barcodes_enabled', 'barcode_string', 'barcode_retain_split_pages'],
-      planned: [193],
     },
     {
       title: 'config-barcode-search',
       settings: ['barcode_enable_tiff_support', 'barcode_upscale', 'barcode_dpi', 'barcode_max_pages'],
     },
-    { title: 'config-asn-group', settings: ['barcode_enable_asn', 'barcode_asn_prefix'], planned: [194] },
+    { title: 'config-asn-group', settings: ['barcode_enable_asn', 'barcode_asn_prefix'] },
     {
       title: 'config-tag-group',
       settings: ['barcode_enable_tag', 'barcode_tag_mapping', 'barcode_tag_split'],
-      planned: [195],
     },
     { title: 'config-barcode-contents', settings: ['barcode_store_values'] },
   ],

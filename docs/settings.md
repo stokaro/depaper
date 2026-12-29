@@ -58,7 +58,7 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `app_title`, `app_logo` | work |
 | `output_type`, `pages`, `language`, `mode`, `archive_file_generation`, `image_dpi`, `unpaper_clean`, `deskew`, `rotate_pages`, `rotate_pages_threshold`, `max_image_pixels`, `color_conversion_strategy`, `user_args` | work, for the text recognition and the archive file |
 | `barcode_store_values`, `barcode_enable_tiff_support`, `barcode_upscale`, `barcode_dpi`, `barcode_max_pages` | [Read and store labels](#barcodes). |
-| `barcodes_enabled` and the remaining `barcode_…` settings | Saved for splitting stacks, tags and serial numbers. These features are planned. |
+| `barcodes_enabled` and the remaining `barcode_…` settings | Separate stacks and assign tags and archive serial numbers. |
 | `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
 | `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
 
@@ -137,18 +137,18 @@ To store barcodes with each document, turn on `PAPERLESS_CONSUMER_STORE_BARCODE_
 | `PAPERLESS_CONSUMER_BARCODE_DPI` | `300` | Resolution for drawing a PDF page. |
 | `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | `0` | Read this many pages from the start. Zero reads all pages. |
 
-The following settings are saved for [splitting stacks](https://github.com/stokaro/depaper/issues/193), [serial numbers](https://github.com/stokaro/depaper/issues/194) and [tags](https://github.com/stokaro/depaper/issues/195). They have no effect yet.
+The following options work independently of barcode storage. They are off by default. See [split a scan](imports.md#split-a-scan) for examples and recovery.
 
-| Variable | Purpose |
-| --- | --- |
-| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | Split a stack at separator sheets. |
-| `PAPERLESS_CONSUMER_BARCODE_STRING` | Recognize a separator sheet by this text. |
-| `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | Keep separator sheets in the resulting files. |
-| `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | Read archive serial numbers from barcodes. |
-| `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | Text before an archive serial number. |
-| `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | Assign tags from barcodes. |
-| `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | Associate barcode patterns with tag names. |
-| `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | Split a document at a tag barcode. |
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | `false` | Split a stack at separator sheets. |
+| `PAPERLESS_CONSUMER_BARCODE_STRING` | `PATCHT` | Match this exact text on a separator sheet. |
+| `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | `false` | Start each part with its separator sheet. |
+| `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | `false` | Read archive serial numbers from barcodes. |
+| `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | `ASN` | Text before an archive serial number. |
+| `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | `false` | Assign tags from barcodes. |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | `{"TAG:(.*)": "\\g<1>"}` | Map patterns to tag names in the order given. |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | `false` | When splitting is enabled, start a part at each matching tag page. |
 
 ### AI
 
@@ -252,6 +252,8 @@ The image sets `DEPAPER_CONTAINER` in the environment to enable container startu
 `USERMAP_UID` and `USERMAP_GID` are the IDs of the user that runs Depaper in the container. [image.md](image.md) describes them, the ports and the health check. They count only in the environment, not in a configuration file.
 
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
+
+`PAPERLESS_ENABLE_COMPRESSION` defaults to `true`. A client that accepts gzip can receive smaller copies of static files. Large JSON lists of documents, tags, correspondents, types, storage paths and custom fields can also use gzip for same-origin requests and clients that send an authorization header. The server compresses lists between 1 KiB and 16 MiB when a compression slot is free and the result is smaller. It leaves sign-in and account pages, files and live updates alone. Set the option to `false` to turn off both kinds of compression.
 
 ## Folders and logs
 
@@ -486,7 +488,11 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 
 ## Imports
 
-`PAPERLESS_THREADS_PER_WORKER` sets how many pages a worker can process at once. If it is zero or absent, Depaper uses the parallelism available to the process, falling back to one page.
+`PAPERLESS_TASK_WORKERS` is the number of ordinary tasks the server can run at once. The default is one. Tasks with dedicated slots, such as training the classifier, can still run alongside imports.
+
+`PAPERLESS_THREADS_PER_WORKER` sets how many pages of one document can use OCR at once. If it is zero or absent, Depaper divides the processors available to the process by the number of workers, rounds down and uses at least one. Each Tesseract process uses one thread. With two workers and three threads each, up to six pages can use OCR together. The OCR option `jobs` can lower the per-document limit. File identification and previews have two places each.
+
+Increasing the number of workers can use more memory and temporary storage. The queue still takes the oldest eligible tasks across users. A large batch can delay another user's imports.
 
 [imports.md](imports.md) explains what an import does and how it ends. The settings for text recognition and archive files (`PAPERLESS_OCR_*`, `PAPERLESS_ARCHIVE_FILE_GENERATION`) work too. A language without data stops the start. If Tesseract is missing, the server starts with a warning, and the import of a scan fails with the reason.
 
@@ -496,7 +502,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_WORKER_TIMEOUT` | Seconds until an import ends with a failure, 1800 by default. 0 is no limit. |
 | `PAPERLESS_TIKA_ENABLED` | `false` refuses [office files](imports.md#office-files). By default they are imported. |
 | `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | Which pages a [mail](imports.md#mails) gets, `1` by default. `1`: the header with the plain text, then the HTML. `2`: the HTML first. `3`: only the HTML. `4`: only the header with the plain text. Another value stops the start. |
-| `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
+| `PAPERLESS_MAX_IMAGE_PIXELS` | A picture import fails if a frame exceeds this many pixels, even with OCR off. The default is 100 million. Set 0 for no limit. This setting also applies to logos and previews. The [OCR limit](#application-configuration) is separate. |
 | `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | How long the search for one [regular expression](matching.md#regular-expressions) in one document may take, 0.1 seconds by default. It counts the time of the processor, not the time on the clock, and not the preparation of the expression. After it, the rule does not fit this document, and the log has a warning with the expression. |
 | `PAPERLESS_DATE_ORDER` | How to read a [date on the paper](imports.md#the-date-on-the-paper) such as `03/04/2021`: the letters `D`, `M` and `Y` in one order, `DMY` by default |
 | `PAPERLESS_FILENAME_DATE_ORDER` | The same for a date in the name of the file. Without it, Depaper does not look there. |
@@ -519,6 +525,9 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_CONSUMER_STABILITY_DELAY` | Seconds without a change until a file counts as complete, 5 by default. `0.5` is possible. A file [without an end](imports.md#a-file-without-an-end) waits longer. |
 | `PAPERLESS_CONSUMER_POLLING_INTERVAL` | Seconds between two looks at the whole folder. By default, and with 0, the system tells Depaper about changes. Use it for a share where the usual 45 seconds are too long or too short. An SMB share with less than 45 seconds needs [a mount option](imports.md#how-depaper-finds-the-files). |
 | `PAPERLESS_CONSUMER_RECURSIVE` | `true` takes files from all folders below it too. |
+| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | With recursive watching, `true` joins [fronts and backs](imports.md#scan-both-sides-in-two-passes) in a scanner folder. Off by default. |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | Name of the folder component that marks a two-pass scan, by default `double-sided`. |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | With pairing on, `true` also accepts TIFF stacks. Off by default. |
 | `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | `true` gives each document the names of its folders as tags. It needs the setting before. |
 | `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | A JSON array of [regular expressions](migration.md#the-consumption-folder), for example `["^draft-", "\\.part\\.pdf$"]`. Depaper leaves a file alone if one of them fits a part of its name. Folders are not in the name. |
 | `PAPERLESS_CONSUMER_IGNORE_DIRS` | A JSON array of names, for example `["private"]`. Depaper does not look into a folder below the consumption folder that has exactly one of these names. |

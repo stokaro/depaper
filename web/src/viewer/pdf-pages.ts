@@ -50,6 +50,7 @@ export interface PdfPages {
   find(query: Query, direction: 'first' | 'next' | 'previous'): void;
   /** Asks again for the parts that did not arrive. Returns false if the file has to be opened again. */
   goOn(): boolean;
+  pause(): void;
   close(): void;
 }
 
@@ -92,7 +93,14 @@ export function openPdf({ container, start, pageName, ...options }: Options): Pd
 
   let zoom = start.zoom;
   const applyZoom = () => {
-    if (viewer.pagesCount) viewer.currentScaleValue = zoom;
+    if (!viewer.pagesCount) return;
+    // PDF.js normally preserves the offset within the page when the scale changes.
+    // Fit the whole page even when the toolbar changed the height during startup.
+    const page = viewer.currentPageNumber;
+    const changed = viewer.currentScaleValue !== zoom;
+    const scale = viewer.currentScale;
+    viewer.currentScaleValue = zoom;
+    if (zoom === 'page-fit' && (changed || viewer.currentScale !== scale)) viewer.currentPageNumber = page;
   };
   const resized = new ResizeObserver(() => {
     // It has no size while the page is printed.
@@ -160,6 +168,11 @@ export function openPdf({ container, start, pageName, ...options }: Options): Pd
     (error) => isClosed() || onFailure(error instanceof RequestError ? error : new UnreadableFile()),
   );
 
+  const pause = () => {
+    closing.abort();
+    resized.disconnect();
+    pdf.stopReading();
+  };
   return {
     goTo: (page) => {
       viewer.currentPageNumber = page;
@@ -170,9 +183,9 @@ export function openPdf({ container, start, pageName, ...options }: Options): Pd
     },
     find,
     goOn: pdf.goOn,
+    pause,
     close: () => {
-      closing.abort();
-      resized.disconnect();
+      pause();
       viewer.setDocument(null as never);
       pdf.close();
     },

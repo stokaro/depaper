@@ -1,0 +1,30 @@
+services:
+  keys:
+    volumes:
+      - password:/new/password
+  webserver:
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      PAPERLESS_DBHOST: database
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBPASS_FILE: /credentials/database/value
+    volumes:
+      - password:/credentials/database:ro
+  database:
+    restart: unless-stopped
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    volumes:
+      - password:/credentials/database:ro
+    healthcheck:
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  password:
+  database:

@@ -3,6 +3,7 @@
 //! leaves them out. Run them with `cargo xtask check --engines`.
 
 mod barcodes;
+mod collate;
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
 #[path = "../../../crates/core/tests/common/files.rs"]
@@ -1428,6 +1429,43 @@ async fn a_scan_in_a_language_without_data_fails_with_its_name() {
     let reason = failure(&record);
     assert!(reason.contains("pol"), "{reason}");
     assert_eq!(importer.document_ids().await, [0; 0]);
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_import_pixel_limit_also_applies_when_no_conversion_is_requested() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = depaper_processing::Mode::Off;
+    importer.settings.processing.archive_files = ArchiveFiles::Never;
+    importer.settings.processing.input_pixels = Some(100_000);
+    let working = importer.start().await;
+    let data = sample("page.png");
+    let record = import(&importer, &working, "raw-page.png", &data).await;
+    let reason = failure(&record);
+    assert!(reason.contains("PAPERLESS_MAX_IMAGE_PIXELS"), "{reason}");
+    assert_eq!(fs::read(importer.kept_file(&record)).unwrap(), data);
+    assert!(importer.document_ids().await.is_empty());
+    assert!(importer.files("scratch").is_empty());
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_import_pixel_limit_protects_pictures_even_without_an_ocr_limit() {
+    let mut importer = importer().await;
+    importer.settings.processing.max_image_pixels = Some(0.0);
+    importer.settings.processing.input_pixels = Some(100_000);
+    let working = importer.start().await;
+    let data = sample("page.png");
+    let record = import(&importer, &working, "large-page.png", &data).await;
+    let reason = failure(&record);
+    assert!(reason.contains("PAPERLESS_MAX_IMAGE_PIXELS"), "{reason}");
+    assert!(
+        !reason.contains("PAPERLESS_OCR_MAX_IMAGE_PIXELS"),
+        "{reason}"
+    );
+    assert_eq!(fs::read(importer.kept_file(&record)).unwrap(), data);
+    assert!(importer.document_ids().await.is_empty());
+    assert!(importer.files("scratch").is_empty());
     working.stop().await;
 }
 

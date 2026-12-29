@@ -115,6 +115,8 @@ pub(crate) enum FileEnd<'a> {
 pub(crate) enum StoredFile {
     /// The checksum. The owner of the rule must see a document that has it.
     Seen(String),
+    /// The original of a split attachment belongs to its source task.
+    Scan { scan: i64, checksum: String },
     /// A workflow of the import has given the new document to this user. The owner of the
     /// rule does not have to see it, as long as nobody has given it to somebody else.
     Given {

@@ -52,6 +52,8 @@ const LONGEST_PAUSE: Duration = Duration::from_mins(5);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Known {
     Failed,
+    /// An unmatched pass must not become the first pass of another scan.
+    Unpaired,
     /// The server ended too often during its import. Perhaps the file is the
     /// reason, so also the next start does not try it.
     Interrupted,
@@ -72,10 +74,11 @@ pub(super) enum State {
     Ended(Known),
 }
 
-const STATES: [(State, &str); 6] = [
+const STATES: [(State, &str); 7] = [
     (State::Waiting, "waiting"),
     (State::Imported, "imported"),
     (State::Ended(Known::Failed), "failed"),
+    (State::Ended(Known::Unpaired), "unpaired"),
     (State::Ended(Known::Interrupted), "interrupted"),
     (State::Ended(Known::Stored), "stored"),
     (State::Ended(Known::Kept), "kept"),
@@ -144,6 +147,7 @@ impl Row {
 #[derive(Clone)]
 pub struct FolderFiles {
     archive: Archive,
+    two_sided: Option<(String, bool)>,
 }
 
 /// What a name of Depaper in the folder is.
@@ -164,7 +168,23 @@ impl FolderFiles {
     /// The queue of this process hears about a new task at once, and the one of
     /// another process finds it a little later.
     pub fn new(archive: Archive) -> Self {
-        Self { archive }
+        Self {
+            archive,
+            two_sided: None,
+        }
+    }
+
+    /// Remember the watcher's choice on each task. A separate worker
+    /// can run in another process with different settings.
+    pub fn with_two_sided(mut self, marker: Option<String>, tiff: bool) -> Self {
+        self.two_sided = marker.map(|name| (name, tiff));
+        self
+    }
+
+    pub fn marks_two_sided(&self, component: &std::ffi::OsStr) -> bool {
+        self.two_sided
+            .as_ref()
+            .is_some_and(|(name, _)| component == name.as_str())
     }
 
     pub fn archive(&self) -> &Archive {
@@ -251,6 +271,34 @@ impl FolderFiles {
         begin(&mut transaction, file, old).await?;
         let actor = Actor::system();
         let added = write_task(&mut transaction, &actor, described, values.into()).await?;
+        if let Some((marker, tiff)) = &self.two_sided
+            && let Some(parent) = file.name.parent()
+            && parent.iter().any(|name| self.marks_two_sided(name))
+        {
+            let side = Query::insert()
+                .into_table(Alias::new("depaper_scan_sides"))
+                .columns(
+                    [
+                        "arrival",
+                        "arrived_at",
+                        "task_id",
+                        "folder_key",
+                        "marker",
+                        "tiff",
+                    ]
+                    .map(Alias::new),
+                )
+                .values_panic([
+                    added.id.into(),
+                    crate::now().into(),
+                    added.id.into(),
+                    key(&file.folder.join(parent)).into(),
+                    marker.as_str().into(),
+                    (*tiff).into(),
+                ])
+                .take();
+            transaction.execute(&side).await?;
+        }
         transaction.commit().await?;
         self.archive.task_bell().ring();
         Ok(added.task_id)
@@ -726,6 +774,7 @@ mod tests {
         let compare = |end| Step::Compare(State::Ended(end), SUM.into());
         for end in [
             Known::Failed,
+            Known::Unpaired,
             Known::Interrupted,
             Known::Stored,
             Known::Kept,
@@ -743,7 +792,12 @@ mod tests {
         }
         let failed = row(State::Ended(Known::Failed), Some(SUM));
         assert_eq!(failed.step(&same, true), Step::Take);
-        for end in [Known::Interrupted, Known::Stored, Known::Kept] {
+        for end in [
+            Known::Interrupted,
+            Known::Stored,
+            Known::Kept,
+            Known::Unpaired,
+        ] {
             let ended = row(State::Ended(end), Some(SUM));
             assert_eq!(ended.step(&same, true), Step::Leave(end));
             assert_eq!(ended.step(&touched, true), compare(end));

@@ -383,7 +383,7 @@ test.describe('a document', () => {
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   });
 
-  test('closes a clean document after a live deletion', async ({ page }) => {
+  test('keeps a clean document open after a live deletion', async ({ page }) => {
     await ownArchive(page);
     const id = 101;
     const live = page.waitForEvent('websocket').then((socket) => socket.waitForEvent('framereceived'));
@@ -391,8 +391,99 @@ test.describe('a document', () => {
     await live;
     await expect(title(page)).toBeVisible();
     expect((await page.request.delete(`api/documents/${id}/`)).ok()).toBe(true);
+    await expect(page.getByRole('alert').filter({ hasText: 'This document was deleted' })).toBeVisible();
+    await expect(page).toHaveURL(/\/documents\/101\/details$/);
+    await expect(title(page)).toHaveAttribute('readonly');
+    await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back to the list', exact: true }).click();
     await expect(page).toHaveURL(/\/documents$/);
-    await expect(page.getByRole('alertdialog')).toContainText('This document was deleted');
+  });
+
+  test.describe('access while reading a document', () => {
+    test.use({ expectedMessages: [/status of (404|500)/] });
+
+    test('a missing document during Save locks the draft before the next poll', async ({ page }) => {
+      await ownArchive(page);
+      await page.goto('documents/101/details');
+      await title(page).fill('My first edit');
+      await page.route(requestsOf(101), (route) => route.fulfill({ status: 404, json: {} }));
+      await save(page).click();
+      await expect(title(page)).toHaveAttribute('readonly', { timeout: 5000 });
+      await expect(title(page)).toHaveValue('My first edit');
+      await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+    });
+
+    test('keeps a conflict without offering to overwrite the draft during a loss of access', async ({
+      page,
+    }) => {
+      await ownArchive(page);
+      await page.goto('documents/101/details');
+      await title(page).fill('My draft');
+      await page.request.patch('api/documents/101/', { data: { title: 'The other entry' } });
+      await comeBack(page);
+      const take = page.getByRole('button', { name: 'Use this' });
+      await expect(take).toBeVisible();
+      await page.route(requestsOf(101), (route) => route.fulfill({ status: 404, json: {} }));
+      await comeBack(page);
+      await expect(title(page)).toHaveAttribute('readonly');
+      await expect(take).toHaveCount(0, { timeout: 3000 });
+      await page.unroute(requestsOf(101));
+      await comeBack(page);
+      await expect(take).toBeVisible();
+      await expect(title(page)).toHaveValue('My draft');
+    });
+
+    test('keeps both drafts until access returns and ignores a temporary outage', async ({ page }) => {
+      await ownArchive(page);
+      await page.goto('documents/101/details');
+      const notice = page.getByRole('alert').filter({ hasText: 'This document was deleted' });
+      const download = page.getByRole('button', { name: 'Download' });
+      await title(page).fill('My draft');
+      await page
+        .getByRole('link', { name: /^Notes/ })
+        .first()
+        .click();
+      const note = page.getByRole('textbox', { name: 'New note' });
+      await note.fill('Keep this too');
+      const check = async (status: number) => {
+        await page.route(requestsOf(101), (route) => route.fulfill({ status, json: {} }));
+        const answer = page.waitForResponse(
+          (response) => requestsOf(101).test(response.url()) && response.status() === status,
+        );
+        await comeBack(page);
+        await answer;
+        await page.unroute(requestsOf(101));
+      };
+      await check(500);
+      await expect(notice).toHaveCount(0);
+      await expect(download).toBeVisible();
+      await check(404);
+      await expect(notice).toBeVisible();
+      await expect(note).toBeFocused();
+      await expect(note).toHaveValue('Keep this too');
+      await expect(note).toHaveAttribute('readonly');
+      await expect(page.getByRole('button', { name: 'Add note' })).toHaveCount(0);
+      await expect(download).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
+      await check(500);
+      await expect(notice).toBeVisible();
+      await page.getByRole('link', { name: 'Details', exact: true }).click();
+      await expect(title(page)).toHaveValue('My draft');
+      await expect(title(page)).toHaveAttribute('readonly');
+      await expect(save(page)).toHaveCount(0);
+      await comeBack(page);
+      await expect(download).toBeVisible();
+      await expect(notice).toHaveCount(0);
+      await expect(title(page)).toHaveValue('My draft');
+      await save(page).click();
+      await expect(save(page)).toBeDisabled();
+      await page
+        .getByRole('link', { name: /^Notes/ })
+        .first()
+        .click();
+      await expect(note).toHaveValue('Keep this too');
+      await expect(page.getByRole('button', { name: 'Add note' })).toBeEnabled();
+    });
   });
 
   test('keeps a correspondent that the user may not see', async ({ page, request }) => {
@@ -1081,13 +1172,13 @@ test('the files can be downloaded', async ({ page }) => {
   const id = ownDocument(38);
   await page.goto(`documents/${id}/details`);
   await page.getByRole('button', { name: 'Download' }).click();
-  const file = `/paperless/api/documents/${id}/download/`;
+  const file = `/paperless/api/documents/${id}/download/?version=${id}`;
   await expect(page.getByRole('menuitem', { name: 'Original file' })).toHaveAttribute(
     'href',
-    `${file}?original=true`,
+    `${file}&original=true`,
   );
   await expect(page.getByRole('menuitem', { name: /storage path/ })).toHaveAttribute(
     'href',
-    `${file}?follow_formatting=true`,
+    `${file}&follow_formatting=true`,
   );
 });

@@ -43,7 +43,7 @@ pub use programs::{MissingProgram, Programs};
 pub use report::{Line, PageReport, Report};
 pub use rules::{Facts, Protection};
 pub use settings::{
-    ArchiveFiles, Clean, Colors, Languages, MOST_DPI, Mode, Output, Pages, Settings,
+    ArchiveFiles, BarcodeRules, Clean, Colors, Languages, MOST_DPI, Mode, Output, Pages, Settings,
 };
 pub use thumbnail::{ThumbnailSettings, neutral_thumbnail};
 pub use user_arguments::{Refusal, UserArguments};

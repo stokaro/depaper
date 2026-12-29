@@ -202,6 +202,65 @@ impl Processing {
         Ok(calls.finish())
     }
 
+    /// Alternate fronts with the backs in reverse order. A shorter second
+    /// stack leaves the remaining fronts at the end. The two source PDFs
+    /// keep their own attachments and other document properties.
+    pub fn collate(&self, fronts: &Path, backs: &Path, stop: &Stop) -> Result<ArchiveFile> {
+        let _place = self.place(stop)?;
+        let calls = self.calls(self.usual_end(), stop)?;
+        let first = calls.input(fronts, 0)?;
+        let second = calls.input(backs, 1)?;
+        let fronts = calls.page_count(&first, Vec::new())?;
+        let backs = calls.page_count(&second, Vec::new())?;
+        if fronts == 0 || backs == 0 {
+            return Err(FileError::NoPagesLeft.into());
+        }
+        if backs > fronts {
+            return Err(FileError::ExtraBackPages { fronts, backs }.into());
+        }
+        let arguments = vec![
+            "--collate".into(),
+            "--empty".into(),
+            "--pages".into(),
+            first.clone().into(),
+            "1-z".into(),
+            second.into(),
+            "z-1".into(),
+            "--".into(),
+        ];
+        calls.write(&first, arguments, Vec::new(), fronts + backs)?;
+        Ok(calls.finish())
+    }
+
+    /// A scan can send different parts to different readers. Build a new
+    /// PDF so document-wide attachments stay only with the original.
+    pub fn scan_range(
+        &self,
+        file: &Path,
+        first: u32,
+        last: u32,
+        stop: &Stop,
+    ) -> Result<ArchiveFile> {
+        let _place = self.place(stop)?;
+        let calls = self.calls(self.usual_end(), stop)?;
+        let file = calls.input(file, 0)?;
+        if first == 0 || last < first || last as usize > calls.page_count(&file, Vec::new())? {
+            return Err(FileError::NoSuchPage {
+                page: last as usize,
+            }
+            .into());
+        }
+        let arguments = vec![
+            "--empty".into(),
+            "--pages".into(),
+            file.clone().into(),
+            format!("{first}-{last}").into(),
+            "--".into(),
+        ];
+        calls.write(&file, arguments, Vec::new(), (last - first + 1) as usize)?;
+        Ok(calls.finish())
+    }
+
     /// Extracts one inclusive range. Check the actual file before passing the
     /// range to qpdf. A large number in a request never expands into a list.
     pub fn page_range(

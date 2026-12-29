@@ -7,8 +7,40 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::SettingsError;
 
+/// These rules are for the importer. The child that reads pages does not
+/// need to see the tag mapping or decide what happens to the document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BarcodeRules {
+    pub split: bool,
+    pub separator: String,
+    pub retain: bool,
+    pub asn: bool,
+    pub prefix: String,
+    pub tags: bool,
+    /// The spelling keeps the order of the JSON keys.
+    pub mapping: String,
+    pub split_tags: bool,
+}
+
+impl Default for BarcodeRules {
+    fn default() -> Self {
+        Self {
+            split: false,
+            separator: "PATCHT".into(),
+            retain: false,
+            asn: false,
+            prefix: "ASN".into(),
+            tags: false,
+            mapping: r#"{"TAG:(.*)": "\\g<1>"}"#.into(),
+            split_tags: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
+    #[serde(skip)]
+    pub barcode_rules: BarcodeRules,
     pub barcodes: crate::BarcodeSettings,
     pub mode: Mode,
     pub languages: Languages,
@@ -19,6 +51,8 @@ pub struct Settings {
     pub image_dpi: Option<u32>,
     /// 0 is no limit, and a negative number counts as not set.
     pub max_image_pixels: Option<f64>,
+    /// Hard limit for each frame of an input picture, independent of OCR.
+    pub input_pixels: Option<u64>,
     pub clean: Clean,
     pub deskew: bool,
     pub rotate: bool,
@@ -43,6 +77,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             barcodes: crate::BarcodeSettings::default(),
+            barcode_rules: BarcodeRules::default(),
             mode: Mode::Auto,
             languages: Languages::default(),
             archive_files: ArchiveFiles::Auto,
@@ -50,6 +85,7 @@ impl Default for Settings {
             colors: Colors::Unchanged,
             image_dpi: None,
             max_image_pixels: None,
+            input_pixels: Some(USUAL_PIXELS),
             clean: Clean::Input,
             deskew: true,
             rotate: true,

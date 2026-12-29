@@ -141,6 +141,108 @@ async fn files_are_for_everybody() {
 }
 
 #[tokio::test]
+async fn compression_of_lists_follows_the_request_and_the_administrators_setting() {
+    use axum::body::{Body, to_bytes};
+    use axum::http::Request;
+    use std::io::Read;
+    for (enabled, variables) in [
+        (true, &[][..]),
+        (false, &[("PAPERLESS_ENABLE_COMPRESSION", "false")][..]),
+    ] {
+        let Installation {
+            server,
+            folder: _folder,
+        } = installation(variables).await;
+        let user = server.superuser("anne").await;
+        let path = "/api/tags/";
+        for id in 0..8 {
+            user.create(
+                path,
+                json!({"name": format!("North building invoice {id}")}),
+            )
+            .await;
+        }
+        let plain = user.get(path).await;
+        assert_eq!(plain.ok()["count"], 8);
+        assert!(plain.content.len() > 1024);
+        assert_eq!(plain.header("content-encoding"), "");
+        let browser = Browser::new(&server);
+        browser
+            .sign_in(LOGIN, "anne", &user.password)
+            .await
+            .leads_to();
+        let session = browser.cookie("sessionid").unwrap();
+        for (site, compressed) in [("cross-site", false), ("same-origin", enabled)] {
+            let request = Request::builder()
+                .uri(path)
+                .header("host", "depaper.test")
+                .header("cookie", format!("sessionid={session}"))
+                .header("authorization", "Other irrelevant")
+                .header("sec-fetch-site", site)
+                .header("accept-encoding", "gzip")
+                .body(Body::empty())
+                .unwrap();
+            let response = server.raw(request).await;
+            assert_eq!(response.status(), 200);
+            assert_eq!(
+                response.headers().contains_key("content-encoding"),
+                compressed,
+                "{site}"
+            );
+        }
+        for (accept, compressed) in [
+            ("gzip", enabled),
+            ("*;q=1, gzip;q=0", false),
+            ("gzip;Q=0, *", false),
+            ("br", false),
+        ] {
+            let request = Request::builder()
+                .uri(path)
+                .header("host", "depaper.test")
+                .header("authorization", format!("Token {}", user.token))
+                .header("accept-encoding", accept)
+                .body(Body::empty())
+                .unwrap();
+            let response = server.raw(request).await;
+            assert_eq!(response.status(), 200);
+            let headers = response.headers();
+            assert_eq!(
+                headers.get("content-encoding").map(|v| v.to_str().unwrap()),
+                compressed.then_some("gzip")
+            );
+            if enabled {
+                assert!(
+                    headers
+                        .get_all("vary")
+                        .iter()
+                        .any(|value| value == "Accept-Encoding")
+                );
+            }
+            let encoded = to_bytes(response.into_body(), 100_000).await.unwrap();
+            if compressed {
+                assert!(encoded.len() < plain.content.len());
+                let mut bytes = vec![];
+                flate2::read::MultiGzDecoder::new(&encoded[..])
+                    .read_to_end(&mut bytes)
+                    .unwrap();
+                assert_eq!(bytes, plain.content);
+            } else {
+                assert_eq!(encoded[..], plain.content);
+            }
+        }
+        let script = server
+            .get(FILE)
+            .header("accept-encoding", "gzip")
+            .send()
+            .await;
+        assert_eq!(
+            script.header("content-encoding"),
+            if enabled { "gzip" } else { "" }
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_browser_gets_the_small_copy_of_a_file() {
     let Installation {
         server,
@@ -158,6 +260,7 @@ async fn a_browser_gets_the_small_copy_of_a_file() {
         (FILE, "gzip, br", "gzip", "the small copy"),
         ("/static/assets/index-a1.js", "*", "gzip", "the small copy"),
         (FILE, "gzip;q=0", "", "export {}"),
+        (FILE, "gzip;Q=0", "", "export {}"),
         (FILE, "", "", "export {}"),
     ] {
         let answer = get(path, accepted).await;

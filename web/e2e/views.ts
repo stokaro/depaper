@@ -327,7 +327,7 @@ const documentViews: View[] = [
   {
     name: 'the file data with barcodes and properties',
     prepare: async (page) => {
-      await page.route('**/api/documents/12/metadata/', async (route) => {
+      await page.route('**/api/documents/12/metadata/?version=12', async (route) => {
         const answer = await (await route.fetch()).json();
         const barcodes = [
           { page: 1, format: 'QR', value: 'ASN00042' },
@@ -428,6 +428,16 @@ const documentViews: View[] = [
       await expect(page.getByRole('option', { name: 'tuning' })).toBeVisible();
       // With a finger, React Aria shows the list a moment later, when the keyboard is on the screen.
       await expect(page.getByRole('listbox').locator('..')).toHaveCSS('opacity', '1');
+    },
+  },
+  {
+    name: 'the open filter by custom fields',
+    prepare: async (page) => {
+      const query = '["AND",[[8,"gte","10.00"],[5,"exact",true]]]';
+      await page.goto(`documents?${new URLSearchParams({ custom_field_query: query })}`);
+      await openFilter(page, /^Custom fields/);
+      const panel = page.getByRole('dialog', { name: 'Custom fields' });
+      await expect(panel.getByRole('textbox', { name: 'Amount' })).toHaveValue('10.00');
     },
   },
   {

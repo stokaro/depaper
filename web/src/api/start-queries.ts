@@ -1,6 +1,6 @@
-import { queryOptions } from '@tanstack/react-query';
+import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { allPages } from './all-pages.ts';
-import { api, body, type Name } from './client.ts';
+import { api, body, type Document, type Name } from './client.ts';
 import { answerLimit } from './server-state.ts';
 
 /** The questions that the start of the interface needs. All others are in queries.ts, and so is every new one. */
@@ -26,15 +26,31 @@ export const statistics = 'statistics';
 /** The page of a document asks what the user may do with it, so that it offers nothing that the server refuses. */
 export const withAccess = { user_access: true } as const;
 
-export const documentQuery = (id: number) =>
+const latestKey = (id: number) => ['document', id];
+
+/** Undoing a correction returns to the latest file. Do not revive stale text or access. */
+export function rememberLatest(queries: QueryClient, answer: Document, version: number | undefined) {
+  const queryKey = latestKey(answer.id);
+  if (version === undefined || version === (answer.versions[0]?.id ?? answer.id)) {
+    queries.setQueryData(queryKey, answer);
+    return;
+  }
+  queries.removeQueries({ queryKey, type: 'inactive', exact: true });
+  void queries.invalidateQueries({ queryKey, exact: true });
+}
+
+/** A version has its own text. Never put it in the cache entry for the latest file. */
+export const documentQuery = (id: number, version?: number) =>
   queryOptions({
-    queryKey: ['document', id],
+    queryKey: version === undefined ? latestKey(id) : [...latestKey(id), 'file', version],
     queryFn: async ({ client, queryKey, signal }) => {
       // The first answer may take its time. After that, the page asks again and again.
       const isRepeated = client.getQueryData(queryKey) !== undefined;
       const limited = isRepeated ? AbortSignal.any([signal, answerLimit()]) : signal;
-      const params = { path: { id }, query: withAccess };
-      return body(await api.GET('/api/documents/{id}/', { params, signal: limited }));
+      const params = { path: { id }, query: { ...withAccess, ...(version !== undefined && { version }) } };
+      const answer = body(await api.GET('/api/documents/{id}/', { params, signal: limited }));
+      if (version !== undefined && !limited.aborted) rememberLatest(client, answer, version);
+      return answer;
     },
     // The guard of the address loads the document, and the page must not ask again a moment later.
     staleTime: 5000,

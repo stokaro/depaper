@@ -230,7 +230,7 @@ pub(crate) async fn answer(state: &State, request: Request) -> Response {
     if let Some(name) = state.web.file_name(request.uri().path())
         && is_reading
     {
-        return file(&state.web, name, headers).await;
+        return file(&state.web, name, headers, state.settings.compression).await;
     }
     let user = match authentication::session(state, headers).await {
         Ok(Some(user)) => user,
@@ -280,15 +280,18 @@ fn to_sign_in(state: &State, request: &Request) -> Response {
     answer
 }
 
-async fn file(web: &Web, name: &str, request: &HeaderMap) -> Response {
+async fn file(web: &Web, name: &str, request: &HeaderMap, compression: bool) -> Response {
     let find = |name: &str| web.files.as_ref().and_then(|web| web.files.get(name));
     let Some(path) = find(name) else {
         return texts::plain(StatusCode::NOT_FOUND, Text::NoSuchFile);
     };
-    // The build has a smaller copy of many files. Nothing else that the server
-    // sends is compressed: the size of a page or of an answer of the API would
-    // tell something about the secrets in it.
-    let copy = find(&format!("{name}.gz"));
+    // The build has a smaller copy of many static files. The sign-in
+    // and application pages contain secrets and have no such copy.
+    let copy = if compression {
+        find(&format!("{name}.gz"))
+    } else {
+        None
+    };
     let sent = copy.filter(|_| accepts_gzip(request));
     let content = match tokio::fs::read(sent.unwrap_or(path)).await {
         Ok(content) => content,
@@ -313,14 +316,20 @@ async fn file(web: &Web, name: &str, request: &HeaderMap) -> Response {
     answer
 }
 
-fn accepts_gzip(headers: &HeaderMap) -> bool {
+pub(crate) fn accepts_gzip(headers: &HeaderMap) -> bool {
     let values = headers.get_all(ACCEPT_ENCODING).iter();
     let entries = values.flat_map(|value| value.to_str().unwrap_or_default().split(','));
     let entries: Vec<_> = entries
         .map(|entry| {
             let (name, weight) = entry.split_once(';').unwrap_or((entry, ""));
-            let weight = weight.trim().strip_prefix("q=").unwrap_or("1");
-            (name.trim(), weight.parse().unwrap_or(1.0) > 0.0)
+            let accepted = match weight.trim().split_once('=') {
+                Some((key, value)) if key.trim().eq_ignore_ascii_case("q") => value
+                    .trim()
+                    .parse::<f32>()
+                    .is_ok_and(|q| q > 0.0 && q <= 1.0),
+                _ => weight.trim().is_empty(),
+            };
+            (name.trim(), accepted)
         })
         .collect();
     // The star means everything that has no entry of its own.

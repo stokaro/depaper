@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 pub(crate) use runner::Finding;
 pub use runner::{Limit, Runner, TASK, child_process};
 
+/// One label could not be mapped within the worker limits.
+#[derive(Debug, thiserror::Error, Serialize, Deserialize)]
+#[error("could not apply the label mapping")]
+pub struct MappingError;
+
 /// How much memory a translated expression can take, in bytes.
 const SIZE: usize = 10 << 20;
 

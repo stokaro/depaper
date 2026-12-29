@@ -16,7 +16,7 @@ use std::fmt;
 use std::time::Instant;
 
 pub use depaper_child::{Error, Stop};
-pub use expression::{Limit, Mistake, Runner, TASK, check, child_process};
+pub use expression::{Limit, MappingError, Mistake, Runner, TASK, check, child_process};
 
 use expression::Finding;
 use letters::is_space;

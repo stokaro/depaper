@@ -87,7 +87,7 @@ mod tests {
             list.add(file).unwrap();
         }
         let read = list.read().unwrap();
-        assert_eq!(read.count, 6);
+        assert_eq!(read.count, u64::try_from(files.len()).unwrap());
         assert_eq!(read.collect::<Result<Vec<_>, _>>().unwrap(), files);
     }
 }

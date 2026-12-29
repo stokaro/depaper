@@ -26,9 +26,7 @@ pub enum Mistake {
         wanted: &'static str,
     },
 
-    #[error(
-        "the export has the format {found}, and this version of Depaper knows only the first one"
-    )]
+    #[error("the export has the format {found}, and this version of Depaper reads formats 1 and 2")]
     Format { found: i64 },
 
     #[error("Depaper cannot read {record}, a record that only it writes")]

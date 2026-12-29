@@ -23,23 +23,11 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_AUTO_LOGIN_USERNAME` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_CACHE_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CHANNELS_BACKEND` | Depaper runs without a message broker. |
-| `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | Planned in [#194](https://github.com/stokaro/depaper/issues/194). |
-| `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | Planned in [#193](https://github.com/stokaro/depaper/issues/193). |
-| `PAPERLESS_CONSUMER_BARCODE_STRING` | Planned in [#193](https://github.com/stokaro/depaper/issues/193). |
-| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | Planned in [#197](https://github.com/stokaro/depaper/issues/197). |
-| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | Planned in [#197](https://github.com/stokaro/depaper/issues/197). |
-| `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | Planned in [#194](https://github.com/stokaro/depaper/issues/194). |
-| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | Planned in [#193](https://github.com/stokaro/depaper/issues/193). |
-| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | Planned in [#197](https://github.com/stokaro/depaper/issues/197). |
-| `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | Planned in [#195](https://github.com/stokaro/depaper/issues/195). |
-| `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | Planned in [#195](https://github.com/stokaro/depaper/issues/195). |
-| `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | Planned in [#195](https://github.com/stokaro/depaper/issues/195). |
 | `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |
 | `PAPERLESS_CONVERT_MEMORY_LIMIT` | The document worker has its own memory limit. |
 | `PAPERLESS_CONVERT_TMPDIR` | The document worker creates a private directory for each job. |
 | `PAPERLESS_DB_READ_CACHE_ENABLED` | Depaper has no database read cache. Restore scripts can still run [`invalidate_cachalot`](commands.md#commands-that-work). |
 | `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
-| `PAPERLESS_ENABLE_COMPRESSION` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
 | `PAPERLESS_ENABLE_FLOWER` | See running and finished tasks on the [tasks page](decisions/python-services.md) or at `/api/tasks/`. |
 | `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
@@ -71,7 +59,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_START_TIME_S` | Depaper starts without a timestamp from the launcher. |
 | `PAPERLESS_STATICDIR` | Use `DEPAPER_WEB_DIR` for the built web interface. |
 | `PAPERLESS_SUPERVISORD_WORKING_DIR` | The image starts Depaper without Supervisord. |
-| `PAPERLESS_TASK_WORKERS` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
 | `PAPERLESS_TIKA_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |

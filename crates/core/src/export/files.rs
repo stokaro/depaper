@@ -87,6 +87,7 @@ fn part(folder: Folder) -> &'static str {
         Folder::ArchiveFiles => "archive",
         Folder::Thumbnails | Folder::OldThumbnails => "thumbnail",
         Folder::ShareLinkBundles => "bundle",
+        Folder::ScanSources => "original scan",
         Folder::Logo => "logo",
     }
 }
@@ -94,7 +95,10 @@ fn part(folder: Folder) -> &'static str {
 impl FileToCopy {
     /// Without it, the backup is not complete. Everything else can be made again.
     fn is_needed(&self) -> bool {
-        matches!(self.folder, Folder::Originals | Folder::ArchiveFiles)
+        matches!(
+            self.folder,
+            Folder::Originals | Folder::ArchiveFiles | Folder::ScanSources
+        )
     }
 
     fn shown(&self, media: &MediaStore) -> String {
@@ -191,17 +195,22 @@ impl<'a> Copier<'a> {
         &mut self,
         list: Reader,
         show: &dyn Fn(u64, u64),
+        remember: &mut dyn FnMut(&str) -> std::io::Result<()>,
     ) -> Result<(), Error> {
         let count = list.count;
         for (number, file) in (1..).zip(list) {
             let file = file.map_err(|error| at_target(&self.folder, error))?;
-            self.copy_one(file).await?;
+            self.copy_one(file, remember).await?;
             show(number, count);
         }
         Ok(())
     }
 
-    async fn copy_one(&mut self, file: FileToCopy) -> Result<(), Error> {
+    async fn copy_one(
+        &mut self,
+        file: FileToCopy,
+        remember: &mut dyn FnMut(&str) -> std::io::Result<()>,
+    ) -> Result<(), Error> {
         let file = Arc::new(file);
         // The size and the time say nothing about a file that was damaged before.
         let was_damaged = file
@@ -210,7 +219,7 @@ impl<'a> Copier<'a> {
         let compares = file.checksum.is_some() && (self.compares || was_damaged);
         // A new ZIP keeps the name and ID of its predecessor. Even its size
         // and time may be the same, so compare the actual content.
-        let believed = file.folder != Folder::ShareLinkBundles
+        let believed = !matches!(file.folder, Folder::ShareLinkBundles | Folder::ScanSources)
             && !compares
             && self.last.known.has(&file.name, &file.owner);
         let (mut other, mut reason) = (None, None);
@@ -225,11 +234,13 @@ impl<'a> Copier<'a> {
                 };
                 match found {
                     Found::Unchanged => {
+                        remember(&file.name).map_err(|error| at_target(&self.folder, error))?;
                         self.done.unchanged += 1;
                         return Ok(());
                     }
                     Found::Right(new) => {
                         self.place(new, &file, false).await?;
+                        remember(&file.name).map_err(|error| at_target(&self.folder, error))?;
                         self.done.copied += 1;
                         return Ok(());
                     }
@@ -303,6 +314,13 @@ impl<'a> Copier<'a> {
             tracing::error!(
                 "{title} {what} in the media folder; the export keeps the good copy {copy} of an \
                  earlier run, so copy it back to {shown}"
+            );
+            return Ok(());
+        }
+        if file.folder == Folder::ScanSources && other.is_some() {
+            self.done.missing += 1;
+            tracing::error!(
+                "the original scan has the wrong checksum, so the export is incomplete"
             );
             return Ok(());
         }

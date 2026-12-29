@@ -14,6 +14,7 @@ export interface Task {
     duplicate_of?: number | undefined;
     duplicate_in_trash?: boolean | undefined;
     error_message?: string | undefined;
+    scan_original?: boolean | undefined;
     reason?: string | undefined;
     /** What the document does not have from its file, in sentences in the language of the user. */
     missing?: string[] | undefined;
@@ -38,6 +39,7 @@ export function taskFrom({ id, task_id, status, input_data, result_data }: Answe
     duplicate_of,
     duplicate_in_trash,
     error_message,
+    scan_original,
     reason,
     missing,
     originals_kept,
@@ -54,6 +56,7 @@ export function taskFrom({ id, task_id, status, input_data, result_data }: Answe
       duplicate_of: number(duplicate_of),
       duplicate_in_trash: duplicate_in_trash === true,
       error_message: text(error_message),
+      ...(scan_original === true && { scan_original }),
       reason: text(reason),
       missing: texts(missing),
       ...(kept.length > 0 && { originals_kept: kept }),

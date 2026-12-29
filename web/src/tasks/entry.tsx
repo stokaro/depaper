@@ -1,5 +1,6 @@
 import { memo, type ReactNode, useId } from 'react';
 import { Link } from 'react-router';
+import { pageAddress } from '../address.ts';
 import type { OlderCopy } from '../api/queries.ts';
 import { may } from '../pages/table.ts';
 import { IconButton } from '../parts/button.tsx';
@@ -72,6 +73,9 @@ export const Entry = memo(function Entry({
   const seesDocuments = may(myself, 'view_document');
   const links = (
     <>
+      {task.task_type === 'consume_file' && task.result_data?.scan_original === true && (
+        <a href={pageAddress(`api/tasks/${task.id}/original/`)}>{text('task-scan-download')}</a>
+      )}
       {document && seesDocuments && (
         <Link
           to={`/documents/${document.id}/details`}

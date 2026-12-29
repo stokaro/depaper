@@ -151,6 +151,8 @@ export function createApi(): Api {
 }
 
 function createOne(archive: Archive): Api {
+  /** Versions made with update_version start with the same recognized text as the previous file. */
+  const earlierTexts = new Map<number, string>();
   /** The preferences of each user. */
   const stored = new Map<number, Record<string, unknown>>();
   const imports = createImports();
@@ -230,6 +232,14 @@ function createOne(archive: Archive): Api {
     }
     if (resource === 'config') return configuration.answer(userOf(request), request);
     if (resource === 'tasks') {
+      if (id === '910' && action === 'original') {
+        return new Response('Willow', {
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': 'attachment; filename="stack.pdf"',
+          },
+        });
+      }
       const { searchParams: query } = url;
       const isReading = query.get('task_type') === 'reprocess_document';
       const started = [...bulk.tasks(query), ...(isReading ? [] : imports.tasks(query))];
@@ -350,6 +360,7 @@ function createOne(archive: Archive): Api {
       const sent = (await request.formData()).get('document');
       if (!(sent instanceof File)) return json({ document: ['No file was sent.'] }, 400);
       // The name of the file says whether the import makes an archive version of it.
+      earlierTexts.set(document.versions[0]?.id ?? document.id, document.content);
       addVersion(document, sent.type, sent.name.startsWith('archived'));
       return json(document.versions[0]?.id);
     }
@@ -358,17 +369,27 @@ function createOne(archive: Archive): Api {
       trash.add(document, reader);
       return new Response(null, { status: 204 });
     }
+    const version = Number(url.searchParams.get('version'));
+    const earlier = version && version !== (document.versions[0]?.id ?? document.id);
+    if (earlier && !document.versions.some((file) => file.id === version)) return missing();
+    const selected = earlier
+      ? { ...document, content: earlierTexts.get(version) ?? document.content }
+      : document;
     if (request.method === 'PATCH') {
       const body = (await request.json()) as object;
       const isShared = 'owner' in body || 'set_permissions' in body;
       if (!may.change || (isShared && !may.share)) return forbidden();
-      const before = { ...document };
-      const refusal = change(archive, document, body, url);
+      const before = { ...selected };
+      const refusal = change(archive, selected, body, url);
       if (refusal) return refusal;
-      notes.compare(before, document, { id: reader, rights });
+      if (earlier) {
+        earlierTexts.set(version, selected.content);
+        Object.assign(document, selected, { content: document.content });
+      }
+      notes.compare(before, selected, { id: reader, rights });
       bulk.tellChanged(document);
     }
-    const { permissions: shared = nobody, ...answered } = document;
+    const { permissions: shared = nobody, ...answered } = selected;
     const asks = (name: string) => url.searchParams.get(name) === 'true';
     return json({
       ...answered,

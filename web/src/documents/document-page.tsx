@@ -1,4 +1,4 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
   useEffect,
@@ -28,7 +28,6 @@ import { isOpen, may, pages } from '../pages/table.ts';
 import { AtEnd } from '../parts/at-end.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
-import { focusContent } from '../parts/focus.ts';
 import { useIsLeaving } from '../parts/here.ts';
 import {
   BackIcon,
@@ -37,7 +36,6 @@ import {
   DownloadIcon,
   ForwardIcon,
   LinkIcon,
-  MoreIcon,
   PeopleIcon,
   TrashIcon,
 } from '../parts/icons.tsx';
@@ -61,32 +59,30 @@ import { PrintButton } from '../viewer/print.tsx';
 import { addressOfList } from '../views/address.ts';
 import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
-import { useFormChoices, useManualWorkflows } from './bulk/manual.ts';
-import type { ReadOneProps } from './bulk/read-one.tsx';
 import { useListAddress } from './display.ts';
 import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveMessages } from './document-form.tsx';
 import styles from './document-page.module.css';
 import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
-import { canMail } from './mail.ts';
-import type { MailDialogProps } from './mail-dialog.tsx';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { TagsUnknown } from './newest-tags.ts';
-import { askToClose, subscribeToOpen } from './open/kept.ts';
-import { closeDocuments, closeGone, needsRoom, noteOpen, openDocument } from './open/list.ts';
+import { askToClose, hasUnboundText, subscribeToOpen } from './open/kept.ts';
+import { closeDocuments, needsRoom, noteOpen, openDocument } from './open/list.ts';
 import { noteOpened } from './place.ts';
 import { sectionOf } from './save-document.ts';
 import type { DuplicatesSectionProps } from './sections/duplicates.tsx';
 import type { FileDataSectionProps } from './sections/file-data.tsx';
 import type { HistorySectionProps } from './sections/history.tsx';
 import type { NotesSectionProps } from './sections/notes.tsx';
+import { shownVersion } from './shown-version.ts';
 import { useCustomFields } from './use-custom-fields.ts';
 import { useDocumentForm } from './use-document-form.ts';
 import { useNotes } from './use-notes.ts';
 import { useSuggestions } from './use-suggestions.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
+const loadMore = async () => (await import('./more-menu.tsx')).MoreMenu;
 const loadPreview = async () => (await import('../viewer/file-preview.tsx')).FilePreview;
 const loadNotes = async () => (await import('./sections/notes.tsx')).NotesSection;
 const loadHistory = async () => (await import('./sections/history.tsx')).HistorySection;
@@ -126,14 +122,28 @@ export function DocumentPage() {
   const navigate = useNavigate();
   const lastList = useListAddress();
   const loaded = useLoaderData() as Gone | null;
-  const { data, dataUpdatedAt, error, isLoadingError, refetch } = useQuery({
-    ...documentQuery(id),
+  const version = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.entries?.textVersion);
+  const unbound = useSyncExternalStore(subscribeToOpen, () => hasUnboundText(openDocument(id)?.entries));
+  const {
+    data: source,
+    dataUpdatedAt,
+    error,
+    isLoadingError,
+    refetch,
+  } = useQuery({
+    ...documentQuery(id, version),
     refetchInterval: 30_000,
-    enabled: !loaded?.isGone,
+    enabled: !loaded?.isGone && !unbound,
   });
-  const isMissing = error instanceof RequestError && error.kind === 'missing';
+  const data = useMemo(
+    () => (source && version !== undefined ? { ...source, displayedVersion: version } : source),
+    [source, version],
+  );
+  // An outage says nothing about access. After a 404, wait for a successful lookup.
+  const wasMissing = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.isMissing);
+  const isMissing = !!error && (wasMissing || (error instanceof RequestError && error.kind === 'missing'));
   // Two steps right after each other can cancel the question of the first one. Then only the page itself asks.
-  const isGone = loaded?.isGone || (isLoadingError && isMissing);
+  const isGone = unbound || loaded?.isGone || (isLoadingError && isMissing);
   useEffect(() => {
     if (!isGone) noteOpened(id);
   }, [id, isGone]);
@@ -145,8 +155,8 @@ export function DocumentPage() {
     if (waitsFor) {
       const stay = () => navigate(`/documents/${waitsFor}/details`, { replace: true });
       askToClose({ ids: [waitsFor], stay });
-    } else noteOpen({ id, title: openTitle, list: from });
-  }, [id, openTitle, from, waitsFor, navigate]);
+    } else noteOpen({ id, title: openTitle, list: from, isMissing });
+  }, [id, openTitle, from, waitsFor, navigate, isMissing]);
   const neighbors = useNeighbors(
     id,
     from,
@@ -209,15 +219,21 @@ export function DocumentPage() {
   // Even without a server copy, the user can still copy what they wrote in this tab.
   const entries = openDocument(id)?.entries;
   if (isGone && entries) {
+    const lastText = entries.lost?.edits.find(([name]) => name === 'content')?.[1];
     const texts = [...entries.edits, ...entries.typed].map(([, value]) => {
       if (value && typeof value === 'object' && 'text' in value && typeof value.text === 'string')
         return value.text;
       return typeof value === 'string' ? value : JSON.stringify(value);
     });
+    if (typeof lastText === 'string' && !texts.includes(lastText)) texts.push(lastText);
     if (entries.note) texts.push(entries.note);
     return (
       <Page title={text('title-documents')}>
-        <Missing list={listAddress} />
+        {unbound || version !== undefined ? (
+          <Message kind="alarm">{text(unbound ? 'document-unbound' : 'document-file-gone')}</Message>
+        ) : (
+          <Missing list={listAddress} />
+        )}
         <h2>{text('document-recover')}</h2>
         {texts.map(
           (value, index) =>
@@ -248,7 +264,7 @@ export function DocumentPage() {
           <h1 aria-live="polite">
             <bdi>{title}</bdi>
           </h1>
-          {!isGone && <CopyId key={id} id={id} />}
+          {!isGone && !isMissing && <CopyId key={id} id={id} />}
           <div className={styles.tools} ref={setTools} />
         </header>
         <div className={styles.moves}>
@@ -310,7 +326,7 @@ function DocumentView({
   /** The time of the last answer, also of one without a change. */
   loadedAt: number;
   title: string;
-  /** Somebody has deleted it while it was open. */
+  /** The document is gone or no longer visible to this user. */
   isGone: boolean;
   /** The query of the list that the user came from. */
   from: string | undefined;
@@ -324,7 +340,7 @@ function DocumentView({
   const { text } = useLanguage();
   const { id } = document;
   const { time } = useFormats();
-  const { section } = useParams() as { section: SectionName };
+  const { section: requested } = useParams() as { section: SectionName };
   const myself = useMyself();
   const navigate = useNavigate();
   const isNarrow = useNarrow('laptop');
@@ -340,7 +356,11 @@ function DocumentView({
   const { fields, seen, failed: failedFields } = useCustomFields(true, [document], latest.loadedAt);
   const failed = [...failedNames, ...failedFields];
   const isLeaving = useIsLeaving(`/documents/${id}`, true);
+  // The server knows the rules. It says for each document what this user may do with it.
+  const access = isGone ? undefined : document.user_access;
+  const mayChange = access?.change === true;
   const form = useDocumentForm(document, {
+    mayChange,
     onNoAccess: onClose,
     tags: names.tag,
     fields,
@@ -348,38 +368,26 @@ function DocumentView({
     onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
   });
 
-  const saveMessages = <SaveMessages form={form} fields={seen} section={section} tags={names.tag} />;
-
-  // The server knows the rules. It says for each document what this user may do with it.
-  const access = isGone ? undefined : document.user_access;
-  const mayChange = access?.change === true;
+  const isEarlier = document.versions.length > 1 && shownVersion(document) !== document.versions[0]?.id;
   const suggestions = useSuggestions(document, names.tag, mayChange);
-  const notes = useNotes(document);
-  const deletingHere = useIsMutating({ mutationKey: ['delete-document', id] }) > 0;
-  const canLeave = !form.isChanged && !form.isSaving && !notes.hasDraft && !deletingHere && !isLeaving;
-  const leaveMissing = useEffectEvent(() => {
-    if (closeGone([id]).length) notify({ kind: 'info', text: text('document-missing') });
-  });
-  useEffect(() => {
-    if (isGone && canLeave) leaveMissing();
-  }, [isGone, canLeave]);
+  const notes = useNotes(document, mayChange);
   const duplicates = document.duplicate_documents;
-  const isPreview = section === 'preview';
   /** The sections of this document that this user can see. */
   const hasSection: Record<SectionName, boolean> = {
     details: true,
     content: true,
     preview: true,
-    notes: notes.isShown,
+    notes: notes.isShown && (!isGone || notes.hasDraft),
     // Whoever may share the document may also read what was in it before.
     history:
-      may(myself, 'view_logentry') &&
-      myself.settings.auditlog_enabled === true &&
-      document.user_access?.share === true,
-    metadata: true,
-    duplicates: duplicates.length > 0,
-    permissions: document.user_access?.share === true,
+      may(myself, 'view_logentry') && myself.settings.auditlog_enabled === true && access?.share === true,
+    metadata: !isGone,
+    duplicates: !isGone && duplicates.length > 0,
+    permissions: access?.share === true,
   };
+  const section = hasSection[requested] ? requested : 'details';
+  const isPreview = section === 'preview';
+  const saveMessages = <SaveMessages form={form} fields={seen} section={section} tags={names.tag} />;
   /** The sections beside the form load when they open. The form keeps its entries meanwhile. */
   const isForm = ['details', 'content', 'preview', 'permissions'].includes(section);
   /** The buttons are below the page, where they stay in sight while the whole page scrolls. */
@@ -405,45 +413,51 @@ function DocumentView({
         {label}
       </NavLink>
     );
-  if (!hasSection[section]) return <Navigate to={`/documents/${id}/details`} state={state} replace />;
-
   return (
     <>
+      {/* Keep the preview mounted when switching away from a section that became unavailable. */}
+      {section !== requested && <Navigate to={`/documents/${id}/details`} state={state} replace />}
       <In place={places.tools}>
-        {!isGone && <PrintButton document={document} />}
-        <DownloadMenu document={document} />
-        <AccessButton
-          document={document}
-          title={title}
-          isAllowed={access?.share === true}
-          entries={form}
-          onNoAccess={leave}
-          isAsked={section === 'permissions'}
-          onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
-        />
-        {!isGone && may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
         {!isGone && (
-          <MoreMenu
-            document={document}
-            mayChange={mayChange}
-            hasDraft={form.isChanged || notes.hasDraft}
-            isSaving={form.isSaving}
-          />
-        )}
-        {!isGone && (
-          <DeleteButton
-            document={document}
-            title={title}
-            isAllowed={access?.delete === true}
-            hasEntries={form.isChanged || notes.hasDraft}
-            onDeleted={leave}
-          />
+          <>
+            <PrintButton document={document} />
+            <DownloadMenu document={document} />
+            <AccessButton
+              document={document}
+              title={title}
+              isAllowed={access?.share === true}
+              entries={form}
+              onNoAccess={leave}
+              isAsked={section === 'permissions'}
+              onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
+            />
+            {may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
+            <LaterPart
+              load={loadMore}
+              waiting={null}
+              document={document}
+              mayChange={mayChange}
+              hasDraft={form.isChanged || notes.hasDraft}
+              isSaving={form.isSaving}
+            />
+            <DeleteButton
+              document={document}
+              title={title}
+              isAllowed={access?.delete === true}
+              hasEntries={form.isChanged || notes.hasDraft}
+              onDeleted={leave}
+            />
+          </>
         )}
       </In>
       <In place={places.buttons}>{!isPhone && !isAtEnd && buttons}</In>
       <In place={places.messages}>
-        {isGone && <Message kind="alarm">{text('document-gone')}</Message>}
-        {!isGone && form.newer && (
+        {isGone && (
+          <Message kind="alarm">
+            {text(openDocument(id)?.entries?.textVersion ? 'document-file-gone' : 'document-gone')}
+          </Message>
+        )}
+        {!isGone && (isEarlier || form.newer) && (
           <Message
             kind="info"
             actions={
@@ -452,7 +466,9 @@ function DocumentView({
               </ActionButton>
             }
           >
-            {text('document-newer', { time: time(form.newer) })}
+            {isEarlier || !form.newer
+              ? text('document-editing-earlier')
+              : text('document-newer', { time: time(form.newer) })}
           </Message>
         )}
         {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}
@@ -460,7 +476,7 @@ function DocumentView({
         {failed.length > 0 && !(form.error instanceof TagsUnknown) && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
-        {!(isAtEnd && buttons) && saveMessages}
+        {!isGone && !(isAtEnd && buttons) && saveMessages}
       </In>
       {/* The form stays in the page while the preview is open, so that no entry is lost. */}
       <div className={styles.side}>
@@ -514,7 +530,14 @@ function DocumentView({
         </AtEnd>
       )}
       {(!isNarrow || isPreview) && (
-        <LaterPart load={loadPreview} document={document} words={words} failedClass={styles.message} />
+        <LaterPart
+          load={loadPreview}
+          document={document}
+          loadedAt={loadedAt}
+          words={words}
+          isPaused={isGone}
+          failedClass={styles.message}
+        />
       )}
     </>
   );
@@ -546,7 +569,8 @@ function wayOf(state: unknown): Way {
 
 function DownloadMenu({ document }: { document: Document }) {
   const { text } = useLanguage();
-  const address = `/api/documents/${document.id}/download/`;
+  const file = fileOf(document);
+  const address = `/api/documents/${document.id}/download/?version=${file.version ?? file.id}`;
   return (
     <MenuOf
       aria-label={text('download')}
@@ -560,99 +584,18 @@ function DownloadMenu({ document }: { document: Document }) {
         </ActionButton>
       }
     >
-      {fileOf(document).hasArchive && (
+      {file.hasArchive && (
         <Action href={address} download>
           {text('download-archive')}
         </Action>
       )}
-      <Action href={`${address}?original=true`} download>
+      <Action href={`${address}&original=true`} download>
         {text('download-original')}
       </Action>
-      <Action href={`${address}?follow_formatting=true`} download>
+      <Action href={`${address}&follow_formatting=true`} download>
         {text('download-named')}
       </Action>
     </MenuOf>
-  );
-}
-
-const loadMail = async () => (await import('./mail-dialog.tsx')).MailDialog;
-const loadRunOne = async () => (await import('./bulk/run-workflow.tsx')).RunOne;
-const loadForm = async () => (await import('./bulk/run-zones.tsx')).ReadForm;
-const loadReadOne = async () => (await import('./bulk/read-one.tsx')).ReadOne;
-
-/** What nobody needs often. */
-function MoreMenu({
-  document,
-  mayChange,
-  hasDraft,
-  isSaving,
-}: {
-  document: Document;
-  mayChange: boolean;
-  hasDraft: boolean;
-  isSaving: boolean;
-}) {
-  const { text } = useLanguage();
-  const mayMail = canMail(useMyself());
-  const actions = useRef<HTMLButtonElement>(null);
-  const workflows = useManualWorkflows();
-  const forms = useFormChoices();
-  const [asks, setAsks] = useState<'mail' | 'read' | 'workflow' | 'zones'>();
-  const close = () => setAsks(undefined);
-  // An open dialog stays when a right goes away, so that the user can read what the server says.
-  if (!mayChange && !mayMail && !asks) return null;
-  return (
-    <>
-      <MenuOf
-        aria-label={text('bulk-more')}
-        button={<IconButton ref={actions} label={text('bulk-more')} icon={<MoreIcon />} />}
-        onAction={(id) => setAsks(id === 'workflow' || id === 'mail' || id === 'zones' ? id : 'read')}
-      >
-        {mayMail && <Action id="mail">{text('send-by-mail')}</Action>}
-        {mayChange && <Action id="read">{text('read-again')}</Action>}
-        {mayChange && forms.length > 0 && (
-          <Action id="zones" isDisabled={isSaving}>
-            {text('zones-run')}
-          </Action>
-        )}
-        {mayChange && workflows.length > 0 && (
-          <Action id="workflow" isDisabled={!document.user_access?.share}>
-            {text('run-workflow')}
-          </Action>
-        )}
-      </MenuOf>
-      {asks === 'zones' && (
-        <LaterDialog
-          load={loadForm}
-          document={document}
-          choices={mayChange ? forms : []}
-          hasDraft={hasDraft}
-          isOpen
-          onClose={close}
-        />
-      )}
-      {asks === 'workflow' && (
-        <LaterDialog load={loadRunOne} document={document} choices={workflows} isOpen onClose={close} />
-      )}
-      <LaterDialog<ReadOneProps>
-        load={loadReadOne}
-        document={document}
-        isOpen={asks === 'read'}
-        onClose={close}
-      />
-      <LaterDialog<MailDialogProps>
-        load={loadMail}
-        ids={[document.id]}
-        count={1}
-        isOpen={asks === 'mail'}
-        onClose={close}
-        onFocusLost={() => {
-          // The dialog can open before the menu has returned focus to its button.
-          if (actions.current) actions.current.focus();
-          else focusContent();
-        }}
-      />
-    </>
   );
 }
 

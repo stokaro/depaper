@@ -36,12 +36,21 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_BIND_ADDR` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONFIGURATION_PATH` | [Configuration file](settings.md#configuration-file) |
+| `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_BARCODE_DPI` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_BARCODE_STRING` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | [Imports](settings.md#imports) |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_DISABLE` | [Imports](settings.md#imports) |
+| `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | [Imports](settings.md#imports) |
+| `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_IGNORE_DIRS` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_POLLING_INTERVAL` | [Imports](settings.md#imports) |
@@ -49,6 +58,8 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_CONSUMER_STABILITY_DELAY` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | [Imports](settings.md#imports) |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMPTION_DIR` | [Imports](settings.md#imports) |
 | `PAPERLESS_COOKIE_PREFIX` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_COOKIE_SECURE` | [Address and proxy](settings.md#address-and-proxy) |
@@ -86,6 +97,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_EMPTY_TRASH_DELAY` | [Trash](settings.md#trash) |
 | `PAPERLESS_EMPTY_TRASH_DIR` | [Trash](settings.md#trash) |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_ENABLE_COMPRESSION` | [Container](settings.md#container) |
 | `PAPERLESS_ENABLE_UPDATE_CHECK` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_FILENAME_DATE_ORDER` | [Imports](settings.md#imports) |
 | `PAPERLESS_FILENAME_FORMAT` | [File names](settings.md#file-names) |
@@ -134,6 +146,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_SOCIAL_AUTO_SIGNUP` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_STATIC_URL` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_TASK_WORKERS` | [Imports](settings.md#imports) |
 | `PAPERLESS_THREADS_PER_WORKER` | [Imports](settings.md#imports) |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | [Imports](settings.md#imports) |
 | `PAPERLESS_TIKA_ENABLED` | [Imports](settings.md#imports) |

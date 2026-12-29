@@ -10,6 +10,7 @@ import {
   withAccess,
 } from '../api/queries.ts';
 import { answerLimit } from '../api/server-state.ts';
+import { rememberLatest } from '../api/start-queries.ts';
 import type { Typed } from '../parts/choice-fields.tsx';
 import { isUnclear, type Unclear } from '../parts/unclear.ts';
 import {
@@ -141,6 +142,8 @@ export const inboxTagsOf = (one: Draft<Fields>, known: Names['tag'], removesInbo
     : undefined;
 
 export interface SaveOrder {
+  /** The file the user read. Shared fields alone can follow the latest file. */
+  version: number | undefined;
   /** A save from the sidebar cannot leave an unsaved field on the page. */
   closing?: boolean;
   entries: Draft<Fields>;
@@ -168,13 +171,20 @@ async function newestFields(queries: QueryClient, known: CustomFields): Promise<
 }
 
 /** This asks directly: a shared query starts again whenever the server comes back. */
-const newestState = async (id: number) =>
+const newestState = async (id: number, version: number | undefined) =>
   body(
     await api.GET('/api/documents/{id}/', {
-      params: { path: { id }, query: withAccess },
+      params: { path: { id }, query: { ...withAccess, ...(version !== undefined && { version }) } },
       signal: answerLimit(),
     }),
   );
+
+/** Keep the latest text separate even when a save of an older version changes shared fields. */
+export function rememberDocument(queries: QueryClient, answer: Document, version: number | undefined) {
+  const { id } = answer;
+  if (version !== undefined) queries.setQueryData(documentQuery(id, version).queryKey, answer);
+  rememberLatest(queries, answer, version);
+}
 
 /**
  * Sends the changed fields. `Stop` means that the user has to do something first, and `Unanswered` that nobody
@@ -183,9 +193,15 @@ const newestState = async (id: number) =>
 export async function saveDocument(
   id: number,
   queries: QueryClient,
-  { entries, open, lost, announced, tags, fields, removesInboxTags, onNewer, closing }: SaveOrder,
+  { entries, version, open, lost, announced, tags, fields, removesInboxTags, onNewer, closing }: SaveOrder,
 ) {
   const { queryKey } = documentQuery(id);
+  // These reads and the write bypass the page query. A missing document
+  // should lock the page now, even when the outcome of an earlier save is unknown.
+  const checkAccess = (error: unknown) => {
+    if (error instanceof RequestError && error.kind === 'missing')
+      void queries.invalidateQueries({ queryKey });
+  };
   stopAt('open', open);
   let known = tags;
   let present = fields;
@@ -194,12 +210,13 @@ export async function saveDocument(
   let all = entries;
   for (let tries = 1; ; tries += 1) {
     // Somebody else may have saved a moment ago. If it is the same field, the user decides first.
-    const now = await newestState(id).catch((error) => {
+    const now = await newestState(id, version).catch((error) => {
+      checkAccess(error);
       throw stillUnanswered(error, lost);
     });
     all = refreshAfter(all, fieldsOf(now), lost);
     onNewer(fieldsOf(now));
-    queries.setQueryData(queryKey, now);
+    rememberDocument(queries, now, version);
     if (hasLostField(leaveOut(all, deletedOf(all, present)))) present = await newestFields(queries, present);
     const deletedBefore = deletedOf(all, present);
     if (closing && deletedBefore[0]) throw new Stop(deletedBefore[0], 'open');
@@ -214,7 +231,7 @@ export async function saveDocument(
     if (inboxTagsOf(latest, known, removesInboxTags)?.tags.some((id) => !announced.includes(id)))
       throw new MoreTagsGo();
     const json = requestOf(now, edits, known);
-    const query = { ...withAccess, version: shownVersion(now), unchanged_since: now.modified };
+    const query = { ...withAccess, version: version ?? shownVersion(now), unchanged_since: now.modified };
     let answer: Document | { id: number };
     try {
       const saved = await api.PATCH('/api/documents/{id}/', {
@@ -226,6 +243,7 @@ export async function saveDocument(
       const error = atCustomFields(saved.error, json.custom_fields);
       answer = body({ ...saved, error });
     } catch (error) {
+      checkAccess(error);
       if (!(error instanceof RequestError)) throw error;
       if (Object.keys(error.reasons).some(isCustomKey) && tries < mostTries) {
         // The reason can be that a field does not exist anymore. Then the rest can still be saved.
@@ -234,7 +252,10 @@ export async function saveDocument(
       }
       if (error.kind !== 'away') throw error;
       // The server can have the changes, although no answer came.
-      const after = await newestState(id).catch(() => undefined);
+      const after = await newestState(id, version).catch((error) => {
+        checkAccess(error);
+        return undefined;
+      });
       if (!after || !hasArrived(latest, fieldsOf(after))) throw new Unanswered(latest);
       answer = after;
     }

@@ -15,7 +15,7 @@ use crate::database;
 use crate::sources::Values;
 use crate::value::{
     AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, JsonTexts, LanguageCodes,
-    OptionalJson, OwnPort,
+    OptionalJson, OwnPort, TagMapping,
 };
 use crate::value::{Port, Value};
 use crate::{
@@ -86,9 +86,13 @@ pub struct Settings {
     pub thumbnail_font: Option<PathBuf>,
     /// The most pixels of a picture that the server opens. 0 is no limit.
     pub max_image_pixels: Option<i64>,
-    /// How many pages of one document are read at the same time. Without it,
-    /// the number depends on the processor.
+    /// The number of ordinary tasks the queue can run together. At least one.
+    pub task_workers: usize,
+    /// How many pages of one document are read at the same time. By default
+    /// the workers divide the available processors between them.
     pub threads_per_worker: Option<u32>,
+    /// Serve smaller copies of static files and eligible API lists.
+    pub compression: bool,
     /// The names of all variables `PAPERLESS_…` in the environment and in the
     /// configuration file, in their order.
     pub variables: Vec<String>,
@@ -314,6 +318,9 @@ pub struct Consumption {
     /// Whether the folders below it count too.
     pub is_recursive: bool,
     pub makes_tags_of_folders: bool,
+    /// A folder component marking stacks of front and back pages.
+    pub two_sided: Option<String>,
+    pub two_sided_tiff: bool,
     /// Regular expressions for the names of files that are no documents.
     pub ignored_files: Vec<String>,
     /// The names of folders without documents.
@@ -323,6 +330,14 @@ pub struct Consumption {
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
+    pub barcode_split: bool,
+    pub barcode_separator: String,
+    pub barcode_retain: bool,
+    pub barcode_asn: bool,
+    pub barcode_prefix: String,
+    pub barcode_tags: bool,
+    pub barcode_mapping: String,
+    pub barcode_split_tags: bool,
     pub store_barcodes: bool,
     pub barcode_tiff: bool,
     pub barcode_dpi: u32,
@@ -409,8 +424,20 @@ impl Settings {
                 .get("PAPERLESS_FILENAME_FORMAT_REMOVE_NONE")
                 .unwrap_or(false),
             thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),
-            max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
+            max_image_pixels: values.get_usable(
+                "PAPERLESS_MAX_IMAGE_PIXELS",
+                "a whole number from 0",
+                |limit: i64| (limit >= 0).then_some(limit),
+            ),
+            task_workers: values
+                .get_usable(
+                    "PAPERLESS_TASK_WORKERS",
+                    "a positive whole number",
+                    |n: i64| u32::try_from(n).ok().filter(|n| *n > 0),
+                )
+                .unwrap_or(1) as usize,
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
+            compression: values.get("PAPERLESS_ENABLE_COMPRESSION").unwrap_or(true),
             variables: values.variables(),
             without_effect: Vec::new(),
             mail: mail(values),
@@ -750,6 +777,13 @@ impl Consumption {
             Some(Duration::from_secs_f64(seconds.min(LONGEST)))
         };
         let delay = values.get_or("PAPERLESS_CONSUMER_STABILITY_DELAY", "5");
+        let is_recursive = values.get("PAPERLESS_CONSUMER_RECURSIVE").unwrap_or(false);
+        let collate = values
+            .get("PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED")
+            .unwrap_or(false);
+        let name = values
+            .get_filled("PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME")
+            .unwrap_or_else(|| "double-sided".to_owned());
         let texts = |texts: Option<JsonTexts>| texts.map_or_else(Vec::new, |JsonTexts(all)| all);
         Self {
             is_on: !values
@@ -757,7 +791,11 @@ impl Consumption {
                 .unwrap_or(false),
             interval: time(values.get("PAPERLESS_CONSUMER_POLLING_INTERVAL")),
             delay: time(Some(delay)).unwrap_or_default(),
-            is_recursive: values.get("PAPERLESS_CONSUMER_RECURSIVE").unwrap_or(false),
+            is_recursive,
+            two_sided: (is_recursive && collate).then_some(name),
+            two_sided_tiff: values
+                .get("PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT")
+                .unwrap_or(false),
             makes_tags_of_folders: values
                 .get("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS")
                 .unwrap_or(false),
@@ -948,6 +986,33 @@ impl Ocr {
                 |pixels: f64| (pixels >= 0.0).then_some(pixels),
             ),
             pages: values.get("PAPERLESS_OCR_PAGES").unwrap_or(0),
+            barcode_split: values
+                .get("PAPERLESS_CONSUMER_ENABLE_BARCODES")
+                .unwrap_or(false),
+            barcode_separator: values
+                .get("PAPERLESS_CONSUMER_BARCODE_STRING")
+                .unwrap_or_else(|| "PATCHT".into()),
+            barcode_retain: values
+                .get("PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES")
+                .unwrap_or(false),
+            barcode_asn: values
+                .get("PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE")
+                .unwrap_or(false),
+            barcode_prefix: values
+                .get("PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX")
+                .unwrap_or_else(|| "ASN".into()),
+            barcode_tags: values
+                .get("PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE")
+                .unwrap_or(false),
+            barcode_mapping: values
+                .get("PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING")
+                .map_or_else(
+                    || r#"{"TAG:(.*)": "\\g<1>"}"#.into(),
+                    |TagMapping(text)| text,
+                ),
+            barcode_split_tags: values
+                .get("PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT")
+                .unwrap_or(false),
             store_barcodes: values
                 .get("PAPERLESS_CONSUMER_STORE_BARCODE_VALUES")
                 .unwrap_or(false),

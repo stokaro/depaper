@@ -159,6 +159,125 @@ fn pack(folder: &Path, target: &Path, method: ZipMethod) {
 }
 
 #[tokio::test]
+async fn the_zip_export_has_the_same_members_as_a_folder_and_restores_them() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let options = ["-sm", "-p", "-f"];
+    backup.run_well(&options);
+    let expected = files(backup.target.path());
+    let originals = backup
+        .old
+        .places
+        .media_directory
+        .join(Folder::Originals.path());
+    let wanted = files(&originals);
+    assert!(!wanted.is_empty());
+
+    let target = tempfile::tempdir().unwrap();
+    let zip = target.path().join("letters.2026.zip");
+    for compression in [
+        &[][..],
+        &["--zip-compression", "stored"],
+        &[
+            "--zip-compression",
+            "deflated",
+            "--zip-compression-level",
+            "0",
+        ],
+        &["--zip-compression", "bzip2", "--zip-compression-level", "1"],
+        &["--zip-compression", "lzma"],
+    ] {
+        let mut command = backup.command(&options);
+        command
+            .args(["-z", "-zn", "letters.2026"])
+            .args(compression)
+            .arg(target.path());
+        let (code, log) = answer(command.output().unwrap());
+        assert_eq!(code, Some(0), "{compression:?}: {log}");
+        assert!(zip.is_file());
+        assert_eq!(fs::read_dir(target.path()).unwrap().count(), 1);
+        let unpacked = tempfile::tempdir().unwrap();
+        let folder = unpacked.path().join("copy");
+        depaper_archive::unpack_export(&zip, &folder, 1 << 30, Job::new()).unwrap();
+        // Keep the text of the records out of diagnostics.
+        let actual = files(&folder);
+        assert!(expected.keys().eq(actual.keys()));
+        for (name, text) in &expected {
+            assert!(actual[name] == *text, "different contents for {name}");
+        }
+        let new = Empty::new(System::Sqlite).await;
+        let (code, log) = new.import(&zip, &[]);
+        assert_eq!(code, Some(0), "{compression:?}: {log}");
+        assert_eq!(new.folder(Folder::Originals), wanted);
+    }
+}
+
+#[tokio::test]
+async fn a_missing_or_damaged_original_does_not_replace_a_completed_zip() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let folder = backup.target.path();
+    let zip = folder.join("letters.zip");
+    let options = ["--zip", "--zip-name", "letters.zip"];
+    backup.run_well(&options);
+    let previous = fs::read(&zip).unwrap();
+    let originals = backup
+        .old
+        .places
+        .media_directory
+        .join(Folder::Originals.path());
+    let path = originals.join(files(&originals).first_key_value().unwrap().0);
+    for missing in [false, true] {
+        if missing {
+            fs::remove_file(&path).unwrap();
+        } else {
+            fs::write(&path, "damaged").unwrap();
+        }
+        let (code, log) = backup.run(&options);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(
+            log.contains(path.file_name().unwrap().to_str().unwrap()),
+            "{log}"
+        );
+        assert!(fs::read(&zip).unwrap() == previous);
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_zip_cannot_replace_a_file_in_a_folder_backup() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&["-f"]);
+    let folder = backup.target.path();
+    let original = folder.join("letters.zip");
+    fs::write(&original, b"keep this file").unwrap();
+    let before = files(folder);
+    let (status, log) = backup.run(&["-z", "-zn", "letters"]);
+    assert_eq!(status, Some(1), "{log}");
+    assert!(log.contains("folder export"), "{log}");
+    assert!(files(folder) == before);
+}
+
+#[tokio::test]
+async fn zip_does_not_remove_older_backups_or_unrelated_files() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let folder = backup.target.path();
+    let old = folder.join("my.name.zip");
+    let new = folder.join("my.name.v1.zip");
+    backup.run_well(&["-z", "-zn", "my.name.zip"]);
+    let complete = fs::read(&old).unwrap();
+    let unrelated = folder.join("other.txt");
+    fs::write(&unrelated, "Keep this").unwrap();
+    let (status, log) = backup.run(&["-z", "-zn", "my.name.v1", "-d"]);
+    assert_eq!(status, Some(1), "{log}");
+    assert!(log.contains("--delete") && !new.exists(), "{log}");
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+
+    backup.run_well(&["-z", "-zn", "my.name.v1"]);
+    assert!(new.is_file() && fs::read(&old).unwrap() == complete);
+    assert_eq!(fs::read_to_string(unrelated).unwrap(), "Keep this");
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 3);
+}
+
+#[tokio::test]
 async fn a_zip_restores_the_originals_and_leaves_no_private_copy() {
     let backup = Backup::new(Installation::old(System::Sqlite).await).await;
     backup.run_well(&["-sm", "-p"]);
@@ -369,6 +488,49 @@ on_every_old_system! {
             depaper_storage::MediaStore::open(&other.0.places.media_directory).unwrap()
                 .checksum(Folder::ShareLinkBundles, "share.zip").unwrap().sha256));
         assert_eq!(fs::read(private).unwrap(), b"unknown contents");
+    }
+}
+
+on_every_old_system! {
+    async fn restore_scan_originals_without_running_the_import_again(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        let media = &backup.old.places.media_directory;
+        let scans = media.join(Folder::ScanSources.path());
+        fs::create_dir_all(&scans).unwrap();
+        let key = "41f005cd-25fa-4cae-87fd-612450faaeeb";
+        let [_,_,_,scan,_,_,_] = depaper_test_documents::barcodes::samples();
+        fs::write(scans.join(key),&scan.content).unwrap();
+        let sum = depaper_storage::MediaStore::open(media).unwrap()
+            .checksum(Folder::ScanSources, key).unwrap().sha256;
+        let users=backup.old.rows("id","depaper_users ORDER BY id").await;
+        let owner=&users[0];
+        let input = r#"{"filename":"scanner.tiff"}"#;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_tasks (id,task_id,kind,trigger_source,status,created_at,input,attempt,is_acknowledged,owner_id)
+             VALUES (9971,'{key}','consume_file','api_upload','failure',123,'{input}',1,FALSE,{owner})"
+        )).await;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9971,{owner},'{key}','{sum}',2)"
+        )).await;
+        backup.run_well(&[]);
+        let exported = backup.target.path().join("scan_sources").join(key);
+        assert!(exported.is_file());
+        assert_eq!(fs::read(&exported).unwrap(),scan.content);
+        let new = Empty::new(system).await;
+        let (code, log) = new.import(backup.target.path(), &[]);
+        assert_eq!(code, Some(0), "{log}");
+        let records = new.0.rows("status, owner_id, result", "depaper_tasks WHERE id IN (SELECT task_id FROM depaper_scan_sources)").await;
+        assert_eq!(records.len(),1);
+        assert!(records[0].starts_with(&format!("failure|{owner}|")), "{records:?}");
+        assert!(records[0].contains("scan_original"));
+        let path=new.0.places.media_directory.join(Folder::ScanSources.path()).join(key);
+        assert_eq!(fs::read(path).unwrap(),scan.content);
+        fs::write(exported,b"changed").unwrap();
+        let refused=Empty::new(system).await;
+        let (code,_) = refused.import(backup.target.path(), &[]);
+        assert_ne!(code,Some(0));
+        assert!(refused.0.rows("id","depaper_documents").await.is_empty());
     }
 }
 

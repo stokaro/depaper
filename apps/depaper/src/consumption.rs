@@ -90,7 +90,10 @@ fn new(
         check: None,
     };
     let inbox = Inbox {
-        files,
+        files: files.with_two_sided(
+            settings.consumption.two_sided.clone(),
+            settings.consumption.two_sided_tiff,
+        ),
         folder,
         makes_tags_of_folders: settings.consumption.makes_tags_of_folders,
     };
@@ -134,6 +137,10 @@ impl depaper_consumption::Archive for Inbox {
                     Known::Failed => tracing::info!(
                         "{shown} has the content whose import has failed, so it is not tried again \
                          before the next start"
+                    ),
+                    Known::Unpaired => tracing::warn!(
+                        "{shown} is part of an unfinished two-sided scan. To try it again, take \
+                         both files out of the folder and put the front pages back first."
                     ),
                     Known::Interrupted => tracing::warn!(
                         "{shown} is not imported, because the server ended three times during its \
@@ -186,6 +193,9 @@ impl Inbox {
         let mut tags = Vec::new();
         let folders = name.parent().filter(|_| self.makes_tags_of_folders);
         for folder in folders.into_iter().flatten() {
+            if self.files.marks_two_sided(folder) {
+                continue;
+            }
             let folder = folder.to_string_lossy();
             let archive = self.files.archive();
             match archive.tag_named(&Actor::system(), &folder).await {
