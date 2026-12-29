@@ -184,6 +184,7 @@ test.describe('the links to one document', () => {
   test('the address has the name of the server that others know', async ({ page }) => {
     await clipboard(page, true);
     await page.route('**/api/ui_settings/', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
       const response = await route.fetch();
       const answer = await response.json();
       answer.settings.public_address = 'https://archive.example.org/papers';

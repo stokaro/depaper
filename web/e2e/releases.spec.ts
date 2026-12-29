@@ -119,6 +119,22 @@ test('a transferred preference and each change of build give one notice', async 
   await expect(notice(page)).toHaveCount(0);
 });
 
+test('a late first visit keeps the settings another client just saved', async ({ page }) => {
+  const stored = await asUser(page, { ofServer: current });
+  let visits = 0;
+  await page.route(/\/api\/ui_settings\/(first_visit\/)?$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      visits += 1;
+      stored.settings = { seen: 'other', whats_new: { extra: 7 } };
+    }
+    await route.fallback();
+  });
+  await page.goto('dashboard');
+  await expect.poll(() => stored.settings.whats_new).toMatchObject({ last_seen_version: '0.2.0' });
+  expect(stored.settings).toEqual({ seen: 'other', whats_new: { extra: 7, last_seen_version: '0.2.0' } });
+  expect(visits).toBe(1);
+});
+
 test('a phone checks at startup even before opening the navigation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = await releases(page);

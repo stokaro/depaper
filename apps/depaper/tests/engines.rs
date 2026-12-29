@@ -739,7 +739,8 @@ impl Write for Log {
 static LOG: LazyLock<Log> = LazyLock::new(|| {
     let log = Log(Arc::default());
     let writer = log.clone();
-    let subscriber = tracing_subscriber::fmt().with_ansi(false);
+    // A timestamp can contain a number from the test sheet by chance.
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).without_time();
     subscriber.with_writer(move || writer.clone()).init();
     // Another test can reach a message for the first time while the subscriber
     // starts. This call asks for all messages again.
@@ -1642,6 +1643,35 @@ async fn a_saved_setting_wins_over_the_environment() {
 /// The letter was written on this day.
 const WRITTEN: &str = "2013-12-23";
 
+// The task UUID can contain the sheet's 4711. Keep the whole event, including its fields.
+fn office_event(line: &str) -> &str {
+    if let Some(("TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR", rest)) =
+        line.trim_start().split_once(' ')
+        && let Some(task) = rest.strip_prefix("task{id=\"")
+        && let Some((id, event)) = task.split_once("\"}: ")
+        && uuid::Uuid::parse_str(id).is_ok()
+    {
+        return event;
+    }
+    line
+}
+
+#[test]
+fn office_numbers_in_an_event_still_count_when_the_task_id_matches() {
+    let prefix = r#" INFO task{id="00000000-0000-4711-8000-000000000000"}: "#;
+    for event in [
+        "imported a document",
+        "text=4711",
+        "4711",
+        "text=Headingword",
+    ] {
+        let line = format!("{prefix}{event}");
+        assert_eq!(office_event(&line), event);
+    }
+    let line = r#" WARN task{id="4711"}: imported"#;
+    assert_eq!(office_event(line), line);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     LazyLock::force(&LOG);
@@ -1711,7 +1741,10 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
         let log = log_of(name);
         assert!(log.contains("imported a document"), "{log}");
         for word in &words {
-            assert!(!log.contains(word), "{log}");
+            assert!(
+                !log.lines().map(office_event).any(|s| s.contains(word)),
+                "{log}"
+            );
         }
     }
 

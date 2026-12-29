@@ -595,6 +595,7 @@ async fn the_description_is_open_and_complete() {
             "/api/trash/restore/",
             "/api/trash/restore/{id}/",
             "/api/ui_settings/",
+            "/api/ui_settings/first_visit/",
             "/api/users/",
             "/api/users/{id}/",
             "/api/users/{id}/deactivate_totp/",

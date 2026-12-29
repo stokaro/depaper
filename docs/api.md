@@ -42,6 +42,8 @@ The [search](search.md) returns an array of words, here `["invoice"]`. The words
 
 Only request these endpoints when the user or administrator has enabled update checks. Either request can cause the Depaper server to contact the GitHub API for public releases of `stokaro/depaper`. GitHub sees the server's outbound IP address and a generic Depaper user agent. The request carries no credential, archive address, installed version or user data. The server never polls on its own. Both endpoints require sign-in.
 
+The web interface calls `POST /api/ui_settings/first_visit/` with `{}` to remember the installed version for a new user. This Depaper operation requires `add_uisettings`. It fills a missing or empty `whats_new.last_seen_version` under a lock. Existing version marks and other settings stay in place. The regular `POST /api/ui_settings/` still replaces the entire object.
+
 - `GET /api/remote_version/` returns the latest tag and `update_available`. The server compares the tag with the installed Depaper version and keeps a successful answer for 15 minutes.
 - `GET /api/release_notes/` returns the notes for the installed version. Set `until` for another version. Add `since` to get releases after that version through `until`, newest first, at most 30. Use semantic versions, with or without a leading `v`. The server keeps the release list for 12 hours. It reads up to ten pages of 100 entries within a 4 MiB limit. It omits drafts and previews.
 

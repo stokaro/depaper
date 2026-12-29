@@ -161,6 +161,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/trash/restore/{id}/` | GET | Yes | 200 |
 | `/api/ui_settings/` | GET | Yes | 200 |
 | `/api/ui_settings/` | POST | Yes | 200 |
+| `/api/ui_settings/first_visit/` | POST | Yes | 200 |
 | `/api/users/` | GET | Yes | 200 |
 | `/api/users/` | POST | Yes | 201 |
 | `/api/users/{id}/` | DELETE | Yes | 204 |

@@ -24,7 +24,7 @@ import { useTasksNumber, useViewNumbers } from '../views/use-numbers.ts';
 import { ViewPicture } from '../views/view-picture.tsx';
 import styles from './navigation.module.css';
 
-const loadVersion = async () => (await import('./version-button.tsx')).VersionButton;
+export const loadVersion = async () => (await import('./version-button.tsx')).VersionButton;
 
 interface EntryProps {
   page: Page & { icon?: MainPage['icon'] };

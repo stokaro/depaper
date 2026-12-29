@@ -23,11 +23,9 @@ import { UploadPanel } from '../uploads/panel.tsx';
 import { UploadControls } from '../uploads/upload-button.tsx';
 import styles from './frame.module.css';
 import { type Guide, InTour, ShowGuide } from './guide.ts';
-import { ArrangeButton, Navigation, Sidebar } from './navigation.tsx';
+import { ArrangeButton, loadVersion, Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
-
-const loadCheck = async () => (await import('./version.tsx')).CheckVersion;
 
 const loadOpen = async () => (await import('../documents/open/host.tsx')).OpenDocumentsHost;
 const loadArrange = async () => (await import('./arrange-dialog.tsx')).ArrangeDialog;
@@ -153,7 +151,7 @@ export function Frame() {
       useHref={useHref}
     >
       {hasDrawer && !isMenuOpen && typeof myself.settings.depaper_version === 'string' && (
-        <LaterPart load={loadCheck} waiting={null} />
+        <LaterPart load={loadVersion} waiting={null} checkOnly />
       )}
       <ShowGuide value={showGuide}>
         <div className={styles.frame}>

@@ -90,6 +90,20 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'live' | 
   // Another user can have worked in this tab before. Nothing of that may appear, so this comes before the page.
   if (!failure) beginOpen(myself.user.id);
   const canSave = !failure && myself.permissions.includes('add_uisettings');
+  // Start before the first click. A user can change the sidebar and leave before
+  // the version button loads. The user's first save must read the marker too.
+  const first =
+    canSave &&
+    myself.settings.depaper_version &&
+    !readPreference(myself.settings, 'whats_new.last_seen_version');
+  const visit =
+    first &&
+    lock(async () => {
+      body(await api.POST('/api/ui_settings/first_visit/', { body: {}, keepalive: true }));
+      tabs.postMessage('preferences-changed' satisfies TabMessage);
+    }).catch(() => {
+      // A missing marker is retried at the next start. Never block sign-in on it.
+    });
   const preferences = new PreferenceStore(
     myself.settings,
     canSave,
@@ -104,7 +118,10 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'live' | 
       isUnanswered: (error) => error instanceof RequestError && error.kind === 'away',
       whenBack,
     },
-    lock,
+    async (step) => {
+      await visit;
+      return lock(step);
+    },
   );
   window.addEventListener('beforeunload', (event) => preferences.hasUnsent() && event.preventDefault());
   window.addEventListener('beforeunload', (event) => hasUnsentWork() && event.preventDefault());

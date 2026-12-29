@@ -54,6 +54,21 @@ impl Archive {
         Ok(())
     }
 
+    /// Remember the first version without replacing concurrent changes from other clients.
+    pub async fn record_first_visit(&self, actor: &Actor) -> Result<(), Error> {
+        let user = actor.user_id().ok_or(Error::NotFound)?;
+        let mut transaction = self.database().begin().await?;
+        let mut preferences = locked(&mut transaction, user).await?;
+        let news = object_at(&mut preferences, "whats_new");
+        let last = news.get("last_seen_version").and_then(Value::as_str);
+        if last.is_none_or(str::is_empty) {
+            news.insert("last_seen_version".into(), env!("CARGO_PKG_VERSION").into());
+            write(&mut transaction, user, preferences).await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
     pub async fn appearance(&self) -> Result<Appearance, Error> {
         let mut connection = self.database().connection().await?;
         let names = ["app_title", "app_logo", "remote_ocr_mode"];
@@ -160,20 +175,7 @@ pub(crate) async fn show_view(
     if shelves.is_empty() {
         return Ok(());
     }
-    // Two requests can both find no row. So everybody makes sure that there is
-    // one, and then waits for its lock.
-    let row = Query::insert()
-        .into_table(Alias::new(TABLE))
-        .columns(["user_id", "settings"].map(Alias::new))
-        .values_panic([user.into(), "{}".into()])
-        .on_conflict(
-            OnConflict::column(Alias::new("user_id"))
-                .do_nothing_on([Alias::new("user_id")])
-                .to_owned(),
-        )
-        .take();
-    connection.execute(&row).await?;
-    let mut preferences = stored(connection, user, Some(LockType::Update)).await?;
+    let mut preferences = locked(connection, user).await?;
     let views = object_at(&mut preferences, VIEWS);
     for (shelf, is_shown) in shelves {
         let list = views.entry(shelf.list()).or_insert_with(|| json!([]));
@@ -230,6 +232,23 @@ fn object_at<'a>(
         *value = json!({});
     }
     value.as_object_mut().expect("it is an object now")
+}
+
+async fn locked(connection: &mut Connection, user: i64) -> Result<Map<String, Value>, Error> {
+    // Two requests can both find no row. So everybody makes sure that there is
+    // one, and then waits for its lock.
+    let row = Query::insert()
+        .into_table(Alias::new(TABLE))
+        .columns(["user_id", "settings"].map(Alias::new))
+        .values_panic([user.into(), "{}".into()])
+        .on_conflict(
+            OnConflict::column(Alias::new("user_id"))
+                .do_nothing_on([Alias::new("user_id")])
+                .to_owned(),
+        )
+        .take();
+    connection.execute(&row).await?;
+    stored(connection, user, Some(LockType::Update)).await
 }
 
 async fn stored(

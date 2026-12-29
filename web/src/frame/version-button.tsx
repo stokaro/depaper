@@ -9,11 +9,12 @@ import { releasePage, useVersion } from './version.tsx';
 
 const load = async () => (await import('./about.tsx')).About;
 
-export function VersionButton({ narrow }: { narrow: boolean }) {
+/** On phones the check runs even while the navigation is closed. */
+export function VersionButton({ narrow = false, checkOnly }: { narrow?: boolean; checkOnly?: boolean }) {
   const guide = useContext(ShowGuide);
   const { text } = useLanguage();
   const { build, update, dismiss } = useVersion();
-  if (!build) return null;
+  if (!build || checkOnly) return null;
   const show = () => {
     dismiss?.();
     guide({ load });

@@ -69,6 +69,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .endpoint(token::endpoint())
         .endpoint(trash::endpoint())
         .endpoint(ui_settings::endpoint())
+        .endpoint(ui_settings::first_visit())
         .endpoint(workflows::preview_endpoint())
         .resource::<Correspondent>()
         .resource::<DocumentType>()

@@ -28,10 +28,12 @@ test('the texts of a page come with the page, in one language', async ({ page })
   const asked = askedTexts(page);
   await page.goto('dashboard');
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  expect(asked).toEqual(['en/dashboard/dashboard-page']);
+  await expect(page.getByRole('navigation').getByRole('button', { name: /0\.1\.0/ })).toBeVisible();
+  // The navigation and the first page can load in either order.
+  expect([...asked].sort()).toEqual(['en/dashboard/dashboard-page', 'en/frame/version-button']);
   await entry(page, 'Settings').click();
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
-  expect(asked).toEqual(['en/dashboard/dashboard-page', 'en/settings/settings-page']);
+  expect(asked.slice(2)).toEqual(['en/settings/settings-page']);
 });
 
 test('a page waits for its texts', async ({ page }) => {
@@ -60,9 +62,13 @@ test.describe('in German', () => {
   test('nobody loads the English texts', async ({ page }) => {
     const asked = askedTexts(page);
     await page.goto('dashboard');
+    await expect(page.getByRole('heading', { name: 'Übersicht' })).toBeVisible();
+    await expect(page.getByRole('navigation').getByRole('button', { name: /0\.1\.0/ })).toBeVisible();
+    expect(asked[0]).toBe('de/start');
+    expect(asked.slice(1).sort()).toEqual(['de/dashboard/dashboard-page', 'de/frame/version-button']);
     await entry(page, 'Einstellungen').click();
     await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
-    expect(asked).toEqual(['de/start', 'de/dashboard/dashboard-page', 'de/settings/settings-page']);
+    expect(asked.slice(3)).toEqual(['de/settings/settings-page']);
   });
 });
 
