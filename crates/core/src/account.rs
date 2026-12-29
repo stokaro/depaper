@@ -537,6 +537,7 @@ impl Archive {
         }
         let needs_code = second_factor::is_required(&mut transaction, id).await?;
         transaction.commit().await?;
+        crate::AccountChange::Password.record(id, &user.email);
         Ok(Some(Renewed {
             username: user.username,
             needs_code,

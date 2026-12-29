@@ -114,6 +114,18 @@ mail-no-account =
     Jemand hat in { $title } diese E-Mail-Adresse eingegeben, um ein neues Passwort zu bekommen. Kein aktives Konto dort hat diese Adresse.
 
     Wenn Sie das waren, versuchen Sie eine andere Adresse oder fragen Sie Ihren Administrator. Wenn nicht, können Sie diese E-Mail ignorieren.
+mail-address-changed = Ihre E-Mail-Adresse wurde geändert
+mail-password-changed = Ihr Passwort wurde geändert
+mail-token-created = Für Ihr Konto wurde ein neues API-Token erstellt
+mail-second-factor-off = Der zweite Faktor für Ihr Konto wurde deaktiviert
+mail-unknown-address = unbekannt
+mail-account-change =
+    { $event }.
+    Zeitpunkt: { $time }
+    IP-Adresse: { $address }
+
+    Wenn Sie diese Änderung nicht vorgenommen haben, setzen Sie Ihr Passwort über den Link für vergessene Passwörter auf der Anmeldeseite zurück oder bitten Sie Ihren Administrator um Hilfe. Erstellen Sie ein neues API-Token, um andere Apps zu trennen.
+
 mail-confirm-subject = E-Mail-Adresse bestätigen
 mail-confirm =
     Jemand hat diese E-Mail-Adresse bei einem Konto in { $title } eingetragen.

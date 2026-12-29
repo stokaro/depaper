@@ -241,23 +241,31 @@ impl Archive {
         {
             return Ok(None);
         }
-        let token = token(&mut transaction, user).await?;
+        let (token, email) = token(&mut transaction, user).await?;
         transaction.commit().await?;
+        if let Some(email) = email {
+            crate::AccountChange::Token.record(user, &email);
+        }
         Ok(Some(token))
     }
 
     /// The API token of a user. All devices of the user share it. The first call
     /// makes it.
     pub async fn token_of(&self, user: i64) -> Result<String, Error> {
-        token(&mut self.database().writer().await?, user).await
+        let (token, _) = token(&mut self.database().writer().await?, user).await?;
+        Ok(token)
     }
 }
 
-pub(crate) async fn token(connection: &mut Connection, user: i64) -> Result<String, Error> {
+pub(crate) async fn token(
+    connection: &mut Connection,
+    user: i64,
+) -> Result<(String, Option<String>), Error> {
+    let candidate = random_text()?;
     let insert = Query::insert()
         .into_table(Alias::new("depaper_api_tokens"))
         .columns(["user_id", "token", "created_at"].map(Alias::new))
-        .values_panic([user.into(), random_text()?.into(), now().into()])
+        .values_panic([user.into(), candidate.as_str().into(), now().into()])
         // Another request can be faster.
         .on_conflict(
             OnConflict::column(Alias::new("user_id"))
@@ -271,8 +279,21 @@ pub(crate) async fn token(connection: &mut Connection, user: i64) -> Result<Stri
         .from(Alias::new("depaper_api_tokens"))
         .and_where(Expr::col(Alias::new("user_id")).eq(user))
         .take();
-    let (token,) = connection.fetch_one(&token).await?;
-    Ok(token)
+    let (token,): (String,) = connection.fetch_one(&token).await?;
+    // The conflict can mean another request inserted its token first.
+    // The number of affected rows depends on the database.
+    let email = if token == candidate && crate::AccountNotice::enabled() {
+        let address = Query::select()
+            .column(Alias::new("email"))
+            .from(Alias::new("depaper_users"))
+            .and_where(Expr::col(Alias::new("id")).eq(user))
+            .take();
+        let (email,): (String,) = connection.fetch_one(&address).await?;
+        Some(email)
+    } else {
+        None
+    };
+    Ok((token, email))
 }
 
 /// Whether an account still has a password in the form of an old installation.

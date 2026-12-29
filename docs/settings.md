@@ -455,6 +455,14 @@ The two role settings work even with group synchronization off. The first accoun
 
 Depaper writes a warning when the last active administrator loses those rights. To recover, run `depaper createsuperuser` on the server. If necessary, enable password sign-in as described above, then open `/accounts/login/?loggedout=1` and use the new account. Correct the group assignment at the provider before turning passwords off again.
 
+### Account change notices
+
+When [outgoing mail](#mail) is available, Depaper tells the account owner about a password change, a new API token, a change of mail address or the removal of the second factor. This covers the web interface and the API, including changes by an administrator. The server command `depaper changepassword` sends no notice. The message gives the event, the time in UTC and the client's IP address when known. It uses the account language and contains no credentials.
+
+Check that each account has the right address. Depaper uses the address on file just before the change, even if it is unconfirmed. When the password and address change together, both notices go to the previous address. If that address was empty, neither notice goes out. A separate confirmation link for the new address follows the verification setting below.
+
+Each server sends at most one notice of each kind per account in five minutes. It records the change before sending. A delivery failure leaves the change in place. The log gives a reason without quoting the recipient or the mail server's reply.
+
 ### New accounts and forgotten passwords
 
 | Setting | Default | Meaning |
