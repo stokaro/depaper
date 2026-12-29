@@ -50,6 +50,7 @@ export interface PdfPages {
   find(query: Query, direction: 'first' | 'next' | 'previous'): void;
   /** Asks again for the parts that did not arrive. Returns false if the file has to be opened again. */
   goOn(): boolean;
+  pause(): void;
   close(): void;
 }
 
@@ -160,6 +161,11 @@ export function openPdf({ container, start, pageName, ...options }: Options): Pd
     (error) => isClosed() || onFailure(error instanceof RequestError ? error : new UnreadableFile()),
   );
 
+  const pause = () => {
+    closing.abort();
+    resized.disconnect();
+    pdf.stopReading();
+  };
   return {
     goTo: (page) => {
       viewer.currentPageNumber = page;
@@ -170,9 +176,9 @@ export function openPdf({ container, start, pageName, ...options }: Options): Pd
     },
     find,
     goOn: pdf.goOn,
+    pause,
     close: () => {
-      closing.abort();
-      resized.disconnect();
+      pause();
       viewer.setDocument(null as never);
       pdf.close();
     },
