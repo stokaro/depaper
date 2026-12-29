@@ -105,7 +105,9 @@ pub use apart::{Apart, NotApart, OwnFolder, is_look_name, try_to_write};
 pub use checksum::StoredFile;
 pub use draft::Draft;
 pub use error::{Error, Refusal};
-pub use export::{Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Seen, is_same_time};
+pub use export::{
+    Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Seen, ZipDraft, ZipPlan, is_same_time,
+};
 pub use exported::{ExportSource, ExportedContent};
 pub use identity::Identity;
 pub use lock::{ExportMark, LOCK as MEDIA_LOCK, LOCK_LIMIT, LOCK_RETRY, MediaLock};

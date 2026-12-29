@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
-use arcforge_sdk::{Archive, EntryKind, Job, Limits, OpenOptions};
+use arcforge_sdk::{Archive, DecodedCache, EntryId, EntryKind, Job, Limits, OpenOptions};
 use sha2::{Digest, Sha256};
 
-const MAX_OUTPUT: u64 = 64 * 1024 * 1024 * 1024;
+pub(super) const MAX_OUTPUT: u64 = 64 * 1024 * 1024 * 1024;
 const BUFFER: usize = 128 * 1024;
 
 /// SHA-256 of each file, or no answer for an unreadable or ambiguous ZIP.
@@ -45,30 +45,39 @@ pub fn member_checksums(path: &Path, members: usize) -> Option<Vec<String>> {
         }
         let size = entry.size?;
         left = left.checked_sub(size)?;
-        copies.clear();
-        copies.prepare(&[entry.id], &job).ok()?;
-        let mut hash = Sha256::new();
-        let mut at = 0;
-        loop {
-            let bytes = copies.read_at(entry.id, at, BUFFER, &job).ok()??;
-            if bytes.is_empty() {
-                break;
-            }
-            at += bytes.len() as u64;
-            if at > size {
-                return None;
-            }
-            hash.update(bytes);
-        }
-        if at != size {
-            return None;
-        }
-        checksums.push(
-            hash.finalize()
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect(),
-        );
+        checksums.push(checksum(&mut copies, entry.id, size, &job)?);
     }
     Some(checksums)
+}
+
+pub(super) fn checksum(
+    copies: &mut DecodedCache,
+    id: EntryId,
+    size: u64,
+    job: &Job,
+) -> Option<String> {
+    copies.clear();
+    copies.prepare(&[id], job).ok()?;
+    let mut hash = Sha256::new();
+    let mut at = 0;
+    loop {
+        let bytes = copies.read_at(id, at, BUFFER, job).ok()??;
+        if bytes.is_empty() {
+            break;
+        }
+        at += bytes.len() as u64;
+        if at > size {
+            return None;
+        }
+        hash.update(bytes);
+    }
+    if at != size {
+        return None;
+    }
+    Some(
+        hash.finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+    )
 }
