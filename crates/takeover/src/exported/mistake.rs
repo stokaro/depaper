@@ -2,6 +2,12 @@
 /// a stranger has no right to write into the log.
 #[derive(Debug, thiserror::Error)]
 pub enum Mistake {
+    #[error("the passphrase is wrong or a protected field is damaged, and nothing was imported")]
+    Protected,
+
+    #[error("cannot protect the imported mail account with this installation's secret key")]
+    Seal,
+
     #[error("the archive now has documents, so the import stopped")]
     NotEmpty,
 

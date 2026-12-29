@@ -32,7 +32,8 @@ use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
 use error::{EMPTY_FILE, EMPTY_TABLES, HAS_DATA, IGNORE, TAKE_OVER, reasons};
 pub use exported::{
-    ExportedFile, ExportedScan, ExportedVersion, Mistake, Named, Records, can_replace_backup,
+    ExportedFile, ExportedScan, ExportedVersion, Mistake, Named, ProtectFields, Records,
+    can_replace_backup,
 };
 use portion::Writer;
 pub use way_back::named_files;
@@ -184,7 +185,7 @@ async fn prepare_archive(
         .await?;
     // If paperless-ngx runs from now on, the next start sees it.
     let seen = way_back::seen(places, &mut old).await?;
-    copy::copy(old, &mut writer).await?;
+    copy::copy(old, &mut writer, false).await?;
     way_back::note_files(places, &mut writer, &seen).await?;
     bundles::check(places, &database, Some(&mut writer)).await?;
     writer.finish().await?;

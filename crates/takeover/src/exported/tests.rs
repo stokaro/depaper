@@ -127,7 +127,7 @@ impl Export {
     async fn read(&self) -> Result<Exported, Error> {
         let (folder, file) = (self.0.path().to_owned(), self.0.path().join("new.sqlite3"));
         let _ = fs::remove_file(&file);
-        read(ExportSource::new(&folder), file).await
+        read(ExportSource::new(&folder), file, None).await
     }
 
     async fn mistake(&self) -> String {

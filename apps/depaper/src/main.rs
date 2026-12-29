@@ -401,7 +401,7 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
 
 /// `parts` is there for every command that needs the installation.
 async fn run(
-    command: Command,
+    mut command: Command,
     settings: &Settings,
     step: Step,
     parts: Option<Parts>,
@@ -424,7 +424,15 @@ async fn run(
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
-    let data_only = matches!(&command, Command::Maintenance(Chosen::Here(command)) if command.restores_data_only());
+    // Preparation can create a database or take over an old one. A bad backup
+    // or a missing passphrase must stop the command before either change.
+    let data_only = if let Command::Maintenance(Chosen::Here(chosen)) = &mut command
+        && let Some(importer) = chosen.importer()
+    {
+        importer.stage(settings, &mut stop).await?
+    } else {
+        false
+    };
     let prepared = tokio::select! {
         prepared = prepare(settings, data_only) => prepared?,
         () = &mut stop => match command {

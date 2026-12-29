@@ -1,5 +1,7 @@
 //! The command that reads an export of paperless-ngx or of Depaper into this archive.
 
+mod protected;
+
 use std::cell::Cell;
 use std::collections::HashSet;
 
@@ -18,7 +20,7 @@ use depaper_storage::{
 use depaper_takeover::{ExportedFile, ExportedVersion, Named, Records};
 use serde::Deserialize;
 
-use crate::commands::{Maintenance, Work};
+use crate::commands::{Maintenance, StopSignal, Work};
 use crate::old_files;
 
 /// How long the log waits at least before it says again how far the work is.
@@ -38,14 +40,19 @@ const LARGEST_METADATA: u64 = 64 << 20;
 /// have the passwords of the export then.
 #[derive(Args)]
 pub struct Importer {
+    #[arg(skip)]
+    staged: Option<Staged>,
     /// The folder or ZIP file with the export
     source: PathBuf,
     /// Import only the data. The media folder has the files already
     #[arg(long)]
     data_only: bool,
-    /// The passphrase of an encrypted export. Depaper cannot do this yet
+    /// Unlock protected fields of a paperless-ngx export. Other users may see this in the process list
     #[arg(long, value_name = "TEXT")]
     passphrase: Option<String>,
+    /// Read the passphrase from a private UTF-8 file. One final line break is optional
+    #[arg(long, value_name = "FILE", conflicts_with = "passphrase")]
+    passphrase_file: Option<PathBuf>,
     /// How many documents are read at once
     #[arg(long, value_name = "NUMBER", default_value_t = 500, value_parser = clap::value_parser!(u32).range(1..=100_000))]
     batch_size: u32,
@@ -54,13 +61,32 @@ pub struct Importer {
     no_progress_bar: bool,
 }
 
+/// The records are checked once. Keep their snapshot and any extracted files
+/// together through target preparation and the import transaction.
+struct Staged {
+    shown: String,
+    source: ExportSource,
+    export: PathBuf,
+    zip_checksum: Option<String>,
+    metadata: Metadata,
+    records: Records,
+    _scratch: depaper_processing::PrivateFolder,
+}
+
 /// `metadata.json`, or `version.json` in old exports.
 #[derive(Debug, Default, Deserialize)]
 struct Metadata {
     version: Option<String>,
     depaper: Option<OwnMetadata>,
-    #[serde(rename = "__crypto__")]
+    #[serde(rename = "__crypto__", default, deserialize_with = "present")]
     crypto: Option<serde_json::Value>,
+}
+
+// An explicit null is damaged metadata. Only an absent field means a plain export.
+fn present<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(input).map(Some)
 }
 
 /// What Depaper adds.
@@ -78,33 +104,78 @@ struct Damaged {
     sha256: String,
 }
 
-impl Maintenance for Importer {
-    const NAME: &'static str = "document_importer";
-
-    fn restores_data_only(&self) -> bool {
-        self.data_only
-    }
-
-    async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
+impl Importer {
+    /// Returns whether the target may have the files of a records-only import.
+    pub async fn stage(
+        &mut self,
+        settings: &depaper_config::Settings,
+        stop: &mut StopSignal,
+    ) -> anyhow::Result<bool> {
         let folder = std::path::absolute(&self.source).context("the export has no name")?;
         let shown = escaped(folder.display()).to_string();
-        let settings = work.settings;
         // Records and extracted files can contain passwords and private documents.
         // Keep both in the same private directory until all copying has stopped.
         let scratch = &settings.directories.scratch;
         let scratch = depaper_processing::PrivateFolder::create(scratch)
             .with_context(|| format!("cannot write into {}", escaped(scratch.display())))?;
         let (folder, export, zip_checksum) = self
-            .source_folder(folder, &shown, scratch.path(), &mut work)
+            .source_folder(folder, &shown, scratch.path(), stop)
             .await?;
         let source = ExportSource::new(&folder);
         let metadata = metadata(&source)?;
         check(&metadata)?;
+        tracing::info!("reading the records of the export in {shown}");
+        let read = protected::read(
+            settings,
+            source.clone(),
+            scratch.path().join("records"),
+            &metadata,
+            self.passphrase.take(),
+            self.passphrase_file.as_deref(),
+        );
+        let records = tokio::select! {
+            result = read => result?,
+            () = stop => bail!("a signal stopped the reading and nothing was imported"),
+        };
+        self.staged = Some(Staged {
+            shown,
+            source,
+            export,
+            zip_checksum,
+            metadata,
+            records,
+            _scratch: scratch,
+        });
+        Ok(self.data_only)
+    }
+}
+
+impl Maintenance for Importer {
+    const NAME: &'static str = "document_importer";
+
+    fn importer(&mut self) -> Option<&mut Self> {
+        Some(self)
+    }
+
+    async fn run(mut self, mut work: Work<'_>) -> anyhow::Result<()> {
+        let settings = work.settings;
+        let Staged {
+            shown,
+            source,
+            export,
+            zip_checksum,
+            metadata,
+            records,
+            _scratch,
+        } = self
+            .staged
+            .take()
+            .expect("the export was read before database preparation");
         let restore = Restore::new(
             work.archive,
             MediaStore::open(&settings.directories.media)?,
             old_files(settings),
-            source.clone(),
+            source,
             export,
             zip_checksum,
         );
@@ -114,9 +185,6 @@ impl Maintenance for Importer {
                  export; use an empty archive, and nothing was imported"
             );
         }
-        tracing::info!("reading the records of the export in {shown}");
-        let read = async { Ok(Records::read(source, scratch.path().join("records")).await?) };
-        let records = work.unless_stopped(read, "nothing was imported").await?;
         let import = async |restored: &mut Restored| {
             let files = self.files(&restore, restored, records, &metadata);
             let (mut records, summary) = work.unless_stopped(files, "nothing was imported").await?;
@@ -162,14 +230,8 @@ impl Importer {
         folder: PathBuf,
         shown: &str,
         scratch: &Path,
-        work: &mut Work<'_>,
+        stop: &mut StopSignal,
     ) -> anyhow::Result<(PathBuf, PathBuf, Option<String>)> {
-        if self.passphrase.is_some() {
-            bail!(
-                "Depaper cannot read an encrypted export yet, and nothing was imported; \
-                 https://github.com/stokaro/depaper/issues/213 is about it"
-            );
-        }
         let found = std::fs::metadata(&folder);
         let found = found.with_context(|| format!("cannot find the export {shown}"))?;
         if found.is_dir() {
@@ -190,7 +252,7 @@ impl Importer {
             tokio::task::spawn_blocking(move || unpack_export(&source, &target, free, job));
         let result = tokio::select! {
             result = &mut task => result?,
-            () = &mut work.stop => {
+            () = stop => {
                 cancel.cancel();
                 // The worker must stop writing before the private directory goes away.
                 let _ = task.await;
@@ -417,11 +479,8 @@ fn metadata(source: &ExportSource) -> anyhow::Result<Metadata> {
 }
 
 fn check(metadata: &Metadata) -> anyhow::Result<()> {
-    if metadata.crypto.is_some() {
-        bail!(
-            "the export is encrypted, and Depaper cannot read that yet, so nothing was imported; \
-             https://github.com/stokaro/depaper/issues/213 is about it"
-        );
+    if metadata.depaper.is_some() && metadata.crypto.is_some() {
+        bail!("this protected Depaper format is not supported, and nothing was imported");
     }
     if let Some(own) = &metadata.depaper {
         for damaged in &own.damaged {
