@@ -21,7 +21,7 @@ mod upload;
 mod values;
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use axum::Router;
 use axum::extract::{RawPathParams, Request};
@@ -136,8 +136,11 @@ impl Api {
     }
 
     /// Adds the description of all paths, and the answer for the others.
-    pub fn router(self) -> Router {
-        let document = Arc::new(schema::document(&self.descriptions));
+    pub fn router(mut self) -> Router {
+        // Imports and the web interface do not need the expanded schema.
+        // Build it on the first schema request and share it from then on.
+        let endpoints = std::mem::take(&mut self.descriptions);
+        let document = Arc::new(LazyLock::new(move || schema::document(&endpoints)));
         let schema = Endpoint::open("schema/")
             .formats(&DESCRIPTIONS)
             .get("retrieve", move |request| {
