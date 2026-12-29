@@ -374,6 +374,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
           <div className={styles.filters} inert={isBulk}>
             <FilterBar
               filters={filters}
+              error={error}
               names={names}
               counts={data?.selection_data ?? undefined}
               onChange={changeFilters}

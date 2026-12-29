@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Counts } from '../../api/client.ts';
+import { fieldFilters } from '../../custom-fields/query.ts';
 import { may } from '../../pages/table.ts';
 import { ActionButton } from '../../parts/button.tsx';
 import { DownIcon, UpIcon } from '../../parts/icons.tsx';
@@ -26,6 +27,7 @@ import {
 } from './choices.ts';
 import { DateMenu } from './date-menu.tsx';
 import { isActive, readDate } from './dates.ts';
+import { FieldMenu } from './field-menu.tsx';
 import styles from './filter-bar.module.css';
 import { OtherFilters } from './other-filters.tsx';
 import { dateNames, restOf, withRest } from './query.ts';
@@ -38,6 +40,7 @@ export type ChangeFilters = (removed: string[], set: Filters, isTyping?: boolean
 
 interface BarProps {
   filters: Filters;
+  error?: unknown;
   names: Names;
   counts: Counts | undefined;
   onChange: ChangeFilters;
@@ -229,6 +232,7 @@ export function FilterBar(props: BarProps) {
     const { choice, names } = readDate(filters, date);
     return isActive(choice) ? [...names, date] : [];
   });
+  const fields = fieldFilters(filters);
   const shown = [
     ...(may(myself, 'view_tag')
       ? [{ id: 'tag', used: readTags(filters).names, menu: <TagMenu {...props} /> }]
@@ -237,6 +241,15 @@ export function FilterBar(props: BarProps) {
     ...(may(myself, 'view_documenttype') ? [menuOf('document_type')] : []),
     ...(may(myself, 'view_storagepath') ? [menuOf('storage_path')] : []),
     { id: 'dates', used: dates, menu: <DateMenu filters={filters} onChange={onChange} path={path} /> },
+    ...(may(myself, 'view_customfield')
+      ? [
+          {
+            id: 'fields',
+            used: fields.names,
+            menu: <FieldMenu choice={fields} onChange={onChange} error={props.error} />,
+          },
+        ]
+      : []),
     {
       id: 'sharing',
       used: readSharing(filters).names,

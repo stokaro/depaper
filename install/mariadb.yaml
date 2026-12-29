@@ -1,0 +1,6 @@
+include:
+  - path:
+      - parts/server.yaml
+      - parts/database.yaml
+      - parts/mariadb.yaml
+    project_directory: .

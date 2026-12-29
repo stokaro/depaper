@@ -54,9 +54,11 @@ export function useTitleSearch(
   const isLong = wanted.length >= leastLetters;
   const isOld = isLong && (words !== wanted || search.isPending || search.isPlaceholderData);
   const found = search.data;
+  // Tab can select an entry before the reply to a new search arrives.
+  // In a list of links, selecting the previous match again would remove it.
   const results = useMemo(
-    () => (isLong ? found?.results.filter(({ id }) => id !== without) : []),
-    [found, isLong, without],
+    () => (isLong && !isOld ? found?.results.filter(({ id }) => id !== without) : []),
+    [found, isLong, isOld, without],
   );
   // React Aria reads the entries again for each new list.
   const items = useMemo(

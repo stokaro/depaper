@@ -1,0 +1,23 @@
+services:
+  keys:
+    volumes:
+      - root:/new/root
+  webserver:
+    environment:
+      PAPERLESS_DBENGINE: mariadb
+      PAPERLESS_DBPORT: "3306"
+  database:
+    image: mariadb:12.3
+    environment:
+      MARIADB_DATABASE: paperless
+      MARIADB_USER: paperless
+      MARIADB_PASSWORD_FILE: /credentials/database/value
+      MARIADB_ROOT_PASSWORD_FILE: /credentials/root/value
+    volumes:
+      - root:/credentials/root:ro
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+
+volumes:
+  root:
