@@ -10,6 +10,8 @@ Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later
 - Set `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable` in the trial to keep entries past `PAPERLESS_EMPTY_TRASH_DELAY`, which defaults to 30 days. Without this setting the scheduled job removes the entries. Files still named by the old archive stay on disk.
 - Keep the old image, settings, and database for [rollback](#go-back-to-paperless-ngx). Also keep the backup. A Depaper export cannot be imported into paperless-ngx.
 
+For an installation made with Depaper's Compose files, [rehearse a restore](restore.md) with both the application key and the database credentials. A copy can resume pending work, including [mail with attachments](workflows.md#send-mail). Keep the trial offline.
+
 [The record about the takeover](decisions/takeover.md) explains what Depaper does with an old database and how the way back works.
 
 If you use an identity provider, [check local administrator access](#check-sign-in-through-a-provider) before the trial. A sign-in through the provider can remove the last administrator's rights.

@@ -1,6 +1,6 @@
 # Exports
 
-`document_exporter` writes all documents and all data of an archive into a folder. It is a backup that you can read without Depaper: the files have the names of the documents, and everything else is JSON.
+`document_exporter` writes documents and records to a folder or ZIP. The files have the names of the documents. JSON files describe them and the archive. Check [what the export leaves out](#what-is-not-in-it). To keep API tokens and pending tasks, [copy the stopped installation](restore.md#save-the-stopped-installation).
 
 The first parts are for administrators. The [format](#the-format) and the [last part](#how-it-works) are for people who write programs.
 
