@@ -270,6 +270,107 @@ async fn a_barcode_mapping_must_keep_the_priority_of_its_rules() {
 }
 
 #[tokio::test]
+async fn ocr_options_need_text_and_unsupported_names_leave_the_old_value_alone() {
+    let server = server_with(&[]).await;
+    let admin = server.superuser("anna").await;
+    let reader = server
+        .user("reader", &["view_applicationconfiguration"])
+        .await;
+    let prior = r#"{"output_type": "pdfa-3"}"#;
+    change(&admin, json!({"user_args": prior})).await;
+    reader
+        .send("PATCH", ONE, json!({"user_args": "{}"}))
+        .await
+        .refused(403);
+    for (value, word) in [
+        (json!({"optimize": 1}), ""),
+        (json!("5"), ""),
+        (json!("[1]"), ""),
+        (json!("abc"), ""),
+        (
+            json!(r#"{"input_file_or_options":true}"#),
+            "input_file_or_options",
+        ),
+        (json!(r#"{"sidecar":"unused.txt"}"#), "sidecar"),
+        (
+            json!(r#"{"deskew":"maybe","output_file":"unused.pdf"}"#),
+            "output_file",
+        ),
+        (
+            json!(r#"{"deskew":"maybe","unknown_switch":1}"#),
+            "unknown_switch",
+        ),
+        (
+            json!(r#"{"unpaper_args":"--black-threshold 0.3"}"#),
+            "--black-threshold",
+        ),
+        (
+            json!(r#"{"unpaper_args":["--black-threshold",0.3]}"#),
+            "--black-threshold",
+        ),
+    ] {
+        let answer = admin.send("PATCH", ONE, json!({"user_args":value})).await;
+        answer.wrong(&["user_args"]);
+        assert!(answer.text.contains(word), "{}", answer.text);
+        assert_eq!(admin.get(ONE).await.ok()["user_args"], prior);
+    }
+}
+
+#[tokio::test]
+async fn ocr_options_keep_good_values_beside_a_bad_one() {
+    let server = server_with(&[]).await;
+    let admin = server.superuser("anna").await;
+    let options =
+        r#"{"deskew":"maybe","title":"A","output_type":"pdfa-3","max_image_mpixels":0.01}"#;
+    let response = change(
+        &admin,
+        json!({"deskew":false,"output_type":"pdf","user_args":options}),
+    )
+    .await;
+    assert_eq!(response["user_args"], options);
+    let after = admin.get(ONE).await;
+    let now = &after.ok()[IN_USE];
+    assert_eq!(now["deskew"]["value"], false);
+    assert_eq!(now["deskew"]["source"], "configuration");
+    assert_eq!(now["output_type"]["value"], "pdfa-3");
+    assert_eq!(now["output_type"]["source"], "user_args");
+    assert_eq!(now["max_image_pixels"]["value"].as_f64(), Some(10_000.0));
+    let changed = change(&admin, json!({"max_image_pixels":100_000_000})).await;
+    assert_eq!(
+        changed[IN_USE]["max_image_pixels"]["value"].as_f64(),
+        Some(100_000_000.0)
+    );
+    for empty in [json!(""), Value::Null] {
+        change(&admin, json!({"user_args":options})).await;
+        let cleared = change(&admin, json!({"user_args":empty})).await;
+        assert_eq!(cleared["user_args"], Value::Null);
+        assert_eq!(cleared[IN_USE]["output_type"]["value"], "pdf");
+    }
+}
+
+#[tokio::test]
+async fn ocr_options_cannot_start_a_disabled_engine() {
+    let server = server_with(&[]).await;
+    let admin = server.superuser("anna").await;
+    let options = r#"{"force_ocr":true,"output_type":"pdfa-3","deskew":"yes"}"#;
+    let disabled = change(
+        &admin,
+        json!({"mode":"off","deskew":false,"output_type":"pdf","user_args":options}),
+    )
+    .await;
+    let now = &disabled[IN_USE];
+    assert_eq!(now["mode"]["value"], "off");
+    for name in ["mode", "output_type", "deskew"] {
+        assert_eq!(now[name]["source"], "configuration", "{name}");
+    }
+    assert_eq!(now["output_type"]["value"], "pdf");
+    assert_eq!(now["deskew"]["value"], false);
+    let enabled = change(&admin, json!({"mode":"auto"})).await;
+    assert_eq!(enabled[IN_USE]["mode"]["value"], "force");
+    assert_eq!(enabled[IN_USE]["output_type"]["value"], "pdfa-3");
+}
+
+#[tokio::test]
 async fn a_wrong_value_changes_nothing() {
     let server = server_with(&[]).await;
     let anna = server.superuser("anna").await;

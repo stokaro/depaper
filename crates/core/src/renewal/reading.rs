@@ -296,7 +296,8 @@ impl Renewals {
         let effect = effect.map_err(|error| Trouble::of_processing(&error))?;
         let (imports, stop) = (self.imports.clone(), caller.stop().clone());
         let (path, media_type) = (copy.file.path().to_owned(), version.mime_type.clone());
-        let settings = effect.settings;
+        let pixels_from = effect.pixels_from;
+        let settings = effect.into_settings(processor);
         let layout = version.mail_layout;
         let processed = blocking(move || {
             let kind = (&*media_type, processor, layout);
@@ -305,7 +306,7 @@ impl Renewals {
         let processed =
             processed
                 .await
-                .map_err(|error| match about_pixels(&error, effect.pixels_from) {
+                .map_err(|error| match about_pixels(&error, pixels_from) {
                     Some(message) => Trouble::of_document(message),
                     None => Trouble::of_processing(&error),
                 })?;

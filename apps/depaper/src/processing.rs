@@ -348,6 +348,10 @@ mod tests {
                 "[1]",
                 "the text in PAPERLESS_OCR_USER_ARGS has no effect: it must be a JSON object",
             ),
+            (
+                "null",
+                "the text in PAPERLESS_OCR_USER_ARGS has no effect: it must be a JSON object",
+            ),
         ] {
             let (settings, warnings) = read(&[("PAPERLESS_OCR_USER_ARGS", text)]).unwrap();
             let [warning] = &warnings[..] else {
