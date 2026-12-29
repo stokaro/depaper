@@ -66,6 +66,9 @@ export function shownAddress(search: URLSearchParams, view: View): URLSearchPara
     if (search.has('sort')) shown.delete('reverse');
     if (search.has('text')) shown.delete('title_search');
     if (search.has('title_search')) shown.delete('text');
+    const words = ['text', 'title_search', 'query'];
+    if (search.has('more_like_id')) for (const key of words) shown.delete(key);
+    if (words.some((key) => search.has(key))) shown.delete('more_like_id');
     for (const [name, value] of search) shown.set(name, value);
   }
   shown.set('view', String(view.id));

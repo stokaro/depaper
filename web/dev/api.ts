@@ -349,10 +349,11 @@ function createOne(archive: Archive): Api {
       const source = extra.length ? { ...seen, documents: [...seen.documents, ...extra] } : seen;
       const found = sorted(archive, filtered(source, query), query.get('ordering') || '-created');
       // The start of the text is enough for a card.
-      const cut = found.map((document) =>
+      const cut = found.map((document, position) =>
         withHit(
           document.content.length > 550 ? { ...document, content: document.content.slice(0, 550) } : document,
           query,
+          position + 1,
         ),
       );
       const isWanted = query.get('include_selection_data') === 'true';

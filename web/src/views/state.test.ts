@@ -26,7 +26,7 @@ const view: View = {
   owner: 1,
   filter_rules: [
     { rule_type: 6, value: '3' },
-    { rule_type: 21, value: '12' },
+    { rule_type: 21, value: 'invalid' },
     { rule_type: 7, value: 'true' },
   ],
   sort_field: 'title',
@@ -53,6 +53,18 @@ const goTo = (address: URLSearchParams, one = view) => {
 };
 
 describe('the page of a view', () => {
+  it('restores a similarity search and replaces it when a word search is in the address', () => {
+    const related = { ...view, filter_rules: [{ rule_type: 21, value: '12' }] };
+    const address = shownAddress(search(), related);
+    expect(filtersFrom(address)).toEqual({ more_like_id: '12' });
+    expect(partsOf(address, related).filter_rules).toEqual(related.filter_rules);
+    const words = shownAddress(search('query=car'), related);
+    expect(filtersFrom(words)).toEqual({ query: 'car' });
+    const other = { ...view, filter_rules: [{ rule_type: 20, value: 'car' }] };
+    const source = shownAddress(search('more_like_id=13'), other);
+    expect(filtersFrom(source)).toEqual({ more_like_id: '13' });
+  });
+
   it('lays a part of a state from another address over the saved one', () => {
     const own = {
       ...view,
@@ -211,7 +223,10 @@ describe('the list that a document remembers', () => {
 });
 
 describe('a view that somebody else changes meanwhile', () => {
-  const newer: View = { ...view, filter_rules: [{ rule_type: 21, value: '13' }, ...view.filter_rules] };
+  const newer: View = {
+    ...view,
+    filter_rules: [{ rule_type: 21, value: 'another invalid ID' }, ...view.filter_rules],
+  };
 
   it('is still compared with the state that the user has begun with', () => {
     const first = goTo(withDisplay(saved, { form: 'largeCards' }));

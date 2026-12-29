@@ -8489,7 +8489,7 @@
             "type": "integer"
           },
           "score": {
-            "description": "Between 0 and 1. The best document of the search has 1.",
+            "description": "Between 0 and 1. The best word match has 1. Similar documents have 0.",
             "format": "double",
             "type": "number"
           }
@@ -15251,17 +15251,17 @@
             }
           },
           {
-            "description": "A search in the query language, which has fields, phrases, dates and operators. It can narrow the result of `text` or `title_search`.",
+            "description": "Documents similar to this document or version, best first. Cannot be combined with text, title_search or query.",
             "in": "query",
-            "name": "query",
+            "name": "more_like_id",
             "schema": {
               "type": "string"
             }
           },
           {
-            "description": "Depaper does not have this filter yet, and refuses it.",
+            "description": "A search in the query language, which has fields, phrases, dates and operators. It can narrow the result of `text` or `title_search`.",
             "in": "query",
-            "name": "more_like_id",
+            "name": "query",
             "schema": {
               "type": "string"
             }
@@ -15291,6 +15291,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },

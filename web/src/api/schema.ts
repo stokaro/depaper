@@ -4527,7 +4527,7 @@ export interface components {
             rank: number;
             /**
              * Format: double
-             * @description Between 0 and 1. The best document of the search has 1.
+             * @description Between 0 and 1. The best word match has 1. Similar documents have 0.
              */
             score: number;
         };
@@ -7124,10 +7124,10 @@ export interface operations {
                 text?: string;
                 /** @description The same as `text`, for the title only */
                 title_search?: string;
+                /** @description Documents similar to this document or version, best first. Cannot be combined with text, title_search or query. */
+                more_like_id?: string;
                 /** @description A search in the query language, which has fields, phrases, dates and operators. It can narrow the result of `text` or `title_search`. */
                 query?: string;
-                /** @description Depaper does not have this filter yet, and refuses it. */
-                more_like_id?: string;
                 /** @description Adds `selection_data`: for each correspondent, tag, document type, storage path and custom field the number of documents on all pages */
                 include_selection_data?: boolean;
             };
@@ -7153,6 +7153,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
                 };
             };
             /** @description The request has no success */

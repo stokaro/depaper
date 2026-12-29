@@ -498,7 +498,8 @@ test.describe('a rule', () => {
 
   test('that the list cannot use is named, and stays when another filter changes', async ({ page }) => {
     const query = rule(42, '["x"]');
-    const { id } = await create(page, { filter_rules: [query, tax, rule(21, '12')] });
+    const invalid = rule(21, 'invalid');
+    const { id } = await create(page, { filter_rules: [query, tax, invalid] });
     await page.goto(`view/${id}`);
     await expect(page.getByText(/cannot use \W*2\W* rules of this view yet/)).toBeVisible();
     await expect(page.locator('[data-document]').first()).toBeVisible();
@@ -506,12 +507,29 @@ test.describe('a rule', () => {
     await chooseTag(page, 'House');
     await choose(page, 'Save the view');
     await expect(mark(page)).toHaveCount(0);
-    expect((await stored(page, id)).filter_rules).toEqual([query, tax, rule(6, '4'), rule(21, '12')]);
+    expect((await stored(page, id)).filter_rules).toEqual([query, tax, rule(6, '4'), invalid]);
     await page.getByRole('button', { name: /^Take this rule out: \W*A query of custom fields/ }).click();
     await expect(mark(page)).toBeVisible();
     await choose(page, 'Save the view');
     await expect(mark(page)).toHaveCount(0);
-    expect((await stored(page, id)).filter_rules).toEqual([tax, rule(6, '4'), rule(21, '12')]);
+    expect((await stored(page, id)).filter_rules).toEqual([tax, rule(6, '4'), invalid]);
+  });
+
+  test('that asks for similar documents survives a change and reload', async ({ page }) => {
+    const asked = questions(page);
+    const similar = rule(21, '101');
+    const { id } = await create(page, { filter_rules: [similar] });
+    await page.goto(`view/${id}`);
+    await loaded(page);
+    expect(asked.at(-1)?.get('more_like_id')).toBe('101');
+    await expect(page.getByText(/cannot use/)).toHaveCount(0);
+    await chooseTag(page, 'House');
+    await choose(page, 'Save the view');
+    await expect(mark(page)).toHaveCount(0);
+    expect((await stored(page, id)).filter_rules).toEqual([similar, rule(6, '4')]);
+    await page.reload();
+    await loaded(page);
+    expect(asked.at(-1)?.get('more_like_id')).toBe('101');
   });
 
   test('about a custom field filters the list, and the column of the field sorts it', async ({ page }) => {

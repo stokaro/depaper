@@ -234,7 +234,6 @@ no-list = Das muss eine Liste sein.
 
 filter-no-boolean = Das muss `true` oder `false` sein.
 filter-no-numbers = Das müssen ganze Zahlen mit Kommas sein.
-filter-planned = Diesen Filter hat Depaper noch nicht.
 filter-unknown = Diesen Filter gibt es nicht.
 filter-empty = Dieser Filter hat keinen Wert.
 filter-wrong-type = Das muss ein Text, eine Zahl, true, false oder eine Liste von Zahlen sein.
@@ -663,6 +662,8 @@ log-unreadable = Der Server kann diese Protokolldatei nicht lesen. Den Grund zei
 ## The search
 
 two-searches = `text` und `title_search` funktionieren nicht zusammen. Verwenden Sie eines davon.
+invalid-similarity-source = Ungültige Angabe für more_like_id
+mixed-similarity-search = Verwenden Sie more_like_id allein, ohne text, title_search oder query.
 search-term-missing = Geben Sie den Parameter term an.
 search-query-short = Geben Sie mindestens drei Zeichen ein.
 search-too-long = Der Text einer Suche kann höchstens { $characters } Zeichen haben.

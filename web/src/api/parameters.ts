@@ -118,7 +118,7 @@ export const documentParameters: Readonly<Record<string, ParameterKind>> = {
   shared_by__id: 'string',
   text: 'string',
   title_search: 'string',
+  more_like_id: 'string',
   query: 'string',
-  more_like_id: 'refused',
   include_selection_data: 'boolean',
 };

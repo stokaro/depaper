@@ -157,10 +157,26 @@
   margin: 0;
 }
 
-.actions {
+.actions,
+.tools {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+}
+
+/* Keep the icon buttons together when the card needs a second row. */
+.tools {
+  margin-inline-start: auto;
+}
+
+.find {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control);
+  min-height: var(--control);
+  border-radius: var(--radius-control);
+  color: var(--ink);
 }
 
 .open {
@@ -175,6 +191,7 @@
   text-decoration: none;
 }
 
+.find:hover,
 .open:hover {
   background: var(--well);
 }

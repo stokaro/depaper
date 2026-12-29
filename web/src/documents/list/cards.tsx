@@ -79,7 +79,7 @@ function Relevance({ score }: { score: number }) {
 
 function LargeCard({ document }: { document: Document }) {
   const { text } = useLanguage();
-  const { visible, words } = useList();
+  const { visible, words, filters } = useList();
   const hasNotes = usePreference('notes_enabled');
   const hit = hitOf(document);
   const inNote = hasNotes ? hit?.note_highlights : undefined;
@@ -107,7 +107,7 @@ function LargeCard({ document }: { document: Document }) {
           <Facts document={document}>
             <CustomFacts document={document} />
           </Facts>
-          {typeof hit?.score === 'number' && <Relevance score={hit.score} />}
+          {!filters.more_like_id && typeof hit?.score === 'number' && <Relevance score={hit.score} />}
           <CardActions document={document} />
         </div>
       </div>

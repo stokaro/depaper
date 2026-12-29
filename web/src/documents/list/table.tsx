@@ -137,7 +137,7 @@ export function DocumentTable({
   onSelect,
   opened,
   refOf,
-}: FormProps & { order: Order; onOrder: (field: OrderField) => void }) {
+}: FormProps & { order: Order | undefined; onOrder: (field: OrderField) => void }) {
   const { text } = useLanguage();
   const list = useList();
   const { visible, columns } = list;
@@ -152,7 +152,9 @@ export function DocumentTable({
       escapeKeyBehavior="none"
       selectedKeys={selected}
       onSelectionChange={onSelect}
-      sortDescriptor={{ column: order.field, direction: order.descending ? 'descending' : 'ascending' }}
+      sortDescriptor={
+        order && { column: order.field, direction: order.descending ? 'descending' : 'ascending' }
+      }
       onSortChange={({ column }) => onOrder(column as OrderField)}
     >
       <TableHeader className={styles.head ?? ''}>
@@ -170,7 +172,7 @@ export function DocumentTable({
               key={id}
               id={sort ?? id}
               isRowHeader={id === header}
-              allowsSorting={!!sort}
+              allowsSorting={!!order && !!sort}
               className={`${styles.column} ${isNumber(id) ? styles.number : ''}`}
             >
               {text(field.name)}
@@ -182,7 +184,7 @@ export function DocumentTable({
             key={field.id}
             id={customKey(field.id)}
             isRowHeader={field.id === header}
-            allowsSorting
+            allowsSorting={!!order}
             className={`${styles.column} ${isAmount(field) ? styles.number : ''}`}
           >
             <UserText>{field.name}</UserText>

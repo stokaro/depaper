@@ -32,6 +32,7 @@ const table: [type: number, value: string | null, filter: string, written?: Rule
   [18, 'true', 'archive_serial_number__isnull=true'],
   [19, 'invoice', 'text=invoice', rule(49, 'invoice')],
   [20, 'created:[-1 month to now]', 'query=created:[-1 month to now]'],
+  [21, '12', 'more_like_id=12'],
   [22, '22', 'tags__id__in=22', rule(6, '22')],
   [23, '10', 'archive_serial_number__gt=10'],
   [24, '10', 'archive_serial_number__lt=10'],
@@ -65,8 +66,6 @@ const table: [type: number, value: string | null, filter: string, written?: Rule
   [50, 'false', 'has_duplicates=false'],
 ];
 const older = [8, 9, 13, 14];
-/** The list does not have this filter yet (#208). */
-const waiting = [rule(21, '12')];
 
 const asFilters = (text: string): Record<string, string> => {
   const [name = '', ...value] = text.split('=');
@@ -74,7 +73,7 @@ const asFilters = (text: string): Record<string, string> => {
 };
 
 it('the tests know every number', () => {
-  const known = new Set([...table.map(([type]) => type), ...waiting.map(({ rule_type }) => rule_type)]);
+  const known = new Set(table.map(([type]) => type));
   expect([...known].sort((one, other) => one - other)).toEqual(Array.from({ length: 51 }, (_, type) => type));
 });
 
@@ -171,7 +170,7 @@ describe('several rules', () => {
 
 describe('a rule that the list cannot use', () => {
   const unusable = [
-    ...waiting,
+    rule(21, 'not a document ID'),
     rule(51, 'something new'),
     rule(2, 'not a number'),
     rule(9, '2024-02-30'),

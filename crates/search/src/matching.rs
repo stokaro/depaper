@@ -158,6 +158,14 @@ impl<'a> Space<'a> {
             Node::Nothing => Bits::new(self.size),
             Node::All => self.constant(within.clone(), scores),
             Node::Term(places, term) => self.term(*places, term, within, scores)?,
+            Node::Sample(candidates) => {
+                let query = crate::sample::describe(candidates, |field, word| {
+                    self.check_time()?;
+                    let count = self.word(field, word)?.len();
+                    Ok((count > 0).then(|| self.idf(count)))
+                })?;
+                self.matches(&query, within, scores)?
+            }
             Node::Near(places, term) => self.near(*places, term, within, scores)?,
             Node::Has(field) => {
                 let found = self.numbers(*field, within, |_| true)?;

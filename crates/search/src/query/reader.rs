@@ -724,6 +724,7 @@ mod tests {
             Node::Require(nodes) => list("require", &**nodes),
             Node::Boost(node, boost) => format!("{}^{boost}", shown(node)),
             Node::Simple(_) => unreachable!("a query has no simple search"),
+            Node::Sample(_) => unreachable!("a query string cannot refer to a sample"),
         }
     }
 

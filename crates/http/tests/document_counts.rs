@@ -103,6 +103,26 @@ async fn a_list_that_nobody_can_count_does_not_stop_the_others() {
 }
 
 #[tokio::test]
+async fn counts_for_similar_views_keep_their_place_among_plain_counts() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let anna = server.user("anna", &["view_document"]).await;
+    let [one, two, _] = fill(&server, &admin, &anna).await;
+    let filters = json!([
+        { "more_like_id": one },
+        {},
+        { "more_like_id": two },
+        { "more_like_id": one, "query": "gas" },
+        { "title__icontains": "invoice" },
+    ]);
+    assert_eq!(
+        counts(&admin, filters.clone()).await,
+        json!([2, 3, 1, null, 2])
+    );
+    assert_eq!(counts(&anna, filters).await, json!([0, 1, null, null, 1]));
+}
+
+#[tokio::test]
 async fn a_wrong_request_is_refused() {
     let server = server().await;
     let admin = server.superuser("admin").await;

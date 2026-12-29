@@ -101,6 +101,7 @@ function besideDay(date: string, days: number): string | undefined {
 
 /** The value that the list takes, or nothing. The list would refuse all documents because of one wrong value. */
 function usable(name: string, value: string): string | undefined {
+  if (name === 'more_like_id') return /^[1-9]\d{0,14}$/.test(value) ? value : undefined;
   if (name === 'custom_field_query') return value && readGroup(value) ? value : undefined;
   switch (documentParameters[name]) {
     case 'boolean':
@@ -200,6 +201,11 @@ export function readRules(rules: readonly Rule[]): Reading {
     unusable.push(...title.from);
     found.delete('title_search');
   }
+  const similar = found.get('more_like_id');
+  if (similar && ['text', 'title_search', 'query'].some((key) => found.has(key))) {
+    unusable.push(...similar.from);
+    found.delete('more_like_id');
+  }
   return {
     filters: Object.fromEntries([...found].map(([name, { value }]) => [name, value])),
     sources: new Map([...found].map(([name, { from }]) => [name, from])),
@@ -212,6 +218,7 @@ const types: Readonly<Record<string, number>> = {
   title_search: 48,
   text: 49,
   query: 20,
+  more_like_id: 21,
   mime_type: 47,
   content__icontains: 1,
   custom_fields__icontains: 36,

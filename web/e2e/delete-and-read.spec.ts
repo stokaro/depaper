@@ -799,6 +799,8 @@ test.describe('reading again', () => {
     await asUser(page, { permissions: ['view_document'] });
     await page.goto(`documents/${first}/details`);
     await expect(page.getByRole('button', { name: 'Download' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Actions', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: /Read again/ })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'Find similar documents' })).toBeVisible();
   });
 });

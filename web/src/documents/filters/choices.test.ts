@@ -112,6 +112,12 @@ describe('the text field', () => {
     expect(readText({ title__icontains: 'rent' })?.choice).toMatchObject({ mode: 'title', value: 'rent' });
   });
 
+  it('keeps the source visible when similar documents also have a file type filter', () => {
+    const read = readText({ mime_type: 'application/pdf', more_like_id: '13' });
+    expect(read?.choice).toMatchObject({ mode: 'similar', value: '13' });
+    expect(read?.names).toEqual(['more_like_id']);
+  });
+
   it('knows each test of the serial number', () => {
     for (const filters of [
       { archive_serial_number: '7' },

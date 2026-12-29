@@ -733,6 +733,7 @@ corpus/same order of a field: query=service&ordering=-document_type__name (admin
 corpus/same order of a field: query=service&ordering=correspondent__name (admin, v10)
 corpus/same order of a field: text=water&ordering=-created (admin, v10)
 corpus/same order of a field: title_search=garden&ordering=created (admin, v10)
+corpus/similar documents (admin, v10)
 corpus/the first result (admin, v10)
 corpus/the first ten (admin, v10)
 correspondents/create, change and delete (admin, v10)

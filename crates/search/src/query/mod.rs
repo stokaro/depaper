@@ -60,6 +60,8 @@ pub(crate) enum Node {
     Nothing,
     All,
     Term(Places, Term),
+    /// Literal terms from a document, before picking the most descriptive ones.
+    Sample(Vec<crate::sample::Candidate>),
     /// The same, and also the documents with a small typing error in a word.
     Near(Places, Term),
     /// The field has a value.

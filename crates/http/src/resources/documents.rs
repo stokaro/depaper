@@ -184,6 +184,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 29] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
+        .plain_failures()
         .parameters(selection::parameters());
     let [_, one] = readable::<Document>();
     let parameters = || {

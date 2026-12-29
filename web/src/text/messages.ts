@@ -422,6 +422,7 @@ export interface Messages {
   'filter-dates': undefined;
   'period': undefined;
   'period-any': undefined;
+  'similar-dates': undefined;
   'period-today': undefined;
   'period-yesterday': undefined;
   'period-last-week': undefined;
@@ -512,6 +513,8 @@ export interface Messages {
   'duplicates-with': undefined;
   'duplicates-without': undefined;
   'similar-to': { title: string | number };
+  'find-similar': undefined;
+  'find-similar-to': { title: string | number };
   'bulk-actions': undefined;
   'bulk-menu': { name: string | number };
   'entry-in-some': undefined;
