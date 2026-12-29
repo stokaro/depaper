@@ -329,6 +329,12 @@ A bulk action names the tags to remove and the tags to add. It removes first, so
 
 ### Queries for custom fields
 
+In **Documents**, open **Custom fields** in the filters. On a phone, open **Filters** first. The menu is available to people who can see custom fields. For example, choose an amount field, **At least** and `10.00`. Choose **Add a condition**, a payment field, **Equals** and **Yes**. Set **Match** to **All conditions**. In a language that uses a decimal comma, type `10,00`.
+
+The list follows the last complete query. Finish or remove an incomplete condition to apply the other changes. **Saved views** keeps the filter, including a date relative to the day the view opens. For example, **On or after**, **In the past**, `30` and **Days** include today and the 30 days before it. The server uses the time zone of the archive.
+
+Use **Add a group** to combine different kinds of matches. **Not** is available for a single nested group. The menu lets you add up to five entries in a group and four levels. It also shows deeper saved queries, conditions from older lists of required fields and values that only the API can express. You can remove a condition for a deleted field.
+
 `document/field_query.rs` reads the parameter `custom_field_query`, a query in JSON:
 
 | Form | Meaning |

@@ -822,3 +822,104 @@ test('a right that goes away while the user is signed in gives a message, and it
   await expect(title(page)).toHaveAttribute('readonly');
   expect((await archive.read(id)).title).toBe('Right');
 });
+
+test('the custom field menu shows the same documents as the API and saves the relative day', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 1550, height: 950 });
+  const archive = await Archive.open(page, request, base, [
+    ...fieldRights,
+    'view_savedview',
+    'add_savedview',
+    'change_savedview',
+  ]);
+  const own = mark();
+  const amount = await archive.create('custom_fields', { name: `Total ${own}`, data_type: 'monetary' });
+  const paid = await archive.create('custom_fields', { name: `Paid ${own}`, data_type: 'boolean' });
+  const day = await archive.create('custom_fields', { name: `Due ${own}`, data_type: 'date' });
+  const ids: number[] = [];
+  for (const [index, price] of ['EUR12.50', 'EUR4.50', 'EUR13.00'].entries()) {
+    const id = await archive.import('bill.txt', `Invoice ${index} ${own}\n`, { title: `Invoice ${index}` });
+    ids.push(id);
+    const date = new Date(Date.now() - index * 24 * 86400000).toISOString().slice(0, 10);
+    await archive.change(id, {
+      custom_fields: [
+        { field: amount, value: price },
+        { field: paid, value: index !== 2 },
+        { field: day, value: date },
+      ],
+    });
+  }
+  await page.reload();
+  const panel = page.getByRole('dialog', { name: 'Custom fields' });
+  const open = () => button(page.getByRole('region', { name: 'Filters' }), 'Custom fields').click();
+  const choose = async (current: string, next: string) => {
+    await panel
+      .getByRole('button', { name: new RegExp(current) })
+      .first()
+      .click();
+    await page.getByRole('option', { name: next, exact: true }).click();
+  };
+  const same = async (parts: unknown[], matches: number[]) => {
+    const query = JSON.stringify(parts);
+    await expect.poll(() => new URL(page.url()).searchParams.get('custom_field_query')).toBe(query);
+    const asked = await archive.list(
+      'documents',
+      new URLSearchParams({ custom_field_query: query }).toString(),
+    );
+    expect(asked.map((item: { id: number }) => item.id).sort()).toEqual([...matches].sort());
+    await expect
+      .poll(() =>
+        cards(page).evaluateAll((items) =>
+          items.map((item) => Number(item.getAttribute('data-document'))).sort(),
+        ),
+      )
+      .toEqual([...matches].sort());
+  };
+  await open();
+  await choose('Choose a field', `Total ${own}`);
+  await same(['OR', [[amount, 'exists', true]]], ids);
+  await choose('Has the field', 'At least');
+  await panel.getByRole('textbox', { name: `Total ${own}` }).fill('10');
+  await button(panel, 'Add a condition').click();
+  await choose('Choose a field', `Paid ${own}`);
+  await choose('Has the field', 'Equals');
+  await choose('Choose a value', 'Yes');
+  await choose('Any condition', 'All conditions');
+  await same(
+    [
+      'AND',
+      [
+        [amount, 'gte', '10.00'],
+        [paid, 'exact', true],
+      ],
+    ],
+    ids.slice(0, 1),
+  );
+  expect(await violations(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  const inside = ['OR', [[day, 'gte', '30 days ago']]];
+  const query = JSON.stringify(['AND', [inside]]);
+  await page.goto(`${base}/documents?${new URLSearchParams({ custom_field_query: query })}`);
+  await open();
+  await choose('All conditions', 'Not');
+  await same(['NOT', inside], ids.slice(2));
+  await choose('Not', 'All conditions');
+  await same(['AND', [inside]], ids.slice(0, 2));
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Saved views/ })
+    .click();
+  await page.getByRole('menuitem', { name: /^Save as a new view/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Save the list as a view' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Recent bills');
+  await button(dialog, 'Save').click();
+  await expect(dialog).toHaveCount(0);
+  const [view] = await archive.list('saved_views', '');
+  expect(view.filter_rules).toMatchObject([{ rule_type: 42, value: query }]);
+  await page.goto(`${base}/view/${view.id}`);
+  await expect(cards(page)).toHaveCount(2);
+});

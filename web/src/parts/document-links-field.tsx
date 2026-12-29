@@ -9,18 +9,20 @@ import { useTitleSearch } from './title-search.tsx';
 
 /**
  * Links to other documents, found by their titles. A link appears in both documents, so only those are
- * offered that the user may change. A linked document that the user may not see stays.
+ * offered that the user may change. A filter can also look for read-only documents.
  */
 export function DocumentLinksField({
   without,
+  needsChange = true,
   ...props
 }: Omit<ChoiceProps<number[], Choice>, 'items'> & {
   /** The document that has the field. It cannot link to itself. */
   without?: number | undefined;
+  needsChange?: boolean;
 }) {
   const { value, typed } = props;
   const { text } = useLanguage();
-  const { items, found, ...search } = useTitleSearch(typed, { without, needsChange: true });
+  const { items, found, ...search } = useTitleSearch(typed, { without, needsChange });
   const titles = useQuery(titlesQuery(value));
   const documents = useHref('/documents');
 

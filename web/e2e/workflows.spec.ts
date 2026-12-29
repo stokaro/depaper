@@ -261,6 +261,73 @@ test.describe('the editor', () => {
     expect(requests).toEqual([]);
   });
 
+  test('keeps an unresolved title in a custom field filter until the user clears it', async ({ page }) => {
+    const requests = sent(page);
+    await page.goto('workflows');
+    await button(page, 'New workflow').click();
+    await field(dialog(page), 'Name').fill('Related contracts');
+    await button(dialog(page), 'Add a trigger').click();
+    await choose(entry(page, '1. Import started'), 'Import started', 'Document added');
+    const trigger = entry(page, '1. Document added');
+    await button(trigger, 'Add a condition').click();
+    await page.getByRole('menuitem', { name: 'Custom fields' }).click();
+    await choose(trigger, 'Choose a field', 'Belongs to');
+    await choose(trigger, 'Has the field', 'Links to all');
+    const links = trigger.getByRole('combobox', { name: 'Belongs to' });
+    await links.fill('Piano');
+    await page.getByRole('option', { name: /Piano/ }).first().click();
+    await page.keyboard.press('Escape');
+    const selected = trigger.getByRole('grid', { name: 'Belongs to' }).getByRole('row');
+    await expect(selected).toContainText('Piano');
+    await links.fill('missing title 88888');
+    await page.keyboard.press('Tab');
+    await expect(trigger.getByText('This name is not in the list.')).toBeVisible();
+    await expect(selected).toContainText('Piano');
+    await button(dialog(page), 'Create').click();
+    await expect(dialog(page)).toBeVisible();
+    expect(requests).toEqual([]);
+    await links.fill('');
+    await page.keyboard.press('Tab');
+    await expect(selected).toContainText('Piano');
+    await button(dialog(page), 'Create').click();
+    await expect(row(page, 'Related contracts')).toBeVisible();
+    expect(requests[0]?.data.triggers).toMatchObject([
+      { filter_custom_field_query: expect.stringMatching(/"contains",\[\d+\]/) },
+    ]);
+  });
+
+  test('builds a custom field filter and blocks a workflow with an unfinished condition', async ({
+    page,
+  }) => {
+    const requests = sent(page);
+    await page.goto('workflows');
+    await button(page, 'New workflow').click();
+    await field(dialog(page), 'Name').fill('Due soon');
+    await button(dialog(page), 'Add a trigger').click();
+    await choose(entry(page, '1. Import started'), 'Import started', 'Document added');
+    const trigger = entry(page, '1. Document added');
+    const add = async () => {
+      await button(trigger, 'Add a condition').click();
+      await page.getByRole('menuitem', { name: 'Custom fields' }).click();
+    };
+    await add();
+    await button(trigger, 'Remove condition').click();
+    await expect(button(trigger, /Choose a field/)).toHaveCount(0);
+    await add();
+    await choose(trigger, 'Choose a field', 'Valid until');
+    await choose(trigger, 'Has the field', 'On or before');
+    await button(dialog(page), 'Create').click();
+    await expect(dialog(page)).toBeVisible();
+    expect(requests).toEqual([]);
+    await choose(trigger, 'Specific day', 'In the future');
+    await field(trigger, 'Number').fill('14');
+    await button(dialog(page), 'Create').click();
+    await expect(row(page, 'Due soon')).toBeVisible();
+    expect(requests[0]?.data.triggers).toMatchObject([
+      { type: 2, filter_custom_field_query: '["OR",[[4,"lte","in 14 days"]]]' },
+    ]);
+  });
+
   test('creates a workflow that gives a tag', async ({ page }) => {
     const requests = sent(page);
     await page.goto('workflows');

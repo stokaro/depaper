@@ -15,6 +15,8 @@ At startup the server logs how many workflows have a trigger or action it cannot
 3. Choose **Add an action**. With **Assign**, select a tag for those invoices. Choose **Change the order** to move an action with the mouse or keyboard.
 4. Choose **Create**. If the workflow is off, check its filters and actions before turning it on. An enabled workflow applies to future events. It does not go back over old invoices.
 
+To restrict a trigger by the values of custom fields, choose **Add a condition** and **Custom fields**. The same [conditions and groups](documents.md#queries-for-custom-fields) work in the document list. Finish each condition before you save. For a link, select a document or clear the unfinished title. Removing the last condition removes the filter.
+
 To try a variation, copy the workflow and give it a new name. Canceling leaves the original alone. If someone else changes the scope while you edit, review the new rule before saving. Deleting the workflow leaves past changes to documents in place.
 
 ## When they run

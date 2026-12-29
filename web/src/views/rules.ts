@@ -5,6 +5,7 @@
 
 import { documentParameters } from '../api/parameters.ts';
 import type { components } from '../api/schema.ts';
+import { readGroup } from '../custom-fields/query.ts';
 import { sameQuery } from '../documents/filters/query.ts';
 import type { Filters } from '../documents/list-address.ts';
 
@@ -98,28 +99,9 @@ function besideDay(date: string, days: number): string | undefined {
   return /^\d{4}-/.test(next) ? next : undefined;
 }
 
-/** Whether this is a query for custom fields. Only the server knows whether the fields exist. */
-function isQuery(query: unknown): boolean {
-  if (!Array.isArray(query)) return false;
-  if (query.length === 3)
-    return ['string', 'number'].includes(typeof query[0]) && typeof query[1] === 'string';
-  const [word, value] = query;
-  if (query.length !== 2 || typeof word !== 'string') return false;
-  if (/^not$/i.test(word)) return isQuery(value);
-  return /^(and|or)$/i.test(word) && Array.isArray(value) && value.length > 0 && value.every(isQuery);
-}
-
-function isQueryText(text: string): boolean {
-  try {
-    return isQuery(JSON.parse(text));
-  } catch {
-    return false;
-  }
-}
-
 /** The value that the list takes, or nothing. The list would refuse all documents because of one wrong value. */
 function usable(name: string, value: string): string | undefined {
-  if (name === 'custom_field_query') return isQueryText(value) ? value : undefined;
+  if (name === 'custom_field_query') return value && readGroup(value) ? value : undefined;
   switch (documentParameters[name]) {
     case 'boolean':
       return { 1: 'true', true: 'true', 0: 'false', false: 'false' }[value.toLowerCase()];
