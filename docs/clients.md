@@ -216,3 +216,50 @@ We used [paperless-rs 0.1.5](https://docs.rs/paperless-rs/0.1.5/paperless_rs/) f
 | One note and no fields | List, get by ID, search or read notes | The library expects strings. Each note is an object ([#830](https://github.com/stokaro/depaper/issues/830)). |
 
 For the middle step send `{"custom_fields":[]}` in a PATCH to the **test document only**. Check the empty list in the response. Then POST `{"note":"Willow"}` to the document's `notes/` endpoint and verify the note through the API. The trial covered reads in this Rust release. The Go client handled the upload and metadata changes.
+
+## Paperless-AI with an external archive
+
+On December 29, 2026, we ran [Paperless-AI 4.13.1](https://github.com/clusterzx/paperless-ai/releases/tag/v4.13.1)
+on Linux arm64 with paperless-ngx v3.6.3 first, then with a development build
+of Depaper (`ea9df5ae0`). We used two empty, disposable archives. Each run had a fresh
+add-on database. We tested the add-on's HTTP API with the external archive.
+
+| Check through Paperless-AI | Result on both servers |
+| --- | --- |
+| Sign in and list documents | The add-on issued an app token. The list was empty. |
+| Upload the service report | The archive had one document. The ID and full text in the add-on matched it. |
+| Search the document text | `q=ninety` found the report. `q=definitelyabsentborealis` found nothing. |
+| Download the original | The bytes matched the uploaded PDF. |
+| Change the title | A separate read from the archive returned the new title. |
+| Read a custom field, then edit the title again | The add-on showed `Orchard`. The archive kept the field after the edit. |
+| Add a note | The add-on returned HTTP 409 with `not_supported_by_backend`. Neither archive got a note. |
+
+### Repeat the add-on trial
+
+1. Use a private test network without Internet access. Start a fresh archive,
+   get an API token for a disposable administrator and set `PAPERLESS_AI_ARCHIVE=paperless`,
+   `PAPERLESS_API_URL` and `PAPERLESS_API_TOKEN` in the add-on. Use the archive's
+   URL ending in `/api`. **Set `DISABLE_AUTOMATIC_PROCESSING=yes` before starting
+   the add-on.** We set `AI_PROVIDER=ollama`, `OLLAMA_MODEL=trial` and
+   `OLLAMA_API_URL` to an unused address on the test network. No model was running.
+2. Set `PAPERLESS_AI_ADMIN_USERNAME` and `PAPERLESS_AI_ADMIN_PASSWORD` for
+   this run. Start `clusterzx/paperless-ai:4.13.1`. Send its credentials as
+   `username` and `password` with `deviceName` in a JSON POST to `/api/auth/token`.
+   Use the returned `token` in `x-api-key` for the add-on only.
+3. Check `GET /api/documents` in the add-on. Send the [sample](#repeat-a-trial)
+   `text-base-fonts.pdf` as `Marlowe.pdf` in the multipart field `file` to
+   `POST /api/documents/upload`. Wait for the document to appear in the archive.
+4. Use `GET /api/documents?q=<word>` in the add-on for both words in the table.
+   Check the ID and read `GET /api/documents/<id>` and
+   `GET /api/documents/<id>/file?original=true`. Compare the first response
+   with the archive and the second with the sample file.
+5. Send `{"title":"Boiler inspection"}` in a PATCH to `/api/documents/<id>`
+   in the add-on. Verify the change directly in the archive using API version 10.
+6. To check the note limitation, POST `{"text":"Inspect again in March"}` to
+   `/api/documents/<id>/notes` in the add-on. Check the notes list in the archive.
+7. In the archive, create a string field called `Building` and set it to
+   `Orchard` for the report. Read the report through the add-on. Change just
+   its title again and check the field in the archive.
+
+Discard both installations after the trial. We did not test a language model,
+automated classification, live progress, saved views or restricted accounts.
