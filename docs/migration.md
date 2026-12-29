@@ -293,9 +293,13 @@ Check reminders based on custom date fields. For example, a reminder set for 366
 
 After an edit, workflows run in the background. Until they finish, a change to the owner or permissions made by a workflow has yet to take effect. Check who can see the document before you edit sensitive data.
 
+**Check webhooks before starting a copy.** An existing Depaper database can contain locally approved rules and queued requests. For a trial set `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` to an empty value to block outgoing webhooks. Make the trial on a copy. A blocked request will not retry.
+
+Webhooks from a takeover, a restored export or an earlier version without delivery stay paused. A local superuser must [review and approve them](workflows.md#send-a-webhook) separately from mail. With an original attachment, every parameter will reach the receiver even when JSON is selected. In v3.6.3 the receiver could get only the file. Check the fields and [network settings](settings.md#webhooks) first. Internal destinations require explicit permission on all installations.
+
 These parts do not work yet:
 
-- [Webhooks](https://github.com/stokaro/depaper/issues/551), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash.
+- Passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash.
 - "Move to trash" for "consumption started". Depaper imports the file.
 
 The log says at each start how many workflows have such a part, and it names each action that is left out.

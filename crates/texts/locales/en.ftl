@@ -819,6 +819,7 @@ tasks-not-unique = A number in this list is there twice, or you see no task with
 # Work in the background that a person starts, for example the check of all files.
 job-needs-superuser = Only a superuser can start this work.
 workflow-mail-admin = Only a superuser can configure a workflow that sends email.
+workflow-webhook-admin = Only a superuser can configure a workflow that sends webhooks.
 job-not-by-hand = Nobody can start this work by hand.
 job-planned = This version of Depaper cannot do this work yet.
 

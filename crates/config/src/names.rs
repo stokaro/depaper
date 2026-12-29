@@ -371,9 +371,9 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID", 205),
     planned("PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET", 205),
     // Webhooks
-    planned("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", 131),
-    planned("PAPERLESS_WEBHOOKS_ALLOWED_PORTS", 131),
-    planned("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS", 131).checked::<bool>(),
+    used("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES"),
+    used("PAPERLESS_WEBHOOKS_ALLOWED_PORTS"),
+    used("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS"),
     // Language models
     planned("PAPERLESS_AI_ENABLED", 209).checked::<bool>(),
     planned("PAPERLESS_AI_LLM_BACKEND", 209).one_of(&["openai-like", "ollama"]),

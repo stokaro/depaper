@@ -498,6 +498,22 @@ Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is 
 
 Set `PAPERLESS_URL` for links in mail. Without it, a workflow has no public address and `{{ doc_url }}` is empty. For account mail, Depaper can use the host name of the request if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are insufficient because a stranger could choose the name. Without such a name, no account mail with a link leaves, and the log says why.
 
+## Webhooks
+
+Only a superuser can configure a workflow that sends webhooks. Check the
+address, fields and file option together before approving an older rule.
+These settings limit the requests that can leave this server.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | `http,https` | Comma-separated schemes. Use `https` to require TLS. An empty list blocks every request. |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Empty | Comma-separated ports from 1 to 65535. An empty list allows every port. Without an explicit port, HTTP uses 80 and HTTPS uses 443. |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | `false` | Allow requests to this machine or a private network. Unlike paperless-ngx, Depaper requires an explicit opt-in even when installed without Compose. |
+
+With internal requests off, every address of a host must be public.
+Depaper uses only addresses from that check. Turn on internal requests
+only if you intend to give workflow administrators that access.
+
 ## Imports
 
 `PAPERLESS_TASK_WORKERS` is the number of ordinary tasks the server can run at once. The default is one. Tasks with dedicated slots, such as training the classifier, can still run alongside imports.

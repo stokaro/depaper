@@ -654,6 +654,7 @@ filters-without-all = `filters` funktioniert nur zusammen mit `all`.
 tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen keine Aufgabe mit ihr.
 job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
 workflow-mail-admin = Nur ein Superuser kann einen Arbeitsablauf einrichten, der E-Mails sendet.
+workflow-webhook-admin = Nur ein Superuser kann einen Arbeitsablauf einrichten, der Webhooks sendet.
 job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.
 job-planned = Diese Version von Depaper kann diese Aufgabe noch nicht ausführen.
 

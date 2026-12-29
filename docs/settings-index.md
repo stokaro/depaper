@@ -162,6 +162,9 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_URL` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_USE_X_FORWARD_HOST` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_USE_X_FORWARD_PORT` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | [Webhooks](settings.md#webhooks) |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | [Webhooks](settings.md#webhooks) |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | [Webhooks](settings.md#webhooks) |
 | `PAPERLESS_WORKER_TIMEOUT` | [Imports](settings.md#imports) |
 | `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
 | `USERMAP_GID` | [Container](settings.md#container) |

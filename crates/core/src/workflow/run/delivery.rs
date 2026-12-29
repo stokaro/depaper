@@ -3,6 +3,8 @@
 
 mod worker;
 
+use std::collections::BTreeMap;
+
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_file_names::{Placeholders, Runner};
@@ -16,7 +18,9 @@ use crate::document::parts::FILES;
 use crate::import::blocking;
 use crate::object::Change;
 use crate::secret::Place;
-use crate::{Error, Imports, Secret, WorkflowEmail, now};
+use crate::{
+    Error, Imports, Secret, WebhookContent, WebhookRequest, WorkflowEmail, WorkflowWebhook, now,
+};
 
 const TABLE: &str = "depaper_workflow_deliveries";
 const LIMIT: i32 = 200;
@@ -27,8 +31,14 @@ pub(crate) struct Request {
     pub action: i64,
     pub titles_before: usize,
     pub revision: String,
-    pub mail: WorkflowEmail,
+    pub message: Message,
     pub subject: Subject,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Message {
+    Mail(WorkflowEmail),
+    Webhook(WorkflowWebhook),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -39,6 +49,9 @@ struct Letter {
     text: String,
     original: Option<String>,
     checksum: Option<String>,
+    // Older queued mail keeps its existing serialized form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hook: Option<WebhookRequest>,
 }
 
 #[derive(Clone)]
@@ -63,7 +76,7 @@ impl Prepared {
 }
 
 impl Imports {
-    pub(crate) async fn prepare_mail(
+    pub(crate) async fn prepare_deliveries(
         &self,
         outcome: &Outcome,
         about: &About<'_>,
@@ -73,15 +86,8 @@ impl Imports {
         if outcome.messages.is_empty() {
             return Ok(Vec::new());
         }
-        let Some((_, address)) = &self.archive().workflow_mail else {
-            for request in &outcome.messages {
-                tracing::error!(
-                    workflow = request.workflow,
-                    "a workflow cannot send mail without PAPERLESS_EMAIL_HOST"
-                );
-            }
-            return Ok(Vec::new());
-        };
+        let address = &self.archive().workflow_address;
+        let seal = self.archive().seal()?.clone();
         let mut work = Vec::new();
         let mut connection = self.archive().database().connection().await?;
         let zone = &self.settings().time_zone;
@@ -111,7 +117,7 @@ impl Imports {
                 request.workflow,
                 request.titles_before,
                 request.revision.clone(),
-                request.mail.clone(),
+                request.message.clone(),
                 known,
             ));
         }
@@ -123,7 +129,7 @@ impl Imports {
             let mut titles = titles.into_iter().enumerate().peekable();
             let mut assigned = None;
             work.into_iter()
-                .map(|(id, workflow, before, revision, mail, mut known)| {
+                .map(|(id, workflow, before, revision, message, mut known)| {
                     while let Some((_, (template, values))) =
                         titles.next_if(|(index, _)| *index < before)
                     {
@@ -145,8 +151,24 @@ impl Imports {
                             .title
                             .clone_from(title);
                     }
-                    let letter =
-                        render(&mut runner, revision, mail, known, &name).ok_or(workflow)?;
+                    let letter = match message {
+                        Message::Mail(mail) => render(&mut runner, revision, mail, known, &name)
+                            .ok_or((
+                                workflow,
+                                "a workflow mail has an invalid template or recipient list",
+                            ))?,
+                        Message::Webhook(hook) => {
+                            let headers = hook
+                                .delivery_headers(&seal)
+                                .ok_or((workflow, "a workflow webhook has unreadable headers"))?;
+                            render_hook(&mut runner, revision, hook, headers, &known, &name).ok_or(
+                                (
+                                    workflow,
+                                    "a workflow webhook has an invalid template or parameters",
+                                ),
+                            )?
+                        }
+                    };
                     Ok(Prepared {
                         id,
                         workflow,
@@ -158,14 +180,9 @@ impl Imports {
         .await;
         Ok(rendered
             .into_iter()
-            .filter_map(|made: Result<Prepared, i64>| {
-                made.inspect_err(|workflow| {
-                    tracing::error!(
-                        workflow,
-                        "a workflow mail has an invalid template or recipient list"
-                    )
-                })
-                .ok()
+            .filter_map(|made: Result<Prepared, (i64, &str)>| {
+                made.inspect_err(|(workflow, reason)| tracing::error!(workflow, "{reason}"))
+                    .ok()
             })
             .collect())
     }
@@ -193,7 +210,77 @@ fn render(
         text: runner.text(&mail.body, &known).ok()?,
         original: mail.include_document.then(|| name.to_owned()),
         checksum: None,
+        hook: None,
     })
+}
+
+fn pairs(value: serde_json::Value) -> Option<BTreeMap<String, String>> {
+    match value {
+        serde_json::Value::Null => Some(BTreeMap::new()),
+        serde_json::Value::Object(fields) => fields
+            .into_iter()
+            .map(|(key, value)| {
+                let text = match value {
+                    serde_json::Value::String(text) => text,
+                    serde_json::Value::Bool(_) | serde_json::Value::Number(_) => value.to_string(),
+                    _ => return None,
+                };
+                Some((key, text))
+            })
+            .collect(),
+        _ => None,
+    }
+}
+
+fn render_hook(
+    runner: &mut Runner,
+    revision: String,
+    hook: WorkflowWebhook,
+    headers: serde_json::Value,
+    known: &Placeholders,
+    name: &str,
+) -> Option<Letter> {
+    let content = if hook.use_params {
+        let mut fields = pairs(hook.params())?;
+        for value in fields.values_mut() {
+            *value = runner.text(value, known).ok()?;
+        }
+        WebhookContent::Fields(fields)
+    } else {
+        static WARNING: std::sync::Once = std::sync::Once::new();
+        if hook.include_document {
+            WARNING.call_once(|| tracing::warn!(
+                "a workflow webhook with a text body cannot include the file. Use parameters to send the original"
+            ));
+        }
+        WebhookContent::Text(
+            runner
+                .text(hook.body.as_deref().unwrap_or_default(), known)
+                .ok()?,
+        )
+    };
+    Some(Letter {
+        revision,
+        to: Vec::new(),
+        subject: String::new(),
+        text: String::new(),
+        original: (hook.include_document && hook.use_params).then(|| name.to_owned()),
+        checksum: None,
+        hook: Some(WebhookRequest {
+            url: hook.url,
+            headers: pairs(headers)?,
+            content,
+            as_json: hook.as_json,
+        }),
+    })
+}
+
+fn revision_column(recipients: i32) -> &'static str {
+    if recipients == 0 {
+        "webhook_revision"
+    } else {
+        "mail_revision"
+    }
 }
 
 fn place(id: &str, workflow: i64, document: Option<i64>, recipients: i32) -> Place {
@@ -210,9 +297,13 @@ fn column(name: &'static str) -> Expr {
 }
 
 /// Serialize decisions about the same workflow across servers.
-async fn approved(connection: &mut Connection, workflow: i64) -> Result<Option<String>, Error> {
+async fn approved(
+    connection: &mut Connection,
+    workflow: i64,
+    recipients: i32,
+) -> Result<Option<String>, Error> {
     let query = Query::select()
-        .column(Alias::new("mail_revision"))
+        .column(Alias::new(revision_column(recipients)))
         .and_where(column("is_enabled").eq(true))
         .from(Alias::new("depaper_workflows"))
         .and_where(column("id").eq(workflow))
@@ -230,7 +321,12 @@ pub(crate) async fn enqueue(
     let mut complete = true;
     for delivery in deliveries {
         let workflow = delivery.workflow;
-        if approved(change.connection, workflow).await?.as_ref() != Some(&delivery.letter.revision)
+        // Mail always has at least one recipient. A webhook has none.
+        let recipients = i32::try_from(delivery.letter.to.len()).expect("the list is bounded");
+        if approved(change.connection, workflow, recipients)
+            .await?
+            .as_ref()
+            != Some(&delivery.letter.revision)
         {
             complete = false;
             continue;
@@ -262,7 +358,6 @@ pub(crate) async fn enqueue(
             let (checksum,): (String,) = change.connection.fetch_one(&checksum).await?;
             letter.checksum = Some(checksum);
         }
-        let recipients = i32::try_from(letter.to.len()).expect("the list is bounded");
         let text = Secret::new(json!(letter).to_string());
         let sealed = change
             .seal()?

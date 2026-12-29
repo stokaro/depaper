@@ -1,4 +1,4 @@
-h1:41450jrRa5uuekOfLNp4KX0lzH7k9v6JlPnpJq71RK4=
+h1:1q+Yh8wraVILoePxNwXZSHiDXnOfrSl7Jnk+JczB6to=
 0000000001_installation.down.sql h1:8Ak34cQ/ZslTf4dH/pJB8dXjnciySD3rUvOEObcIxuo=
 0000000001_installation.up.sql h1:PwqcAf14e0UMMliy7SNvI9+5/0LxeB2GmKN7Dpq4ebE=
 0000000002_add_archive.down.sql h1:5ph5riH9AyyQTmwLZ68w/mv8xGWFOEITPmVoWtuM9mA=
@@ -53,3 +53,5 @@ h1:41450jrRa5uuekOfLNp4KX0lzH7k9v6JlPnpJq71RK4=
 0000000026_link_reprocessing_tasks.up.sql h1:hx+ujeqrxicWLO4n5Ay4fFV50zL68tLJPmokr21CIgE=
 0000000027_add_workflow_deliveries.down.sql h1:gG9fy7CIjQLZpJ7qNrob6pMnmRAOggKHqE/YeKzA0C8=
 0000000027_add_workflow_deliveries.up.sql h1:0Px1PHfIf9ZSIcuFX9C1FB4vvCc5thBbhLUMIzmUP6E=
+0000000028_approve_webhooks.down.sql h1:Z4nvNnIR3pNvIh72Sc5os/j31MVj8vRCeQI2EUqLOJo=
+0000000028_approve_webhooks.up.sql h1:2KntDOuKLz3dNXVtynljF5dXwrFJQSwh7Hymoa0TOpM=
