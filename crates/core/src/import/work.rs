@@ -1,6 +1,7 @@
 //! The work of one import, from the file to the document.
 
 mod barcodes;
+mod collate;
 mod forms;
 mod stack;
 
@@ -182,9 +183,14 @@ impl Work for Imports {
         was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
         let place = task.private_input.as_deref().and_then(Place::read);
-        let end = match was_interrupted {
-            true => Known::Interrupted,
-            false => Known::Failed,
+        let end = if matches!(place, Some(Place::Folder(_)))
+            && collate::abandon(connection, task.id).await?
+        {
+            Known::Unpaired
+        } else if was_interrupted {
+            Known::Interrupted
+        } else {
+            Known::Failed
         };
         folder::end(connection, place.as_ref(), end).await?;
         if let Some(part) = pages::part_of(task) {
@@ -296,6 +302,11 @@ impl Imports {
             return Ok(done);
         }
         self.remove_traces(task, &name, stop, traces).await?;
+        if matches!(task.trigger_source, depaper_tasks::Trigger::FolderConsume)
+            && let Some(side) = self.scan_side(task, &name).await?
+        {
+            return self.collate(task, &name, side, stop).await;
+        }
         let mut target = ImportTarget::of_task(task);
         // Before anybody hears of the file, also of one that the archive has already.
         let started = match &mut target {
@@ -1740,7 +1751,14 @@ impl Imports {
                     note.write(&mut transaction, task.id).await?;
                 }
             } else if stays {
-                folder::end(&mut transaction, place.as_ref(), Known::Failed).await?;
+                let end = if matches!(place, Some(Place::Folder(_)))
+                    && collate::abandon(&mut transaction, task.id).await?
+                {
+                    Known::Unpaired
+                } else {
+                    Known::Failed
+                };
+                folder::end(&mut transaction, place.as_ref(), end).await?;
             } else {
                 folder::forget(&mut transaction, place.as_ref()).await?;
             }

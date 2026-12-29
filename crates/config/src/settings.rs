@@ -314,6 +314,9 @@ pub struct Consumption {
     /// Whether the folders below it count too.
     pub is_recursive: bool,
     pub makes_tags_of_folders: bool,
+    /// A folder component marking stacks of front and back pages.
+    pub two_sided: Option<String>,
+    pub two_sided_tiff: bool,
     /// Regular expressions for the names of files that are no documents.
     pub ignored_files: Vec<String>,
     /// The names of folders without documents.
@@ -758,6 +761,13 @@ impl Consumption {
             Some(Duration::from_secs_f64(seconds.min(LONGEST)))
         };
         let delay = values.get_or("PAPERLESS_CONSUMER_STABILITY_DELAY", "5");
+        let is_recursive = values.get("PAPERLESS_CONSUMER_RECURSIVE").unwrap_or(false);
+        let collate = values
+            .get("PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED")
+            .unwrap_or(false);
+        let name = values
+            .get_filled("PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME")
+            .unwrap_or_else(|| "double-sided".to_owned());
         let texts = |texts: Option<JsonTexts>| texts.map_or_else(Vec::new, |JsonTexts(all)| all);
         Self {
             is_on: !values
@@ -765,7 +775,11 @@ impl Consumption {
                 .unwrap_or(false),
             interval: time(values.get("PAPERLESS_CONSUMER_POLLING_INTERVAL")),
             delay: time(Some(delay)).unwrap_or_default(),
-            is_recursive: values.get("PAPERLESS_CONSUMER_RECURSIVE").unwrap_or(false),
+            is_recursive,
+            two_sided: (is_recursive && collate).then_some(name),
+            two_sided_tiff: values
+                .get("PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT")
+                .unwrap_or(false),
             makes_tags_of_folders: values
                 .get("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS")
                 .unwrap_or(false),

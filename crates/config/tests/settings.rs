@@ -37,6 +37,31 @@ fn problem(variables: &[(&str, &str)]) -> String {
     load_text(variables).settings.unwrap_err().to_string()
 }
 
+#[test]
+fn two_sided_scans_require_recursive_watching_and_an_explicit_switch() {
+    let enabled = "PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED";
+    let recursive = "PAPERLESS_CONSUMER_RECURSIVE";
+    let folder = "PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME";
+    let tiff = "PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT";
+    for vars in [&[][..], &[(recursive, "true")], &[(enabled, "true")]] {
+        assert!(settings(vars).consumption.two_sided.is_none());
+    }
+    let default = settings(&[(enabled, "true"), (recursive, "true")]);
+    assert_eq!(
+        default.consumption.two_sided.as_deref(),
+        Some("double-sided")
+    );
+    assert!(!default.consumption.two_sided_tiff);
+    let custom = settings(&[
+        (enabled, "true"),
+        (recursive, "true"),
+        (folder, "Pair"),
+        (tiff, "true"),
+    ]);
+    assert_eq!(custom.consumption.two_sided.as_deref(), Some("Pair"));
+    assert!(custom.consumption.two_sided_tiff);
+}
+
 const PROVIDERS: &str = "PAPERLESS_SOCIALACCOUNT_PROVIDERS";
 const APPS: &str = "PAPERLESS_APPS";
 const OPENID: &str = "allauth.socialaccount.providers.openid_connect";

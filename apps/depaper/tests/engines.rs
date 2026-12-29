@@ -3,6 +3,7 @@
 //! leaves them out. Run them with `cargo xtask check --engines`.
 
 mod barcodes;
+mod collate;
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
 #[path = "../../../crates/core/tests/common/files.rs"]

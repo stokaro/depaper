@@ -265,6 +265,20 @@ A file becomes a document when all of this is true:
 
 The document has no owner, so everybody with the permission to view documents sees it. Its task has the source `folder_consume`.
 
+### Scan both sides in two passes
+
+Set `PAPERLESS_CONSUMER_RECURSIVE=true` and `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED=true`. Create a folder such as `Bills/double-sided` in the consumption folder. Give each scanner its own folder. Files in different folders never form a pair.
+
+1. Scan the front pages into that folder as a PDF. For example, put pages 1, 3 and 5 in `a.pdf`. Wait for the task to say that the front pages are saved. They survive a server restart.
+2. Within 30 minutes scan the backs in reverse order into the same folder. Pages 6, 4 and 2 in `b.pdf` give one document named `b-collated` with pages 1 through 6. If the last sheet has a blank back, scan only pages 4 and 2. Page 5 stays at the end.
+3. Check the import task of the combined file. Depaper runs workflows and reads barcodes on this file. Folder tags and workflow paths leave out `double-sided`. With folder tags enabled, both `double-sided/Bills` and `Bills/double-sided` supply the tag `Bills`.
+
+The [scanner settings](settings.md) let you change the folder name and allow TIFF input. The combined document is always a PDF. A file in another format stays in the folder.
+
+Each saved input has its own task. A superuser can choose **Download original scan** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the next valid file starts a new pair. When it arrives, the earlier task explains that the time ran out. The original stays available.
+
+If there are more backs than fronts, the second task fails and names both tasks. An unreadable second file also ends the wait. Move any remaining files out of the consumption folder, check the page counts and start again with the front pages. A restart alone will not process the same rejected file again.
+
 ### Where the folder can be
 
 The folder is only for new documents. Depaper deletes what it has imported, so it must never find its own files there. The server and `document_consumer` stop with a message when the folder

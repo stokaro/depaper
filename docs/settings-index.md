@@ -43,10 +43,13 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_CONSUMER_BARCODE_STRING` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | [Imports](settings.md#imports) |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_DISABLE` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_ENABLE_BARCODES` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_CONSUMER_IGNORE_DIRS` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | [Imports](settings.md#imports) |

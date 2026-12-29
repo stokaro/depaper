@@ -83,9 +83,31 @@ impl Stack<'_> {
     fn task(&self, parent: &Task, index: usize, file: &MadeFile) -> NewTask {
         let (first, last) = self.ranges[index];
         let name = file_name(parent);
-        let source_path = match &self.file.place {
-            Place::Area(_) => name.clone(),
-            Place::Folder(file) => file.name.to_string_lossy().into_owned(),
+        // A combined scan is already in the staging area. Its two paths
+        // still describe the folder that supplies the workflow rules.
+        let (source_path, scan_path) = match &self.file.place {
+            Place::Area(_) => {
+                let private = parent
+                    .private_input
+                    .as_deref()
+                    .and_then(|json| serde_json::from_str::<Value>(json).ok());
+                match private
+                    .as_ref()
+                    .and_then(|value| value["scan_path"].as_str())
+                {
+                    Some(path) => (
+                        parent
+                            .input_value("source_path")
+                            .unwrap_or_else(|| name.clone().into()),
+                        path.to_owned(),
+                    ),
+                    None => (name.clone().into(), name.clone()),
+                }
+            }
+            Place::Folder(file) => (
+                file.name.to_string_lossy().into_owned().into(),
+                file.path().to_string_lossy().into_owned(),
+            ),
         };
         let stem = Path::new(&name)
             .file_stem()
@@ -95,7 +117,7 @@ impl Stack<'_> {
         let mut input: serde_json::Map<String, Value> =
             serde_json::from_str(&parent.input).expect("the input is an object");
         input.insert("filename".into(), name.clone().into());
-        input.insert("source_path".into(), source_path.into());
+        input.insert("source_path".into(), source_path);
         input.insert("mime_type".into(), "application/pdf".into());
         if let Some(fields) = input.get_mut("overrides").and_then(Value::as_object_mut)
             && fields.contains_key("filename")
@@ -105,10 +127,7 @@ impl Stack<'_> {
         let mut private = Place::Area(file.name().to_owned()).to_json();
         private["scan_part"] =
             serde_json::to_value(self.reading(first, last)).expect("a scan is JSON");
-        private["scan_path"] = file_name(parent).into();
-        if let Place::Folder(original) = &self.file.place {
-            private["scan_path"] = original.path().to_string_lossy().into_owned().into();
-        }
+        private["scan_path"] = scan_path.into();
         NewTask {
             kind: Kind::ConsumeFile,
             trigger: parent.trigger_source,
@@ -190,7 +209,7 @@ impl Imports {
         })
     }
 
-    async fn save_scan(
+    pub(super) async fn save_scan(
         &self,
         task: &Running,
         file: &Arc<Opened>,
@@ -278,15 +297,15 @@ impl Imports {
     /// Register the verified source before extracting the first range.
     /// If this worker dies after the commit, the same parent checks the
     /// number of children and reports an incomplete import.
-    async fn register_scan(
+    pub(super) async fn register_scan(
         &self,
         task: &Running,
         name: &str,
-        stack: &Stack<'_>,
+        file: &Opened,
+        expected: i32,
+        pair: Option<&super::collate::Pair>,
     ) -> Result<Option<i64>, End> {
-        let expected =
-            i32::try_from(stack.ranges.len()).expect("the page count fits in a database integer");
-        let note = Note::new(stack.file.place.clone(), stack.file.identity.clone());
+        let note = Note::new(file.place.clone(), file.identity.clone());
         let sender = self
             .persist(task, name, || async {
                 let mut transaction = self.0.archive.database().begin().await?;
@@ -306,11 +325,14 @@ impl Imports {
                         task.id.into(),
                         sender.into(),
                         task.task_id.clone().into(),
-                        stack.file.checksum.clone().into(),
+                        file.checksum.clone().into(),
                         expected.into(),
                     ])
                     .take();
                 transaction.execute(&insert).await?;
+                if let Some(pair) = pair {
+                    pair.commit(&mut transaction, task.id).await?;
+                }
                 note.write(&mut transaction, task.id).await?;
                 transaction.commit().await?;
                 Ok(Some(sender))
@@ -327,7 +349,11 @@ impl Imports {
         stop: &Stop,
     ) -> Result<Outcome, End> {
         self.save_scan(task, stack.file, name, stop).await?;
-        let sender = self.register_scan(task, name, &stack).await?;
+        let expected =
+            i32::try_from(stack.ranges.len()).expect("the page count fits in a database integer");
+        let sender = self
+            .register_scan(task, name, stack.file, expected, None)
+            .await?;
         if stack.incomplete {
             let reason = "The tag rules did not finish. The scan could not be split safely.";
             let problem = failure("ScanIncomplete", name, reason)
@@ -338,7 +364,7 @@ impl Imports {
         if stack.ranges.is_empty() {
             return Err(End::Waits);
         }
-        let mut files = match self.extract(&stack, name, stop).await {
+        let files = match self.extract(&stack, name, stop).await {
             Ok(files) => files,
             Err(End::Stopped) => return Err(End::Stopped),
             Err(_) => {
@@ -355,6 +381,18 @@ impl Imports {
                 child
             })
             .collect();
+        self.enqueue_parts(task, name, files, children, sender)
+            .await
+    }
+
+    pub(super) async fn enqueue_parts(
+        &self,
+        task: &Running,
+        name: &str,
+        mut files: Vec<MadeFile>,
+        children: Vec<NewTask>,
+        sender: Option<i64>,
+    ) -> Result<Outcome, End> {
         // Keep the staging files on an unknown commit outcome. The next
         // start removes unused files when there is no corresponding task.
         let uncertain = std::sync::atomic::AtomicBool::new(false);
@@ -443,17 +481,21 @@ impl Imports {
                 .is_ok()
         })
         .await;
-        let done = self
+        let (done, waiting) = self
             .persist(task, name, || async {
                 let mut connection = self.0.archive.database().connection().await?;
-                Ok(completed(&mut connection, task.id).await?)
+                let done = completed(&mut connection, task.id).await?;
+                let waiting = expected == 1
+                    && done == 0
+                    && super::collate::is_waiting(&mut connection, task.id).await?;
+                Ok((done, waiting))
             })
             .await?;
         let message = if !valid {
             Some("The original scan could not be verified. The input file stays in place.")
         } else if expected == 0 {
             Some("No pages remained after removing separator sheets.")
-        } else if usize::try_from(expected).ok() != Some(done) {
+        } else if !waiting && usize::try_from(expected).ok() != Some(done) {
             Some("Some parts of the scan could not be imported.")
         } else {
             None
@@ -466,11 +508,18 @@ impl Imports {
                 .with("imported", done);
             return Err(End::Failed(problem, Fate::Stays, ImportStep::Failed));
         }
-        let outcome = Outcome::default()
-            .with("reason", format!("Imported {done} parts of the scan."))
-            .with("scan_original", true)
-            .with("parts", expected)
-            .with("imported", done);
+        let outcome = Outcome::default().with("scan_original", true);
+        let outcome = if waiting {
+            outcome.with(
+                "reason",
+                "Front pages saved. Scan the backs in reverse order within 30 minutes.",
+            )
+        } else {
+            outcome
+                .with("reason", format!("Imported {done} parts of the scan."))
+                .with("parts", expected)
+                .with("imported", done)
+        };
         let saved = self
             .persist(task, name, || async {
                 let mut transaction = self.0.archive.database().begin().await?;
@@ -502,7 +551,12 @@ impl Imports {
                     Err(depaper_tasks::Error::Lost) => return Ok(false),
                     Err(depaper_tasks::Error::Database(error)) => return Err(Error::from(error)),
                 }
-                progress::end(&mut transaction, task, people, ImportStep::Finished, None).await?;
+                let step = if waiting {
+                    ImportStep::FrontPagesSaved
+                } else {
+                    ImportStep::Finished
+                };
+                progress::end(&mut transaction, task, people, step, None).await?;
                 transaction.commit().await?;
                 Ok(true)
             })

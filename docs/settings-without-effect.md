@@ -23,9 +23,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_AUTO_LOGIN_USERNAME` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_CACHE_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CHANNELS_BACKEND` | Depaper runs without a message broker. |
-| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | Planned in [#197](https://github.com/stokaro/depaper/issues/197). |
-| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | Planned in [#197](https://github.com/stokaro/depaper/issues/197). |
-| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | Planned in [#197](https://github.com/stokaro/depaper/issues/197). |
 | `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |
 | `PAPERLESS_CONVERT_MEMORY_LIMIT` | The document worker has its own memory limit. |
 | `PAPERLESS_CONVERT_TMPDIR` | The document worker creates a private directory for each job. |

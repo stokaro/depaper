@@ -136,7 +136,7 @@ By default, a document has the name `<date> <correspondent> <title>` with the en
 - Characters that some systems do not allow become `-`, and a long name is cut so that all names of a document fit.
 - If two documents have the same name, the second one gets `_01`. This is also so if only the case is different, because `Rent.pdf` and `rent.pdf` are one file on many disks.
 - Files of share links for several documents are in `share_link_bundles`, and the logo is in `logo`.
-- A scan that Depaper split or tried to split is in `scan_sources` under a unique storage name. Treat these originals as private. They can include separator sheets, attachments and pages that did not become documents.
+- A scan that Depaper split or tried to split is in `scan_sources` under a unique storage name. The folder also includes the saved inputs of [two-sided scans](imports.md#scan-both-sides-in-two-passes). Treat these originals as private. They can include separator sheets, attachments and pages that did not become documents. An export keeps the saved fronts but ends the wait for backs. After a restore, download the fronts from the task and start both passes again.
 
 The export keeps each ZIP file until it finishes copying the snapshot, even if somebody removes the link in the meantime. The server uses a packing number, a checksum and a list of files awaiting removal to manage these ZIP files. Those details stay in the database.
 

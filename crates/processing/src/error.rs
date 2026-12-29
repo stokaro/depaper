@@ -87,6 +87,8 @@ pub enum FileError {
     },
     #[error("the file has no page {page}")]
     NoSuchPage { page: usize },
+    #[error("the scan has {backs} back pages but only {fronts} front pages")]
+    ExtraBackPages { fronts: usize, backs: usize },
     #[error("no pages would remain")]
     NoPagesLeft,
     #[error(

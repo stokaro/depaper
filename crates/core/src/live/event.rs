@@ -80,6 +80,8 @@ pub enum ImportStep {
     ParseDate,
     SaveDocument,
     Finished,
+    #[serde(rename = "Front pages saved. Scan the backs in reverse order within 30 minutes.")]
+    FrontPagesSaved,
     FileNotFound,
     UnsupportedType,
     DocumentAlreadyExists,
@@ -108,7 +110,7 @@ impl ImportStep {
     /// nothing as long as the import runs.
     pub fn success(self) -> Option<bool> {
         match self {
-            Self::Finished => Some(true),
+            Self::Finished | Self::FrontPagesSaved => Some(true),
             step => (step.progress() == 100).then_some(false),
         }
     }

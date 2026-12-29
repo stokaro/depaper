@@ -66,7 +66,8 @@ The server looks up the rights when it sends the message, and not when the conne
 | `generating_thumbnail` | `WORKING` | 70 |
 | `parse_date`, only if the upload has no `created` | `WORKING` | 90 |
 | `save_document` | `WORKING` | 95 |
-| `finished`, with the `document_id` | `SUCCESS` | 100 |
+| `finished`, with the `document_id` of the new document or `null` for a completed scan with separate tasks | `SUCCESS` | 100 |
+| Instructions to scan the backs after the first pass of a [two-sided scan](imports.md#scan-both-sides-in-two-passes), with `document_id` set to `null` | `SUCCESS` | 100 |
 | `file_not_found`, `unsupported_type`, `document_already_exists`, `document_already_exists_in_trash`, `asn_already_exists`, `asn_already_exists_in_trash`, `asn_value_out_of_range`, or `failed` for every other reason | `FAILED` | 100 |
 
 - There is exactly one message with `SUCCESS` or `FAILED`. When it arrives, the API already shows the document and the result of the task. The task has the reason in words.

@@ -378,6 +378,23 @@ on_every_system! {
         server.stop().await;
     }
 
+    async fn a_waiting_scan_blocks_only_its_own_folder(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let a = test.add("front", json!({"do":"wait", "for":"/secret/front"})).await;
+        let back = test.add("back", json!({})).await;
+        let b = test.add("elsewhere", json!({})).await;
+        for (task, key) in [(a.id, "a"), (back.id, "a"), (b.id, "b")] {
+            test.raw.run_sql(&format!("INSERT INTO depaper_scan_sides \
+                (arrival, arrived_at, task_id, folder_key, marker, tiff) \
+                VALUES ({task}, 1, {task}, '{key}', 'double-sided', FALSE)")).await;
+        }
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        test.wait_for(&["pending", "pending", "success"]).await;
+        assert_eq!(script.journal(), ["start front 1", "start elsewhere 1", "end elsewhere"]);
+        server.stop().await;
+    }
+
     /// One worker must be free to take the parts even if their source
     /// is the oldest task. A failed part still releases the source.
     async fn a_scan_waits_for_its_parts(raw: TestDatabase) {
