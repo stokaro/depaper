@@ -78,6 +78,33 @@ fn a_python_worker_monitor_and_an_unknown_module_have_replacements() {
 }
 
 #[test]
+fn a_proxy_identity_requires_an_explicit_switch_and_an_unambiguous_header() {
+    let variable = "PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME";
+    let web = ("PAPERLESS_ENABLE_HTTP_REMOTE_USER", "true");
+    for bad in [
+        "",
+        "Remote-User",
+        "HTTP_",
+        "HTTP_X-Auth-User",
+        "HTTP_X USER",
+        "HTTP_X_AUTH_USER\n",
+    ] {
+        assert!(
+            problem(&[web, (variable, bad)]).contains(variable),
+            "{bad:?}"
+        );
+    }
+    let own = settings(&[web, (variable, "HTTP_X_AUTH_USER")]);
+    assert!(own.sign_in.remote_user);
+    assert!(!own.sign_in.remote_user_api);
+    assert_eq!(own.sign_in.remote_header, "x-auth-user");
+    let defaults = settings(&[]).sign_in;
+    assert!(!defaults.remote_user && !defaults.remote_user_api);
+    assert_eq!(defaults.remote_header, "remote-user");
+    assert!(defaults.auto_login.is_none());
+}
+
+#[test]
 fn the_provider_rules_are_independent() {
     let defaults = settings(&[]).sign_in;
     assert!(!defaults.sync_groups);

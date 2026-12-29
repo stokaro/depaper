@@ -47,6 +47,26 @@ python trials/clients/check_command.py http://127.0.0.1:8000 admin target/client
 
 The [Python](../trials/clients/check_python.py), [MCP](../trials/clients/check_tools.mjs) and [command line](../trials/clients/check_command.py) trials print `All checks passed` at the end. Discard the test archive and unset `TEST_PASSWORD`. The [comparison suite](comparison.md) replays [representative requests](../comparison/cases/clients.yaml) in the shared test archive without installing the clients.
 
+## Proxy sign-in with Authelia
+
+On December 29, 2026, we checked the [proxy sign-in settings](reverse-proxy.md#sign-in-at-the-proxy) on Linux arm64 with Authelia 4.39.28. Each row used a fresh paperless-ngx v3.6.3 archive first, then a fresh Depaper archive built from tree `c2a654b56`. The client used HTTPS and API version 10.
+
+| Request path | Who consulted Authelia | Reference | Depaper |
+| --- | --- | --- | --- |
+| Caddy 2.11.9 to archive | Caddy with ForwardAuth | Passed | Passed |
+| nginx 1.30.9 to archive | nginx with AuthRequest | Passed | Passed |
+| Traefik 3.8.3 to archive | Traefik with ForwardAuth | Passed | Passed |
+| Caddy 2.11.9 to Apache HTTP Server 2.4.72 to archive | Caddy with ForwardAuth | Passed | Passed |
+
+Apache was the last proxy in a chain. We did not test a direct Apache integration with Authelia.
+
+To repeat a check, isolate the services and use only temporary credentials. Keep all archive ports private.
+
+1. Give the same test name different passwords in Authelia and the archive. Make the archive user an administrator. Set `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API=true` and set `PAPERLESS_TRUSTED_PROXIES` to the address of the last proxy.
+2. Configure Authelia for one factor with Basic authentication at the authorization endpoint. Have the first proxy drop any incoming `Remote-User`, authenticate the request with Authelia and forward only the verified name to the archive. Remove `Authorization` before passing the request on. Keep the public host name at each hop.
+3. Request `/api/profile/` through the proxy without credentials or cookies. Expect HTTP 401. With the Authelia credentials, request `/api/ui_settings/`. Check the name and the session cookie. Keep sending the credentials to the proxy on each request.
+4. List the empty archive. Upload `text-base-fonts.pdf` from the samples above. Poll the task until it succeeds, then download the original and compare its bytes. Change the title, add a note, set a text field and save a view with a content filter. Read each change back and search for `Marlowe`. We checked task polling only. Browser notifications and mobile applications need separate checks.
+
 ## Failed sign-ins
 
 On December 29, 2026, we checked the [application log](logs.md) on paperless-ngx v3.6.3 and then on Depaper at `ea9df5ae0`. Both ran on a private network. The tools below ran offline on Linux arm64.

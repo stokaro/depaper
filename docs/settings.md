@@ -385,6 +385,10 @@ On a slow line, a download goes on for as long as it takes, if 2 KB arrive in a 
 | `PAPERLESS_ACCOUNT_SESSION_REMEMBER` | `true` | With `false`, the session ends with the browser |
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | When Depaper removes old sessions from the database, see [regular jobs](#regular-jobs). An old session never works, with or without this job. |
 | `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | Where the browser goes after the sign-out |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | `false` | Allow a [trusted proxy](reverse-proxy.md#sign-in-at-the-proxy) to sign users in on web pages. API calls can use the session cookie. |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | `false` | Also accept the proxy identity on API calls. This switch works on its own. |
+| `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | `HTTP_REMOTE_USER` | CGI name of the identity header. For example, `HTTP_X_AUTH_USER` selects `X-Auth-User`. |
+| `PAPERLESS_AUTO_LOGIN_USERNAME` | empty | Sign visitors without a session in as this existing user. **Every visitor gets all of this user's permissions.** Use only on a private installation for one person. |
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
 

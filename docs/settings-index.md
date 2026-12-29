@@ -33,6 +33,7 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_APP_TITLE` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_ARCHIVE_FILE_GENERATION` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_AUDIT_LOG_ENABLED` | [Checks at the start](settings.md#checks-at-the-start) |
+| `PAPERLESS_AUTO_LOGIN_USERNAME` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_BIND_ADDR` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | [Imports](settings.md#imports) |
 | `PAPERLESS_CONFIGURATION_PATH` | [Configuration file](settings.md#configuration-file) |
@@ -98,11 +99,14 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 | `PAPERLESS_EMPTY_TRASH_DIR` | [Trash](settings.md#trash) |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
 | `PAPERLESS_ENABLE_COMPRESSION` | [Container](settings.md#container) |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_ENABLE_UPDATE_CHECK` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_FILENAME_DATE_ORDER` | [Imports](settings.md#imports) |
 | `PAPERLESS_FILENAME_FORMAT` | [File names](settings.md#file-names) |
 | `PAPERLESS_FILENAME_FORMAT_REMOVE_NONE` | [File names](settings.md#file-names) |
 | `PAPERLESS_FORCE_SCRIPT_NAME` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_IGNORE_DATES` | [Imports](settings.md#imports) |
 | `PAPERLESS_LOGGING_DIR` | [Folders and logs](settings.md#folders-and-logs) |
 | `PAPERLESS_LOGOUT_REDIRECT_URL` | [Sign-in](settings.md#sign-in) |

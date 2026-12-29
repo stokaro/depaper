@@ -56,6 +56,31 @@ impl Cookies {
         read(headers, &format!("{}{SESSION}", self.prefix))
     }
 
+    /// Let the current request use the new session too. Discard every copy
+    /// of the old session and CSRF cookies, including a second Cookie header.
+    pub fn replace_session(&self, headers: &mut HeaderMap, key: &str) {
+        let session = format!("{}{SESSION}", self.prefix);
+        let csrf = format!("{}{CSRF}", self.prefix);
+        let mut combined = format!("{session}={key}");
+        for header in headers.get_all(COOKIE) {
+            let Ok(header) = header.to_str() else {
+                continue;
+            };
+            for pair in header.split(';') {
+                if let Some((name, _)) = pair.split_once('=')
+                    && name.trim() != session
+                    && name.trim() != csrf
+                {
+                    combined.push_str("; ");
+                    combined.push_str(pair.trim());
+                }
+            }
+        }
+        let value =
+            HeaderValue::from_str(&combined).expect("a session key and existing cookie values");
+        headers.insert(COOKIE, value);
+    }
+
     pub fn csrf_token<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
         read(headers, &format!("{}{CSRF}", self.prefix)).filter(|token| {
             // The token goes into a page.
