@@ -1,0 +1,5 @@
+include:
+  - path:
+      - parts/server.yaml
+      - parts/office.yaml
+    project_directory: .

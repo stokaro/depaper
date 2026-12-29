@@ -1,0 +1,6 @@
+include:
+  - path:
+      - parts/server.yaml
+      - parts/database.yaml
+      - parts/postgres.yaml
+    project_directory: .
