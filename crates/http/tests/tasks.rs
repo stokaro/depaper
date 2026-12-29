@@ -773,6 +773,38 @@ on_every_system! {
         assert_eq!(result(2).await["error_message"], message);
     }
 
+    async fn a_request_counts_only_visible_readings(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let bert = server.user("bert", &READER).await;
+        let staff = server.user("staff", &["view_paperlesstask"]).await;
+        let is_staff = UserInput { is_staff: Some(true), ..Default::default() };
+        server.test.change::<depaper_core::User>(staff.id, is_staff).await;
+        let owner = Some(ada.id);
+        for (id, status) in [(1, "pending"), (2, "started"), (3, "success"), (4, "failure"), (5, "revoked")] {
+            Row { status, owner, kind: "reprocess_document", ..Default::default() }.insert(&server, id).await;
+        }
+        server.test.sql("UPDATE depaper_tasks SET parent_task_id = 'request' WHERE id < 5").await;
+        let group = "?parent_task_id=request";
+        assert_eq!(ids(&ada, group).await, [4, 3, 2, 1]);
+        assert_eq!(ids(&ada, &format!("{group}&is_complete=false")).await, [2, 1]);
+        assert_eq!(ids(&ada, &format!("{group}&status=failure")).await, [4]);
+        assert!(ids(&bert, group).await.is_empty());
+        let counts = format!("/api/tasks/status_counts/{group}");
+        assert_eq!(bert.get(&counts).await.ok()["all"], 0);
+        let own = ada.get(&counts).await;
+        assert_eq!(own.ok()["all"], 4);
+        assert_eq!(own.ok()["in_progress"], 2);
+
+        let failed = json!([{ "document_id": 41, "reason": "damaged" }]);
+        let result = json!({ "error_message": "Could not read the file.", "failed": failed });
+        Row { owner, kind: "bulk_update", status: "failure", result: Some(result), ..Default::default() }
+            .insert(&server, 6).await;
+        let path = "/api/tasks/6/";
+        assert_eq!(ada.get(path).await.ok()["result_data"]["failed"], failed);
+        assert!(staff.get(path).await.ok()["result_data"].get("failed").is_none());
+    }
+
     async fn the_numbers_follow_the_visible_tasks(database: TestDatabase) {
         let server = Server::with(database, &[("PAPERLESS_TIME_ZONE", "Europe/Berlin")]).await;
         let ada = server.user("ada", &READER).await;

@@ -84,6 +84,10 @@ async fn a_broken_manual_expression_is_reported_but_the_next_document_can_run() 
         .unwrap();
     let record = importer.end_of(&task).await;
     assert_eq!(record.status, "failure", "{record:?}");
+    assert_eq!(
+        record.result["failed"],
+        json!([{ "document_id": first, "reason": "workflow_failed" }])
+    );
     assert!(
         record
             .message()
@@ -341,6 +345,7 @@ on_every_system! {
         assert_eq!((&*record.status, record.owner), ("success", Some(anna)));
         let result = json!({
             "document_count": 3, "operation": "run_workflow", "workflow_runs": 2, "filtered_out": 1,
+            "failed": [],
         });
         assert_eq!(record.result, result);
         for (document, expected) in documents.iter().zip([vec![seen], vec![], vec![seen], vec![]]) {

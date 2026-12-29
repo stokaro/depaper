@@ -197,6 +197,15 @@ impl Archive {
                             .await?;
                     }
                 }
+                if matches!(action, Action::ReadZones(_) | Action::RunWorkflow(_)) {
+                    // These jobs commit one document at a time. Even if every
+                    // one fails, the last write must still fit. A signed ID,
+                    // the longest code (workflow_failed) and JSON take at most
+                    // 64 bytes per item. Allow 8 KiB for the statement, the
+                    // bounded message and its copy for search.
+                    let bytes = documents.len().saturating_mul(64).saturating_add(8192);
+                    connection.check_write_size(bytes).await?;
+                }
                 Ok(documents)
             })
             .await?
@@ -386,7 +395,7 @@ async fn attempt(
             if *action == Action::Delete {
                 move_into_trash(connection, documents).await?;
             } else {
-                read_again(connection, documents, assignment.user).await?;
+                read_again(connection, documents, assignment.user, &task.task_id).await?;
             }
         }
     }
@@ -409,11 +418,12 @@ async fn read_again(
     connection: &mut Connection,
     documents: &[i64],
     user: i64,
+    parent: &str,
 ) -> Result<(), Error> {
     let documents = BTreeSet::from_iter(documents.iter().copied());
     let tasks: Vec<_> = documents
         .into_iter()
-        .map(|document| renewal::new_task(document, user))
+        .map(|document| renewal::new_task(document, user, parent))
         .collect();
     Ok(add_all(connection, &tasks).await?)
 }
@@ -434,6 +444,7 @@ pub(crate) fn message(task: &Task, user: i64, method: &str, end: BulkEnd) -> Eve
             task_id: task.task_id.clone(),
             method: method.into(),
             end,
+            page_failures: None,
         },
     }
 }

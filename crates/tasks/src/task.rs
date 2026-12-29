@@ -21,7 +21,7 @@ pub struct NewTask {
     pub trigger: Trigger,
     /// The user who can see the task. Scheduled work has none.
     pub owner: Option<i64>,
-    /// What clients see. `filename` in it is also a column for the search.
+    /// What clients see. The task list also indexes the file name and the parent request.
     pub input: Map<String, Value>,
     /// What only the server may know, for example the place of an uploaded file.
     pub private_input: Option<String>,
@@ -127,13 +127,15 @@ struct Row<'a> {
     trigger: &'a str,
     owner: Option<i64>,
     input: &'a str,
+    parent_task_id: Option<&'a str>,
     file_name_fold: Option<String>,
     private_input: Option<&'a str>,
     attempt: i32,
 }
 
-const COLUMNS: [&str; 11] = [
+const COLUMNS: [&str; 12] = [
     "task_id",
+    "parent_task_id",
     "kind",
     "trigger_source",
     "status",
@@ -166,6 +168,7 @@ impl<'a> Row<'a> {
             trigger: task.trigger.name(),
             owner: task.owner,
             input,
+            parent_task_id: task.input.get("parent_task_id").and_then(Value::as_str),
             file_name_fold: file_name.map(folded),
             private_input: task.private_input.as_deref(),
             attempt: 1,
@@ -177,6 +180,7 @@ impl<'a> Row<'a> {
         let task_id = Uuid::new_v4().to_string();
         let values = [
             task_id.as_str().into(),
+            self.parent_task_id.into(),
             self.kind.into(),
             self.trigger.into(),
             Status::Pending.name().into(),
@@ -247,11 +251,13 @@ impl Task {
     /// client.
     pub(crate) async fn add_again(&self, connection: &mut Connection) -> Result<Added, Error> {
         let file_name = self.input_value("filename");
+        let parent = self.input_value("parent_task_id");
         let row = Row {
             kind: self.kind.name(),
             trigger: self.trigger_source.name(),
             owner: self.owner_id,
             input: &self.input,
+            parent_task_id: parent.as_ref().and_then(Value::as_str),
             file_name_fold: file_name.as_ref().and_then(Value::as_str).map(folded),
             private_input: self.private_input.as_deref(),
             attempt: self.attempt + 1,

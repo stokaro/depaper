@@ -81,7 +81,7 @@ export function createBulkChanges(
   const listeners = new Set<{ reader: number; send: (message: object) => void }>();
   const tasks = new Map<string, Partial<Schemas['Task']>>();
   /** One for each document that is read again, one after the other. */
-  const readings: { document: Document; created: number; end: number; hasFailed: boolean }[] = [];
+  const readings: { document: Document; parent: string; end: number; hasFailed: boolean }[] = [];
 
   /** The documents of the request, or the reason against it. */
   const chosen = (
@@ -108,7 +108,7 @@ export function createBulkChanges(
   };
 
   /** Does the work after the answer, and tells this user about its end. */
-  const run = (operation: string, count: number, reader: Reader, work: () => Work): Response => {
+  const run = (operation: string, count: number, reader: Reader, work: (id: string) => Work): Response => {
     const task_id = randomUUID();
     const task: Partial<Schemas['Task']> = {
       id: 5000 + tasks.size,
@@ -118,7 +118,7 @@ export function createBulkChanges(
     };
     tasks.set(task_id, { ...task, input_data: {} });
     const finish = () => {
-      const { error = '', result } = work();
+      const { error = '', result, page_failures } = work(task_id);
       const status = error ? 'failure' : 'success';
       tasks.set(task_id, {
         ...task,
@@ -127,7 +127,7 @@ export function createBulkChanges(
         input_data: {},
         result_data: { error_message: error, ...result },
       });
-      const data = { task_id, status, operation, error };
+      const data = { task_id, status, operation, error, page_failures };
       for (const listener of listeners)
         if (listener.reader === reader.id) listener.send({ type: 'bulk_operation_status', data });
     };
@@ -240,12 +240,12 @@ export function createBulkChanges(
       const found = chosen(body as Selection, reader);
       if (found instanceof Response) return found;
       if (found.some((one) => !accessOf(one, reader.id, reader.rights).change)) return forbidden();
-      return run('reprocess', found.length, reader, () => {
+      return run('reprocess', found.length, reader, (parent) => {
         const created = Date.now();
         found.forEach((document, index) => {
           const hasFailed = document.title === unreadable;
           const end = created + (index + 1) * reading;
-          readings.push({ document, created, end, hasFailed });
+          readings.push({ document, parent, end, hasFailed });
           // The time of the last change stays, as on the server.
           if (hasFailed) return;
           setTimeout(() => {
@@ -279,13 +279,10 @@ export function createBulkChanges(
 
     tasks(query: URLSearchParams): Partial<Schemas['Task']>[] {
       if (query.get('task_type') === 'reprocess_document') {
-        const [from, to] = ['after', 'before'].map((side) =>
-          Date.parse(query.get(`date_created_${side}`) ?? ''),
-        );
         const wanted = query.getAll('status');
         return readings
-          .filter(({ created }) => !(created < Number(from)) && !(created > Number(to)))
-          .map(({ document, end, hasFailed }, index) => ({
+          .map(({ document, parent, end, hasFailed }, index) => ({
+            input_data: { parent_task_id: parent },
             id: 7000 + index,
             status: Date.now() < end ? ('pending' as const) : hasFailed ? ('failure' as const) : 'success',
             related_document_ids: Date.now() < end ? [] : [document.id],

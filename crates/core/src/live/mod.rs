@@ -20,7 +20,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use tokio::sync::Notify;
 use tokio::time::sleep;
 
-pub use event::{Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep};
+pub use event::{Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, PageFailures};
 pub use hub::{Listener, ListenerEnd};
 pub use imports::ImportTask;
 

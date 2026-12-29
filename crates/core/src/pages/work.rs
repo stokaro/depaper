@@ -319,10 +319,17 @@ async fn attempt(
         let reason = problem.in_words();
         tracing::warn!(document, operation, "a document was left out: {reason}");
     }
-    let end = end_of(assignment, &results);
+    let (end, page_failures) = end_of(assignment, &results);
     let results = Mutex::new(results);
     let handed_over = patiently(archive, task, operation, || {
-        hand_over(imports, task, assignment, (&chosen, &results), &end)
+        hand_over(
+            imports,
+            task,
+            assignment,
+            (&chosen, &results),
+            &end,
+            page_failures.as_ref(),
+        )
     });
     let handed_over = handed_over.await;
     let results = results.into_inner().unwrap_or_else(PoisonError::into_inner);
@@ -675,6 +682,7 @@ async fn hand_over(
     assignment: &Assignment,
     (chosen, results): (&[Chosen], &Mutex<Results>),
     end: &Result<Outcome, Failure>,
+    page_failures: Option<&crate::PageFailures>,
 ) -> Result<(), End> {
     let mut transaction = imports.archive().database().begin().await?;
     if !task.is_ours(&mut transaction).await? {
@@ -759,7 +767,10 @@ async fn hand_over(
         Err(depaper_tasks::Error::Database(error)) => return Err(error.into()),
     }
     settlement.write(&mut transaction, task.id).await?;
-    let event = message(task, assignment.user, &assignment.operation, message_end);
+    let mut event = message(task, assignment.user, &assignment.operation, message_end);
+    if let crate::live::Event::BulkOperation { operation, .. } = &mut event {
+        operation.page_failures = page_failures.cloned();
+    }
     event.write(&mut transaction).await?;
     {
         let mut results = results();
@@ -787,13 +798,27 @@ fn with_suffix(title: &str, suffix: &str) -> String {
 
 /// The end of the record. The files that are in order are changed also if
 /// another one is a failure.
-fn end_of(assignment: &Assignment, results: &Results) -> Result<Outcome, Failure> {
+fn end_of(
+    assignment: &Assignment,
+    results: &Results,
+) -> (Result<Outcome, Failure>, Option<crate::PageFailures>) {
     let is_merge = matches!(assignment.work, Work::Merge { .. });
     let (skipped, failed): (Vec<_>, Vec<_>) = results
         .problems
         .iter()
         .partition(|(_, problem)| is_merge || problem.is_harmless());
     let mut notes = Vec::new();
+    let failures = failed
+        .iter()
+        .map(|(document, problem)| json!({ "document_id": document, "reason": problem }));
+    // The live connection also serves the sender without access to the
+    // task list. Keep the same limit as the sentence it already carries.
+    let live = (!failed.is_empty()).then(|| crate::PageFailures {
+        failed: failures.clone().take(MOST_NAMED).collect(),
+        more: failed.len().saturating_sub(MOST_NAMED),
+        partial: !results.files.is_empty(),
+    });
+    notes.push(("failed", failures.collect::<Value>()));
     if !skipped.is_empty() {
         let skipped = skipped
             .iter()
@@ -805,9 +830,10 @@ fn end_of(assignment: &Assignment, results: &Results) -> Result<Outcome, Failure
     }
     if failed.is_empty() {
         let notes = notes.into_iter();
-        return Ok(notes.fold(assignment.outcome(), |outcome, (name, value)| {
+        let outcome = notes.fold(assignment.outcome(), |outcome, (name, value)| {
             outcome.with(name, value)
-        }));
+        });
+        return (Ok(outcome), None);
     }
     let named = failed.iter().take(MOST_NAMED);
     let named: Vec<_> = named
@@ -824,7 +850,37 @@ fn end_of(assignment: &Assignment, results: &Results) -> Result<Outcome, Failure
     let message = format!("{start} Depaper could not do this for: {named}.");
     let failure = Failure::new("ProcessingError", message);
     let notes = notes.into_iter();
-    Err(notes.fold(failure, |failure, (name, value)| failure.with(name, value)))
+    let failure = notes.fold(failure, |failure, (name, value)| failure.with(name, value));
+    (Err(failure), live)
+}
+
+#[test]
+fn only_the_message_has_a_limit_for_the_number_of_failures() {
+    let files = (1..=23)
+        .map(|id| Selected {
+            number: id,
+            document: id,
+            file: None,
+            newest: None,
+        })
+        .collect();
+    let assignment = Assignment {
+        user: 1,
+        address: None,
+        operation: "rotate".to_owned(),
+        rights: Rights::for_edit(&super::PageEdit::Turn { degrees: 90 }),
+        work: Work::Turn { degrees: 90, files },
+    };
+    let results = Results {
+        problems: (1..=23).map(|id| (id, Problem::Damaged)).collect(),
+        ..Default::default()
+    };
+    let (end, live) = end_of(&assignment, &results);
+    let live = live.unwrap();
+    assert!(!live.partial);
+    assert_eq!(live.failed.len(), 20);
+    assert_eq!(live.more, 3);
+    assert!(end.unwrap_err().message().ends_with("and 3 more."));
 }
 
 fn stopped() -> Failure {

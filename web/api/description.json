@@ -24389,6 +24389,14 @@
             }
           },
           {
+            "description": "The request that started the readings, one current attempt per document",
+            "in": "query",
+            "name": "parent_task_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "What the task does",
             "in": "query",
             "name": "task_type",
@@ -24896,6 +24904,14 @@
             "description": "The number from an upload",
             "in": "query",
             "name": "task_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The request that started the readings, one current attempt per document",
+            "in": "query",
+            "name": "parent_task_id",
             "schema": {
               "type": "string"
             }

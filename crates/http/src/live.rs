@@ -268,12 +268,15 @@ fn to_json(message: LiveMessage, zone: &TimeZone, language: &Language, panel: bo
                 BulkEnd::Success => ("success", String::new()),
                 BulkEnd::Failure(error) => ("failure", error),
             };
-            let data = json!({
+            let mut data = json!({
                 "task_id": operation.task_id,
                 "status": status,
                 "operation": operation.method,
                 "error": error,
             });
+            if let Some(failures) = operation.page_failures {
+                data["page_failures"] = json!(failures);
+            }
             ("bulk_operation_status", data)
         }
     };
