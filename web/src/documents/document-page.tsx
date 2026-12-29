@@ -28,7 +28,6 @@ import { isOpen, may, pages } from '../pages/table.ts';
 import { AtEnd } from '../parts/at-end.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
-import { focusContent } from '../parts/focus.ts';
 import { useIsLeaving } from '../parts/here.ts';
 import {
   BackIcon,
@@ -37,7 +36,6 @@ import {
   DownloadIcon,
   ForwardIcon,
   LinkIcon,
-  MoreIcon,
   PeopleIcon,
   TrashIcon,
 } from '../parts/icons.tsx';
@@ -61,15 +59,11 @@ import { PrintButton } from '../viewer/print.tsx';
 import { addressOfList } from '../views/address.ts';
 import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
-import { useFormChoices, useManualWorkflows } from './bulk/manual.ts';
-import type { ReadOneProps } from './bulk/read-one.tsx';
 import { useListAddress } from './display.ts';
 import { ContentSection, DetailsSection, DocumentForm, SaveButtons, SaveMessages } from './document-form.tsx';
 import styles from './document-page.module.css';
 import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
-import { canMail } from './mail.ts';
-import type { MailDialogProps } from './mail-dialog.tsx';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { TagsUnknown } from './newest-tags.ts';
@@ -87,6 +81,7 @@ import { useNotes } from './use-notes.ts';
 import { useSuggestions } from './use-suggestions.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
+const loadMore = async () => (await import('./more-menu.tsx')).MoreMenu;
 const loadPreview = async () => (await import('../viewer/file-preview.tsx')).FilePreview;
 const loadNotes = async () => (await import('./sections/notes.tsx')).NotesSection;
 const loadHistory = async () => (await import('./sections/history.tsx')).HistorySection;
@@ -417,7 +412,9 @@ function DocumentView({
               onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
             />
             {may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
-            <MoreMenu
+            <LaterPart
+              load={loadMore}
+              waiting={null}
               document={document}
               mayChange={mayChange}
               hasDraft={form.isChanged || notes.hasDraft}
@@ -571,87 +568,6 @@ function DownloadMenu({ document }: { document: Document }) {
         {text('download-named')}
       </Action>
     </MenuOf>
-  );
-}
-
-const loadMail = async () => (await import('./mail-dialog.tsx')).MailDialog;
-const loadRunOne = async () => (await import('./bulk/run-workflow.tsx')).RunOne;
-const loadForm = async () => (await import('./bulk/run-zones.tsx')).ReadForm;
-const loadReadOne = async () => (await import('./bulk/read-one.tsx')).ReadOne;
-
-/** What nobody needs often. */
-function MoreMenu({
-  document,
-  mayChange,
-  hasDraft,
-  isSaving,
-}: {
-  document: Document;
-  mayChange: boolean;
-  hasDraft: boolean;
-  isSaving: boolean;
-}) {
-  const { text } = useLanguage();
-  const mayMail = canMail(useMyself());
-  const actions = useRef<HTMLButtonElement>(null);
-  const workflows = useManualWorkflows();
-  const forms = useFormChoices();
-  const [asks, setAsks] = useState<'mail' | 'read' | 'workflow' | 'zones'>();
-  const close = () => setAsks(undefined);
-  // An open dialog stays when a right goes away, so that the user can read what the server says.
-  if (!mayChange && !mayMail && !asks) return null;
-  return (
-    <>
-      <MenuOf
-        aria-label={text('bulk-more')}
-        button={<IconButton ref={actions} label={text('bulk-more')} icon={<MoreIcon />} />}
-        onAction={(id) => setAsks(id === 'workflow' || id === 'mail' || id === 'zones' ? id : 'read')}
-      >
-        {mayMail && <Action id="mail">{text('send-by-mail')}</Action>}
-        {mayChange && <Action id="read">{text('read-again')}</Action>}
-        {mayChange && forms.length > 0 && (
-          <Action id="zones" isDisabled={isSaving}>
-            {text('zones-run')}
-          </Action>
-        )}
-        {mayChange && workflows.length > 0 && (
-          <Action id="workflow" isDisabled={!document.user_access?.share}>
-            {text('run-workflow')}
-          </Action>
-        )}
-      </MenuOf>
-      {asks === 'zones' && (
-        <LaterDialog
-          load={loadForm}
-          document={document}
-          choices={mayChange ? forms : []}
-          hasDraft={hasDraft}
-          isOpen
-          onClose={close}
-        />
-      )}
-      {asks === 'workflow' && (
-        <LaterDialog load={loadRunOne} document={document} choices={workflows} isOpen onClose={close} />
-      )}
-      <LaterDialog<ReadOneProps>
-        load={loadReadOne}
-        document={document}
-        isOpen={asks === 'read'}
-        onClose={close}
-      />
-      <LaterDialog<MailDialogProps>
-        load={loadMail}
-        ids={[document.id]}
-        count={1}
-        isOpen={asks === 'mail'}
-        onClose={close}
-        onFocusLost={() => {
-          // The dialog can open before the menu has returned focus to its button.
-          if (actions.current) actions.current.focus();
-          else focusContent();
-        }}
-      />
-    </>
   );
 }
 

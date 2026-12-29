@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useLocation } from 'react-router';
 import { type Document, RequestError } from '../api/client.ts';
 import { customFieldsQuery, documentQuery, isStillSeen, tagsQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
@@ -144,9 +145,12 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     if (newer !== undefined && !hasChanges) tellChange();
   }, [newer, hasChanges]);
   /** The field that a save has stopped at. It waits for the focus. */
-  const [sought, setSought] = useState<keyof Fields>();
+  const { key } = useLocation();
+  const [request, setRequest] = useState<{ field: keyof Fields; from: string }>();
   const seek = (field: keyof Fields) => {
-    setSought(field);
+    // The old section can still show the same field while the router changes sections.
+    // Let only a new location consume the focus request, even on a repeated save.
+    setRequest({ field, from: key });
     onSeek(field);
   };
 
@@ -303,20 +307,20 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       ),
     keepOwn: <Name extends keyof Fields>(name: Name, seen: Fields[Name]) =>
       setDraft((present) => keepOwn(present, name, seen)),
-    sought,
+    sought: request?.from === key ? undefined : request?.field,
     seek,
-    onFound: () => setSought(undefined),
+    onFound: () => setRequest(undefined),
     isHere,
     /** The time of a change that did not come from this page, as long as the user has entries over it. */
     newer: hasChanges ? newer : undefined,
     save: (then?: AfterSave) => {
       // After a save without an answer, a try without entries finds out what the server has.
       if (!mayChange || !(canSave || lost) || save.isPending) return;
-      setSought(undefined);
+      setRequest(undefined);
       save.mutate({ entries: draft, open, lost, announced: inboxTags?.tags ?? [], ...(then && { then }) });
     },
     discard: () => {
-      setSought(undefined);
+      setRequest(undefined);
       save.reset();
       setTyped({});
       setLost(undefined);
