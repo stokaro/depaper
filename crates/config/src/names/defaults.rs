@@ -46,7 +46,9 @@ pub(super) fn checked(guide: &str) -> Result<BTreeMap<&str, &str>, String> {
 }
 
 fn literal(cell: &str) -> Option<&str> {
-    cell.strip_prefix('`')?.strip_suffix('`')
+    cell.strip_prefix('`')?
+        .strip_suffix('`')
+        .filter(|value| !value.trim().is_empty())
 }
 
 // For a description such as 'every ten minutes', check that the server
@@ -163,6 +165,9 @@ fn the_guide_cannot_move_a_job_or_supply_an_invalid_default() {
     // The configuration reader can warn and fall back to the right value.
     let bad = "| `PAPERLESS_CONSUMER_BARCODE_DPI` | `-1` | Resolution |";
     assert!(checked(&format!("{table}{bad}")).is_err());
+    // An empty string silently selects the first protocol.
+    let blank = "| `PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `` | Links |";
+    assert!(checked(&format!("{table}{blank}")).is_err());
 }
 
 #[test]
