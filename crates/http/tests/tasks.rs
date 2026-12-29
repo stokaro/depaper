@@ -155,6 +155,67 @@ const READER: [&str; 3] = [
 ];
 
 on_every_system! {
+    async fn file_check_results_follow_the_current_statistics_permission(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let admin = server.superuser("admin").await;
+        let watcher = server.user("watcher", &["view_paperlesstask", "view_global_statistics"]).await;
+        let reader = server.user("reader", &READER).await;
+        let staff = server.user("staff", &READER).await;
+        let promote = UserInput { is_staff: Some(true), ..Default::default() };
+        server.test.change::<depaper_core::User>(staff.id, promote).await;
+        let counts = json!({
+            "documents_checked": 157,
+            "documents_with_errors": 2,
+            "documents_with_warnings": 3,
+            "documents_with_information": 4,
+            "global_warnings": 5,
+        });
+        let mut failure = counts.clone();
+        let message = "157 documents checked. The log names each problem.";
+        failure["error_type"] = json!("SanityCheckFailed");
+        failure["error_message"] = json!(message);
+        for (id, status, result) in [(1, "success", &counts), (2, "failure", &failure)] {
+            Row {
+                trigger: "scheduled", kind: "sanity_check", status, file: "",
+                result: Some(result.clone()), ..Default::default()
+            }.insert(&server, id).await;
+        }
+        let path = "/api/tasks/2/";
+        let search = "/api/tasks/?result=157";
+        for user in [&admin, &watcher] {
+            let list = user.get(PATH).await;
+            assert_eq!(list.results()[1]["result_data"], counts);
+            assert_eq!(user.get(path).await.ok()["result_data"], failure);
+            assert_eq!(old(user, path).await.ok()["result"], message);
+            assert_eq!(user.get(search).await.ids(), [2]);
+            assert_eq!(old(user, search).await.ok()[0]["id"], 2);
+        }
+
+        let remove = UserInput { permissions: Some(READER.map(String::from).into()), ..Default::default() };
+        server.test.change::<depaper_core::User>(watcher.id, remove).await;
+        for user in [&reader, &staff, &watcher] {
+            let list = user.get(PATH).await;
+            assert_eq!(list.ids(), [2, 1]);
+            assert_eq!(list.results()[0]["status"], "failure");
+            assert_eq!(list.results()[1]["status"], "success");
+            assert!(list.results().iter().all(|task| task["result_data"].is_null()));
+            assert_eq!(user.get(path).await.ok()["result_data"], Value::Null);
+            assert_eq!(old(user, path).await.ok()["result"], Value::Null);
+            let previous = old(user, PATH).await;
+            assert_eq!(previous.ok()[0]["status"], "FAILURE");
+            assert!(!previous.text.contains("157"));
+            assert!(user.get(search).await.ids().is_empty());
+            assert_eq!(*old(user, search).await.ok(), json!([]));
+            let found = user.get("/api/tasks/status_counts/?result=157").await;
+            assert_eq!(found.ok()["all"], 0);
+            let filter = json!({ "all": true, "filters": { "result": "157" } });
+            let seen = user.send("POST", "/api/tasks/acknowledge/", filter).await;
+            assert_eq!(seen.ok()["result"], 0);
+        }
+        // The check is still available in full to an administrator.
+        assert_eq!(admin.get(path).await.ok()["result_data"], failure);
+    }
+
     async fn only_the_scan_sender_and_admin_can_download_an_original(database: TestDatabase) {
         let server = Server::new(database).await;
         let ada = server.user("ada", &READER).await;
