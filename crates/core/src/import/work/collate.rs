@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_processing::{ArchiveFile, ArchiveFiles, Mode, Settings, Source, Stop};
 use depaper_storage::Folder;
@@ -12,11 +12,112 @@ use depaper_tasks::{Kind, NewTask, Outcome, Running};
 use serde_json::Value;
 
 use super::{End, ImportStep, Imports, Place, blocking, end_of, failed, not_stored, stack};
-use crate::Error;
 use crate::import::made::MadeFile;
+use crate::{Archive, Error};
 
 const SIDES: &str = "depaper_scan_sides";
 const HALF_HOUR: i64 = 30 * 60 * 1_000_000;
+
+/// Earlier servers left side records for completed pairs and missing
+/// files. Only a task that can still run can supply a second pass.
+fn active() -> depaper_database::sea_query::SimpleExpr {
+    let tasks = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new("depaper_tasks"))
+        .and_where(Expr::col(Alias::new("status")).is_in(["pending", "started"]))
+        .take();
+    Expr::col(Alias::new("task_id")).in_subquery(tasks)
+}
+
+/// Take the arrival time and write it while the earlier side cannot
+/// expire. A concurrent check must see this arrival or finish before it.
+pub(in crate::import) async fn hold_scanner(
+    connection: &mut Connection,
+    folder: &str,
+) -> Result<(), Error> {
+    let read = Query::select()
+        .column(Alias::new("arrival"))
+        .from(Alias::new(SIDES))
+        .and_where(Expr::col(Alias::new("folder_key")).eq(folder))
+        .and_where(
+            Expr::col(Alias::new("waits_until"))
+                .is_not_null()
+                .or(active()),
+        )
+        .order_by(Alias::new("arrival"), Order::Asc)
+        .limit(1)
+        .lock(LockType::Share)
+        .take();
+    connection.fetch_optional::<(i64,)>(&read).await?;
+    Ok(())
+}
+
+/// Check completed front tasks only. A worker can still be saving the
+/// original after the deadline if the import queue was full.
+pub(in crate::import) async fn check_fronts(
+    archive: &Archive,
+    starting: bool,
+) -> Result<(), Error> {
+    let now = crate::now();
+    let finished = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new("depaper_tasks"))
+        .and_where(Expr::col(Alias::new("status")).eq("success"))
+        .take();
+    // At startup a recent failure left by an earlier server can still be
+    // inside the window. It must not join an unrelated third pass either.
+    let deadline = Expr::col(Alias::new("waits_until"));
+    let due = Query::select()
+        .column(Alias::new("task_id"))
+        .from(Alias::new(SIDES))
+        .and_where(if starting {
+            deadline.is_not_null()
+        } else {
+            deadline.lt(now)
+        })
+        .and_where(Expr::col(Alias::new("task_id")).in_subquery(finished))
+        .take();
+    let fronts = archive
+        .database()
+        .connection()
+        .await?
+        .fetch_all::<(i64,)>(&due)
+        .await?;
+    for (front,) in fronts {
+        let mut transaction = archive.database().begin().await?;
+        let waiting = Query::select()
+            .columns(["folder_key", "arrival", "waits_until"].map(Alias::new))
+            .from(Alias::new(SIDES))
+            .and_where(Expr::col(Alias::new("task_id")).eq(front))
+            .and_where(Expr::col(Alias::new("waits_until")).is_not_null())
+            .lock(LockType::Update)
+            .take();
+        if let Some((folder, arrival, until)) = transaction
+            .fetch_optional::<(String, i64, i64)>(&waiting)
+            .await?
+        {
+            // A retry keeps its first arrival. Give a timely second pass
+            // as long as it needs to reach the worker.
+            let backs = Query::select()
+                .column(Alias::new("arrived_at"))
+                .expr(active())
+                .from(Alias::new(SIDES))
+                .and_where(Expr::col(Alias::new("folder_key")).eq(folder))
+                .and_where(Expr::col(Alias::new("arrival")).gt(arrival))
+                .order_by(Alias::new("arrival"), Order::Asc)
+                .limit(1)
+                .take();
+            match transaction.fetch_optional::<(i64, bool)>(&backs).await? {
+                Some((at, true)) if at <= until => {}
+                _ if until < now => retire(&mut transaction, front, EndOfWait::Expired).await?,
+                Some((_, false)) => retire(&mut transaction, front, EndOfWait::Unreadable).await?,
+                _ => {}
+            }
+        }
+        transaction.commit().await?;
+    }
+    Ok(())
+}
 
 #[derive(FromRow)]
 pub(super) struct Side {
@@ -45,17 +146,12 @@ impl Pair {
     /// original. A failure to make the combined PDF still leaves both files.
     pub(super) async fn commit(&self, connection: &mut Connection, task: i64) -> Result<(), Error> {
         if let Some(old) = self.previous {
-            let reason = if self.waits_until.is_some() {
-                tracing::warn!(
-                    task = old,
-                    "no back pages within 30 minutes. The original scan is still on its task"
-                );
-                "No back pages arrived within 30 minutes. Download the original to start over."
-                    .to_owned()
+            let end = if self.waits_until.is_some() {
+                EndOfWait::Expired
             } else {
-                format!("Front pages saved. See task {task} for the result of the two-sided scan.")
+                EndOfWait::Paired(task)
             };
-            retire(connection, old, &reason).await?;
+            retire(connection, old, end).await?;
         }
         let change = Query::update()
             .table(Alias::new(SIDES))
@@ -67,26 +163,61 @@ impl Pair {
     }
 }
 
-/// The first pass has already succeeded. Replace its instructions once
-/// the scanner is ready for another pair.
+enum EndOfWait {
+    Expired,
+    Paired(i64),
+    Unreadable,
+}
+
+/// Only the transaction that removes the waiting side may change its task.
 async fn retire(
     connection: &mut Connection,
     front: i64,
-    reason: &str,
+    end: EndOfWait,
 ) -> Result<(), depaper_database::Error> {
     let remove = Query::delete()
         .from_table(Alias::new(SIDES))
         .and_where(Expr::col(Alias::new("task_id")).eq(front))
         .take();
-    connection.execute(&remove).await?;
-    let result = serde_json::json!({"scan_original":true, "reason":reason});
-    let change = Query::update()
+    if connection.execute(&remove).await? == 0 {
+        return Ok(());
+    }
+    let reason = match end {
+        EndOfWait::Expired => {
+            "No back pages arrived within 30 minutes. Download the original to start over."
+                .to_owned()
+        }
+        EndOfWait::Paired(task) => {
+            format!("Front pages saved. See task {task} for the result of the two-sided scan.")
+        }
+        EndOfWait::Unreadable => {
+            "Could not read the backs. Download the original and start again with the front pages."
+                .to_owned()
+        }
+    };
+    let mut result = serde_json::json!({"scan_original":true, "reason":reason});
+    let mut change = Query::update();
+    if matches!(end, EndOfWait::Expired) {
+        tracing::warn!(
+            task = front,
+            "no back pages within 30 minutes. The original scan is still on its task"
+        );
+        result["error_type"] = "ScanIncomplete".into();
+        result["error_message"] = reason.as_str().into();
+        change
+            .value(Alias::new("status"), "failure")
+            .value(Alias::new("finished_at"), crate::now())
+            .value(Alias::new("is_acknowledged"), false);
+    }
+    change
         .table(Alias::new("depaper_tasks"))
         .value(Alias::new("result"), result.to_string())
-        .value(Alias::new("message_fold"), depaper_database::folded(reason))
+        .value(
+            Alias::new("message_fold"),
+            depaper_database::folded(&reason),
+        )
         .and_where(Expr::col(Alias::new("id")).eq(front))
-        .and_where(Expr::col(Alias::new("status")).eq("success"))
-        .take();
+        .and_where(Expr::col(Alias::new("status")).eq("success"));
     connection.execute(&change).await?;
     Ok(())
 }
@@ -101,27 +232,30 @@ pub(super) async fn abandon(
     // In that case the saved fronts still await a file. Retire them too
     // so the operator can safely start over.
     let read = Query::select()
-        .columns(["folder_key", "arrival"].map(Alias::new))
+        .columns(["folder_key", "arrival", "arrived_at"].map(Alias::new))
         .from(Alias::new(SIDES))
         .and_where(Expr::col(Alias::new("task_id")).eq(task))
         .take();
-    let Some((folder, arrival)) = connection.fetch_optional::<(String, i64)>(&read).await? else {
+    let Some((folder, arrival, at)) = connection
+        .fetch_optional::<(String, i64, i64)>(&read)
+        .await?
+    else {
         return Ok(false);
     };
     let previous = Query::select()
-        .column(Alias::new("task_id"))
+        .columns(["task_id", "waits_until"].map(Alias::new))
         .from(Alias::new(SIDES))
         .and_where(Expr::col(Alias::new("folder_key")).eq(folder))
         .and_where(Expr::col(Alias::new("arrival")).lt(arrival))
         .and_where(Expr::col(Alias::new("waits_until")).is_not_null())
         .take();
-    if let Some((old,)) = connection.fetch_optional::<(i64,)>(&previous).await? {
-        retire(
-            connection,
-            old,
-            "Could not read the backs. Download the original and start again with the front pages.",
-        )
-        .await?;
+    if let Some((old, until)) = connection.fetch_optional::<(i64, i64)>(&previous).await? {
+        let end = if at > until {
+            EndOfWait::Expired
+        } else {
+            EndOfWait::Unreadable
+        };
+        retire(connection, old, end).await?;
     }
     let remove = Query::delete()
         .from_table(Alias::new(SIDES))

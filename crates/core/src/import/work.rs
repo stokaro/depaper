@@ -5,6 +5,8 @@ mod collate;
 mod forms;
 mod stack;
 
+pub(super) use collate::{check_fronts, hold_scanner};
+
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs::File;
@@ -1760,6 +1762,9 @@ impl Imports {
                 };
                 folder::end(&mut transaction, place.as_ref(), end).await?;
             } else {
+                if matches!(place, Some(Place::Folder(_))) {
+                    collate::abandon(&mut transaction, task.id).await?;
+                }
                 folder::forget(&mut transaction, place.as_ref()).await?;
             }
             if let Some(part) = pages::part_of(task) {
