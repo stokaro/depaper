@@ -23,6 +23,15 @@ use program::{Server, failure, get, program};
 use serde_json::{Value, json};
 
 const FOLDER: &str = "PAPERLESS_CONSUMPTION_DIR";
+
+#[test]
+fn a_streamed_answer_is_complete_only_after_the_last_chunk() {
+    let reply = b"2\r\nab\r\nA\r\n0123456789\r\n0\r\n\r\n";
+    assert_eq!(program::chunks(reply).unwrap(), b"ab0123456789");
+    for cut in 0..reply.len() {
+        assert_eq!(program::chunks(&reply[..cut]), None, "{cut}");
+    }
+}
 const DELAY: Duration = Duration::from_millis(500);
 
 /// Bytes that have no known type.

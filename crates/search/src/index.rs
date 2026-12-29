@@ -14,14 +14,11 @@ use serde::{Deserialize, Serialize};
 use tantivy::index::{SegmentId, SegmentMeta};
 use tantivy::indexer::{LogMergePolicy, MergePolicy, NoMergePolicy};
 use tantivy::schema::{Document, Field, Term};
-use tantivy::{
-    FutureResult, IndexBuilder, IndexReader, IndexSettings, IndexWriter, ReloadPolicy,
-    TantivyDocument,
-};
+use tantivy::{FutureResult, IndexBuilder, IndexReader, IndexSettings, IndexWriter, ReloadPolicy};
 
 use crate::matching::{Around, Space};
 use crate::query::{NumberField, Search};
-use crate::schema::{Entry, Fields, ID, STAMP, VERSION, tokenizers};
+use crate::schema::{Entry, Fields, ID, Indexed, STAMP, VERSION, tokenizers};
 use crate::{Error, Language, Names};
 
 /// The file that says who can read the index.
@@ -305,13 +302,12 @@ enum Cleaning {
 impl Writer {
     /// Adds the entry of a document in place of its old one. It waits if the
     /// threads have too much to do.
-    pub fn put(&mut self, entry: &Entry) -> Result<(), Error> {
+    pub fn put(&mut self, entry: Entry) -> Result<(), Error> {
         let fields = &self.index.fields;
         self.remove(entry.id);
-        // The title and text each go into whole words, search words and
-        // chunks. Reserve their space before building those copies. Otherwise
-        // a document waiting for room already occupies it.
-        let size = 3 * (entry.content.len() + entry.title.len());
+        // A single book can be larger than the queue. Reserve space
+        // before filling the other fields and sending it to the worker.
+        let size = entry.content.len() + entry.title.len();
         let space = Amount::take(&self.waiting, size);
         let document = Waiting {
             document: fields.document(entry),
@@ -413,20 +409,16 @@ impl Writer {
 /// A document on its way to a thread of the engine. The engine can have
 /// thousands of them, so somebody has to look at their size.
 struct Waiting {
-    document: TantivyDocument,
+    document: Indexed,
     _size: Taken,
 }
 
 impl Document for Waiting {
-    type Value<'a> = <TantivyDocument as Document>::Value<'a>;
-    type FieldsValuesIter<'a> = <TantivyDocument as Document>::FieldsValuesIter<'a>;
+    type Value<'a> = <Indexed as Document>::Value<'a>;
+    type FieldsValuesIter<'a> = <Indexed as Document>::FieldsValuesIter<'a>;
 
     fn iter_fields_and_values(&self) -> Self::FieldsValuesIter<'_> {
         self.document.iter_fields_and_values()
-    }
-
-    fn into_tantivy_document(self) -> TantivyDocument {
-        self.document
     }
 }
 

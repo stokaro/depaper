@@ -427,7 +427,7 @@ pub(super) async fn fill(
                 gone.remove(&entry.id);
             }
             writer = blocking(move || {
-                next.iter().try_for_each(|entry| writer.put(entry))?;
+                next.into_iter().try_for_each(|entry| writer.put(entry))?;
                 Ok(writer)
             })
             .await?;

@@ -208,6 +208,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::original_scan",
     "Archive::own_account",
     "Archive::pack_share_link_bundle",
+    "Archive::page_text",
     "Archive::pending_provider_signup",
     "Archive::ping",
     "Archive::plan_training",
