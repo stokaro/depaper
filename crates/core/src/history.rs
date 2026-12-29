@@ -38,6 +38,24 @@ const COLUMNS: [&str; 8] = [
 pub(crate) const CREATE: &str = "create";
 pub(crate) const UPDATE: &str = "update";
 
+/// Write the first entry directly from the file. Building a JSON value first
+/// would keep an extra copy of the whole text until the insert finishes.
+pub(crate) async fn creation(
+    change: &mut Change<'_>,
+    document: i64,
+    fields: &[(&str, String)],
+    content: std::borrow::Cow<'_, str>,
+) -> Result<(), Error> {
+    let fields = fields.iter().map(|(key, value)| (*key, value.as_str()));
+    let values: std::collections::BTreeMap<_, _> = fields
+        .chain([("content", content.as_ref())])
+        .map(|(name, value)| (name, ["None", value]))
+        .collect();
+    let changes = serde_json::to_string(&values).expect("a map of strings is JSON");
+    drop(content);
+    write_entries(change, vec![(CREATE, document, document, changes)]).await
+}
+
 /// Records a change of a file of a document. The first file has the ID of the
 /// document, and stands for the document itself. `changes` has the form of the
 /// API.
@@ -153,7 +171,7 @@ async fn write_entries(
         values.extend(circumstances(change, action, changes.into()));
         insert.values_panic(values);
     }
-    change.connection.execute(&insert).await?;
+    change.connection.execute_owned(insert).await?;
     Ok(())
 }
 

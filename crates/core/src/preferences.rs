@@ -291,19 +291,28 @@ async fn write(
 async fn change_all(
     connection: &mut Connection,
     name: &str,
-    mut change: impl FnMut(&mut Map<String, Value>) -> bool,
+    change: impl Fn(&mut Map<String, Value>) -> bool,
 ) -> Result<(), Error> {
     let affected = Query::select()
         .columns(["user_id", "settings"].map(Alias::new))
         .from(Alias::new(TABLE))
         .and_where(Expr::col(Alias::new("settings")).like(format!("%\"{name}\"%")))
         .order_by(Alias::new("user_id"), Order::Asc)
-        .lock(LockType::Update)
         .take();
+    let apply = |preferences: &mut Map<String, Value>| {
+        preferences
+            .get_mut(name)
+            .and_then(Value::as_object_mut)
+            .is_some_and(&change)
+    };
     for (user, text) in connection.fetch_all::<(i64, String)>(&affected).await? {
-        let mut preferences = object(&text);
-        let part = preferences.get_mut(name).and_then(Value::as_object_mut);
-        if part.is_some_and(&mut change) {
+        if !apply(&mut object(&text)) {
+            continue;
+        }
+        // The user may have saved new settings since the scan. Use the
+        // current row, and leave it gone if it was deleted.
+        let mut preferences = stored(connection, user, Some(LockType::Update)).await?;
+        if apply(&mut preferences) {
             write(connection, user, preferences).await?;
         }
     }

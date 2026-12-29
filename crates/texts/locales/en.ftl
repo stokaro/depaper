@@ -316,7 +316,6 @@ no-list = This must be a list.
 filter-no-boolean = This must be `true` or `false`.
 # For example 1,2,3.
 filter-no-numbers = This must be whole numbers with commas.
-filter-planned = Depaper does not have this filter yet.
 filter-unknown = There is no such filter.
 filter-empty = This filter has no value.
 filter-wrong-type = This must be a text, a number, a boolean or a list of numbers.
@@ -819,6 +818,7 @@ filters-without-all = `filters` works only together with `all`.
 tasks-not-unique = A number in this list is there twice, or you see no task with it.
 # Work in the background that a person starts, for example the check of all files.
 job-needs-superuser = Only a superuser can start this work.
+workflow-mail-admin = Only a superuser can configure a workflow that sends email.
 job-not-by-hand = Nobody can start this work by hand.
 job-planned = This version of Depaper cannot do this work yet.
 
@@ -829,6 +829,8 @@ log-unreadable = The server cannot read this log file. Its console has the reaso
 
 # `text` and `title_search` are names of parameters.
 two-searches = `text` and `title_search` do not work together. Use one of them.
+invalid-similarity-source = Invalid more_like_id
+mixed-similarity-search = Use more_like_id on its own, without text, title_search or query.
 search-term-missing = Send the term parameter.
 search-query-short = Enter at least three characters.
 search-too-long = The text of a search can have at most { $characters } characters.

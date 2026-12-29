@@ -47,6 +47,26 @@ python trials/clients/check_command.py http://127.0.0.1:8000 admin target/client
 
 The [Python](../trials/clients/check_python.py), [MCP](../trials/clients/check_tools.mjs) and [command line](../trials/clients/check_command.py) trials print `All checks passed` at the end. Discard the test archive and unset `TEST_PASSWORD`. The [comparison suite](comparison.md) replays [representative requests](../comparison/cases/clients.yaml) in the shared test archive without installing the clients.
 
+## Proxy sign-in with Authelia
+
+On December 29, 2026, we checked the [proxy sign-in settings](reverse-proxy.md#sign-in-at-the-proxy) on Linux arm64 with Authelia 4.39.28. Each row used a fresh paperless-ngx v3.6.3 archive first, then a fresh Depaper archive built from tree `c2a654b56`. The client used HTTPS and API version 10.
+
+| Request path | Who consulted Authelia | Reference | Depaper |
+| --- | --- | --- | --- |
+| Caddy 2.11.9 to archive | Caddy with ForwardAuth | Passed | Passed |
+| nginx 1.30.9 to archive | nginx with AuthRequest | Passed | Passed |
+| Traefik 3.8.3 to archive | Traefik with ForwardAuth | Passed | Passed |
+| Caddy 2.11.9 to Apache HTTP Server 2.4.72 to archive | Caddy with ForwardAuth | Passed | Passed |
+
+Apache was the last proxy in a chain. We did not test a direct Apache integration with Authelia.
+
+To repeat a check, isolate the services and use only temporary credentials. Keep all archive ports private.
+
+1. Give the same test name different passwords in Authelia and the archive. Make the archive user an administrator. Set `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API=true` and set `PAPERLESS_TRUSTED_PROXIES` to the address of the last proxy.
+2. Configure Authelia for one factor with Basic authentication at the authorization endpoint. Have the first proxy drop any incoming `Remote-User`, authenticate the request with Authelia and forward only the verified name to the archive. Remove `Authorization` before passing the request on. Keep the public host name at each hop.
+3. Request `/api/profile/` through the proxy without credentials or cookies. Expect HTTP 401. With the Authelia credentials, request `/api/ui_settings/`. Check the name and the session cookie. Keep sending the credentials to the proxy on each request.
+4. List the empty archive. Upload `text-base-fonts.pdf` from the samples above. Poll the task until it succeeds, then download the original and compare its bytes. Change the title, add a note, set a text field and save a view with a content filter. Read each change back and search for `Marlowe`. We checked task polling only. Browser notifications and mobile applications need separate checks.
+
 ## Failed sign-ins
 
 On December 29, 2026, we checked the [application log](logs.md) on paperless-ngx v3.6.3 and then on Depaper at `ea9df5ae0`. Both ran on a private network. The tools below ran offline on Linux arm64.
@@ -112,6 +132,27 @@ PASSWD="$UPLOAD_PASSWORD" smbclient //inbox/inbox -U scanner -m SMB3 -c "rename 
 ```
 
 Discard the trial data and credentials before repeating the test with the other transfer.
+
+## A scanner that uploads through the API
+
+On December 29, 2026, we ran [Scan Station 0.6.0](https://github.com/BenBoffie/scan-station/releases/tag/v0.6.0) in Chromium on Linux arm64. We used its photo input to make a one-page PDF. This checks the client, the archive connection and the upload status. We did not use a physical scanner or camera.
+
+| Archive | Status in Scan Station | Saved metadata | Original compared with Scan Station's saved upload |
+| --- | --- | --- | --- |
+| paperless-ngx v3.6.3 | In Paperless | All five fields matched | All 153,260 bytes matched |
+| Depaper development build `ea9df5ae0` | In Paperless | All five fields matched | All 153,260 bytes matched |
+
+The task succeeded on both servers. Searching for `Marlowe` found one document in each archive. The recognized text had the same words in the same order. Depaper left out five blank lines between paragraphs.
+
+Compare against the saved upload. **Download PDF** makes a separate file before upload. In a second trial we waited almost three seconds between the two actions. The earlier file differed from the upload on both servers, but each archive returned exactly the bytes Scan Station saved for the upload.
+
+### Repeat the API upload
+
+1. Start a temporary archive and a fresh Scan Station on a private network. Use English OCR, `PAPERLESS_OCR_MODE=skip` and `PAPERLESS_OCR_OUTPUT_TYPE=pdf`. Create a temporary administrator for the trial. Create the correspondent `Marlowe Street`, document type `Inspection` and tag `Service`.
+2. Set `SCANSTATION_PAPERLESS_URL` to the archive address without `/api/`, `SCANSTATION_TOKEN` to the test account's API token and `SCANSTATION_PASSWORD` to a separate password. Give Scan Station an empty, writable folder in `SCANSTATION_COPY_DIR` for its copies of uploaded files. Sign in on port 8765.
+3. Choose **Photo as a new document** and select `ordinary/page.png` from the samples above. Keep the whole page. Enter `Scanner trial 1004` as the title and March 16, 2026 as the date. Choose the three values from step 1.
+4. Choose **Upload this document**. Wait for the client to show **In Paperless**. Check the task, search for `Marlowe` and verify all five fields in the archive. Download the original. Use `cmp` to compare it with the copy in `SCANSTATION_COPY_DIR`.
+5. Discard the test network, volumes and credentials. Repeat on the other server.
 
 ## Document counters
 
@@ -196,3 +237,50 @@ We used [paperless-rs 0.1.5](https://docs.rs/paperless-rs/0.1.5/paperless_rs/) f
 | One note and no fields | List, get by ID, search or read notes | The library expects strings. Each note is an object ([#830](https://github.com/stokaro/depaper/issues/830)). |
 
 For the middle step send `{"custom_fields":[]}` in a PATCH to the **test document only**. Check the empty list in the response. Then POST `{"note":"Willow"}` to the document's `notes/` endpoint and verify the note through the API. The trial covered reads in this Rust release. The Go client handled the upload and metadata changes.
+
+## Paperless-AI with an external archive
+
+On December 29, 2026, we ran [Paperless-AI 4.13.1](https://github.com/clusterzx/paperless-ai/releases/tag/v4.13.1)
+on Linux arm64 with paperless-ngx v3.6.3 first, then with a development build
+of Depaper (`ea9df5ae0`). We used two empty, disposable archives. Each run had a fresh
+add-on database. We tested the add-on's HTTP API with the external archive.
+
+| Check through Paperless-AI | Result on both servers |
+| --- | --- |
+| Sign in and list documents | The add-on issued an app token. The list was empty. |
+| Upload the service report | The archive had one document. The ID and full text in the add-on matched it. |
+| Search the document text | `q=ninety` found the report. `q=definitelyabsentborealis` found nothing. |
+| Download the original | The bytes matched the uploaded PDF. |
+| Change the title | A separate read from the archive returned the new title. |
+| Read a custom field, then edit the title again | The add-on showed `Orchard`. The archive kept the field after the edit. |
+| Add a note | The add-on returned HTTP 409 with `not_supported_by_backend`. Neither archive got a note. |
+
+### Repeat the add-on trial
+
+1. Use a private test network without Internet access. Start a fresh archive,
+   get an API token for a disposable administrator and set `PAPERLESS_AI_ARCHIVE=paperless`,
+   `PAPERLESS_API_URL` and `PAPERLESS_API_TOKEN` in the add-on. Use the archive's
+   URL ending in `/api`. **Set `DISABLE_AUTOMATIC_PROCESSING=yes` before starting
+   the add-on.** We set `AI_PROVIDER=ollama`, `OLLAMA_MODEL=trial` and
+   `OLLAMA_API_URL` to an unused address on the test network. No model was running.
+2. Set `PAPERLESS_AI_ADMIN_USERNAME` and `PAPERLESS_AI_ADMIN_PASSWORD` for
+   this run. Start `clusterzx/paperless-ai:4.13.1`. Send its credentials as
+   `username` and `password` with `deviceName` in a JSON POST to `/api/auth/token`.
+   Use the returned `token` in `x-api-key` for the add-on only.
+3. Check `GET /api/documents` in the add-on. Send the [sample](#repeat-a-trial)
+   `text-base-fonts.pdf` as `Marlowe.pdf` in the multipart field `file` to
+   `POST /api/documents/upload`. Wait for the document to appear in the archive.
+4. Use `GET /api/documents?q=<word>` in the add-on for both words in the table.
+   Check the ID and read `GET /api/documents/<id>` and
+   `GET /api/documents/<id>/file?original=true`. Compare the first response
+   with the archive and the second with the sample file.
+5. Send `{"title":"Boiler inspection"}` in a PATCH to `/api/documents/<id>`
+   in the add-on. Verify the change directly in the archive using API version 10.
+6. To check the note limitation, POST `{"text":"Inspect again in March"}` to
+   `/api/documents/<id>/notes` in the add-on. Check the notes list in the archive.
+7. In the archive, create a string field called `Building` and set it to
+   `Orchard` for the report. Read the report through the add-on. Change just
+   its title again and check the field in the archive.
+
+Discard both installations after the trial. We did not test a language model,
+automated classification, live progress, saved views or restricted accounts.

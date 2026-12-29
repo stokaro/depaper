@@ -273,7 +273,7 @@
   reason: Clients need to know whether the server can run a template on stored documents. Earlier versions could only store templates.
 - case: ui_settings/*
   field: body.settings.workflow_parts
-  depaper: {triggers: [1, 2, 3, 4, 5], actions: [1, 2, 6]}
+  depaper: {triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 6]}
   issue: 168
   reason: The workflow editor needs to distinguish the triggers and actions this server runs from the ones it only stores.
 - case: ui_settings/*
@@ -2079,18 +2079,6 @@
   depaper: "application/json"
   issue: 25
   reason: Invalid release parameters return a JSON field error like other API errors.
-- case: system/arguments of the text recognition
-  field: status
-  reference: 400
-  depaper: 200
-  issue: 80
-  reason: A client can send the arguments as an object too, and not only as a text with JSON. The answer always has the text.
-- case: system/arguments of the text recognition
-  field: body.user_args
-  reference: [<text>]
-  depaper: '{"optimize":1}'
-  issue: 80
-  reason: A client can send the arguments as an object too, and not only as a text with JSON. The answer always has the text.
 - case: system/arguments of the text recognition
   field: status
   reference: 200

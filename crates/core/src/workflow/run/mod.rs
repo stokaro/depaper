@@ -4,6 +4,7 @@
 //! first. Each one sees what the ones before it have changed.
 
 mod by_hand;
+mod delivery;
 mod engine;
 mod filters;
 mod schedule;
@@ -13,6 +14,7 @@ mod traces;
 mod updates;
 
 pub(crate) use by_hand::ByHand;
+pub(crate) use delivery::{Prepared, enqueue};
 pub(crate) use engine::{ACTIONS, EVENTS, Event, Fitting, LeftOut, Outcome, Workflows};
 pub(crate) use filters::{Arrival, Source};
 pub use schedule::ScheduledRuns;

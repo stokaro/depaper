@@ -63,7 +63,7 @@ pub(crate) async fn start_later(
 
 /// Runs the workflows for changed documents.
 #[derive(Clone)]
-pub struct WorkflowRuns(Imports);
+pub struct WorkflowRuns(pub(super) Imports);
 
 /// A document that waits, and the time of its last change.
 struct Waiting {
@@ -83,6 +83,10 @@ impl WorkflowRuns {
 
     /// Works until somebody stops it. What waits stays in the database.
     pub async fn run(&self) {
+        tokio::join!(self.run_changes(), self.run_deliveries());
+    }
+
+    async fn run_changes(&self) {
         let bell = self.archive().workflow_bell();
         loop {
             match self.run_waiting().await {

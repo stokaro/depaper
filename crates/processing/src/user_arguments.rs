@@ -65,17 +65,20 @@ pub struct Refusal {
     /// Nothing if the whole text is refused.
     pub option: Option<String>,
     pub reason: String,
+    /// An option we recognize can be saved even if the value has no effect.
+    pub prevents_save: bool,
 }
 
 impl UserArguments {
     /// Reads a JSON object. The result has the options that work, and the
-    /// refusals name everything else. The API takes a text only without
-    /// refusals. For the environment, a refusal is a warning.
+    /// refusals name everything else. The API refuses unknown options and
+    /// switches. In the environment every refusal is a warning.
     pub fn read(text: &str) -> (Self, Vec<Refusal>) {
         let whole = |reason: &str| {
             let refusal = Refusal {
                 option: None,
                 reason: reason.into(),
+                prevents_save: true,
             };
             (Self::default(), vec![refusal])
         };
@@ -84,29 +87,31 @@ impl UserArguments {
         }
         let options = match serde_json::from_str(text) {
             Ok(Value::Object(options)) => options,
-            Ok(Value::Null) => return Default::default(),
             Ok(_) => return whole("it must be a JSON object"),
             Err(_) => return whole("it is not valid JSON"),
         };
         let mut result = Self::default();
         let mut refusals = Vec::new();
         for (option, value) in options {
-            let reason = if RESERVED.contains(&option.as_str()) {
+            let unsupported = if RESERVED.contains(&option.as_str()) {
                 Some("the server chooses the files".to_owned())
             } else if !OPTIONS.contains(&option.as_str()) {
                 Some("Depaper does not support this option".to_owned())
             } else if option == "unpaper_args" {
                 unpaper_refusal(&value)
             } else {
-                let has_meaning = set(&mut Settings::default(), &option, &value).is_some();
-                (!has_meaning).then(|| "its value has the wrong type or is not allowed".to_owned())
+                None
             };
-            match reason {
-                None => _ = result.0.insert(option, value),
-                Some(reason) => refusals.push(Refusal {
+            if unsupported.is_none() && set(&mut Settings::default(), &option, &value).is_some() {
+                result.0.insert(option, value);
+            } else {
+                refusals.push(Refusal {
                     option: Some(crate::child::plain(&option)),
-                    reason,
-                }),
+                    prevents_save: unsupported.is_some(),
+                    reason: unsupported.unwrap_or_else(|| {
+                        "its value has the wrong type or is not allowed".to_owned()
+                    }),
+                });
             }
         }
         (result, refusals)
@@ -128,11 +133,17 @@ impl UserArguments {
     #[must_use]
     pub fn apply(&self, settings: &Settings) -> Settings {
         let mut result = settings.clone();
+        if settings.mode == Mode::Off {
+            return result;
+        }
         for option in OPTIONS {
             if let Some(value) = self.0.get(*option) {
                 let has_meaning = set(&mut result, option, value).is_some();
                 debug_assert!(has_meaning, "{option} was checked before");
             }
+        }
+        if settings.mode == Mode::Auto && result.mode != Mode::Auto {
+            result.skip_usable_pdfs = true;
         }
         if settings.max_image_pixels.is_some() {
             result.max_image_pixels = settings.max_image_pixels;
@@ -317,11 +328,13 @@ fn unpaper_arguments(value: &Value) -> Option<Vec<&str>> {
 }
 
 fn unpaper_refusal(value: &Value) -> Option<String> {
-    let Some(arguments) = unpaper_arguments(value) else {
-        return Some("it must be a text or a list of texts".into());
-    };
     let is_unknown = |argument: &&str| !UNPAPER_STEPS.contains(argument);
-    let unknown = arguments.into_iter().find(is_unknown)?;
+    // A bad value elsewhere in a list must not hide an unsupported switch.
+    let unknown = match value {
+        Value::Array(values) => values.iter().filter_map(Value::as_str).find(is_unknown),
+        Value::String(text) => text.split_whitespace().find(is_unknown),
+        _ => None,
+    }?;
     let unknown = crate::child::plain(unknown);
     Some(format!(
         "Depaper cleans pages itself and does not know the argument {unknown}"
@@ -355,6 +368,7 @@ mod tests {
             deskew: false,
             clean: Clean::Final,
             mode: Mode::Redo,
+            skip_usable_pdfs: true,
             pages: Pages::parse("2-3").unwrap(),
             title: Some("A".into()),
             remove_dots: false,
@@ -406,9 +420,13 @@ mod tests {
             (r#"{"invalidate_digital_signatures": "true"}"#, |s| {
                 s.ignore_signatures = true
             }),
-            (r#"{"force_ocr": "true"}"#, |s| s.mode = Mode::Force),
+            (r#"{"force_ocr": "true"}"#, |s| {
+                s.mode = Mode::Force;
+                s.skip_usable_pdfs = true;
+            }),
             (r#"{"skip_text": null, "force_ocr": 1}"#, |s| {
-                s.mode = Mode::Force
+                s.mode = Mode::Force;
+                s.skip_usable_pdfs = true;
             }),
             (r#"{"clean": "false"}"#, |s| s.clean = Clean::None),
             (r#"{"clean_final": "true"}"#, |s| s.clean = Clean::Final),
@@ -501,6 +519,7 @@ mod tests {
                 panic!("{text}: {refusals:?}");
             };
             assert_eq!(refusal.option.as_deref(), Some(name), "{text}");
+            assert!(!refusal.prevents_save, "{text}");
             let settings = Settings {
                 title: Some("A".into()),
                 ..Settings::default()
@@ -519,6 +538,7 @@ mod tests {
             .iter()
             .filter_map(|r| r.option.as_deref())
             .collect();
+        assert!(refusals.iter().all(|r| r.prevents_save));
         names.sort_unstable();
         assert_eq!(
             names,
@@ -529,7 +549,7 @@ mod tests {
             .find(|r| r.option.as_deref() == Some("unpaper_args"));
         assert!(unpaper.unwrap().reason.contains("--black-threshold"));
         assert!(!arguments.apply(&Settings::default()).deskew);
-        for text in ["[1]", "5", "abc"] {
+        for text in ["[1]", "5", "abc", "null"] {
             let (arguments, refusals) = UserArguments::read(text);
             assert_eq!(
                 (arguments, refusals.len()),
@@ -537,7 +557,7 @@ mod tests {
                 "{text}"
             );
         }
-        for text in ["", "null", "{}"] {
+        for text in ["", "{}"] {
             assert_eq!(UserArguments::read(text), Default::default(), "{text}");
         }
     }

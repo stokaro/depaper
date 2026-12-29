@@ -216,11 +216,28 @@ fn dots_go_only_from_the_page_that_is_cleaned_at_the_end() {
         dots(&last)
     );
     assert!(!input.report.pages[0].is_cleaned && last.report.pages[0].is_cleaned);
+    let (options, warnings) =
+        depaper_processing::UserArguments::read(r#"{"unpaper_args": "--no-noisefilter"}"#);
+    assert!(warnings.is_empty());
+    let keep = process(name, |settings| {
+        settings.clean = Clean::Final;
+        *settings = options.apply(settings);
+    });
+    // Removing the borders still redraws the page. Compare the ink with
+    // that same redraw and only the dot filter switched off.
+    let borders_only = process(name, |settings| {
+        settings.clean = Clean::Final;
+        settings.remove_dots = false;
+    });
+    assert_eq!(dots(&keep), dots(&borders_only));
+    assert!(dots(&keep) > original * 0.75);
     // `redo` never changes the page.
     let redo = process(name, |settings| {
         (settings.clean, settings.mode) = (Clean::Final, Mode::Redo);
     });
     assert_eq!(dots(&redo), original);
+    // The disabled filter leaves the noise in the input to OCR too.
+    assert_eq!(keep.text, borders_only.text);
     for processed in [input, last, redo] {
         let share = found(words(&sample(name).facts), &processed.text);
         assert!(share > 0.9, "{share}");

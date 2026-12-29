@@ -891,6 +891,13 @@ impl Processing {
         Ok(PrivateFolder::create(&self.limits.folder)?)
     }
 
+    /// An unnamed file for large results that the importer may need again.
+    /// Only the open handle survives the private folder.
+    pub fn temporary_file(&self) -> Result<File> {
+        let folder = self.folder()?;
+        Ok(tempfile::tempfile_in(folder.path())?)
+    }
+
     fn detect(&self, file: &Path, folder: &Path, end: Instant, stop: &Stop) -> Result<Detected> {
         let file = std::path::absolute(file)?;
         let size = std::fs::metadata(&file)

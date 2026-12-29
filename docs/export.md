@@ -1,6 +1,6 @@
 # Exports
 
-`document_exporter` writes all documents and all data of an archive into a folder. It is a backup that you can read without Depaper: the files have the names of the documents, and everything else is JSON.
+`document_exporter` writes documents and records to a folder or ZIP. The files have the names of the documents. JSON files describe them and the archive. Check [what the export leaves out](#what-is-not-in-it). To keep API tokens and pending tasks, [copy the stopped installation](restore.md#save-the-stopped-installation).
 
 The first parts are for administrators. The [format](#the-format) and the [last part](#how-it-works) are for people who write programs.
 
@@ -29,6 +29,20 @@ Look at the exit code. Cron sends the messages of a command by mail, so send the
 | 1 | It is not complete, or something is wrong with a file. The messages say what to do. |
 | 2 | An option is wrong, and nothing was done. |
 
+## Protect credentials
+
+Use a fresh destination and keep it private. Store a long, unique passphrase in a separate file that only the server account can read. Keep another copy of the passphrase in a password manager. For example, with the file mounted at `/run/secrets/backup`, use
+
+```sh
+docker compose exec webserver document_exporter ../export -z -zn letters.2026 --passphrase-file /run/secrets/backup
+```
+
+For a folder export, omit `-z -zn letters.2026`. Use a regular UTF-8 file of up to 64 KiB outside the target, without hard links. One final LF or CRLF is optional. The command keeps spaces and refuses an empty passphrase. Both commands also accept `--passphrase <text>`. That option exposes the passphrase in the process list and can leave it in shell history.
+
+**The documents and their text remain readable.** A passphrase protects selected fields in the records. It leaves other data such as user names, password hashes, notes and file names readable. Anyone with access to the backup can read a document even if the original application required a login.
+
+Protection applies only to the new export. Older copies and extra files can contain readable secrets. If an earlier folder export has a public link in a file name, Depaper asks for a fresh folder and leaves the previous one alone.
+
 ## Write one ZIP file
 
 Use an existing folder on a disk with room for both the complete folder export and the new ZIP. The previous backup stays there during the export. For example, this writes `letters.2026.zip` in the export folder.
@@ -52,6 +66,7 @@ Large backups use ZIP64. The writer and the importer both allow up to two millio
 To keep previous backups, choose a different name and omit `-d`. With `-z -d`, Depaper removes other recognized ZIP exports in the same directory only after it has published and synced the new one. Use a separate directory for each installation. The export format does not identify which installation made the backup.
 
 - Depaper checks the ZIP, the metadata, the records, the list of files and the document checksums. It recognizes Depaper formats 1 and 2 and compatible paperless-ngx 3.6.0 through 3.6.3 exports. It leaves files with unknown contents, extra members, damage, links and files in subdirectories alone. The reference command in v3.6.3 could remove unrelated files.
+- For a protected Depaper ZIP, the current passphrase must also open the previous manifest and its protected fields. This includes replacement without `-d`. When changing passphrases use a new name. A protected paperless-ngx ZIP stays in place.
 - A records-only ZIP (`--data-only`) can replace or remove other records-only Depaper exports. It keeps backups with documents. With `-na` or `-nt`, make sure you can do without the older copies of the archive files or thumbnails.
 - Recognition can take time and temporary space. If the check cannot finish, the file stays. For example, Depaper skips a ZIP with more than 512 MiB of manifest and metadata files, metadata larger than 1 MiB or a document larger than the 64 GiB verification cache. Choose another name if the file you wanted to replace cannot be verified.
 
@@ -63,7 +78,7 @@ To keep previous backups, choose a different name and omit `-d`. With `-z -d`, D
 | It is missing, but the folder has a good copy from an earlier export | It uses this copy and is complete. The message names the copy, and the exit code is 1. | Copy the file back to its place in the media folder. |
 | A file has another content than at its import | The export is complete. It has the file as it is, and `metadata.json` names it. The exit code is 1. A good copy from an earlier export stays. | Bring a good file back, from the export or from an older backup. |
 | A thumbnail is missing | The export is complete, with a line in the messages. The exit code is 0. | `document_thumbnails` draws it again. |
-| A password was encrypted with another `PAPERLESS_SECRET_KEY` | The export is complete without this password, which is `null` there. The exit code is 1. | Call the command with the key of the server, or enter the password again. |
+| A password was encrypted with another `PAPERLESS_SECRET_KEY` | A protected export stops before publication. A plain folder export omits the unreadable password and returns 1. | Call the command with the key of the server, or enter the password again. |
 | The last step failed | The message says that the folder can have files of two exports. The exit code is 1. | Repair the reason, for example the rights of a folder, and call the command again soon. |
 
 The export finds a damaged original only when it reads the file: the first time, or after a change of its size or its time. A program that looks at all files is planned with [#146](https://github.com/stokaro/depaper/issues/146).
@@ -92,27 +107,39 @@ docker compose exec webserver document_importer ../export
 - **A full restore requires an empty archive.** With a document in it, also one in the trash, the command stops. Two archives would have documents with the same IDs. Another record with the ID of one in the export gets replaced. So a first user that you have created gives its place to the one of the export, with the password of the export.
 - **IDs, names of files and times stay.** The import starts no workflow, and gives no file another name. If you want the names of your own [format](file-names.md), call `document_renamer` later.
 - **The server can run meanwhile**, and the search finds the documents some minutes later.
+- **Workflow mail stays paused after a restore.** An export includes the rule and its recipients. Pending messages and the administrator's approval stay on the original server. A local superuser must [review the mail action](workflows.md#send-mail) before it can send again. Check the original server for pending deliveries before retiring it.
 - **The mail accounts work at once.** A running server reads the mails of the accounts in the export, and does with them what the rules say. An export does not say which mails were read before, so a rule can fetch an old mail again. If you only try an export, set `PAPERLESS_EMAIL_TASK_CRON=disable` first.
 - **If the command says that somebody here has the name of a user in the export**, give the user here another name. This happens if your first user has a name that has another ID in the export.
 - **Use a trusted backup.** A passphrase in paperless-ngx v3.6.3 protects four values. It does not protect the files, user records or addresses of mail servers against changes.
 
 ### Restore a backup with a passphrase
 
-For a protected folder or ZIP file from paperless-ngx v3.6.3, put the passphrase in a private file outside the export. Make it readable only by the account that runs the command. For example, with the file mounted at `/run/secrets/backup`, run
+For a protected folder or ZIP file from Depaper or paperless-ngx v3.6.3, supply the passphrase you saved at export time. For example, with the file mounted at `/run/secrets/backup`, run
 
 ```sh
-docker compose exec webserver document_importer ../export.zip --passphrase-file /run/secrets/backup
+docker compose exec webserver document_importer ../export/letters.2026.zip --passphrase-file /run/secrets/backup
 ```
 
-Depaper checks mail passwords, refresh tokens and both values of each social login token. It protects mail credentials with the destination's `PAPERLESS_SECRET_KEY` before writing the records to temporary storage. It discards the social login tokens.
+Depaper checks its own manifest and the protected values before preparing the destination database. Mail credentials, API keys, workflow passwords and request headers enter temporary storage encrypted under the new server key. The remaining protected fields stay encrypted until needed for the restore. The [database](security.md#which-copies-need-protection) contains readable values such as authenticator secrets after recovery.
 
-A missing passphrase, a damaged protected value or a wrong passphrase stops the import before database preparation. If all four fields are empty or absent throughout the backup, the format provides no value to check. The command still requires a passphrase. For a plain export the command warns and ignores either passphrase option.
+For v3.6.3 backups Depaper checks mail passwords, refresh tokens and both values of each social login token. It protects mail credentials with the destination key and discards social login tokens. If all four fields are empty or absent throughout a v3.6.3 backup, there is no value to check. The command still requires a passphrase. A plain export gives a warning and ignores either passphrase option.
+
+### If you lose the passphrase
+
+The default import stops on a missing or incorrect passphrase or a damaged protected field. There is no way to recover the lost values from the export. Keep the original backup. To recover the remaining records and files, start with an empty, isolated installation and use only a trusted backup. This mode cannot verify the protected manifest.
+
+```sh
+docker compose exec webserver document_importer ../export/letters.2026.zip --skip-secrets
+```
+
+The command drops protected credentials and disables mail rules. For Depaper backups it also omits public links, clears protected settings and webhook details, disables workflows and deactivates users whose second factors would be lost. If necessary, create a new administrator with `createsuperuser`. Verify identities and set up new second factors before returning accounts to use. Check destinations, credentials and rules before enabling automation.
 
 ### Import options
 
 | Option | Meaning |
 | --- | --- |
 | `--data-only` | Import only the records. The media folder must have the files already, and nobody looks at them. The archive can have documents then, and those with the same IDs get replaced. |
+| `--skip-secrets` | [Recover without protected fields](#if-you-lose-the-passphrase). Incompatible with either passphrase option and with `--data-only`. |
 | `--passphrase-file <file>` | Read a regular UTF-8 file of up to 64 KiB. Depaper removes one final LF or CRLF and keeps spaces. |
 | `--passphrase <text>` | Supply the passphrase directly instead. Other users may see it in the process list and the shell may save it in its history. |
 | `--batch-size <number>` | How many documents are read at once, 500 by default |
@@ -132,7 +159,7 @@ An export without archive files or thumbnails (`-na`, `-nt`) works too. The last
 
 Before choosing a destination, compare [what is readable in an export, the database and a copy of the server volumes](security.md#which-copies-need-protection).
 
-**Anyone who gets a Depaper export can read its secrets.** These include passwords of mail accounts and workflows, keys for other services and the secrets of authenticator apps. The passwords of users are only there as hashes. Encryption of new exports is planned in [#213](https://github.com/stokaro/depaper/issues/213). Until then `document_exporter` rejects `--passphrase`.
+**Anyone who gets a plain export can read its secrets.** [Protect credentials](#protect-credentials) before storing a backup on a shared disk. Keep the entire backup private even with a passphrase.
 
 So all files and folders of an export belong to the user of the server, and nobody else on this computer can read them. A file that another program has written with other rights keeps them until its content changes. The rights do not help on a disk that has none, such as an SMB share, and not against somebody who gets the disk.
 
@@ -225,7 +252,11 @@ A name can change when documents come and go. `manifest.json` says which file be
 
 An export without `depaper` is from paperless-ngx. `split_manifest`, `data_only`, `no_archive` and `no_thumbnail` are the options of the call. With the last three, files are missing on purpose. With `data_only`, the records name files that this export did not write. `damaged` names the files whose content was not the one of the database, with the checksum that they have in the export.
 
-Depaper writes format 2 when it has original scans to preserve. Otherwise it writes format 1. In format 2 the `depaper.installation` record lists the scans in `scan_sources`, with the original name, storage ID, checksum, sender and import result. Keep the files with the records. The importer checks each supplied scan against its checksum before it saves the records.
+For plain backups Depaper writes format 2 when it has original scans to preserve. Otherwise it writes format 1. In formats 2 and 3 the `depaper.installation` record can list the scans in `scan_sources`, with the original name, storage ID, checksum, sender and import result. Keep the files with the records. The importer checks each supplied scan against its checksum before it saves the records.
+
+**Format 3** uses `__crypto__` in `metadata.json` with a fresh 16-byte salt, PBKDF2-HMAC-SHA-256 (one million iterations, 32 bytes), `__cipher__` set to `depaper-aes256-gcm-v1` and an encrypted SHA-256 checksum of the exact main manifest in `__manifest__`. The main manifest covers the checksums of split records. Each protected value has a `__protected__` member bound to its model, record ID and field. Null and empty strings stay unchanged.
+
+The protected fields are the mail password and refresh token, configuration API keys, workflow passwords, webhook address, parameters, body and headers, authenticator data, social account details and public link slugs and bundle paths. Bundle copies use a numeric ID in the export. Document files, arbitrary user text, password hashes and neighboring files fall outside this protection.
 
 `manifest.json` is one array with a record for each object, such as
 
@@ -288,7 +319,7 @@ A test compares each field of an old installation with the export after the take
 
 [`exported/`](../crates/takeover/src/exported/mod.rs) in the takeover crate reads the records, and [`restore.rs`](../crates/core/src/restore.rs) in the core brings the files to their places.
 
-**One place knows the old values.** The records become the tables of paperless-ngx v3.6.3 again, in a temporary SQLite file. The takeover reads this file as it reads an old database, so an import and a takeover give the same archive, and a test compares them. The temporary file has the passwords of the export. It is in a folder of `PAPERLESS_SCRATCH_DIR` that only the user of the server can read, and goes at the end.
+**One place knows the old values.** The records become the tables of paperless-ngx v3.6.3 again, in a temporary SQLite file. The takeover reads this file as it reads an old database. Plain backups can put readable passwords in this file. Keep `PAPERLESS_SCRATCH_DIR` private. Depaper removes the working folder at the end.
 
 **Memory.** The manifest is read record by record, so its size does not matter. The numbers of all records are in the memory, to find a link to a record that is missing.
 

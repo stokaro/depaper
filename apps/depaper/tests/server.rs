@@ -259,6 +259,7 @@ async fn the_configuration_says_what_comes_from_the_environment() {
 async fn only_accepted_options_count_as_user_arguments() {
     for (options, source) in [
         ("[]", "default"),
+        ("null", "default"),
         ("{}", "environment"),
         (r#"{"deskew":"maybe"}"#, "default"),
         (r#"{"deskew":"maybe","rotate_pages":true}"#, "environment"),

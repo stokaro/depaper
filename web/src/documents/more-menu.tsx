@@ -9,6 +9,7 @@ import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormChoices, useManualWorkflows } from './bulk/manual.ts';
 import type { ReadOneProps } from './bulk/read-one.tsx';
+import { similarAddress } from './list-address.ts';
 import { canMail } from './mail.ts';
 import type { MailDialogProps } from './mail-dialog.tsx';
 
@@ -36,14 +37,14 @@ export function MoreMenu({
   const forms = useFormChoices();
   const [asks, setAsks] = useState<'mail' | 'read' | 'workflow' | 'zones'>();
   const close = () => setAsks(undefined);
-  // An open dialog stays when a right goes away, so that the user can read what the server says.
-  if (!mayChange && !mayMail && !asks) return null;
   return (
     <>
       <MenuOf
         aria-label={text('bulk-more')}
         button={<IconButton ref={actions} label={text('bulk-more')} icon={<MoreIcon />} />}
-        onAction={(id) => setAsks(id === 'workflow' || id === 'mail' || id === 'zones' ? id : 'read')}
+        onAction={(id) => {
+          if (id === 'workflow' || id === 'mail' || id === 'zones' || id === 'read') setAsks(id);
+        }}
       >
         {mayMail && <Action id="mail">{text('send-by-mail')}</Action>}
         {mayChange && <Action id="read">{text('read-again')}</Action>}
@@ -57,6 +58,9 @@ export function MoreMenu({
             {text('run-workflow')}
           </Action>
         )}
+        <Action id="similar" href={similarAddress(document.id)}>
+          {text('find-similar')}
+        </Action>
       </MenuOf>
       {asks === 'zones' && (
         <LaterDialog

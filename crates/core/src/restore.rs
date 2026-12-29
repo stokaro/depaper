@@ -42,6 +42,11 @@ const NAMED: usize = 5;
 #[derive(Debug, thiserror::Error)]
 pub enum RestoreError {
     #[error(
+        "cannot read or place {0} in the media folder. Check the bundle folder for an existing file or a permissions problem. Nothing was imported"
+    )]
+    Bundle(String),
+
+    #[error(
         "{0} has another content in the export than its record says, so the export is damaged, \
          or it was interrupted; nothing was imported"
     )]
@@ -697,11 +702,17 @@ async fn write_identities(connection: &mut Connection, note: ExportNote) -> Resu
 impl RestoreError {
     fn unreadable(file: &RestoredFile, source: StorageError) -> Self {
         let what = file.what.clone();
+        if file.folder == Folder::ShareLinkBundles {
+            return Self::Bundle(what);
+        }
         Self::Unreadable { what, source }
     }
 
     fn place(file: &RestoredFile, source: StorageError) -> Self {
         let what = file.what.clone();
+        if file.folder == Folder::ShareLinkBundles {
+            return Self::Bundle(what);
+        }
         Self::Place { what, source }
     }
 }

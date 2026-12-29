@@ -74,6 +74,7 @@ struct Parameters {
     tag: Option<i64>,
     add_tags: Option<Vec<i64>>,
     remove_tags: Option<Vec<i64>>,
+    expected_removed_tags: Option<Vec<i64>>,
     add_custom_fields: Option<Vec<(i64, Option<Value>)>>,
     remove_custom_fields: Option<Vec<i64>>,
     owner: Option<Option<i64>>,
@@ -118,6 +119,9 @@ impl Parameters {
             tag: fields.field("tag").about(of_tag).id(),
             add_tags: fields.field("add_tags").about(of_tags).ids(),
             remove_tags: fields.field("remove_tags").about(of_tags).ids(),
+            expected_removed_tags: fields.field("expected_removed_tags")
+                .about("For remove_tag and modify_tags. Only these tags may be removed, including descendants. A further removal returns 409 before queuing or stops the task.")
+                .ids(),
             add_custom_fields: fields
                 .field("add_custom_fields")
                 .about(of_added)
@@ -178,6 +182,11 @@ impl Parameters {
             value.ok_or(Text::ParameterMissing { method, name })
         }
         let mut input = BulkInput::default();
+        if matches!(operation, Method::RemoveTag | Method::ModifyTags) {
+            input.expected_removed_tags = self
+                .expected_removed_tags
+                .map(|ids| ids.into_iter().collect());
+        }
         match operation {
             Method::SetCorrespondent => {
                 let new = needed(method, "correspondent", self.correspondent)?;

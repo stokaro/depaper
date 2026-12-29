@@ -536,6 +536,7 @@ filter-none-of = Keines davon
 filter-dates = Zeiten
 period = Zeitraum
 period-any = Jederzeit
+similar-dates = Wählen Sie für ähnliche Dokumente feste Daten. Relative Zeiträume brauchen eine eigene Suche.
 period-today = Heute
 period-yesterday = Gestern
 period-last-week = Seit 7 Tagen
@@ -626,6 +627,8 @@ serial-below = ist kleiner als
 duplicates-with = Hat Duplikate
 duplicates-without = Hat keine Duplikate
 similar-to = Ähnlich wie { $title }
+find-similar = Ähnliche Dokumente finden
+find-similar-to = Ähnliche Dokumente wie { $title } finden
 
 ## Many documents at once
 
@@ -658,7 +661,8 @@ bulk-tags-below =
         [one] Dieses Schlagwort liegt darunter und wird auch entfernt, wo ein Dokument es hat: { $names }
        *[other] Diese Schlagwörter liegen darunter und werden auch entfernt, wo ein Dokument sie hat: { $names }
     }
-bulk-tags-below-private = Falls es darunter Schlagwörter gibt, die Sie nicht sehen dürfen, fallen diese Schlagwörter auch weg.
+bulk-tags-blocked = Ein Dokument würde ein Schlagwort verlieren, das in dieser Liste fehlt. Behalten Sie das übergeordnete Schlagwort oder bitten Sie einen Administrator, die Auswahl zu prüfen.
+bulk-tags-below-private = Wenn ein Dokument ein für Sie unsichtbares Schlagwort verlieren würde, wird die Änderung für alle Dokumente abgebrochen.
 bulk-all-names = Alle Namen
 bulk-fields-removed =
     { $count ->
@@ -1202,6 +1206,7 @@ save-close = Speichern und zur Liste
 save-next-short = und nächstes öffnen
 save-close-short = und zur Liste
 discard = Änderungen verwerfen
+inbox-skipped = Die Schlagwörter des Posteingangs wurden nicht automatisch entfernt, da die Liste der Schlagwörter unvollständig war. Ihre anderen Änderungen wurden gespeichert.
 saved-title = Gespeichert: { $title }
 saved-no-access = Gespeichert. Sie können dieses Dokument nicht mehr sehen.
 entries-kept = Nichts wurde gespeichert. Ihre Eingaben sind noch hier.
@@ -3095,6 +3100,10 @@ workflow-unknown = Depaper konnte nicht bestätigen, ob dieser Ablauf an ist. Di
 workflow-trashes-all = Ohne Filter verschiebt dieser Ablauf jedes Dokument in den Papierkorb.
 workflow-turn-on-ask = Diesen Ablauf einschalten?
 workflow-restored-schedule = Der Ausführungsverlauf fehlt. Exporte enthalten ihn nicht. Dieser Ablauf ist ausgeschaltet, weil er dieselben Dokumente erneut verarbeiten könnte.
+workflow-mail-paused = Der Mailversand ist angehalten. Ein Administrator muss die Mailaktionen auf diesem Server prüfen und freigeben.
+workflow-mail-original = Originaldatei im Anhang
+workflow-mail-text = Nur Text
+workflow-mail-approve = Ich habe Empfänger und Anhänge geprüft. Dieser Ablauf darf beim Ausführen Mails senden.
 workflow-due = Jetzt fällige Dokumente: { $count }
 workflow-due-visible = Gezählt wurden nur Dokumente, die Sie sehen können. Der Ablauf kann auch andere Dokumente ändern.
 workflow-due-unknown = Der Server konnte die Dokumente nicht zählen. Lassen Sie den Ablauf ausgeschaltet und prüfen Sie die Filter vor dem nächsten Versuch.

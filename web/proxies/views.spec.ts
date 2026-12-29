@@ -104,8 +104,8 @@ test('a shared view stays as it is, and the list of the other user becomes an ow
   const own = randomBytes(4).toString('hex');
   const id = await bert.create('saved_views', {
     name: `Shared ${own}`,
-    // The second one is a tag that this user may not see.
-    filter_rules: [rule(18, 'true'), rule(17, String(await bert.createTag(`Secret ${own}`))), rule(21, '1')],
+    // The tag is hidden and the similarity rule has an invalid document ID.
+    filter_rules: [rule(18, 'true'), rule(17, String(await bert.createTag(`Secret ${own}`))), rule(21, 'x')],
     set_permissions: { view: { users: [archive.user.id], groups: [] }, change: { users: [], groups: [] } },
   });
   await archive.import('one.txt', `One ${own}\n`);

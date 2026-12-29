@@ -100,7 +100,13 @@ A change counts for new documents. The others keep their text and their archive 
 | `unpaper_clean` | `PAPERLESS_OCR_CLEAN` | `clean` | Dots and dark borders go away: `clean` only for the recognition, `clean-final` also in the archive file, `none` never. |
 | `image_dpi` | `PAPERLESS_OCR_IMAGE_DPI` | none | The resolution of a picture that does not say its own. |
 | `max_image_pixels` | `PAPERLESS_OCR_MAX_IMAGE_PIXELS` | 100 million | A picture with more pixels gives a warning, and one with more than twice this number is refused. The variable can be 0 for no limit. |
-| `user_args` | `PAPERLESS_OCR_USER_ARGS` | none | More options as a JSON object, with the names of OCRmyPDF. Depaper knows a list of them, and the log names the ones without an effect. |
+| `user_args` | `PAPERLESS_OCR_USER_ARGS` | none | Extra options for text recognition. See the [supported options and their effects](decisions/document-engines.md#paperless_ocr_user_args). |
+
+Enter a JSON object such as `{"output_type":"pdfa-3","title":"Invoice"}`. In an API request, put that object in a string, for example `{"user_args":"{\"output_type\":\"pdfa-3\"}"}`. Send `null` or an empty string to use the environment again.
+
+The options have no effect when recognition is off. They also leave office files, mail and the intermediate pages of a split or two-sided scan alone. In automatic mode, `force_ocr` and `redo_ocr` affect a scan or a PDF that needs a new archive file. They leave a PDF with usable text alone if it needs no new file.
+
+The API refuses unknown options, unsupported switches in `unpaper_args` and the file options `input_file_or_options`, `output_file` and `sidecar`. It returns HTTP 400 and keeps the previous settings. If a known option has a wrong value, Depaper skips that option and logs its name at import. Other options still apply. For example, `{"deskew":"maybe","title":"Invoice"}` leaves the deskew setting alone and sets the title of the archive file.
 
 `image_dpi` has the same limits as `PAPERLESS_OCR_IMAGE_DPI`, from 1 to 9600. If an old installation has saved another value, or a word that Depaper does not know, the variable counts, and the log of each import has a warning.
 
@@ -385,6 +391,10 @@ On a slow line, a download goes on for as long as it takes, if 2 KB arrive in a 
 | `PAPERLESS_ACCOUNT_SESSION_REMEMBER` | `true` | With `false`, the session ends with the browser |
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | When Depaper removes old sessions from the database, see [regular jobs](#regular-jobs). An old session never works, with or without this job. |
 | `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | Where the browser goes after the sign-out |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | `false` | Allow a [trusted proxy](reverse-proxy.md#sign-in-at-the-proxy) to sign users in on web pages. API calls can use the session cookie. |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | `false` | Also accept the proxy identity on API calls. This switch works on its own. |
+| `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | `HTTP_REMOTE_USER` | CGI name of the identity header. For example, `HTTP_X_AUTH_USER` selects `X-Auth-User`. |
+| `PAPERLESS_AUTO_LOGIN_USERNAME` | empty | Sign visitors without a session in as this existing user. **Every visitor gets all of this user's permissions.** Use only on a private installation for one person. |
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
 
@@ -483,10 +493,10 @@ Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is 
 
 - With one of the two settings for encryption, nothing leaves without it, also not if the server does not offer it. With both, Depaper sends nothing, because they exclude each other.
 - The certificate of the server must be valid for the name in `PAPERLESS_EMAIL_HOST`. No setting turns this off. `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` adds certificates and replaces none. A certificate that a server signed itself works if it is not also one for an authority. `openssl req -x509` makes one for both, so add `-addext basicConstraints=critical,CA:FALSE`. paperless-ngx documents this setting only for reading mailboxes.
-- After 30 seconds without a word from the server, Depaper gives up. It does not send the mail again later. The log has the reason, and never the password.
+- After 30 seconds without a word from the server, Depaper ends the attempt. Only [workflow mail](workflows.md#send-mail) retries temporary failures. The log omits passwords.
 - Account messages leave after the visitor receives an answer. When a user [sends documents](documents.md#send-documents-by-mail), the request waits for the mail server.
 
-A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host name of the request, but only if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are not enough, because a stranger could choose the name then. Without such a name, no mail with a link leaves, and the log says why.
+Set `PAPERLESS_URL` for links in mail. Without it, a workflow has no public address and `{{ doc_url }}` is empty. For account mail, Depaper can use the host name of the request if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are insufficient because a stranger could choose the name. Without such a name, no account mail with a link leaves, and the log says why.
 
 ## Imports
 

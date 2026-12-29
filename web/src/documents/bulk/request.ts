@@ -74,6 +74,12 @@ export const chosenQuery = (ids: readonly number[]) =>
 /** The server did not say in time which documents are in the list. Nothing was sent. */
 export class ListUnknown extends Error {}
 
+/** Reading new counts follows a refusal or a change of the list. No write is pending. */
+const countsForReview = (target: Choice) =>
+  countsOf(target, answerLimit()).catch((error) => {
+    throw isAway(error) ? new ListUnknown() : error;
+  });
+
 /** The chosen documents at this moment. A list has the ones that match its filter now. */
 async function documentsNow({ chosen: { isAll, ids }, filters }: Choice): Promise<number[]> {
   if (!isAll) return [...ids];
@@ -181,7 +187,7 @@ export async function lookAgain(target: Target): Promise<Again> {
   const { isAll } = target.chosen;
   const [now, counts] = await Promise.all([
     isAll ? listNow(target) : { ids: await documentsNow(target) },
-    countsOf(target, answerLimit()),
+    countsForReview(target),
   ]);
   const other = isAll ? await otherList(target, now.ids) : undefined;
   return { count: now.ids.length, ...(isAll && now), ...other, counts };
@@ -331,7 +337,7 @@ export async function startWork(
   const { isAll } = target.chosen;
   const hasCounts = !['turn', 'delete', 'read', 'access', 'workflow', 'zones'].includes(work.kind);
   const askAgain = async (again: Again): Promise<Again> =>
-    hasCounts ? { ...again, counts: await countsOf(target, answerLimit()) } : again;
+    hasCounts ? { ...again, counts: await countsForReview(target) } : again;
   const isSame = isAll && target.ids && (await stateNow(target)) === target.state;
   const now = isSame
     ? { ids: [...(target.ids ?? [])] }

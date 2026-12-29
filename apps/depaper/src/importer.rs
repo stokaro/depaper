@@ -1,5 +1,7 @@
 //! The command that reads an export of paperless-ngx or of Depaper into this archive.
 
+mod own;
+pub(crate) use own::check_previous;
 mod protected;
 
 use std::cell::Cell;
@@ -47,12 +49,17 @@ pub struct Importer {
     /// Import only the data. The media folder has the files already
     #[arg(long)]
     data_only: bool,
-    /// Unlock protected fields of a paperless-ngx export. Other users may see this in the process list
+    /// Unlock protected fields. Other users may see this in the process list
     #[arg(long, value_name = "TEXT")]
     passphrase: Option<String>,
     /// Read the passphrase from a private UTF-8 file. One final line break is optional
     #[arg(long, value_name = "FILE", conflicts_with = "passphrase")]
     passphrase_file: Option<PathBuf>,
+    /// Recover a trusted backup after losing the passphrase. Omit protected values
+    /// and disable mail rules. For Depaper backups also omit public links and
+    /// disable workflows and accounts whose second factor cannot be restored
+    #[arg(long,conflicts_with_all=["passphrase","passphrase_file","data_only"])]
+    skip_secrets: bool,
     /// How many documents are read at once
     #[arg(long, value_name = "NUMBER", default_value_t = 500, value_parser = clap::value_parser!(u32).range(1..=100_000))]
     batch_size: u32,
@@ -132,6 +139,7 @@ impl Importer {
             &metadata,
             self.passphrase.take(),
             self.passphrase_file.as_deref(),
+            self.skip_secrets,
         );
         let records = tokio::select! {
             result = read => result?,
@@ -479,8 +487,10 @@ fn metadata(source: &ExportSource) -> anyhow::Result<Metadata> {
 }
 
 fn check(metadata: &Metadata) -> anyhow::Result<()> {
-    if metadata.depaper.is_some() && metadata.crypto.is_some() {
-        bail!("this protected Depaper format is not supported, and nothing was imported");
+    if let Some(own) = &metadata.depaper
+        && (own.format == 3) != metadata.crypto.is_some()
+    {
+        bail!("inconsistent passphrase settings for this Depaper format, and nothing was imported");
     }
     if let Some(own) = &metadata.depaper {
         for damaged in &own.damaged {
@@ -489,7 +499,7 @@ fn check(metadata: &Metadata) -> anyhow::Result<()> {
                 escaped(&damaged.name)
             );
         }
-        if !(1..=2).contains(&own.format) {
+        if !(1..=3).contains(&own.format) {
             bail!(
                 "a newer version of Depaper has written this export; import it with that one, and \
                  nothing was imported"

@@ -94,6 +94,87 @@ fn secrets(test: &Test, workflow: &Workflow) -> (Value, Value) {
 }
 
 on_every_system! {
+    async fn disabling_a_workflow_cancels_its_waiting_deliveries(database: TestDatabase) {
+        let test = with_key(database).await;
+        let mut ids = Vec::new();
+        for name in ["First", "Second"] {
+            let workflow: Workflow = create(&test, WorkflowInput {
+                name: Some(name.into()),
+                triggers: Some(vec![trigger(2)]),
+                actions: Some(vec![action(6)]),
+                ..WorkflowInput::default()
+            }).await;
+            ids.push(workflow.id);
+            test.sql(&format!(
+                "INSERT INTO depaper_workflow_deliveries \
+                (id, workflow_id, payload, recipients, created_at, try_at, attempts) \
+                VALUES ('{name}', {}, 'sealed', 1, 1, 1, 0)", workflow.id
+            )).await;
+        }
+        for enabled in [false, true] {
+            change::<Workflow>(&test, ids[0], WorkflowInput {
+                is_enabled: Some(enabled),
+                ..WorkflowInput::default()
+            }).await.unwrap();
+        }
+        let rows = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new("depaper_workflow_deliveries"))
+            .take();
+        let mut connection = test.database.connection().await.unwrap();
+        let waiting: Vec<(String,)> = connection.fetch_all(&rows).await.unwrap();
+        assert_eq!(waiting, [("Second".into(),)]);
+    }
+
+    async fn a_restored_mail_action_needs_explicit_local_approval(database: TestDatabase) {
+        let test = with_key(database).await;
+        let mut mail = action(3);
+        mail.email = Some(WorkflowEmailInput {
+            subject: "New".into(), body: "Text".into(),
+            recipients: "ada@example.test".into(), include_document: true,
+        });
+        let mut note = mail.clone();
+        note.email.as_mut().unwrap().include_document = false;
+        let created: Workflow = create(&test, WorkflowInput {
+            name: Some("Receipt".into()), triggers: Some(vec![trigger(2)]),
+            actions: Some(vec![note.clone(), mail.clone()]), ..WorkflowInput::default()
+        }).await;
+        assert_eq!(test.archive.mail_workflows().await.unwrap(), (1, 0));
+        test.sql("UPDATE depaper_workflows SET mail_revision = NULL").await;
+        assert_eq!(test.archive.mail_workflows().await.unwrap(), (1, 1));
+        let mut keep = action(3);
+        note.id = Some(created.actions[0].id);
+        keep.id = Some(created.actions[1].id);
+        // Confirming a text notice cannot approve an attachment to the same address.
+        let renamed = change::<Workflow>(&test, created.id, WorkflowInput {
+            name: Some("Imported".into()), actions: Some(vec![note.clone(), keep]),
+            ..WorkflowInput::default()
+        }).await.unwrap();
+        assert!(renamed.mail_needs_review());
+        mail.id = Some(created.actions[1].id);
+        let approved = change::<Workflow>(&test, created.id, WorkflowInput {
+            actions: Some(vec![note, mail]), ..WorkflowInput::default()
+        }).await.unwrap();
+        assert!(!approved.mail_needs_review());
+        assert_eq!(test.archive.mail_workflows().await.unwrap(), (1, 0));
+    }
+
+    async fn changing_action_type_cannot_resurrect_a_dormant_workflow_mail(database: TestDatabase) {
+        let test = with_key(database).await;
+        let mut mail = action(3);
+        mail.email = Some(WorkflowEmailInput {
+            subject: "New".into(), body: "Text".into(),
+            recipients: "ada@example.test".into(), include_document: true,
+        });
+        let created: Workflow = create(&test, WorkflowInput {
+            name: Some("Receipt".into()), triggers: Some(vec![trigger(2)]),
+            actions: Some(vec![mail.clone(), mail]), ..WorkflowInput::default()
+        }).await;
+        let id = created.actions[0].id;
+        change::<WorkflowAction>(&test, id, action(1)).await.unwrap();
+        assert!(matches!(change::<WorkflowAction>(&test, id, action(3)).await, Err(Error::Invalid(_))));
+    }
+
     async fn a_workflow_comes_and_goes_as_a_whole(database: TestDatabase) {
         let test = with_key(database).await;
         let mut first = trigger(2);

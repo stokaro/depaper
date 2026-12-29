@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use depaper_processing::{
-    ArchiveFiles, Clean, Colors, Languages, MOST_DPI, Mode, Output, Pages, Settings, SettingsError,
-    UserArguments,
+    ArchiveFiles, Clean, Colors, Languages, MOST_DPI, Mode, Output, Pages, Processor, Settings,
+    SettingsError, Source, UserArguments,
 };
 use serde_json::Value;
 
@@ -18,11 +18,24 @@ pub struct Saved(pub BTreeMap<String, String>);
 #[derive(Debug, PartialEq)]
 pub struct Effect {
     pub settings: Settings,
+    /// The same snapshot without OCR options, also used to prepare a stack of scans.
+    pub(crate) before_options: Settings,
     /// Texts for the log.
     pub warnings: Vec<String>,
     /// The saved setting that has the limit for the pixels of a picture. Without
     /// it, the limit comes from the environment.
     pub pixels_from: Option<&'static str>,
+}
+
+impl Effect {
+    pub(crate) fn into_settings(self, processor: Processor) -> Settings {
+        match processor {
+            Processor::Depaper(Source::Pdf | Source::Picture) => self.settings,
+            Processor::Depaper(Source::Text) | Processor::Mail | Processor::Office => {
+                self.before_options
+            }
+        }
+    }
 }
 
 impl Saved {
@@ -206,6 +219,7 @@ impl Saved {
         let Some(saved) = self.0.get("user_args") else {
             return Ok(Effect {
                 settings: apply(arguments),
+                before_options: settings,
                 warnings,
                 pixels_from,
             });
@@ -218,13 +232,13 @@ impl Saved {
                 "{option} in user_args of the application configuration has no effect: {reason}"
             )
         }));
-        let before = settings.max_image_pixels;
-        let settings = apply(&saved);
-        if settings.max_image_pixels != before {
+        let applied = apply(&saved);
+        if applied.max_image_pixels != settings.max_image_pixels {
             pixels_from = Some("user_args");
         }
         Ok(Effect {
-            settings,
+            settings: applied,
+            before_options: settings,
             warnings,
             pixels_from,
         })
@@ -297,6 +311,7 @@ mod tests {
         };
         let result = saved.over(&base(), &UserArguments::default());
         let effect = Effect {
+            before_options: expected.clone(),
             settings: expected,
             warnings: Vec::new(),
             pixels_from: Some("max_image_pixels"),
@@ -318,6 +333,7 @@ mod tests {
         ]);
         let result = saved.over(&base(), &UserArguments::default());
         let effect = Effect {
+            before_options: base(),
             settings: base(),
             warnings: Vec::new(),
             pixels_from: None,
@@ -378,6 +394,47 @@ mod tests {
                 assert_eq!(effect.settings.pages_at_once, jobs.min(2));
             }
         }
+    }
+
+    #[test]
+    fn only_a_scan_or_pdf_can_use_extra_ocr_options() {
+        let (environment, _) =
+            UserArguments::read(r#"{"title":"From the environment","output_type":"pdfa-3"}"#);
+        for saved in [
+            saved(&[("output_type", json!("pdf"))]),
+            saved(&[
+                ("output_type", json!("pdf")),
+                ("user_args", json!({"title":"Saved","output_type":"pdfa-3"})),
+            ]),
+        ] {
+            let effect = || saved.over(&Settings::default(), &environment).unwrap();
+            for processor in [
+                Processor::Mail,
+                Processor::Office,
+                Processor::Depaper(Source::Text),
+            ] {
+                let settings = effect().into_settings(processor);
+                assert_eq!(settings.title, None);
+                assert_eq!(settings.output, Output::Pdf);
+            }
+            for source in [Source::Pdf, Source::Picture] {
+                let settings = effect().into_settings(Processor::Depaper(source));
+                assert!(settings.title.is_some());
+                assert_eq!(settings.output, Output::PdfA3);
+            }
+        }
+    }
+
+    #[test]
+    fn a_bad_value_warns_at_import_and_leaves_other_options_in_effect() {
+        let options = json!({"deskew": "maybe", "title": "A"});
+        let saved = saved(&[("user_args", options), ("deskew", json!(false))]);
+        let effect = saved.over(&base(), &UserArguments::default()).unwrap();
+        assert_eq!(effect.settings.title.as_deref(), Some("A"));
+        assert!(!effect.settings.deskew);
+        assert_eq!(effect.warnings.len(), 1);
+        assert!(effect.warnings[0].starts_with("deskew in user_args"));
+        assert!(!effect.warnings[0].contains("maybe"));
     }
 
     #[test]

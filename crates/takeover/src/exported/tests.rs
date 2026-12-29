@@ -127,7 +127,7 @@ impl Export {
     async fn read(&self) -> Result<Exported, Error> {
         let (folder, file) = (self.0.path().to_owned(), self.0.path().join("new.sqlite3"));
         let _ = fs::remove_file(&file);
-        read(ExportSource::new(&folder), file, None).await
+        read(ExportSource::new(&folder), file, None, false).await
     }
 
     async fn mistake(&self) -> String {
@@ -288,8 +288,9 @@ async fn an_import_gives_the_same_archive_as_the_takeover() {
     let mut taken = content(&taken).await;
     // The fixture has one workflow with a schedule, already off. Only an
     // export loses the run history, so only a restore needs a review.
-    assert!(taken.remove("depaper_workflows: 2|0|Everything|-1|0"));
-    assert!(taken.insert("depaper_workflows: 2|0|Everything|-1|1".into()));
+    // Neither path transfers permission to send mail.
+    assert!(taken.remove("depaper_workflows: 2|0|-|Everything|-1|0"));
+    assert!(taken.insert("depaper_workflows: 2|0|-|Everything|-1|1".into()));
     assert!(taken.len() > 200, "{}", taken.len());
     let same = async || {
         // This import writes only records. The next start checks its public ZIPs.
@@ -398,7 +399,7 @@ async fn what_does_not_fit_is_named() {
             "none",
         ),
         (vec![installation(1), staff()], "none"),
-        (vec![installation(3)], "the export has the format 3"),
+        (vec![installation(4)], "the export has the format 4"),
         (
             vec![staff(), staff()],
             "the export has the record auth.group 1 twice",
@@ -508,6 +509,12 @@ on_every_system! {
                  VALUES (99, 'Mine', 0, {yes})"
             ),
             "UPDATE depaper_workflow_triggers SET workflow_id = 99 WHERE id = 3".to_owned(),
+            // A local workflow has a letter for a document about to be replaced.
+            // An unrelated notice has no document and survives the restore.
+            "INSERT INTO depaper_workflow_deliveries \
+             (id, workflow_id, document_id, payload, recipients, created_at, try_at, attempts) \
+             VALUES ('old',99,1,'letter',1,1,1,0),('notice',99,NULL,'notice',1,1,1,0), \
+                    ('replaced',1,NULL,'letter',1,1,1,0)".to_owned(),
             // A view with the name of one in the export.
             "UPDATE depaper_saved_views SET id = 99 WHERE id = 2".to_owned(),
         ] {
@@ -531,6 +538,7 @@ on_every_system! {
         records.swap("documents.document", [1, 2], &["filename", "archive_filename"]);
         records.fields("documents.document", 1)["title"] = "Another title".into();
         records.import(&database).await.unwrap();
+        assert_eq!(here.rows("id", "depaper_workflow_deliveries").await, ["notice"]);
 
         // Number 3 is another person now, and 6 is the same one.
         assert_eq!(here.rows("user_id, token", "depaper_api_tokens").await, ["6|six"]);

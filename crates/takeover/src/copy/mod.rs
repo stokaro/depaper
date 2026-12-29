@@ -19,6 +19,7 @@ use futures_util::TryStreamExt;
 
 use crate::Error;
 use crate::check::{OldDatabase, first};
+use crate::exported::Credentials;
 use crate::old::Row;
 use crate::portion::{Portion, Writer};
 
@@ -28,9 +29,10 @@ const PROGRESS: Duration = Duration::from_secs(30);
 pub async fn copy(
     old: OldDatabase,
     writer: &mut Writer<'_>,
-    sealed_mail: bool,
+    credentials: &Credentials,
 ) -> Result<(), Error> {
     let mut copy = Copy {
+        credentials,
         old: old.snapshot,
         is_own: old.is_own,
         writer,
@@ -42,7 +44,11 @@ pub async fn copy(
     copy.documents().await?;
     copy.saved_views().await?;
     copy.ocr_templates().await?;
-    copy.mail(sealed_mail).await?;
+    copy.mail(matches!(
+        credentials,
+        Credentials::Mail | Credentials::Protected(_)
+    ))
+    .await?;
     copy.workflows().await?;
     copy.share_links().await?;
     copy.grants().await?;
@@ -54,6 +60,7 @@ pub async fn copy(
 }
 
 struct Copy<'a, 'b> {
+    credentials: &'a Credentials,
     old: Snapshot,
     /// Whether the records are from an export of Depaper. Then they say more, and the history has
     /// the form of Depaper already.

@@ -8704,6 +8704,7 @@ dependencies = [
  "pulldown-cmark",
  "serde_json",
  "spdx",
+ "time",
 ]
 
 [[package]]

@@ -214,16 +214,16 @@ jobs:
       # A state that fits is the stage `dependencies` itself. An older one is where
       # the build of this stage begins.
       - if: hashFiles('target/image-dependencies/index.json') != ''
-        run: echo "OLDER=--build-context $STAGE=oci-layout://$PWD/target/image-dependencies" >>"$GITHUB_ENV"
+        run: echo "OLDER=$STAGE=oci-layout://$PWD/target/image-dependencies" >>"$GITHUB_ENV"
         env:
           STAGE: ${{ steps.dependencies.outputs.cache-hit == 'true' && 'dependencies' || 'older' }}
       # GitHub sometimes answers a download with 503 for a minute. The builder has
       # the finished steps, so the second try goes on where the first one ended.
       - run: |
           build() {
-            docker buildx build --builder image --file image/Dockerfile \
-              --cache-from type=local,src=target/image-tools $OLDER \
-              --load --tag depaper:test . 2>&1 | tee "$RUNNER_TEMP/build.log"
+            bash image/build.sh "$(docker context show)" --builder image \
+              --cache-from type=local,src=target/image-tools ${OLDER:+--build-context "$OLDER"} \
+              --load --tag depaper:test 2>&1 | tee "$RUNNER_TEMP/build.log"
           }
           build || {
             grep --quiet "invalid response status 5" "$RUNNER_TEMP/build.log"
@@ -231,13 +231,23 @@ jobs:
             build
           }
         shell: bash
+      - run: >-
+          sh image/test/labels.sh "$(docker context show)" depaper:test "linux/${{ matrix.platform }}"
+          > "$RUNNER_TEMP/software-${{ matrix.platform }}.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: software-${{ matrix.platform }}
+          path: ${{ runner.temp }}/software-${{ matrix.platform }}.txt
+          if-no-files-found: error
+          retention-days: 7
       - if: steps.tools.outputs.cache-hit != 'true'
         run: >-
           docker buildx build --builder image --file image/Dockerfile --target tools
           --cache-to type=local,dest=target/image-tools --output type=cacheonly .
       - if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
         run: |
-          docker buildx build --builder image --file image/Dockerfile --target dependencies $OLDER \
+          docker buildx build --builder image --file image/Dockerfile --target dependencies \
+            ${OLDER:+--build-context "$OLDER"} \
             --output type=oci,dest=target/new-dependencies,tar=false,compression=uncompressed .
           rm -rf target/image-dependencies
           mv target/new-dependencies target/image-dependencies

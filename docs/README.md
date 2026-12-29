@@ -19,7 +19,7 @@ Start with [one scan in an empty archive](first-steps.md). To try an existing in
 - [Install with Docker Compose](install.md), [build the image](image.md), [set up a reverse proxy](reverse-proxy.md) and [create the first administrator](settings.md#first-administrator).
 - Look up a [setting by name](settings-index.md). Check [which value counts](settings.md#which-value-counts) and [which names have no effect](settings-without-effect.md).
 - Plan [file names](file-names.md), [regular jobs](settings.md#regular-jobs) and [trash retention](trash.md#settings).
-- [Make a backup](export.md#make-a-backup), check [what it leaves out](export.md#what-is-not-in-it) and [try the restore](export.md#import-an-export) in an empty archive.
+- [Restore a stopped installation](restore.md) or [move from SQLite to PostgreSQL](restore.md#move-from-sqlite-to-postgresql). Check [what an export leaves out](export.md#what-is-not-in-it).
 - Check [versions before a migration](migration.md#versions) and [verify the result](migration.md#check-the-archive). Review [API differences](migration-api.md) before reconnecting other programs.
 - Use the [command line](commands.md) or try the [API examples](api.md). The [list of operations](api-operations.md) comes from the server.
 

@@ -34,6 +34,9 @@ export interface Order {
 /** The names and values of the filters that go to the server. */
 export type Filters = Readonly<Record<string, string>>;
 
+/** Leave any previous search and its page behind. */
+export const similarAddress = (id: number) => `/documents?more_like_id=${id}`;
+
 /** A search in the words of the documents gives each result a relevance. */
 const searches = ['text', 'title_search', 'query', 'more_like_id'];
 

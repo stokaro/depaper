@@ -174,6 +174,16 @@ impl Copy<'_, '_> {
             };
             match value {
                 None => {}
+                Some(Json::String(stored))
+                    if self.credentials.is_protected()
+                        && matches!(
+                            *name,
+                            "llm_api_key" | "llm_embedding_api_key" | "remote_ocr_api_key"
+                        ) =>
+                {
+                    // This is a sealed database value already, not a quoted JSON string.
+                    portion.add("depaper_configuration", row! {name:*name, value:stored,});
+                }
                 Some(Json::Null) => {
                     tracing::warn!("not taken over: the setting {name}, which is not a number");
                 }

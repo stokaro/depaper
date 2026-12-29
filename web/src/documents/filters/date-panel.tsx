@@ -36,6 +36,7 @@ export function DatePanel(props: PanelProps) {
           <DatePart key={date} {...props} date={date} today={there} zone={zone} />
         ))}
       </div>
+      {props.filters.more_like_id && <Message kind="info">{text('similar-dates')}</Message>}
       {zone && there !== here && (
         <Message kind="info">{text('days-of-server', { zone, date: day(there) })}</Message>
       )}
@@ -78,13 +79,15 @@ function DatePart({
   return (
     <fieldset className={styles.part}>
       <legend>{text(dateLabels[date])}</legend>
-      <SelectField<PeriodName | typeof anyTime>
-        label={text('period')}
-        value={period ?? anyTime}
-        onChange={(next) => onChange(...choosePeriod(filters, date, next === anyTime ? undefined : next))}
-        groups={[{ title: '', options }]}
-        hint={period && daysIn(period)}
-      />
+      {!filters.more_like_id && (
+        <SelectField<PeriodName | typeof anyTime>
+          label={text('period')}
+          value={period ?? anyTime}
+          onChange={(next) => onChange(...choosePeriod(filters, date, next === anyTime ? undefined : next))}
+          groups={[{ title: '', options }]}
+          hint={period && daysIn(period)}
+        />
+      )}
       {period && hasDays && <Message kind="info">{text('period-and-days')}</Message>}
       <DayField
         label={text('day-from')}

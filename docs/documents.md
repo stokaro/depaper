@@ -17,6 +17,20 @@ Many parts of the server read or change documents: the API, the import, workflow
 
 `DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
 
+Lists, search results and the trash use `Text::Page` when the caller asks for
+complete texts. The query divides 8 MiB among the files it found, with at most
+128 KiB per file. A larger text leaves its file ID in `deferred_text`.
+`Archive::page_text` checks the account and access again before reading that
+file. The server releases the connection before sending the text and escapes
+at most 64 KiB at a time for JSON. The client still gets one page with the
+complete `content` of each result. A search can highlight a word anywhere
+in the text, subject to the usual time limit.
+
+After the response starts, a lost permission or a read error ends the stream.
+Discard an incomplete reply and request the page again. To skip the text,
+choose fields such as `fields=id,title`. To get only the first 550 characters,
+use `truncate_content=true`.
+
 A document names other objects. What the reader learns about them follows #32:
 
 - The IDs of a hidden tag, correspondent, type or storage path are there. The names are not. So `correspondent_name` is empty for a hidden correspondent, also in a file name.
@@ -160,7 +174,7 @@ See [Whole page at desktop and phone sizes](../screenshots/whole-page/README.md)
 
 `custom_fields__icontains` looks for a part of a decimal number in the text that the database makes from it. The systems write very small and very large numbers in different ways, so the result depends on the system: 0.0000001 is `1e-07` with PostgreSQL, `0.0000001` with MariaDB, and `1.0e-07` with SQLite. This is a known difference, and other numbers have the same text everywhere.
 
-The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. The list also refuses a filter of the contract that Depaper does not have yet, because all documents would look like a result. This is `more_like_id` (#208).
+The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. Use `more_like_id` to [find similar documents](search.md#similar-documents). This search always ranks the best matches first.
 
 A filter that has to read something first is a `Filter::reading`. It gets the reader and the connection, and returns a condition. `Filter::ids` lets a list of documents through. Both work together with all other filters, the orders, the pages, `all` and the counts, and cannot show a hidden document.
 
@@ -457,6 +471,12 @@ Only one document can have a number, and documents in the trash keep theirs. The
 - `remove_tags` removes the tags that it names, also hidden ones, see [Additions of Depaper](api-resources.md#additions-of-depaper).
 - When a tag moves below another one, all documents with this tag get the new tags above it, also the ones in the trash.
 - When somebody deletes a tag, the tags below it are deleted too. If one of them belongs to somebody else, nothing is deleted.
+
+A client can send `expected_removed_tags` to limit which tags may disappear from documents. Suppose that you confirm the removal of Office (ID 5) and somebody then moves Furniture (ID 8) below it. A request to remove Office with `"expected_removed_tags": [5]` gets 409 if any selected document would lose Furniture. Even a change to the title in the same request is undone. The web interface reads the tags again so you can review the new names. A bulk change cannot remove a hidden tag that the page could not list.
+
+If a bulk edit would remove a tag missing from the list, cancel the edit and keep its parent or ask an administrator to review the selection. When a private tag blocks automatic inbox removal on a single document, the editor retries the other changes on the same revision and tells you it skipped automatic removal. It still checks the tags you chose to remove.
+
+For a bulk edit, put the list in `parameters`. The server checks before adding a task. If a tag moves after the task has been added, the task checks again before writing and reports the conflict in its result. Review the tags and start a new edit. The list never removes tags by itself. A tag that the same edit adds back needs no confirmation. Clients that omit the list keep the previous behavior.
 
 These rules also hold when a tag and its documents change at the same moment. Two locks are the reason, and code that writes the tags of documents needs both:
 

@@ -44,11 +44,27 @@ pub enum Error {
         reason: String,
     },
 
+    #[error("the mail server {server} refused the mail at {step}: {reason}")]
+    Refused {
+        server: String,
+        step: String,
+        reason: String,
+    },
+
     #[error("the encryption cannot start: {0}")]
     Encryption(String),
 
     #[error("the encryption has a defect: {0}")]
     Defect(#[from] tokio::task::JoinError),
+}
+
+impl Error {
+    /// A permanent refusal of a recipient or message. A configuration problem,
+    /// including a refused login, can be fixed while the mail waits.
+    #[must_use]
+    pub fn refused_delivery(&self) -> bool {
+        matches!(self, Self::Refused { .. })
+    }
 }
 
 /// Why nobody could sign in to a mailbox. No text has the password. The user gets

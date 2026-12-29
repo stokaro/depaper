@@ -480,9 +480,21 @@ One original is enough, because single files can be lost. If the newest five are
 
 ### Long texts in a database
 
-MariaDB takes no change that is larger than its setting `max_allowed_packet`, which is 16 MiB by default. The text of a document is there twice, as it is and folded for searches. So a text can have a little less than half of this limit. The import of a longer one fails with this reason, and the next one goes on. [settings.md](settings.md#database) says how to raise the limit. Depaper accepts at most 64 MiB of text for a document. The limits of PostgreSQL and SQLite are far above that.
+Depaper accepts up to 64 MiB of text for one document. The database stores both
+the original text and a form for searches. For texts larger than 1 MiB, Depaper
+writes the two forms separately in one transaction. Other readers always see
+them together. With SQLite, allow space in the [temporary folder](#the-folder-for-temporary-files)
+for one more copy of the extracted text during an import. Depaper uses it for
+the history and for retries, and releases it after the import.
 
-PostgreSQL ends an import when one statement needs more than 60 seconds to arrive, for example with 15 MB of text and a connection that carries 400 kB/s. Depaper keeps the file.
+On MariaDB, Depaper still checks that both forms together fit into
+`max_allowed_packet` with room for the rest of the statement. With the default
+of 16 MiB, this usually allows a little less than 8 MiB of text. Some letters
+take more bytes in the search form. If the limit is too low, the import fails
+with the reason and the queue moves on. See [settings.md](settings.md#database)
+for how to raise the limit.
+
+PostgreSQL ends an import when one statement needs more than 60 seconds to arrive, for example with 30 MB of text and a connection that carries 400 kB/s. Depaper keeps the file.
 
 ### The folder for temporary files
 
@@ -528,7 +540,7 @@ The server can end at any moment: a restart, a power failure, a full memory. Aft
 - **A file that waits** stays in the folder `depaper-imports` in the data folder (`PAPERLESS_DATA_DIR`). Depaper needs this folder with every database, also with PostgreSQL and MariaDB, and does not start if it cannot create it. The folder belongs in every backup of the data folder. Do not delete files there while tasks wait. The new files of a [change of pages](documents.md#changes-of-the-pages) wait there too, and with `remove_password/` this begins before the operation itself starts.
 - **An upload that did not end** has no answer and no task. The next start removes what arrived. If only the answer is missing, the task can be there. A client with a [key](#send-a-file-again) sends the file again in both cases.
 - **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both, and the first one names the second one in `next_task_id`. This happens at once with SQLite. With PostgreSQL and MariaDB it takes about 30 seconds, because a server that lost only its connection must stop first. It takes about 90 seconds when a computer loses its power or its network: the database ends such a silent connection, and a transaction in it, after one minute. A server that hangs, or a paused container, can also hold the lock of the media folder. Then the others wait until it goes on or ends, and the log names the lock.
-- **A server that hangs in the middle of a transaction** keeps its locks in the database for up to 60 seconds. Then PostgreSQL or MariaDB ends the transaction. Until then, no import starts, and a change of the same document or the same user waits. With MariaDB, such a change gets the answer 503 after 50 seconds. Sign-ins and the work with other documents go on. MariaDB has one exception: while a change of a user waits, later sign-ins of this user wait behind it.
+- **A server that hangs in the middle of a transaction** keeps its locks in the database for up to 60 seconds. Then PostgreSQL or MariaDB ends the transaction. During that time, a request to change the same document or user waits up to five seconds for the lock. If the change rolls back, the answer is 503 with `Retry-After: 5`. A sign-in on MariaDB can wait behind a change of the same user until that request gives up. Imports keep the usual wait for the database.
 - **After three attempts**, no fourth one follows. Perhaps the file itself ends the server. The reason of the last task has the place of the file, and Depaper keeps it there. Until then, no other import runs beside a second or third attempt, so one file does not use up the attempts of others.
 
 How this works: the media folder and the database are two systems, and no transaction covers both. So an import writes a note into `depaper_unfinished_imports` before it stores a file. The note has the names of the files, and the number, the size and the time of each one on the disk. The import knows them before a file has its final name. So a later start deletes only files of this import, and not a file that paperless-ngx has stored under the same name in the meantime. It also asks whether a document, a removal or an old database knows the name, and then the file stays. The transaction that creates the document changes the note: from then on, the files belong to the document, and the source can go. Whoever finds a note without a running import does what the note says. If that fails for one import, the log has its number and the reason, and the server goes on with the others. The files get their names only when they are complete and on the disk.

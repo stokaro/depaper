@@ -1,5 +1,7 @@
 //! Searches, and lists of the found documents.
 
+mod similar;
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -45,7 +47,8 @@ pub struct SearchText {
 /// The documents that a search found for one user.
 #[derive(Clone, Debug)]
 pub struct SearchResult {
-    search: Arc<Search>,
+    /// Only a word search has passages and a public score.
+    search: Option<Arc<Search>>,
     /// The best one first.
     hits: Vec<Hit>,
     /// Weaker documents are only in lists with another order.
@@ -143,7 +146,7 @@ impl Archive {
             }
         }
         Ok(SearchResult {
-            search,
+            search: Some(search),
             hits,
             least_relation: search_index.0.least_relation,
             has_note_passages: text.query.is_some() && sees_notes,
@@ -245,10 +248,29 @@ impl Archive {
                 .await?
             }
         };
-        let scores = result.scores();
         let mut rank = (list.page - 1) * page_size;
-        let passages = Arc::new(result.search.passages(result.until)?);
-        for part in list.objects.chunks_mut(TEXTS_AT_ONCE) {
+        let Some(search) = &result.search else {
+            for found in &mut list.objects {
+                rank += 1;
+                found.object.hit = Some(SearchHit {
+                    score: 0.0,
+                    rank,
+                    content: String::new(),
+                    notes: None,
+                });
+            }
+            return Ok(list);
+        };
+        let scores = result.scores();
+        let passages = Arc::new(search.passages(result.until)?);
+        // A full-content request also gets passages after LONGEST_TEXT.
+        // Keep only one oversized text in the passage worker at a time.
+        let deferred = list
+            .objects
+            .iter()
+            .any(|found| found.object.deferred_text.is_some());
+        let batch = if deferred { 1 } else { TEXTS_AT_ONCE };
+        for part in list.objects.chunks_mut(batch) {
             let passages = self.passages(actor, result, &passages, text, part).await?;
             for (found, (content, notes)) in part.iter_mut().zip(passages) {
                 let score = scores.get(&found.object.id).copied().unwrap_or(0.0);
@@ -283,7 +305,7 @@ impl Archive {
         let documents = documents.iter().map(|found| &found.object);
         let mut texts = match text {
             // They are already here.
-            Text::All => BTreeMap::new(),
+            Text::All | Text::Page => BTreeMap::new(),
             Text::None | Text::Beginning(_) => {
                 let files: Vec<_> = documents.clone().map(|one| one.current_file_id).collect();
                 let part = Text::Beginning(LONGEST_TEXT);
@@ -293,15 +315,18 @@ impl Archive {
                 self.read(false, work).await?
             }
         };
-        let texts = documents.map(|document| {
+        let mut inputs = Vec::new();
+        for document in documents {
             let content = match text {
-                Text::All => document.content.clone(),
+                Text::All | Text::Page => match document.deferred_text {
+                    Some(file) => self.page_text(actor, file).await?,
+                    None => document.content.clone(),
+                },
                 _ => texts.remove(&document.current_file_id).unwrap_or_default(),
             };
             let notes: Vec<_> = document.notes.iter().map(|note| &*note.content).collect();
-            (content, result.has_note_passages.then(|| notes.join("\n")))
-        });
-        let texts: Vec<_> = texts.collect();
+            inputs.push((content, result.has_note_passages.then(|| notes.join("\n"))));
+        }
         let passages = Arc::clone(passages);
         let turn = index.0.turns.take(actor.user_id());
         let Ok(turn) = timeout_at(result.until.into(), turn).await else {
@@ -310,7 +335,7 @@ impl Archive {
         let turn = turn?;
         let work = blocking(move || {
             let _turn = turn;
-            let of_documents = texts.iter().map(|(content, notes)| {
+            let of_documents = inputs.iter().map(|(content, notes)| {
                 let notes = notes.as_ref().map(|notes| passages.of_notes(notes));
                 (
                     passages.of_content(content),

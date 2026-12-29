@@ -250,6 +250,18 @@ export const wordsQuery = (beginning: string) =>
     },
   });
 
+/** A similar search can start at any version of a document. */
+export const documentRootQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['document', id, 'root'],
+    queryFn: async ({ signal }) => {
+      const params = { path: { id } };
+      return body(await api.GET('/api/documents/{id}/root/', { params, signal })).root_id;
+    },
+    enabled: Number.isSafeInteger(id) && id > 0,
+    retry: false,
+  });
+
 /** The titles of these documents. One that is missing in the answer is gone, or the user may not see it. */
 export const titlesQuery = (ids: readonly number[]) =>
   queryOptions({

@@ -1,3 +1,8 @@
+.recipients {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .note {
   margin: 0;
   color: var(--ink-soft);

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Query, SelectStatement};
@@ -39,6 +40,8 @@ pub struct DocumentInput {
     /// Tags that the document loses, also ones that the actor cannot see. IDs
     /// that are not on the document mean nothing.
     pub remove_tags: Vec<i64>,
+    /// Only these tags may disappear, including tags below a removed one.
+    pub expected_removed_tags: Option<BTreeSet<i64>>,
     /// The complete new list: the IDs of the fields, and their values in the
     /// form of the API.
     pub custom_fields: Option<Vec<(i64, Value)>>,
@@ -301,7 +304,13 @@ pub(super) async fn change_document(
         let mut texts = parts::texts(change.connection, Text::All, &[file]).await?;
         let old = texts.remove(&file);
         if old.as_ref() != Some(content) {
-            write_text(change.connection, file, old.is_some(), content).await?;
+            write_text(
+                change.connection,
+                file,
+                old.is_some(),
+                Cow::Borrowed(content),
+            )
+            .await?;
             let change = [old.unwrap_or_default().into(), content.as_str().into()];
             text_changes.insert("content".into(), Value::Array(change.into()));
         }
@@ -321,7 +330,8 @@ pub(super) async fn change_document(
             unwanted.extend(inbox_tags(change.connection).await?);
         }
         let list = input.tags.as_deref();
-        change_tags(change, &[&old], TagInput::List(list, &unwanted)).await?;
+        let tags = TagInput::List(list, &unwanted);
+        change_tags(change, &[&old], tags, input.expected_removed_tags.as_ref()).await?;
     }
     if list.is_some() {
         custom_field::write(change, &custom_fields, &fields).await?;
@@ -481,7 +491,7 @@ pub(super) async fn write_text(
     connection: &mut Connection,
     file: i64,
     exists: bool,
-    content: &str,
+    content: Cow<'_, str>,
 ) -> Result<(), Error> {
     let count = i64::try_from(content.chars().count()).unwrap_or(i64::MAX);
     let length = Query::update()
@@ -492,23 +502,51 @@ pub(super) async fn write_text(
     connection.execute(&length).await?;
     let table = Alias::new("depaper_document_texts");
     let columns = ["content", "content_fold"].map(Alias::new);
-    let values: [Expr; 2] = [content.into(), folded(content).into()];
+    // Both statements belong to the same transaction. Keep a single write
+    // for ordinary texts. For books, bind only one large column at a time.
+    let separate = content.len() > 1 << 20;
+    let search = if separate {
+        String::new()
+    } else {
+        folded(&content)
+    };
+    let values: [Expr; 2] = [content.as_ref().into(), search.into()];
     if exists {
         let update = Query::update()
             .table(table)
             .values(columns.into_iter().zip(values))
             .and_where(Expr::col(Alias::new("file_id")).eq(file))
             .take();
-        connection.execute(&update).await?;
-        return Ok(());
+        connection.execute_owned(update).await?;
+    } else {
+        let [content, folded] = values;
+        let insert = Query::insert()
+            .into_table(table)
+            .columns(["file_id", "content", "content_fold"].map(Alias::new))
+            .values_panic([file.into(), content, folded])
+            .take();
+        connection.execute_owned(insert).await?;
     }
-    let [content, folded] = values;
-    let insert = Query::insert()
-        .into_table(table)
-        .columns(["file_id", "content", "content_fold"].map(Alias::new))
-        .values_panic([file.into(), content, folded])
-        .take();
-    connection.execute(&insert).await?;
+    if separate {
+        // SQLite's lower agrees with our folding for ASCII only.
+        let search: Expr = if connection.system() == System::Sqlite && content.is_ascii() {
+            Func::lower(Expr::col(Alias::new("content"))).into()
+        } else {
+            let search = folded(&content);
+            // Keep the MariaDB packet check of the combined write.
+            connection
+                .check_write_size(content.len() + search.len() + 64)
+                .await?;
+            search.into()
+        };
+        drop(content);
+        let update = Query::update()
+            .table(Alias::new("depaper_document_texts"))
+            .value(Alias::new("content_fold"), search)
+            .and_where(Expr::col(Alias::new("file_id")).eq(file))
+            .take();
+        connection.execute_owned(update).await?;
+    }
     Ok(())
 }
 
@@ -568,6 +606,7 @@ pub(super) async fn change_tags(
     change: &mut Change<'_>,
     documents: &[&Document],
     input: TagInput<'_>,
+    expected_removed: Option<&BTreeSet<i64>>,
 ) -> Result<BTreeSet<i64>, Error> {
     let connection = &mut *change.connection;
     let all: BTreeSet<_> = documents
@@ -621,6 +660,13 @@ pub(super) async fn change_tags(
         for tag in removed {
             losers.entry(*tag).or_default().push(*document);
         }
+    }
+    // The documents are locked and the tree has been checked. A queued
+    // task may now see a different tree than the request that started it.
+    if let Some(expected) = expected_removed
+        && losers.keys().any(|id| !expected.contains(id))
+    {
+        return Err(Error::ChangedMeanwhile);
     }
     for (tag, documents) in &losers {
         let of_these = connection

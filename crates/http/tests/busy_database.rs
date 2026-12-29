@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use common::browser::{Browser, CODE, LOGIN};
-use common::{Answer, App, Call, Server, TestDatabase, file, random_password};
+use common::{Answer, App, Call, NewDocument, Server, TestDatabase, file, random_password};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_database::{Connection, System};
 use futures_util::future::join_all;
 use serde_json::json;
@@ -143,6 +144,149 @@ on_every_system! {
         admin.get("/api/documents/").await.ok();
         assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
     }
+}
+
+/// Another server holds the document, user and preferences. Only the three
+/// requests should give up. An import can wait for the other server to finish.
+async fn request_locks(system: System) {
+    let server = Server::new(TestDatabase::create(system).await).await;
+    let admin = server.superuser("admin").await;
+    let reader = server.user("reader", &[]).await;
+    let db = &server.test.database;
+    let document = NewDocument::titled("Old title").insert(db).await;
+    let document_path = format!("/api/documents/{document}/");
+    let user_path = format!("/api/users/{}/", reader.id);
+    let settings = "/api/ui_settings/";
+    let value = |owner: i64| json!({"settings":{"permissions":{"default_owner":owner}}});
+    admin.send("POST", settings, value(admin.id)).await.ok();
+    let lock = |table: &str, id: i64, kind: LockType| {
+        Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new(table))
+            .and_where(Expr::col(Alias::new("id")).eq(id))
+            .lock(kind)
+            .take()
+    };
+    let mut held = db.begin().await.unwrap();
+    let preferences = Query::select()
+        .column(Alias::new("user_id"))
+        .from(Alias::new("depaper_user_preferences"))
+        .and_where(Expr::col(Alias::new("user_id")).eq(admin.id))
+        .lock(LockType::Update)
+        .take();
+    held.fetch_one::<(i64,)>(&preferences).await.unwrap();
+    let row = lock("depaper_documents", document, LockType::Update);
+    held.fetch_one::<(i64,)>(&row).await.unwrap();
+    // An import references its owner. Waiting for an exclusive lock behind
+    // that shared lock can delay the next shared lock for a sign-in.
+    held.fetch_one::<(i64,)>(&lock("depaper_users", reader.id, LockType::Share))
+        .await
+        .unwrap();
+    let mut background = db.begin().await.unwrap();
+    let mut import = Box::pin(background.fetch_one::<(i64,)>(&row));
+    let rename = || admin.send("PATCH", &document_path, json!({"title":"After"}));
+    let update = || admin.send("PATCH", &user_path, json!({"first_name":"New"}));
+    let login = async {
+        sleep(Duration::from_millis(300)).await;
+        let credentials = json!({ "username": reader.name, "password": reader.password });
+        server.post("/api/token/", &credentials).send().await
+    };
+    let start = Instant::now();
+    // Saving preferences uses a writer without an explicit transaction.
+    let save = || admin.send("POST", settings, value(reader.id));
+    let requests = async { tokio::join!(rename(), update(), save(), login) };
+    let (one, two, three, sign_in) = tokio::select! {
+        reply = timeout(Duration::from_secs(10), requests) => reply.expect("a request still waits for the other server"),
+        result = &mut import => panic!("a background job stopped waiting: {result:?}"),
+    };
+    assert_eq!(sign_in.ok()["token"], reader.token);
+    for answer in [&one, &two, &three] {
+        assert_busy(answer);
+        assert!(answer.json["detail"].is_string(), "{}", answer.text);
+    }
+    assert!(start.elapsed() >= Duration::from_secs(4));
+    assert_eq!(admin.get(&document_path).await.ok()["title"], "Old title");
+    assert_eq!(admin.get(&user_path).await.ok()["first_name"], "");
+    let owner = |answer: Answer| answer.ok()["settings"]["permissions"]["default_owner"].clone();
+    assert_eq!(owner(admin.get(settings).await), admin.id);
+    held.commit().await.unwrap();
+    assert_eq!(import.await.unwrap(), (document,));
+    drop(background);
+    assert_eq!(rename().await.ok()["title"], "After");
+    assert_eq!(update().await.ok()["first_name"], "New");
+    save().await.ok();
+    assert_eq!(owner(admin.get(settings).await), reader.id);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn request_locks_on_postgres() {
+    request_locks(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn request_locks_on_mariadb() {
+    request_locks(System::MariaDb).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn unrelated_locks_do_not_prevent_a_demotion_on_mariadb() {
+    let server = Server::new(TestDatabase::create(System::MariaDb).await).await;
+    let ordinary = server.user("reader", &[]).await;
+    let admin = server.superuser("admin").await;
+    let other = server.superuser("other").await;
+    let path = format!("/api/users/{}/", other.id);
+    let mut held = server.test.database.begin().await.unwrap();
+    let reader = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new("depaper_users"))
+        .and_where(Expr::col(Alias::new("id")).eq(ordinary.id))
+        .lock(LockType::Update)
+        .take();
+    held.fetch_one::<(i64,)>(&reader).await.unwrap();
+    let change = admin.send("PATCH", &path, json!({"is_superuser": false}));
+    let answer = timeout(Duration::from_secs(4), change).await.unwrap();
+    assert_eq!(answer.ok()["is_superuser"], false);
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn unrelated_locks_do_not_prevent_removing_a_default_owner_on_mariadb() {
+    let server = Server::new(TestDatabase::create(System::MariaDb).await).await;
+    let admin = server.superuser("admin").await;
+    let other = server.superuser("other").await;
+    let gone = server.user("gone", &[]).await;
+    let settings = "/api/ui_settings/";
+    for (user, owner) in [(&admin, gone.id), (&other, admin.id)] {
+        let value = json!({"settings":{"permissions":{"default_owner":owner}}});
+        user.send("POST", settings, value).await.ok();
+    }
+    let mut held = server.test.database.begin().await.unwrap();
+    let locked = Query::select()
+        .column(Alias::new("user_id"))
+        .from(Alias::new("depaper_user_preferences"))
+        .and_where(Expr::col(Alias::new("user_id")).eq(other.id))
+        .lock(LockType::Update)
+        .take();
+    held.fetch_one::<(i64,)>(&locked).await.unwrap();
+    let path = format!("/api/users/{}/", gone.id);
+    let answer = timeout(Duration::from_secs(4), admin.delete(&path))
+        .await
+        .unwrap();
+    assert_eq!(answer.status, 204, "{}", answer.text);
+    let after = admin.get(settings).await;
+    assert!(
+        after.ok()["settings"]["permissions"]
+            .get("default_owner")
+            .is_none()
+    );
+    let unchanged = other.get(settings).await;
+    assert_eq!(
+        unchanged.ok()["settings"]["permissions"]["default_owner"],
+        admin.id
+    );
 }
 
 /// The database ends one of two transactions that wait for each other, and that

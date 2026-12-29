@@ -56,6 +56,10 @@ const LARGE_STATEMENT: usize = 64 * 1024;
 /// compare a long text, so more of them would make the limit inexact.
 const SQLITE_STEPS: i32 = 1000;
 
+/// A request can try again after the other server releases a row. A job that
+/// has already processed a file keeps the database's usual wait.
+const LOCK_SECONDS: u64 = 5;
+
 /// Depaper never holds a read lock on rows that it only looked at, so
 /// MariaDB gets the isolation level that PostgreSQL uses by default. Strict
 /// mode refuses a value that does not fit instead of cutting it.
@@ -275,6 +279,9 @@ impl Held<MySql> {
                 let seconds = limit.as_secs_f64();
                 format!("SET STATEMENT max_statement_time = {seconds} FOR {sql}")
             }
+            Self::Plain(_) | Self::Transaction(_) if Changes::is_request() => {
+                format!("SET STATEMENT innodb_lock_wait_timeout = {LOCK_SECONDS} FOR {sql}")
+            }
             Self::Plain(_) | Self::Transaction(_) => sql,
         }
     }
@@ -379,10 +386,13 @@ impl Database {
                 // wait for it before SQLx checks the connection for reuse.
                 let pool = pool.after_release(|connection: &mut PgConnection, _| {
                     Box::pin(async move {
-                        timeout(RETURN_TIMEOUT, connection.ping())
+                        // This also clears a writer's limit before a background
+                        // job can borrow the same connection.
+                        let reset = sqlx::raw_sql("RESET lock_timeout").execute(connection);
+                        timeout(RETURN_TIMEOUT, reset)
                             .await
                             .map_err(|_| sqlx::Error::PoolTimedOut)?
-                            .map(|()| true)
+                            .map(|_| true)
                     })
                 });
                 let options = postgres_options(server);
@@ -458,7 +468,16 @@ impl Database {
     /// change of its own.
     pub async fn writer(&self) -> Result<Connection, Error> {
         let turn = self.turn(Rank::of_this_work(), true).await?;
-        self.plain(turn).await
+        let mut connection = self.plain(turn).await?;
+        if Changes::is_request()
+            && let Link::Postgres(held) = &mut connection.0
+        {
+            let limit = format!("SET lock_timeout = '{LOCK_SECONDS}s'");
+            sqlx::raw_sql(AssertSqlSafe(limit))
+                .execute(held.raw())
+                .await?;
+        }
+        Ok(connection)
     }
 
     async fn plain(&self, turn: Turn) -> Result<Connection, Error> {
@@ -628,7 +647,9 @@ impl Database {
                 Link::Sqlite(Held::Transaction(pool.begin_with("BEGIN IMMEDIATE").await?))
             }
             Pool::Postgres(pool) => {
-                Link::Postgres(Held::Transaction(self.transaction(pool, None).await?))
+                let begin = Changes::is_request()
+                    .then(|| format!("BEGIN; SET LOCAL lock_timeout = '{LOCK_SECONDS}s'"));
+                Link::Postgres(Held::Transaction(self.transaction(pool, begin).await?))
             }
             Pool::MariaDb(pool) => {
                 Link::MariaDb(Held::Transaction(self.transaction(pool, None).await?))
@@ -1105,6 +1126,24 @@ impl Connection {
         ))
     }
 
+    /// Like `execute`, but release the builder and its copy of the arguments
+    /// before the driver packs them into a message or a SQLite row.
+    pub async fn execute_owned(&mut self, statement: impl SqlxBinder) -> Result<u64, Error> {
+        Changes::start();
+        let result = async {
+            // Move the statement into the expression that builds the query.
+            Ok(run!(
+                self,
+                { statement },
+                sqlx::query_with,
+                execute,
+                rows_affected
+            ))
+        }
+        .await;
+        self.noted(result)
+    }
+
     /// Call this at the start of a transaction that writes many rows in parts.
     ///
     /// PostgreSQL plans a statement again for each of its first runs, and then
@@ -1151,6 +1190,7 @@ impl Connection {
     async fn run_insert(&mut self, statement: &InsertStatement) -> Result<i64, Error> {
         if let Link::MariaDb(held) = &mut self.0 {
             let (sql, values) = statement.build_sqlx(MysqlQueryBuilder);
+            let sql = held.limited(sql);
             held.check_size(&sql, &values).await?;
             let result = sqlx::query_with(AssertSqlSafe(sql), values)
                 .execute(held.raw())

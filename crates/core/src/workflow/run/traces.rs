@@ -42,7 +42,7 @@ pub(crate) async fn store(
 pub(crate) struct Reported(Arc<Mutex<BTreeSet<LeftOut>>>);
 
 impl Reported {
-    /// Names actions that Depaper does not have yet, each of them once. A workflow can run
+    /// Names each skipped action once with the reason. A workflow can run
     /// for thousands of documents.
     pub fn report(&self, left_out: Vec<LeftOut>) {
         for action in left_out {
@@ -54,12 +54,20 @@ impl Reported {
                 true => "the document does not go to the trash either, and the other actions run",
                 false => "its other actions run",
             };
-            tracing::warn!(
-                workflow = action.workflow,
-                "the workflow {} should {}, and Depaper cannot do this yet; {rest}",
-                escaped(&action.name),
-                action.action,
-            );
+            let name = escaped(&action.name);
+            if let Some(remedy) = action.remedy {
+                tracing::error!(
+                    workflow = action.workflow,
+                    "the workflow {name} should {}. {remedy}. As a result, {rest}",
+                    action.action,
+                );
+            } else {
+                tracing::warn!(
+                    workflow = action.workflow,
+                    "the workflow {name} should {}, and Depaper cannot do this yet. {rest}",
+                    action.action,
+                );
+            }
             known.insert(action);
         }
     }

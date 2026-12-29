@@ -64,6 +64,8 @@ impl Copy<'_, '_> {
                     position: known.in_32_bits(workflow.order, NUMBERS),
                     is_enabled: workflow.enabled && !review,
                     schedule_needs_review: review,
+                    // Even when replacing the same ID, never reuse the old approval.
+                    mail_revision: Option::<String>::None,
                 },
             );
             Ok(())
@@ -188,6 +190,16 @@ impl Copy<'_, '_> {
     }
 
     async fn actions(&mut self) -> Result<(), Error> {
+        let credentials = self.credentials;
+        // The protected reader has sealed every password and header for its
+        // destination. Never decide this from the spelling of a password.
+        let store = |text: &str| {
+            if credentials.is_protected() {
+                text.to_owned()
+            } else {
+                values_in_clear(text)
+            }
+        };
         let used = self
             .all::<WorkflowAction>("ORDER BY workflow_id, id")
             .await?;
@@ -258,7 +270,7 @@ impl Copy<'_, '_> {
                         remove_all_custom_fields: old.remove_all_custom_fields,
                         remove_all_owners: old.remove_all_owners,
                         remove_all_permissions: old.remove_all_permissions,
-                        passwords: old.passwords.as_deref().map(values_in_clear),
+                        passwords: old.passwords.as_deref().map(store),
                         ai_suggestion_fields: old.ai_suggestion_fields.as_deref(),
                         ai_create_missing: old.ai_create_missing,
                         ai_overwrite_existing: old.ai_overwrite_existing,
@@ -294,17 +306,27 @@ impl Copy<'_, '_> {
                         .leave_out("web requests of workflow actions that do not exist");
                 }
                 if let Some(webhook) = webhook {
+                    let open = |name, text| {
+                        credentials.open("documents.workflowactionwebhook", webhook.id, name, text)
+                    };
+                    let url = open("url", webhook.url.clone())?;
+                    let params = webhook
+                        .params
+                        .clone()
+                        .map(|s| open("params", s))
+                        .transpose()?;
+                    let body = webhook.body.clone().map(|s| open("body", s)).transpose()?;
                     portion.add(
                         "depaper_workflow_webhooks",
                         row! {
                             id: webhook_numbers.next(webhook.id),
                             action_id: id,
-                            url: webhook.url.as_str(),
+                            url: url,
                             use_params: webhook.use_params,
                             as_json: webhook.as_json,
-                            params: webhook.params.as_deref(),
-                            body: webhook.body.as_deref(),
-                            headers: webhook.headers.as_deref().map(values_in_clear),
+                            params: params,
+                            body: body,
+                            headers: webhook.headers.as_deref().map(store),
                             include_document: webhook.include_document,
                         },
                     );

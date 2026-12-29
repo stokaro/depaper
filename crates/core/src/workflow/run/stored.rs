@@ -182,7 +182,28 @@ impl StoredRuns {
     /// If somebody has changed the document since [`Self::run`], nothing happens, and the
     /// result is [`Error::ChangedMeanwhile`].
     pub async fn write<C: Cause>(&self, changed: &Changed, cause: &C) -> Result<(), Error> {
-        repeated(|| self.try_to_write(changed, cause)).await?;
+        // A schedule preview stops at evaluation. Prepare mail only for a real run.
+        let document = &changed.found.object;
+        let deliveries = if changed.outcome.messages.is_empty() {
+            Vec::new()
+        } else {
+            let id = document.id;
+            let stored = self
+                .archive()
+                .stored_version(&Actor::system(), id, Some(id))
+                .await?;
+            let name = name_of(document);
+            let about = About {
+                name: &name,
+                added_at: document.added_at,
+                created_and_id: Some((document.created, id)),
+                stored_name: Some(stored.original_name()),
+            };
+            self.0
+                .prepare_mail(&changed.outcome, &about, &document.title, None)
+                .await?
+        };
+        repeated(|| self.try_to_write(changed, cause, &deliveries)).await?;
         let id = changed.found.object.id;
         for (workflow, name) in &changed.outcome.ran {
             tracing::info!(
@@ -198,7 +219,12 @@ impl StoredRuns {
         Ok(())
     }
 
-    async fn try_to_write<C: Cause>(&self, changed: &Changed, cause: &C) -> Result<(), Error> {
+    async fn try_to_write<C: Cause>(
+        &self,
+        changed: &Changed,
+        cause: &C,
+        deliveries: &[super::Prepared],
+    ) -> Result<(), Error> {
         let Changed {
             found,
             evaluated_text,
@@ -257,7 +283,8 @@ impl StoredRuns {
         let runs = outcome.ran.iter();
         let runs: Vec<_> = runs.map(|(id, _)| (*id, C::EVENT)).collect();
         store(change.connection, id, &runs).await?;
-        if outcome.goes_to_trash {
+        let queued = super::enqueue(&mut change, Some(id), deliveries).await?;
+        if outcome.goes_to_trash && queued && deliveries.len() == outcome.messages.len() {
             move_into_trash(change.connection, &[id]).await?;
         }
         transaction.commit().await?;

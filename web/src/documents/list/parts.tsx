@@ -12,6 +12,7 @@ import {
   PeopleIcon,
   PersonIcon,
   PrivateIcon,
+  SearchIcon,
 } from '../../parts/icons.tsx';
 import { insideRow, RowButton, RowLink } from '../../parts/row-link.tsx';
 import { tagPath } from '../../parts/tag-tree.ts';
@@ -23,6 +24,7 @@ import { downloadAddress, type FileOf, fileOf, thumbnailAddress } from '../../vi
 import { PreviewControl } from '../../viewer/preview-control.tsx';
 import type { FieldId } from '../display.ts';
 import { type OneOfField, readOneOf, readTags, tagState } from '../filters/choices.ts';
+import { similarAddress } from '../list-address.ts';
 import { TagLabel } from '../tag-label.tsx';
 import { useList } from './context.tsx';
 import styles from './parts.module.css';
@@ -247,14 +249,25 @@ export function CardActions({ document }: { document: Document }) {
   const { text } = useLanguage();
   const title = useTitle(document);
   const { to, state } = useDocumentLink(document.id);
+  const similar = text('find-similar-to', { title });
   return (
     <div className={styles.actions} {...insideRow}>
       <RowLink to={to} state={state} className={styles.open} aria-label={text('open-document', { title })}>
         <OpenIcon />
         {text('open')}
       </RowLink>
-      <Preview document={document} />
-      <Download document={document} />
+      <div className={styles.tools}>
+        <Preview document={document} />
+        <RowLink
+          to={similarAddress(document.id)}
+          className={styles.find}
+          aria-label={similar}
+          title={similar}
+        >
+          <SearchIcon />
+        </RowLink>
+        <Download document={document} />
+      </div>
     </div>
   );
 }

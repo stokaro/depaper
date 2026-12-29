@@ -422,6 +422,7 @@ export interface Messages {
   'filter-dates': undefined;
   'period': undefined;
   'period-any': undefined;
+  'similar-dates': undefined;
   'period-today': undefined;
   'period-yesterday': undefined;
   'period-last-week': undefined;
@@ -512,6 +513,8 @@ export interface Messages {
   'duplicates-with': undefined;
   'duplicates-without': undefined;
   'similar-to': { title: string | number };
+  'find-similar': undefined;
+  'find-similar-to': { title: string | number };
   'bulk-actions': undefined;
   'bulk-menu': { name: string | number };
   'entry-in-some': undefined;
@@ -525,6 +528,7 @@ export interface Messages {
   'bulk-tags-added': { count: number; names: string | number };
   'bulk-tags-removed': { count: number; names: string | number };
   'bulk-tags-below': { count: number; names: string | number };
+  'bulk-tags-blocked': undefined;
   'bulk-tags-below-private': undefined;
   'bulk-all-names': undefined;
   'bulk-fields-removed': { count: number; names: string | number };
@@ -913,6 +917,7 @@ export interface Messages {
   'save-next-short': undefined;
   'save-close-short': undefined;
   'discard': undefined;
+  'inbox-skipped': undefined;
   'saved-title': { title: string | number };
   'saved-no-access': undefined;
   'entries-kept': undefined;
@@ -2160,6 +2165,10 @@ export interface Messages {
   'workflow-trashes-all': undefined;
   'workflow-turn-on-ask': undefined;
   'workflow-restored-schedule': undefined;
+  'workflow-mail-paused': undefined;
+  'workflow-mail-original': undefined;
+  'workflow-mail-text': undefined;
+  'workflow-mail-approve': undefined;
   'workflow-due': { count: string | number };
   'workflow-due-visible': undefined;
   'workflow-due-unknown': undefined;

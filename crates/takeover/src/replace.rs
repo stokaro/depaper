@@ -143,6 +143,7 @@ pub const TABLES: [Table; 19] = [
             ("depaper_custom_field_values", "document_id"),
             ("depaper_document_links", "document_id"),
             ("depaper_document_tags", "document_id"),
+            ("depaper_workflow_deliveries", "document_id"),
         ],
         rest: &[
             ("modified_before_move", Rest::NoNumber),
@@ -198,6 +199,7 @@ pub const TABLES: [Table; 19] = [
         name: ALONE,
         parts: &[
             ("depaper_workflow_actions", "workflow_id"),
+            ("depaper_workflow_deliveries", "workflow_id"),
             ("depaper_workflow_triggers", "workflow_id"),
         ],
         ..table("documents_workflow", "depaper_workflows")

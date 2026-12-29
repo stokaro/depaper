@@ -18,6 +18,65 @@ async fn server() -> Server {
     Server::new(TestDatabase::create(System::Sqlite).await).await
 }
 
+#[tokio::test]
+async fn only_an_administrator_can_configure_a_workflow_that_sends_mail() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let editor = server
+        .user(
+            "editor",
+            &[
+                "add_workflow",
+                "change_workflow",
+                "view_workflow",
+                "add_workflowaction",
+                "change_workflowaction",
+                "delete_workflowaction",
+                "change_workflowtrigger",
+                "delete_workflowtrigger",
+            ],
+        )
+        .await;
+    let message = json!({"type":3, "email":{"to":"office@example.test","body":"File","subject":"For review","include_document":true}});
+    let rule = json!({"name":"Review","triggers":[{"type":2}],"actions":[message]});
+    editor
+        .send("POST", WORKFLOWS, rule.clone())
+        .await
+        .refused(403);
+    let authorized = admin.create(WORKFLOWS, rule).await;
+    let workflow = path(WORKFLOWS, &authorized);
+    let action = path(ACTIONS, &authorized["actions"][0]);
+    let trigger = path(TRIGGERS, &authorized["triggers"][0]);
+    let other = json!({"to":"other@example.test","subject":"Test","body":"Body"});
+    for (url, change) in [
+        (&workflow, json!({"enabled":true})),
+        (&workflow, json!({"triggers":[]})),
+        (&workflow, json!({"actions":[{"type":3,"email":other}]})),
+        (&action, json!({"email":other})),
+        (&trigger, json!({"filter_filename":"*"})),
+    ] {
+        editor.send("PATCH", url, change).await.refused(403);
+    }
+    for url in [&action, &trigger] {
+        editor.delete(url).await.refused(403);
+    }
+    assert_eq!(admin.get(&workflow).await.ok(), &authorized);
+    let plain = editor
+        .create(
+            WORKFLOWS,
+            json!({"name":"Tag","triggers":[{"type":2}],"actions":[{"type":1}]}),
+        )
+        .await;
+    editor
+        .send("PATCH", &path(ACTIONS, &plain["actions"][0]), message)
+        .await
+        .refused(403);
+    editor
+        .send("PATCH", &path(WORKFLOWS, &plain), json!({"enabled":false}))
+        .await
+        .ok();
+}
+
 /// The path of a workflow, a trigger or an action.
 fn path(list: &str, object: &Value) -> String {
     format!("{list}{}/", object["id"])
@@ -641,7 +700,9 @@ async fn a_header_has_a_limit() {
 async fn each_path_needs_its_own_right() {
     let server = server().await;
     let admin = server.superuser("admin").await;
-    let old = admin.create(WORKFLOWS, three_actions()).await;
+    // Rules with mail have a separate administrator check.
+    let rule = json!({"name":"Local", "triggers":[{"type":2}], "actions":[{"type":1},{"type":6}]});
+    let old = admin.create(WORKFLOWS, rule).await;
     let hidden = json!({"name": "Hidden", "owner": admin.id});
     let hidden = admin.create("/api/tags/", hidden).await["id"].clone();
     let workflow = path(WORKFLOWS, &old);

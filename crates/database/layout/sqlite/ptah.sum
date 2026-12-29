@@ -1,4 +1,4 @@
-h1:y7sR0bwNnIAIyr22ecUhnM2MbrmC7urTO9D3ZMFTSAo=
+h1:e/7pGUDYWYX0GGwe2s2lMUN65iqD19A5w5mL9+4hURQ=
 0000000001_installation.down.sql h1:8Ak34cQ/ZslTf4dH/pJB8dXjnciySD3rUvOEObcIxuo=
 0000000001_installation.up.sql h1:CUanKjRhc3dbZFzcTinv4T1E3aNBtJLtQ9ozwF4sPAs=
 0000000002_add_archive.down.sql h1:bbIsrCyR75fy1sW59ZBuHFtI8IFiev1D6FzvoNONfFc=
@@ -51,3 +51,5 @@ h1:y7sR0bwNnIAIyr22ecUhnM2MbrmC7urTO9D3ZMFTSAo=
 0000000025_pair_scans_by_folder.up.sql h1:aM/jfyRIxLin4bWOUG6FsvggX1+eYNVWVVKbWh/Jzrk=
 0000000026_link_reprocessing_tasks.down.sql h1:6rkZlO0PPpYJqzwLPiVr6xVTRuA5etGLwGjNa0vYzMg=
 0000000026_link_reprocessing_tasks.up.sql h1:40poWS6GPcDgmsjOjaWCf8VZb5kfI8W11aTldKQ3pYA=
+0000000027_add_workflow_deliveries.down.sql h1:PXtSrCsdqhxXqmLxRr1Tj6PubDlUKDziYLgFGecHXPs=
+0000000027_add_workflow_deliveries.up.sql h1:lNcTQQtiocEaEHlYdmos/f4IDhVpfZuB5hYhkeruXGw=

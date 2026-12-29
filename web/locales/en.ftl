@@ -627,6 +627,7 @@ filter-none-of = None of these
 filter-dates = Dates
 period = Period
 period-any = Any time
+similar-dates = Choose specific dates for similar documents. Relative periods need a separate search.
 # Also a button that writes the present day into a field.
 period-today = Today
 period-yesterday = Yesterday
@@ -729,6 +730,8 @@ duplicates-with = Has duplicates
 duplicates-without = Has no duplicates
 # $title is the title of a document.
 similar-to = Similar to { $title }
+find-similar = Find similar documents
+find-similar-to = Find documents similar to { $title }
 
 ## Many documents at once
 
@@ -771,7 +774,8 @@ bulk-tags-below =
        *[other] These tags lie below and are removed too, from each document that has one of them: { $names }
     }
 # Nobody knows whether there are any, so this only says what would happen.
-bulk-tags-below-private = If there are tags below that you may not see, they go away too.
+bulk-tags-blocked = A document would lose a tag that is missing from this list. Keep the parent tag or ask an administrator to review the selection.
+bulk-tags-below-private = If a document would lose a tag you cannot see, the change stops for all documents.
 # Opens the complete sentences below the short ones.
 bulk-all-names = All names
 bulk-fields-removed =
@@ -1387,6 +1391,7 @@ save-next-short = and open next
 save-close-short = and go to list
 discard = Discard changes
 # $title is the title of a document.
+inbox-skipped = Skipped automatic inbox tag removal because the list of tags was incomplete. Your other changes were saved.
 saved-title = Saved: { $title }
 saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.
@@ -3495,6 +3500,10 @@ workflow-unknown = Depaper could not confirm whether this workflow is on. Reload
 workflow-trashes-all = Without a filter, this workflow moves every document to the trash.
 workflow-turn-on-ask = Turn this workflow on?
 workflow-restored-schedule = Run history is missing. Exports leave it out. This workflow is off because it could process the same documents again.
+workflow-mail-paused = Mail is paused. An administrator must review and approve the mail actions on this server.
+workflow-mail-original = Original file attached
+workflow-mail-text = Text only
+workflow-mail-approve = I reviewed the recipients and attachments. Allow this workflow to send mail when it runs.
 workflow-due = Documents due now: { $count }
 workflow-due-visible = This count includes only documents you can see. The workflow can also change other documents.
 workflow-due-unknown = The server could not count the documents. Keep the workflow off and check the filters before trying again.

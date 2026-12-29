@@ -1,5 +1,8 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::os::unix::fs::FileExt;
+use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 use depaper_database::{Connection, PathColumn, folded, sort_key};
@@ -12,7 +15,7 @@ use super::change::{
     DocumentInput, NumberProblem, change_document, move_into_trash, problem_of_number, write_text,
 };
 use super::custom_field::{self, Definition, Linked, NewValues, Values, hold_fields, read_fields};
-use crate::history::{CREATE, UPDATE};
+use crate::history::UPDATE;
 use crate::label::lock_these;
 use crate::object::{Change, existing};
 use crate::tree::Tree;
@@ -41,6 +44,7 @@ pub(crate) struct NewDocument {
     pub owner: NewOwner,
     /// The workflows that ran for it already. What they did is in the other values.
     pub runs: Vec<(i64, Event)>,
+    pub deliveries: Vec<run::Prepared>,
     /// Whether `tags` has the inbox tags. A workflow can have removed them, and then they
     /// must not come back.
     pub has_inbox_tags: bool,
@@ -162,6 +166,25 @@ pub(crate) struct NewFile {
     pub notes: FileNotes,
     pub barcodes: Vec<depaper_processing::PageCode>,
     pub text: String,
+    /// Only during the final transaction, after workflows and file naming.
+    pub saved_text: Option<(Arc<File>, usize)>,
+}
+
+impl NewFile {
+    /// Every retry reads the same bytes from the same open file. It has no
+    /// name, and a short read must fail the transaction.
+    pub async fn content(&self) -> Result<Cow<'_, str>, depaper_processing::Error> {
+        let Some((file, length)) = self.saved_text.clone() else {
+            return Ok(Cow::Borrowed(&self.text));
+        };
+        let text = crate::import::blocking(move || {
+            let mut bytes = vec![0; length];
+            file.read_exact_at(&mut bytes, 0)?;
+            String::from_utf8(bytes).map_err(|_| std::io::Error::other("invalid temporary text"))
+        })
+        .await?;
+        Ok(Cow::Owned(text))
+    }
 }
 
 /// What tells whether the files are still the right ones, beside the checksums
@@ -225,7 +248,6 @@ pub(crate) async fn create_document(
     let creation = [
         ("id", new.id.to_string()),
         ("title", new.title.clone()),
-        ("content", file.text.clone()),
         ("created", new.created.to_string()),
         ("added", time_in_words(added_at)),
         ("checksum", file.checksum.clone()),
@@ -233,7 +255,10 @@ pub(crate) async fn create_document(
         ("original_filename", file.original_name.clone()),
         ("page_count", in_words(file.page_count.map(Into::into))),
     ];
-    history::record(change, CREATE, new.id, new.id, &from_nothing(creation)).await?;
+    if change.keeps_history {
+        let content = file.content().await.map_err(Error::Processing)?;
+        history::creation(change, new.id, &creation, content).await?;
+    }
 
     add_tags(change, new.id, &new.tags).await?;
     let fields: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
@@ -267,7 +292,8 @@ pub(crate) async fn create_document(
     let this = Query::select().expr(Expr::val(new.id)).take();
     search::update_later(change.connection, this).await?;
     run::store(change.connection, new.id, &new.runs).await?;
-    if new.goes_to_trash {
+    let queued = run::enqueue(change, Some(new.id), &new.deliveries).await?;
+    if new.goes_to_trash && queued {
         move_into_trash(change.connection, &[new.id]).await?;
     }
     Ok(Ok(()))
@@ -356,7 +382,8 @@ pub(super) async fn insert_file(
     ];
     insert(connection, "depaper_file_identities", identities).await?;
     write_barcodes(connection, id, &file.barcodes).await?;
-    write_text(connection, id, false, &file.text).await
+    let text = file.content().await.map_err(Error::Processing)?;
+    write_text(connection, id, false, text).await
 }
 
 /// The caller holds the file in the same transaction as its text.

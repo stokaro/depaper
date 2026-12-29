@@ -130,6 +130,10 @@ pub struct Manifest<W> {
 }
 
 impl<W: Write> Manifest<W> {
+    pub(super) fn writer(&self) -> &W {
+        &self.out
+    }
+
     pub fn new(mut out: W) -> io::Result<Self> {
         out.write_all(b"[")?;
         Ok(Self { out, count: 0 })

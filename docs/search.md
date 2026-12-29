@@ -1,6 +1,6 @@
 # Search
 
-`GET /api/documents/` finds documents with the parameters `text`, `title_search` and `query`. The answers come from a full-text index in the data folder. The library [Tantivy](https://github.com/quickwit-oss/tantivy) writes the files, and the crate `depaper-search` decides what is in them and what a query means. [search-engine.md](decisions/search-engine.md) has the reasons.
+`GET /api/documents/` finds documents with the parameters `text`, `title_search`, `query` and `more_like_id`. The answers come from a full-text index in the data folder. The library [Tantivy](https://github.com/quickwit-oss/tantivy) writes the files, and the crate `depaper-search` decides what is in them and what a query means. [search-engine.md](decisions/search-engine.md) has the reasons.
 
 The index is a copy. The database is always right, and the index can be deleted at any time.
 
@@ -10,7 +10,8 @@ The index is a copy. The database is always right, and the index can be deleted 
 | --- | --- |
 | `text` | Each word is somewhere in the title or in the text, also inside of a longer word. |
 | `title_search` | The same for the title only. |
-| `query` | The [query language](#query-language). It can narrow the result of the other two. |
+| `query` | The [query language](#query-language). It can narrow the result of a text or title search. |
+| `more_like_id` | [Find similar documents](#similar-documents) using a document or version ID. |
 
 - Upper and lower case and accents do not matter. `ß` is the same as `ss`, and `æ` as `ae`.
 - `text` and `title_search` take all other characters as they are. `A-13/B` finds this text, and `*` finds a star. If there are several words, a word that has only digits must be at the start of a word. So `number 67` finds `6789`, and `number 78` does not.
@@ -18,7 +19,7 @@ The index is a copy. The database is always right, and the index can be deleted 
 - Text without spaces, such as Chinese, Japanese and Thai, is compared in pairs of characters. One character alone is found too, also inside of a longer word.
 - A word of more than 128 characters is only in the search of `text`.
 
-All filters, orders and pages of the list work together with a search. Without `ordering`, the best document is the first one. The filters of a [selection](documents.md#a-selection) can have the three parameters too.
+Filters and pages work with every search. An order applies only to a word search. Without `ordering`, the best document is the first one. The filters of a [selection](documents.md#a-selection) can use these searches too.
 
 There are three limits, so that nobody can stop the server for others with a hard search:
 
@@ -189,7 +190,21 @@ We compared the answers for the queries in `comparison/data/corpus.yaml`, and fo
 | `税` | finds it only where it stands alone | also finds `所得税` |
 | `dj's*` | finds `dj` | needs a word with `s` too |
 
-`more_like_id` ([#208](https://github.com/stokaro/depaper/issues/208)) is planned.
+## Similar documents
+
+Choose the magnifying glass on a card or **Actions** and **Find similar documents** on an open document. The list shows the source title in place of the search box. Remove that filter to see the rest of the list again. A link to the list or a saved view keeps the source ID.
+
+Use the **From** and **To** fields to narrow the results by date. A relative period such as **This month** would add a second search, so the dates menu offers only specific dates here.
+
+For example, `GET /api/documents/?more_like_id=17&created__year=2025` finds documents from 2025 that resemble document 17. A version ID refers to the current document. The source itself never appears among the matches.
+
+The index compares the title, the beginning of the text (up to 300,000 characters) and the names of readable tags, the correspondent and the document type. It considers up to 96 words from the text and 12 from each of the other fields. From these it picks up to 12 words that occur often in the source and rarely in other readable documents. Words in the same field of both documents carry more weight. The search runs locally.
+
+A source without usable words or a current index entry gives an empty list. Results can differ from v3.6.3, especially in small archives. On all ten examples in the [comparison set](../comparison/data/corpus.yaml), at least five of the first ten matches also appear in the first ten of v3.6.3.
+
+- Similarity always determines the order. Each `__search_hit__` reports a rank starting at 1 across all pages, a score of 0, empty highlights and null note highlights.
+- Combining `more_like_id` with `text`, `title_search` or `query` gives 400, even when one is empty.
+- A missing value, an invalid ID and a source the user cannot see give the same 403 response. The list returns plain text. JSON operations on a selection return an error object.
 
 ## Who sees what
 

@@ -136,7 +136,7 @@ async fn deliver(
         wait: wait.as_secs().max(1),
     })?;
     // Sharing and the newest version can change while another mail is being sent.
-    let turn = state.account_mail.turn_for_documents().await;
+    let turn = state.archive.turn_for_document_mail().await;
     let versions = state.archive.versions_to_send(&call.actor, documents);
     let mut versions = versions.await?;
     let attachments = attachments(call, &mut versions, letter.wants_original).await?;

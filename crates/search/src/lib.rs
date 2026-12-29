@@ -14,6 +14,7 @@ mod near;
 mod passage;
 mod pattern;
 mod query;
+mod sample;
 mod schema;
 mod simple;
 mod text;

@@ -7,6 +7,7 @@ mod email;
 pub(crate) mod files;
 mod filters;
 mod history;
+pub(crate) mod long;
 mod metadata;
 mod notes;
 mod ocr;
@@ -184,6 +185,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 29] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
+        .plain_failures()
         .parameters(selection::parameters());
     let [_, one] = readable::<Document>();
     let parameters = || {
@@ -329,6 +331,9 @@ impl Input for DocumentRequest {
                 tags: fields.field("tags").required().ids(),
                 remove_inbox_tags: remove_inbox_tags.flatten().unwrap_or(false),
                 remove_tags: remove_tags.flatten().unwrap_or_default(),
+                expected_removed_tags: fields.field("expected_removed_tags")
+                    .about("Only these tags may be removed, including descendants. A further removal returns 409.")
+                    .ids().map(|ids| ids.into_iter().collect()),
                 custom_fields,
                 unchanged_since: None,
             },
@@ -416,6 +421,7 @@ impl Resource for Document {
             text: match query.is_on("truncate_content") {
                 _ if !is_wanted(query, "content") => Text::None,
                 true => Text::Beginning(BEGINNING),
+                false if !is_one => Text::Page,
                 false => Text::All,
             },
             version: version.transpose()?,

@@ -370,6 +370,12 @@ impl Editable for WorkflowTrigger {
         old: Option<&Self>,
         new: Option<&Self>,
     ) -> Result<(), Error> {
+        Parts::check_mail(
+            connection,
+            actor,
+            old.or(new).and_then(|trigger| trigger.workflow_id),
+        )
+        .await?;
         let Some(new) = new else {
             return Ok(());
         };

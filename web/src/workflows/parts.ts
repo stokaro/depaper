@@ -12,6 +12,7 @@ const inside = (value: unknown, name: string): unknown =>
 
 /** Without the list of the server, nobody knows, so nothing gets a sign. */
 export function isRunning(settings: Settings, part: PartName, type: number): boolean {
+  if (part === 'actions' && type === actions.mail && settings.email_enabled === false) return false;
   const known = inside(settings.workflow_parts, part);
   return !Array.isArray(known) || known.includes(type);
 }
@@ -19,13 +20,18 @@ export function isRunning(settings: Settings, part: PartName, type: number): boo
 export type Running = 'all' | 'some' | 'none';
 
 interface Parts {
+  mail_needs_review?: boolean;
   triggers: readonly { type: number }[];
   actions: readonly { type: number }[];
 }
 
+function runsAction(settings: Settings, parts: Parts, type: number) {
+  return !(type === actions.mail && parts.mail_needs_review) && isRunning(settings, 'actions', type);
+}
+
 export function trashNotice(settings: Settings, parts: Parts) {
   if (!parts.actions.some(({ type }) => type === actions.trash)) return undefined;
-  if (parts.actions.some(({ type }) => !isRunning(settings, 'actions', type))) return 'workflow-trash-waits';
+  if (parts.actions.some(({ type }) => !runsAction(settings, parts, type))) return 'workflow-trash-waits';
   return parts.triggers.some(({ type }) => type === triggers.started) ? 'workflow-trash-at-start' : undefined;
 }
 
@@ -35,7 +41,7 @@ export function trashNotice(settings: Settings, parts: Parts) {
  */
 export function runningOf(settings: Settings, parts: Parts): Running {
   const starts = parts.triggers.filter(({ type }) => isRunning(settings, 'triggers', type));
-  const runs = parts.actions.filter(({ type }) => isRunning(settings, 'actions', type));
+  const runs = parts.actions.filter(({ type }) => runsAction(settings, parts, type));
   const notice = trashNotice(settings, parts);
   if (!notice && starts.length === parts.triggers.length && runs.length === parts.actions.length)
     return 'all';

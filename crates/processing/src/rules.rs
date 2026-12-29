@@ -110,7 +110,7 @@ pub fn plan_pdf(facts: &Facts, settings: &Settings) -> Plan {
     let needs_recognition = match settings.mode {
         Mode::Off => false,
         Mode::Auto => !is_usable,
-        Mode::Redo | Mode::Force => true,
+        Mode::Redo | Mode::Force => !settings.skip_usable_pdfs || !is_usable,
     };
     Plan {
         conversion: (archive || needs_recognition).then_some(reading),
@@ -229,6 +229,22 @@ mod tests {
                 expected,
                 "{mode:?} {archive_files:?}"
             );
+        }
+    }
+
+    #[test]
+    fn extra_options_apply_only_when_the_pdf_needs_a_conversion() {
+        let digital = facts(&[&"text ".repeat(20)]);
+        let scan = facts(&[""]);
+        for (option, reading) in [("force_ocr", Reading::Force), ("redo_ocr", Reading::Redo)] {
+            let (options, warnings) =
+                crate::UserArguments::read(&format!(r#"{{"{option}":true}}"#));
+            assert!(warnings.is_empty());
+            let mut settings = options.apply(&Settings::default());
+            assert_eq!(plan_pdf(&digital, &settings).conversion, None);
+            assert_eq!(plan_pdf(&scan, &settings).conversion, Some(reading));
+            settings.archive_files = ArchiveFiles::Always;
+            assert_eq!(plan_pdf(&digital, &settings).conversion, Some(reading));
         }
     }
 

@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 use depaper_texts::Text;
 
 use crate::account_log::{self, Did};
 use crate::group::{check_codes, codes, replace, require_added};
-use crate::object::Change;
+use crate::object::{Change, lock_rows};
 use crate::preferences::{self, Holder};
 use crate::{
     Actor, Archive, Column, Editable, Error, Filter, Kind, Object, Order, Problems, Reading,
@@ -132,12 +132,13 @@ impl User {
             .and_where(Expr::col(Alias::new("is_active")).eq(true))
             .and_where(Expr::col(Alias::new("is_internal")).eq(false))
             .and_where(Expr::col(Alias::new("id")).ne(user))
-            .order_by(Alias::new("id"), depaper_database::sea_query::Order::Asc)
-            // Somebody else can remove one of these at the same moment.
-            .lock(LockType::Update)
             .take();
-        let others: Vec<(i64,)> = connection.fetch_all(&others).await?;
-        Ok(!others.is_empty())
+        // A locking scan can wait for an ordinary user. Lock only the
+        // candidates and check their rights again under the locks.
+        let candidates = connection.fetch_all::<(i64,)>(&others).await?;
+        let ids: Vec<_> = candidates.into_iter().map(|(id,)| id).collect();
+        let active = lock_rows::<(i64,)>(connection, &others, &ids).await?;
+        Ok(!active.is_empty())
     }
 
     /// Who the password must not be similar to.
@@ -162,7 +163,7 @@ pub fn is_username(name: &str) -> bool {
 
 /// Whether an account with this name works. The sign-in ignores spaces around a
 /// name.
-fn is_possible_username(name: &str) -> bool {
+pub(crate) fn is_possible_username(name: &str) -> bool {
     (1..=LONGEST_NAME).contains(&name.chars().count())
         && name.trim() == name
         && !name.contains(char::is_control)

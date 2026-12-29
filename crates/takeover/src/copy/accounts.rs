@@ -41,6 +41,19 @@ struct Grant {
 impl Copy<'_, '_> {
     pub async fn accounts(&mut self) -> Result<(), Error> {
         let internal = self.internal_users().await?;
+        let recovery = matches!(self.credentials, super::Credentials::Recovery);
+        let mut locked = std::collections::HashSet::new();
+        if recovery {
+            let users: Vec<(i64,)> = self
+                .old
+                .all("SELECT DISTINCT CAST(user_id AS BIGINT) FROM mfa_authenticator".into())
+                .await?;
+            locked.extend(users.into_iter().map(|(id,)| id));
+            tracing::warn!(
+                "disabled {} accounts with unavailable second factors",
+                locked.len()
+            );
+        }
         self.each("ORDER BY id", |known, portion, user: User| {
             known.add("user", user.id);
             // The reference creates these two for itself. Nobody can sign in.
@@ -67,7 +80,7 @@ impl Copy<'_, '_> {
                     password_hash: user.password,
                     first_name: user.first_name,
                     last_name: user.last_name,
-                    is_active: user.is_active,
+                    is_active: user.is_active && !locked.contains(&user.id),
                     is_staff: user.is_staff,
                     is_superuser: user.is_superuser,
                     is_internal: is_internal,
@@ -204,7 +217,11 @@ impl Copy<'_, '_> {
             Ok(())
         })
         .await?;
+        let credentials = self.credentials;
         self.each("ORDER BY id", |known, portion, factor: Authenticator| {
+            if matches!(credentials, super::Credentials::Recovery) {
+                return Ok(());
+            }
             if !matches!(factor.kind.as_str(), "totp" | "recovery_codes") {
                 known.leave_out("second factors of another type than TOTP and recovery codes");
             } else if known.has("user", factor.user_id) {
@@ -213,7 +230,7 @@ impl Copy<'_, '_> {
                     row! {
                         user_id: factor.user_id,
                         kind: factor.kind,
-                        secret: factor.data,
+                        secret: credentials.open("mfa.authenticator",factor.id,"data",factor.data)?,
                         created_at: factor.created_at,
                         last_used_at: factor.last_used_at,
                     },
@@ -233,7 +250,7 @@ impl Copy<'_, '_> {
                         user_id: account.user_id,
                         provider: account.provider,
                         provider_uid: account.uid,
-                        details: account.extra_data,
+                        details: credentials.open("socialaccount.socialaccount",account.id,"extra_data",account.extra_data)?,
                         linked_at: account.date_joined,
                         last_login_at: account.last_login,
                     },

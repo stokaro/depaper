@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Input, type Selection, TextField } from 'react-aria-components';
-import { documentQuery } from '../../api/queries.ts';
+import { documentRootQuery, titlesQuery } from '../../api/queries.ts';
 import { ActionButton, IconButton } from '../../parts/button.tsx';
 import { useIsHere } from '../../parts/here.ts';
 import { CrossIcon, DownIcon, SearchIcon } from '../../parts/icons.tsx';
@@ -75,7 +75,9 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
     setAsked(applied);
     // The address follows a moment later, and the user goes on typing. Only a change from
     // outside replaces the text, for example the back button or "remove all filters".
-    if (applied !== asked) setChoice(read?.choice ?? { ...choice, value: '', test: 'is' });
+    if (applied !== asked) {
+      setChoice(read?.choice ?? (choice.mode === 'similar' ? nothing : { ...choice, value: '', test: 'is' }));
+    }
   }
 
   const send = (next: TextChoice, isTyping: boolean) => {
@@ -266,8 +268,10 @@ export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProp
 /** The list shows what is like one document. The user can only take this away. */
 function Similar({ id, onRemove }: { id: number; onRemove: () => void }) {
   const { text } = useLanguage();
-  const { data } = useQuery({ ...documentQuery(id), enabled: Number.isSafeInteger(id) });
-  const title = data ? data.title || text('untitled', { id: String(id) }) : `ID ${id}`;
+  const { data: root } = useQuery(documentRootQuery(id));
+  const { data: titles } = useQuery(titlesQuery(root ? [root] : []));
+  const name = root && titles?.get(root);
+  const title = name === undefined ? `ID ${id}` : name || text('untitled', { id: String(root) });
   return (
     <search className={styles.search}>
       <span className={styles.similar} dir="auto">

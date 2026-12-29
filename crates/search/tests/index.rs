@@ -53,7 +53,7 @@ fn the_last_of_several_changes_counts() {
 #[test]
 fn nothing_is_visible_before_the_commit() {
     let mut index = index(ENGLISH);
-    index.writer.put(&entry(1, "early", "")).unwrap();
+    index.writer.put(entry(1, "early", "")).unwrap();
     assert!(index.index.is_empty());
     index.writer.commit().unwrap();
     assert_eq!(index.index.len(), 1);
@@ -64,7 +64,7 @@ fn nothing_is_visible_before_the_commit() {
 fn an_interrupted_writer_leaves_the_old_state() {
     let mut index = index(ENGLISH);
     index.put([entry(1, "first", "")]);
-    index.writer.put(&entry(2, "second", "")).unwrap();
+    index.writer.put(entry(2, "second", "")).unwrap();
     let TestIndex {
         folder,
         index,
@@ -76,7 +76,7 @@ fn an_interrupted_writer_leaves_the_old_state() {
     let index = Index::open(folder.path(), ENGLISH, "").unwrap();
     assert_eq!(stamps(&index), [(1, 0)]);
     let mut writer = index.writer(SMALLEST_MEMORY, 1).unwrap();
-    writer.put(&entry(3, "third", "")).unwrap();
+    writer.put(entry(3, "third", "")).unwrap();
     writer.commit().unwrap();
     assert_eq!(stamps(&index), [(1, 0), (3, 0)]);
 }
@@ -88,7 +88,7 @@ fn only_one_writer_works_at_a_time() {
     assert!(matches!(other.writer(SMALLEST_MEMORY, 1), Err(Error::Busy)));
     drop(index.writer);
     let mut writer = other.writer(SMALLEST_MEMORY, 1).unwrap();
-    writer.put(&entry(1, "a", "")).unwrap();
+    writer.put(entry(1, "a", "")).unwrap();
     writer.commit().unwrap();
     // The first index does not notice it by itself.
     assert_eq!(index.index.len(), 0);
@@ -307,7 +307,7 @@ fn a_failed_commit_keeps_the_old_state() {
         .is_ok();
     let result = index
         .writer
-        .put(&entry(2, "new", ""))
+        .put(entry(2, "new", ""))
         .and_then(|()| index.writer.commit());
     set_mode(0o700);
     assert!(is_root || result.is_err());
@@ -316,7 +316,7 @@ fn a_failed_commit_keeps_the_old_state() {
     let opened = Index::open(&folder, ENGLISH, "").unwrap();
     assert_eq!(opened.damaged_files().unwrap(), Vec::<String>::new());
     let mut writer = opened.writer(SMALLEST_MEMORY, 1).unwrap();
-    writer.put(&entry(3, "after", "")).unwrap();
+    writer.put(entry(3, "after", "")).unwrap();
     writer.commit().unwrap();
     assert!(stamps(&opened).contains(&(3, 0)));
 }
@@ -344,7 +344,7 @@ fn a_new_index_counts_when_it_is_published() {
 
     let second = folder.begin().unwrap();
     let mut writer = second.index.writer(SMALLEST_MEMORY, 1).unwrap();
-    writer.put(&entry(1, "a", "")).unwrap();
+    writer.put(entry(1, "a", "")).unwrap();
     writer.commit().unwrap();
     drop(writer);
     assert!(folder.open().unwrap().is_empty());

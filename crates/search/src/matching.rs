@@ -158,6 +158,14 @@ impl<'a> Space<'a> {
             Node::Nothing => Bits::new(self.size),
             Node::All => self.constant(within.clone(), scores),
             Node::Term(places, term) => self.term(*places, term, within, scores)?,
+            Node::Sample(candidates) => {
+                let query = crate::sample::describe(candidates, |field, word| {
+                    self.check_time()?;
+                    let count = self.word(field, word)?.len();
+                    Ok((count > 0).then(|| self.idf(count)))
+                })?;
+                self.matches(&query, within, scores)?
+            }
             Node::Near(places, term) => self.near(*places, term, within, scores)?,
             Node::Has(field) => {
                 let found = self.numbers(*field, within, |_| true)?;
@@ -1085,10 +1093,8 @@ fn local(position: usize) -> u32 {
 mod tests {
     use std::time::Duration;
 
-    use tantivy::TantivyDocument;
-
     use super::*;
-    use crate::schema::{Entry, tokenizers};
+    use crate::schema::{Entry, Indexed, tokenizers};
 
     /// A short word can be near to all words of the index.
     #[test]
@@ -1096,14 +1102,14 @@ mod tests {
         let fields = Fields::new();
         let mut engine = tantivy::Index::create_in_ram(fields.schema.clone());
         engine.set_tokenizers(tokenizers(None));
-        let writer = engine.writer_with_num_threads::<TantivyDocument>(1, 16 << 20);
+        let writer = engine.writer_with_num_threads::<Indexed>(1, 16 << 20);
         let mut writer = writer.unwrap();
         let entry = Entry {
             id: 1,
             content: "zebra".into(),
             ..Entry::default()
         };
-        writer.add_document(fields.document(&entry)).unwrap();
+        writer.add_document(fields.document(entry)).unwrap();
         writer.commit().unwrap();
         let searcher = engine.reader().unwrap().searcher();
         let names = Names::default();

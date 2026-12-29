@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ListChanging } from '../../api/all-pages.ts';
+import { RequestError } from '../../api/client.ts';
 import { isAway, requestDetails } from '../../api/failure.ts';
 import { notify } from '../../notices/store.ts';
 import { useFailureText } from '../../parts/message.tsx';
@@ -41,8 +42,13 @@ interface Job {
   isRepeated: boolean;
 }
 
-/** A question that comes before the request had no answer, so nothing was sent. */
+/** The server refused the removal and the current tree offers no other choice to confirm. */
+class TagsBlocked extends Error {}
+
+/** The change never started, even if a later read failed. */
 const whyNotSent = (error: unknown) => {
+  if (error instanceof TagsBlocked)
+    return { here: 'bulk-tags-blocked', closed: 'bulk-tags-blocked' } as const;
   if (error instanceof TagsUnknown)
     return { here: 'bulk-tags-unknown', closed: 'bulk-closed-unknown' } as const;
   if (error instanceof ListChanging)
@@ -61,6 +67,7 @@ export interface News {
     | 'bulk-other-tags'
     | 'bulk-other-tags-repeated'
     | 'bulk-tags-unknown'
+    | 'bulk-tags-blocked'
     | 'bulk-list-unknown'
     | 'bulk-list-changing'
     | 'bulk-list-changed'
@@ -116,6 +123,16 @@ export function useSending(onStarted: () => void, onAnswer = () => {}) {
         // The server goes by the present tree, and a moved tag would go away without a word.
         const now = await newestTags(queries);
         if (hasOtherTags(work.steps, tags, now)) return { ...(await lookAgain(target)), tags: now };
+        try {
+          return await startWork(target, work, onSend);
+        } catch (error) {
+          // A tag can move after the last read. A refusal needs a new
+          // question with the current names and counts.
+          if (!(error instanceof RequestError) || error.status !== 409) throw error;
+          const current = await newestTags(queries);
+          if (!hasOtherTags(work.steps, tags, current)) throw new TagsBlocked();
+          return { ...(await lookAgain(target)), tags: current };
+        }
       }
       return startWork(target, work, onSend);
     },
@@ -182,6 +199,7 @@ export function useSending(onStarted: () => void, onAnswer = () => {}) {
     /** The news have a lost answer, and tags that did not load. */
     error: isAway(sending.error) || whyNotSent(sending.error) ? null : sending.error,
     isBusy: sending.isPending,
+    isBlocked: sending.error instanceof TagsBlocked,
     /** The page knows the documents of the whole list. If the user has seen others, the question says so. */
     list: ({ ids, state, other }: { ids: readonly number[]; state: string; other: Again | undefined }) => {
       setTarget((before) => before && { ...before, ids, state, count: ids.length });

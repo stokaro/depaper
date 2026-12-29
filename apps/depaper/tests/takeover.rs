@@ -289,7 +289,18 @@ on_every_old_system! {
             let (status, answer) = answer(&address, path, &users[user]);
             assert_eq!(json!(status), expected["status"], "{request}");
             if status == 200 {
-                assert_eq!(in_order(answer), in_order(expected["body"].clone()), "{request}");
+                let mut body = expected["body"].clone();
+                // Only workflow 2 has a mail action. The local approval cannot
+                // come from the old installation, even for a disabled workflow.
+                match path {
+                    "/api/workflows/2/" => body["mail_needs_review"] = json!(true),
+                    "/api/workflows/?page_size=1000" => {
+                        assert_eq!(body["results"][0]["id"], 2);
+                        body["results"][0]["mail_needs_review"] = json!(true);
+                    }
+                    _ => {}
+                }
+                assert_eq!(in_order(answer), in_order(body), "{request}");
             }
             compared += 1;
         }
@@ -618,7 +629,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         assert_eq!(settings.remove("zone_ocr").unwrap(), true);
         assert_eq!(
             settings.remove("workflow_parts").unwrap(),
-            json!({ "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 6] })
+            json!({ "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 3, 6] })
         );
     }
     let documents = match content.get("results").is_some() {

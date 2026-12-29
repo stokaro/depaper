@@ -130,7 +130,7 @@ export interface WorkflowFields {
   order: number | null;
   enabled: boolean;
   triggers: { entries: readonly Trigger[] };
-  actions: { entries: readonly Action[] };
+  actions: { entries: readonly Action[]; approveMail?: boolean };
 }
 
 const firstEmail: Email = { subject: '', body: '', to: '', include_document: false };
@@ -401,7 +401,7 @@ function sentTrigger(one: Trigger, stored: Trigger | undefined): SentTrigger {
   return { ...(one.id !== undefined && { id: one.id }), type: one.type, ...Object.fromEntries(values) };
 }
 
-function sentAction(one: Action, stored: Action | undefined): SentAction {
+function sentAction(one: Action, stored: Action | undefined, approveMail = false): SentAction {
   const values = changed(one, stored, actionFields(one.type)).map((name) => {
     if (name === 'assign_title') return [name, one.assign_title.trim() || null];
     if (name === 'passwords') return [name, passwordsIn(one.passwords)];
@@ -420,7 +420,12 @@ function sentAction(one: Action, stored: Action | undefined): SentAction {
     }
     return [name, one[name]];
   });
-  return { ...(one.id !== undefined && { id: one.id }), type: one.type, ...Object.fromEntries(values) };
+  return {
+    ...(one.id !== undefined && { id: one.id }),
+    type: one.type,
+    ...Object.fromEntries(values),
+    ...(approveMail && one.type === actions.mail && { email: one.email }),
+  };
 }
 
 /** One password in each line. Spaces can belong to a password. */
@@ -442,7 +447,9 @@ export function sentOf(
       triggers: triggers.entries.map((one) => sentTrigger(one, find(before?.triggers.entries, one.id))),
     }),
     ...(actions && {
-      actions: actions.entries.map((one) => sentAction(one, find(before?.actions.entries, one.id))),
+      actions: actions.entries.map((one) =>
+        sentAction(one, find(before?.actions.entries, one.id), actions.approveMail),
+      ),
     }),
   };
 }

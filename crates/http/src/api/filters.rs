@@ -452,18 +452,6 @@ impl<'a, T: Object> Filters<'a, T> {
         self.described.push(Parameter::text(name, description));
     }
 
-    /// Filters of the contract that Depaper does not have yet. An answer with
-    /// all objects would look like a result, so they are errors.
-    pub fn missing(&mut self, names: &[&'static str]) {
-        for name in names {
-            let text = "Depaper does not have this filter yet, and refuses it.";
-            self.described.push(Parameter::text(name, text));
-            if self.query.get(name).is_some() {
-                self.refuse(name, Text::FilterPlanned);
-            }
-        }
-    }
-
     /// A query for the values of custom fields. The second value is the date of today where
     /// the server is.
     pub fn field_query(
