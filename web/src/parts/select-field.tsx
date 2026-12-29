@@ -39,12 +39,15 @@ export function SelectField<Id extends string>({
   groups,
   error,
   hint,
+  hasUserOptions = false,
   isReadOnly = false,
 }: Omit<FieldProps<Id>, 'value'> & {
   groups: OptionGroup<Id>[];
   value: Id | undefined;
   /** What the field shows as long as the user has chosen nothing. */
   instead?: string | undefined;
+  /** Field names and other choices that can have their own writing direction. */
+  hasUserOptions?: boolean;
 }) {
   const items = (options: Option<Id>[]) =>
     options.map(({ id, label: name, note, isDisabled = false }) => (
@@ -55,7 +58,7 @@ export function SelectField<Id extends string>({
         isDisabled={isDisabled}
         className={`${styles.choice} ${styles.option}`}
       >
-        <Text slot="label">{name}</Text>
+        <Text slot="label">{hasUserOptions ? <bdi>{name}</bdi> : name}</Text>
         {note && (
           <Text slot="description" className={styles.note}>
             {note}
@@ -76,7 +79,13 @@ export function SelectField<Id extends string>({
       </Label>
       <Button className={`${styles.input} ${styles.select}`}>
         <SelectValue className={styles.selected}>
-          {({ selectedText }) => selectedText || (value ?? instead)}
+          {({ selectedText }) =>
+            hasUserOptions && (selectedText || value) ? (
+              <bdi>{selectedText || value}</bdi>
+            ) : (
+              selectedText || (value ?? instead)
+            )
+          }
         </SelectValue>
         <DownIcon />
       </Button>

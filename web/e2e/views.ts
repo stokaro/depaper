@@ -431,6 +431,16 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the open filter by custom fields',
+    prepare: async (page) => {
+      const query = '["AND",[[8,"gte","10.00"],[5,"exact",true]]]';
+      await page.goto(`documents?${new URLSearchParams({ custom_field_query: query })}`);
+      await openFilter(page, /^Custom fields/);
+      const panel = page.getByRole('dialog', { name: 'Custom fields' });
+      await expect(panel.getByRole('textbox', { name: 'Amount' })).toHaveValue('10.00');
+    },
+  },
+  {
     name: 'the open filter by tags',
     accepted: behindOpenChoices,
     prepare: async (page) => {

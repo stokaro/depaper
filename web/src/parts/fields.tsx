@@ -37,15 +37,17 @@ export function Notes({ hint, error }: { hint?: ReactNode; error?: ReactNode }) 
 
 export function TextInputField({
   label,
+  onBlur,
   value,
   onChange,
   error,
   hint,
   isReadOnly = false,
   autoFocus = false,
-}: FieldProps<string> & { autoFocus?: boolean }) {
+}: FieldProps<string> & { autoFocus?: boolean; onBlur?: () => void }) {
   return (
     <TextField
+      onBlur={onBlur}
       className={styles.field}
       value={value}
       onChange={onChange}

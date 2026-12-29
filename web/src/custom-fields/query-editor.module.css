@@ -1,0 +1,85 @@
+.editor,
+.line,
+.options,
+.date {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.group,
+.row {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+/* Nested fieldset grids stall WebKit when a third group opens. */
+.group {
+  flex-direction: column;
+}
+.window {
+  width: min(42rem, 100vw - 3.5rem);
+}
+.row {
+  align-items: start;
+  gap: var(--space-2);
+}
+.row > :first-child {
+  flex: 1;
+}
+.row .group {
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: var(--space-2);
+}
+.line,
+.date {
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  align-items: start;
+}
+.date,
+.options,
+.raw {
+  grid-column: 1 / -1;
+}
+.raw {
+  overflow-wrap: anywhere;
+}
+.options {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  max-height: 12rem;
+  overflow: auto;
+}
+.actions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.actions > * {
+  max-width: 100%;
+}
+.note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+/* Deep views need the full line for their innermost field on a phone. */
+@media (width < 44rem) {
+  .row:has(> .group) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .row > .group {
+    flex: none;
+  }
+  .row:has(> .group) > button {
+    align-self: end;
+  }
+}

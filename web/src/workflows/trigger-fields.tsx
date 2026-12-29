@@ -5,6 +5,7 @@ import { CheckField } from '../parts/check-field.tsx';
 import { GrowingTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
 import { useFocusStays } from '../parts/focus.ts';
 import { CrossIcon, PlusIcon } from '../parts/icons.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { matchingRules, ruleOf } from '../parts/matching.ts';
 import { Action, MenuOf } from '../parts/menu.tsx';
 import { SelectField } from '../parts/select-field.tsx';
@@ -14,6 +15,8 @@ import { type EntryForm, ManyNames, OneName, PlainTags, Switch } from './entry-f
 import { triggerNames } from './words.ts';
 import { type Condition, conditionNames, type Trigger, type TriggerType, triggers } from './workflow.ts';
 import styles from './workflows.module.css';
+
+const loadQuery = async () => (await import('../custom-fields/query-editor.tsx')).QueryEditor;
 
 const triggerHelp = {
   1: 'workflow-started-help',
@@ -258,11 +261,13 @@ function Conditions({ form }: { form: EntryForm<Trigger> }) {
   const { text } = useLanguage();
   const { value, change } = form;
   const [added, setAdded] = useState<readonly Condition[]>(() =>
-    conditionNames.filter((name) => isSet(value[name])),
+    conditionNames.filter((name) => isSet(value[name]) || form.typed[name]),
   );
   const { ref, ...stays } = useFocusStays();
   const shown = [...added, ...conditionNames.filter((name) => !added.includes(name) && isSet(value[name]))];
-  const free = conditionNames.filter((name) => !shown.includes(name));
+  const free = conditionNames.filter(
+    (name) => !shown.includes(name) && (name !== 'filter_custom_field_query' || form.lists.fields),
+  );
   const remove = (name: Condition) => {
     setAdded(shown.filter((one) => one !== name));
     form.onTyped(name, undefined);
@@ -280,7 +285,7 @@ function Conditions({ form }: { form: EntryForm<Trigger> }) {
       >
         {shown.map((name) => (
           <li key={name}>
-            <ConditionField name={name} form={form} />
+            <ConditionField name={name} form={form} remove={() => remove(name)} />
             <IconButton
               label={text('condition-remove', { name: text(conditionLabels[name]) })}
               icon={<CrossIcon />}
@@ -300,7 +305,14 @@ function Conditions({ form }: { form: EntryForm<Trigger> }) {
           }
         >
           {free.map((name) => (
-            <Action key={name} id={name} onAction={() => setAdded([...shown, name])}>
+            <Action
+              key={name}
+              id={name}
+              onAction={() => {
+                if (name === 'filter_custom_field_query') form.onTyped(name, { text: '', isLeft: false });
+                setAdded([...shown, name]);
+              }}
+            >
               {text(conditionLabels[name])}
             </Action>
           ))}
@@ -310,7 +322,15 @@ function Conditions({ form }: { form: EntryForm<Trigger> }) {
   );
 }
 
-function ConditionField({ name, form }: { name: Condition; form: EntryForm<Trigger> }): ReactNode {
+function ConditionField({
+  name,
+  form,
+  remove,
+}: {
+  name: Condition;
+  form: EntryForm<Trigger>;
+  remove: () => void;
+}): ReactNode {
   const { text } = useLanguage();
   const { lists, value, change, reasons } = form;
   const label = text(conditionLabels[name]);
@@ -335,16 +355,35 @@ function ConditionField({ name, form }: { name: Condition; form: EntryForm<Trigg
     case 'filter_has_not_storage_paths':
       return <ManyNames<Trigger> form={form} name={name} label={label} items={lists.paths} />;
     case 'filter_custom_field_query':
-      // The builder for these queries comes with #218.
+      if (!lists.fields)
+        return (
+          <GrowingTextField
+            isCode
+            isReadOnly
+            label={label}
+            value={value[name]}
+            onChange={() => {}}
+            error={reasons[name]}
+          />
+        );
       return (
-        <GrowingTextField
-          isCode
-          label={label}
-          value={value.filter_custom_field_query}
-          onChange={(filter_custom_field_query) => change({ filter_custom_field_query })}
-          hint={text('condition-fields-hint', { example: '["AND", [[3, "exists", true]]]' })}
-          error={reasons.filter_custom_field_query}
-        />
+        <div>
+          <h4>{label}</h4>
+          <LaterPart
+            load={loadQuery}
+            failedLabel={label}
+            fields={lists.fields}
+            query={value[name]}
+            unfinished={form.typed[name]?.text}
+            onDraft={(draft) =>
+              form.onTyped(name, draft === undefined ? undefined : { text: draft, isLeft: false })
+            }
+            onChange={(filter_custom_field_query) =>
+              filter_custom_field_query ? change({ filter_custom_field_query }) : remove()
+            }
+          />
+          {reasons[name] && <p role="alert">{reasons[name]}</p>}
+        </div>
       );
   }
 }
