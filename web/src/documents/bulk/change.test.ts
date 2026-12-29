@@ -51,14 +51,14 @@ describe('another tree of the tags', () => {
 });
 
 describe('the request', () => {
-  it('names only the tags that the user has clicked', () => {
+  it('names the clicked tags and confirms the removals below them', () => {
     const steps = new Map([
       [3, 'add'],
       [4, 'remove'],
     ] as const);
-    expect(bodyOf({ kind: 'tag', steps })).toEqual({
+    expect(bodyOf({ kind: 'tag', steps, removed: [4, 8] })).toEqual({
       method: 'modify_tags',
-      parameters: { add_tags: [3], remove_tags: [4] },
+      parameters: { add_tags: [3], remove_tags: [4], expected_removed_tags: [4, 8] },
     });
   });
 
@@ -167,7 +167,7 @@ describe('the sentences of the question', () => {
     const now = { ...counts, selected_tags: [count(4, 3)] };
     expect(linesFor('tag', { steps: new Map([remove(4)]) }, now, false)).toEqual([
       'This tag is removed: Car',
-      'If there are tags below that you may not see, they go away too.',
+      'If a document would lose a tag you cannot see, the change stops for all documents.',
     ]);
     expect(linesFor('tag', { steps: new Map([add(1)]) }, now, false)).toEqual(['This tag is added: House']);
   });

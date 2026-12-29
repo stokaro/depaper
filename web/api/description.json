@@ -789,6 +789,13 @@
                 "nullable": true,
                 "type": "integer"
               },
+              "expected_removed_tags": {
+                "description": "For remove_tag and modify_tags. Only these tags may be removed, including descendants. A further removal returns 409 before queuing or stops the task.",
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
               "filter_documents": {
                 "description": "For `run_workflow`. With `false`, the workflow runs for all of the documents, and not only for the ones that fit such a trigger.",
                 "type": "boolean"
@@ -2094,6 +2101,13 @@
           "document_type": {
             "nullable": true,
             "type": "integer"
+          },
+          "expected_removed_tags": {
+            "description": "Only these tags may be removed, including descendants. A further removal returns 409.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           },
           "owner": {
             "nullable": true,
@@ -5618,6 +5632,13 @@
           "document_type": {
             "nullable": true,
             "type": "integer"
+          },
+          "expected_removed_tags": {
+            "description": "Only these tags may be removed, including descendants. A further removal returns 409.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           },
           "owner": {
             "nullable": true,

@@ -771,7 +771,7 @@ bulk-tags-below =
        *[other] These tags lie below and are removed too, from each document that has one of them: { $names }
     }
 # Nobody knows whether there are any, so this only says what would happen.
-bulk-tags-below-private = If there are tags below that you may not see, they go away too.
+bulk-tags-below-private = If a document would lose a tag you cannot see, the change stops for all documents.
 # Opens the complete sentences below the short ones.
 bulk-all-names = All names
 bulk-fields-removed =

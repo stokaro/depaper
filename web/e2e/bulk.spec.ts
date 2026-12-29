@@ -695,7 +695,7 @@ test.describe('the present state of the documents', () => {
     await entry(page, 'Car').click();
     await apply(page).click();
     await expect(question(page, 3)).toContainText(
-      'If there are tags below that you may not see, they go away too.',
+      'If a document would lose a tag you cannot see, the change stops for all documents.',
     );
   });
 
@@ -735,6 +735,27 @@ test.describe('the present state of the documents', () => {
       expect(sent).toHaveLength(1);
       expect((await stored(page, 101)).tags).toEqual([]);
     });
+
+  test('checks the confirmed removals again when a tag moves during the bulk edit', async ({ page }) => {
+    const { car, flat } = await planFlat(page);
+    await apply(page).click();
+    const sent: number[][] = [];
+    await page.route('**/api/documents/bulk_edit/', async (route) => {
+      sent.push(route.request().postDataJSON().parameters.expected_removed_tags);
+      if (sent.length !== 1) return route.fallback();
+      await move(page, car, flat);
+      await route.fulfill({ status: 409, json: { detail: 'The tags changed.' } });
+    });
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('These tags are removed: \u2068Car, Flat\u2069');
+    await expect(question(page, 3)).toBeFocused();
+    expect(sent).toEqual([[flat]]);
+    await confirm(question(page, 3));
+    await expect(done(page, 3)).toBeVisible();
+    expect(sent).toHaveLength(2);
+    expect(new Set(sent[1])).toEqual(new Set([car, flat]));
+    expect((await stored(page, 101)).tags).toEqual([]);
+  });
 
   test('has another tag below the removed one, and the dialog is closed: the notice asks for nothing', async ({
     page,

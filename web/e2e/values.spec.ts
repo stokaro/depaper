@@ -820,7 +820,7 @@ test.describe('tags', () => {
     await tags.filter({ hasText: 'Flat' }).getByRole('button', { name: 'Remove' }).click();
     await expect(tags).toHaveText(['Warranty']);
     await saves(page);
-    expect(changes).toEqual([{ tags: [8] }]);
+    expect(changes).toEqual([{ tags: [8], expected_removed_tags: [10, 11] }]);
     await expect(page.getByText(/^Removed together/)).toHaveCount(0);
   });
 
@@ -886,6 +886,28 @@ test.describe('tags', () => {
         expect((await stored(page.request, id)).tags).toEqual([warranty]);
         await expect(page.getByText(/^Removed together/)).toHaveCount(0);
       });
+
+    test('checks the confirmed removals again when a tag moves during the save', async ({ page }) => {
+      await change(page.request, id, { tags: [warranty, car, flat] });
+      await open(page, id);
+      await removeTag(page, 'Flat');
+      const sent: number[][] = [];
+      await page.route(requestsOf(id), async (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback();
+        sent.push(route.request().postDataJSON().expected_removed_tags);
+        if (sent.length !== 1) return route.fallback();
+        await move(page, car, flat);
+        await route.fulfill({ status: 409, json: { detail: 'The tags changed.' } });
+      });
+      await save(page).click();
+      await expect(left(page)).toBeFocused();
+      expect(sent).toEqual([[flat]]);
+      await left(page).getByRole('button', { name: 'Remove all of them' }).click();
+      await saves(page);
+      expect(sent).toHaveLength(2);
+      expect(new Set(sent[1])).toEqual(new Set([car, flat]));
+      expect((await stored(page.request, id)).tags).toEqual([warranty]);
+    });
 
     test('that somebody has moved long ago are a question before the save', async ({ page }) => {
       await change(page.request, id, { tags: [warranty, car, flat] });
@@ -1087,7 +1109,7 @@ test.describe('tags', () => {
     await question.getByRole('button', { name: 'Remove all of them' }).click();
     await expect(tags).toHaveText(['Warranty']);
     await saves(page);
-    expect(changes).toEqual([{ tags: [8], remove_tags: [10] }]);
+    expect(changes).toEqual([{ tags: [8], remove_tags: [10], expected_removed_tags: [10, 11] }]);
     expect((await stored(request, id)).tags).toEqual([8]);
   });
 
@@ -1146,7 +1168,7 @@ test.describe('tags', () => {
     await tags.filter({ hasText: 'House' }).getByRole('button', { name: 'Remove' }).click();
     await saves(page);
     // A visible tag never comes into `remove_tags`: the server would remove hidden tags below it too.
-    expect(changes).toEqual([{ tags: [2, 5, 8] }]);
+    expect(changes).toEqual([{ tags: [2, 5, 8], expected_removed_tags: [4] }]);
     expect((await stored(request, id)).tags.sort()).toEqual([2, 5, 8]);
 
     await hidden.getByRole('button', { name: 'Remove' }).click();
@@ -1160,7 +1182,7 @@ test.describe('tags', () => {
     await expect(hidden).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: 'Tags' })).toBeFocused();
     await saves(page);
-    expect(changes.at(-1)).toEqual({ tags: [8], remove_tags: [2, 5] });
+    expect(changes.at(-1)).toEqual({ tags: [8], remove_tags: [2, 5], expected_removed_tags: [2, 5] });
     expect((await stored(request, id)).tags).toEqual([8]);
   });
 });

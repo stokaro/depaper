@@ -68,6 +68,10 @@ async fn run_at(user: &User<'_>, path: &str, request: Value) -> Value {
     let answer = answer.ok();
     assert_eq!(answer["result"], "OK");
     let task = answer["task_id"].as_str().unwrap();
+    completed(user, task).await
+}
+
+async fn completed(user: &User<'_>, task: &str) -> Value {
     for _ in 0..300 {
         let found = user.get(&format!("/api/tasks/?task_id={task}")).await;
         let record = found.results()[0].clone();
@@ -142,6 +146,140 @@ async fn a_task_does_the_work() {
             ]
         );
     }
+}
+
+/// At first both tags are roots. Moving one below the other must never
+/// silently extend a removal that the user has already confirmed.
+async fn two_tags(server: &Server) -> (i64, i64, i64) {
+    let parent = server.test.tag("Parent", None).await;
+    let child = server.test.tag("Child", None).await;
+    let doc = NewDocument {
+        tags: vec![parent, child],
+        ..Default::default()
+    };
+    let id = doc.insert(&server.test.database).await;
+    (parent, child, id)
+}
+
+async fn move_below(user: &User<'_>, child: i64, parent: i64) {
+    user.send(
+        "PATCH",
+        &format!("/api/tags/{child}/"),
+        json!({"parent":parent}),
+    )
+    .await
+    .ok();
+}
+
+#[tokio::test]
+async fn a_save_refuses_an_unconfirmed_tag_removal() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let (parent, child, id) = two_tags(&server).await;
+    move_below(&admin, child, parent).await;
+    let before = document(&admin, id).await;
+    let path = format!("/api/documents/{id}/");
+    let change = json!({"title":"After","tags":[child],"expected_removed_tags":[parent]});
+    let refused = admin.send("PATCH", &path, change).await;
+    refused.refused(409);
+    assert_eq!(document(&admin, id).await, before);
+    let none = json!({"remove_tags":[parent],"expected_removed_tags":[]});
+    admin.send("PATCH", &path, none).await.refused(409);
+    let confirmed = json!({"title":"After","tags":[],"expected_removed_tags":[parent,child]});
+    let saved = admin.send("PATCH", &path, confirmed).await;
+    assert_eq!(saved.ok()["tags"], json!([]));
+    assert_eq!(saved.ok()["title"], "After");
+}
+
+#[tokio::test]
+async fn a_bulk_edit_refuses_an_unconfirmed_tag_removal_before_queuing() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let (parent, child, id) = two_tags(&server).await;
+    move_below(&admin, child, parent).await;
+    let before = document(&admin, id).await;
+    let tasks = || admin.get("/api/tasks/");
+    let count = tasks().await.ok()["count"].clone();
+    let edit = |expected: Value| {
+        request(
+            &[id],
+            "modify_tags",
+            json!({
+                "remove_tags":[parent],"add_tags":[],"expected_removed_tags":expected
+            }),
+        )
+    };
+    admin
+        .send("POST", PATH, edit(json!([parent])))
+        .await
+        .refused(409);
+    assert_eq!(tasks().await.ok()["count"], count);
+    assert_eq!(document(&admin, id).await, before);
+    let _working = work(&server).await;
+    succeeds(&admin, edit(json!([parent, child]))).await;
+    assert_eq!(document(&admin, id).await["tags"], json!([]));
+}
+
+#[tokio::test]
+async fn a_task_refuses_an_unconfirmed_tag_removal_after_queuing() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let (parent, child, id) = two_tags(&server).await;
+    let other = NewDocument {
+        tags: vec![parent],
+        ..Default::default()
+    }
+    .insert(&server.test.database)
+    .await;
+    let edit = request(
+        &[other, id],
+        "remove_tag",
+        json!({"tag":parent,"expected_removed_tags":[parent]}),
+    );
+    let accepted = admin.send("POST", PATH, edit).await;
+    let task = accepted.ok()["task_id"].as_str().unwrap();
+    move_below(&admin, child, parent).await;
+    let before = document(&admin, id).await;
+    let _working = work(&server).await;
+    let record = completed(&admin, task).await;
+    assert_eq!(record["status"], "failure", "{record}");
+    let message = record["result_data"]["error_message"].as_str().unwrap();
+    assert!(message.contains("tag"), "{message}");
+    assert_eq!(document(&admin, id).await, before);
+    assert_eq!(document(&admin, other).await["tags"], json!([parent]));
+}
+
+#[tokio::test]
+async fn a_confirmation_only_counts_real_removals() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let (parent, child, id) = two_tags(&server).await;
+    move_below(&admin, child, parent).await;
+    let _working = work(&server).await;
+    // Adding the child back also restores its parent.
+    let edit = request(
+        &[id],
+        "modify_tags",
+        json!({
+            "remove_tags":[parent],"add_tags":[child],"expected_removed_tags":[]
+        }),
+    );
+    succeeds(&admin, edit).await;
+    // The omitted child is still on another document.
+    let other = NewDocument {
+        tags: vec![parent],
+        ..Default::default()
+    }
+    .insert(&server.test.database)
+    .await;
+    let edit = request(
+        &[other],
+        "remove_tag",
+        json!({"tag":parent,"expected_removed_tags":[parent]}),
+    );
+    succeeds(&admin, edit).await;
+    assert_eq!(document(&admin, other).await["tags"], json!([]));
+    assert_eq!(document(&admin, id).await["tags"], json!([parent, child]));
 }
 
 #[tokio::test]

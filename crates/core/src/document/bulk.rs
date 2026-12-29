@@ -14,13 +14,14 @@ use super::change::{change_tags, id_in_words, these};
 use super::custom_field::{
     self, Definition, Linked, NewValues, OtherEnds, Values, hold, read_fields,
 };
-use super::parts::{custom_fields, tags};
-use super::tags::TagInput;
+use super::parts::{TAGS, custom_fields, tags};
+use super::tags::{TagInput, named_changes};
 use super::{CustomValue, Document, FieldValue, touch};
 use crate::history::{self, Entry, UPDATE};
 use crate::label::lock_these;
-use crate::object::{Change, plain, read_rows, visible};
+use crate::object::{Change, existing, plain, read_rows, visible};
 use crate::sharing::present;
+use crate::tree::Tree;
 use crate::workflow::run::start_later;
 use crate::{
     Access, Actor, Error, Found, Kind, Problems, SharingInput, SharingWay, search, sharing,
@@ -38,6 +39,9 @@ pub struct BulkInput {
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub storage_path_id: Option<Option<i64>>,
     pub remove_tags: Vec<i64>,
+    /// Every tag the client allows the task to remove, including descendants.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_removed_tags: Option<BTreeSet<i64>>,
     pub add_tags: Vec<i64>,
     pub remove_custom_fields: Vec<i64>,
     /// The IDs of the fields, and their values in the form of the API. With
@@ -207,6 +211,31 @@ pub(super) async fn check_all(
     let new: Vec<_> = input.add_custom_fields.iter().map(|(id, _)| *id).collect();
     let fields = read_fields(connection, &new).await?;
     let added = check(connection, actor, input, &fields).await?;
+    if let Some(expected) = &input.expected_removed_tags
+        && !input.remove_tags.is_empty()
+    {
+        let tree = Tree::read(connection, existing::<crate::Tag>(), Kind::Tag).await?;
+        let (removed, _) = named_changes(&tree, &input.remove_tags, &input.add_tags);
+        let extra: Vec<_> = removed.difference(expected).copied().collect();
+        if !extra.is_empty() {
+            // A moved tag only matters if a selected document would lose it.
+            let system = connection.system();
+            let affected = Query::select()
+                .column(Alias::new("tag_id"))
+                .from(Alias::new(TAGS))
+                .and_where(system.id_in_set(Expr::col(Alias::new("document_id")), documents))
+                .and_where(system.id_in_set(Expr::col(Alias::new("tag_id")), &extra))
+                .limit(1)
+                .take();
+            if connection
+                .fetch_optional::<(i64,)>(&affected)
+                .await?
+                .is_some()
+            {
+                return Err(Error::ChangedMeanwhile);
+            }
+        }
+    }
     if linked.by(&fields).is_empty() {
         return Ok(());
     }
@@ -284,7 +313,8 @@ pub(super) async fn change_all(
     if has_tags {
         let old: Vec<_> = found.iter().map(|found| &found.object).collect();
         let named = TagInput::Named(&input.remove_tags, &input.add_tags);
-        changed.extend(change_tags(change, &old, named).await?);
+        changed
+            .extend(change_tags(change, &old, named, input.expected_removed_tags.as_ref()).await?);
     }
     if input.changes_fields() {
         let mut ends = OtherEnds::default();

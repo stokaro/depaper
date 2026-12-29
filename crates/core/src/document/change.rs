@@ -39,6 +39,8 @@ pub struct DocumentInput {
     /// Tags that the document loses, also ones that the actor cannot see. IDs
     /// that are not on the document mean nothing.
     pub remove_tags: Vec<i64>,
+    /// Only these tags may disappear, including tags below a removed one.
+    pub expected_removed_tags: Option<BTreeSet<i64>>,
     /// The complete new list: the IDs of the fields, and their values in the
     /// form of the API.
     pub custom_fields: Option<Vec<(i64, Value)>>,
@@ -321,7 +323,8 @@ pub(super) async fn change_document(
             unwanted.extend(inbox_tags(change.connection).await?);
         }
         let list = input.tags.as_deref();
-        change_tags(change, &[&old], TagInput::List(list, &unwanted)).await?;
+        let tags = TagInput::List(list, &unwanted);
+        change_tags(change, &[&old], tags, input.expected_removed_tags.as_ref()).await?;
     }
     if list.is_some() {
         custom_field::write(change, &custom_fields, &fields).await?;
@@ -568,6 +571,7 @@ pub(super) async fn change_tags(
     change: &mut Change<'_>,
     documents: &[&Document],
     input: TagInput<'_>,
+    expected_removed: Option<&BTreeSet<i64>>,
 ) -> Result<BTreeSet<i64>, Error> {
     let connection = &mut *change.connection;
     let all: BTreeSet<_> = documents
@@ -621,6 +625,13 @@ pub(super) async fn change_tags(
         for tag in removed {
             losers.entry(*tag).or_default().push(*document);
         }
+    }
+    // The documents are locked and the tree has been checked. A queued
+    // task may now see a different tree than the request that started it.
+    if let Some(expected) = expected_removed
+        && losers.keys().any(|id| !expected.contains(id))
+    {
+        return Err(Error::ChangedMeanwhile);
     }
     for (tag, documents) in &losers {
         let of_these = connection

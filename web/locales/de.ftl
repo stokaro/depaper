@@ -658,7 +658,7 @@ bulk-tags-below =
         [one] Dieses Schlagwort liegt darunter und wird auch entfernt, wo ein Dokument es hat: { $names }
        *[other] Diese Schlagwörter liegen darunter und werden auch entfernt, wo ein Dokument sie hat: { $names }
     }
-bulk-tags-below-private = Falls es darunter Schlagwörter gibt, die Sie nicht sehen dürfen, fallen diese Schlagwörter auch weg.
+bulk-tags-below-private = Wenn ein Dokument ein für Sie unsichtbares Schlagwort verlieren würde, wird die Änderung für alle Dokumente abgebrochen.
 bulk-all-names = Alle Namen
 bulk-fields-removed =
     { $count ->

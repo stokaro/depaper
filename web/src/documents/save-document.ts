@@ -228,15 +228,24 @@ export async function saveDocument(
       known = await newestTags(queries);
     stopAt('conflict', undecided(latest, known));
     if (!isChanged(latest)) return { answer: now, sent: edits, known, tagChanges: [] };
-    if (inboxTagsOf(latest, known, removesInboxTags)?.tags.some((id) => !announced.includes(id)))
-      throw new MoreTagsGo();
+    const below = inboxTagsOf(latest, known, removesInboxTags)?.tags ?? [];
+    if (below.some((id) => !announced.includes(id))) throw new MoreTagsGo();
+    const expected = now.tags.filter(
+      (id) =>
+        (edits.tags && !edits.tags.includes(id)) ||
+        (removesInboxTags && (known?.get(id)?.is_inbox_tag || below.includes(id))),
+    );
     const json = requestOf(now, edits, known);
     const query = { ...withAccess, version: version ?? shownVersion(now), unchanged_since: now.modified };
     let answer: Document | { id: number };
     try {
       const saved = await api.PATCH('/api/documents/{id}/', {
         params: { path: { id }, query },
-        body: { ...json, ...(removesInboxTags && { remove_inbox_tags: true }) },
+        body: {
+          ...json,
+          ...(removesInboxTags && { remove_inbox_tags: true }),
+          ...((removesInboxTags || expected.length > 0) && { expected_removed_tags: expected }),
+        },
       });
       // Somebody has saved between the two requests. The next round has the new state.
       if (saved.response.status === 409 && tries < mostTries) continue;

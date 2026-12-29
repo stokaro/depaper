@@ -458,6 +458,10 @@ Only one document can have a number, and documents in the trash keep theirs. The
 - When a tag moves below another one, all documents with this tag get the new tags above it, also the ones in the trash.
 - When somebody deletes a tag, the tags below it are deleted too. If one of them belongs to somebody else, nothing is deleted.
 
+A client can send `expected_removed_tags` to limit which tags may disappear from documents. Suppose that you confirm the removal of Office (ID 5) and somebody then moves Furniture (ID 8) below it. A request to remove Office with `"expected_removed_tags": [5]` gets 409 if any selected document would lose Furniture. Even a change to the title in the same request is undone. The web interface reads the tags again so you can review the new names. A bulk change cannot remove a hidden tag that the page could not list.
+
+For a bulk edit, put the list in `parameters`. The server checks before adding a task. If a tag moves after the task has been added, the task checks again before writing and reports the conflict in its result. Review the tags and start a new edit. The list never removes tags by itself. A tag that the same edit adds back needs no confirmation. Clients that omit the list keep the previous behavior.
+
 These rules also hold when a tag and its documents change at the same moment. Two locks are the reason, and code that writes the tags of documents needs both:
 
 - Whoever adds a tag to a document locks the tag and looks at its place again, with `hold_places` in `change.rs`. So the tag cannot move or disappear before the document has it.

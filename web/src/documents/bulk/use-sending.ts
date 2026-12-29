@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ListChanging } from '../../api/all-pages.ts';
+import { RequestError } from '../../api/client.ts';
 import { isAway, requestDetails } from '../../api/failure.ts';
 import { notify } from '../../notices/store.ts';
 import { useFailureText } from '../../parts/message.tsx';
@@ -116,6 +117,14 @@ export function useSending(onStarted: () => void, onAnswer = () => {}) {
         // The server goes by the present tree, and a moved tag would go away without a word.
         const now = await newestTags(queries);
         if (hasOtherTags(work.steps, tags, now)) return { ...(await lookAgain(target)), tags: now };
+        try {
+          return await startWork(target, work, onSend);
+        } catch (error) {
+          // A tag can move after the last read. A refusal needs a new
+          // question with the current names and counts.
+          if (!(error instanceof RequestError) || error.status !== 409) throw error;
+          return { ...(await lookAgain(target)), tags: await newestTags(queries) };
+        }
       }
       return startWork(target, work, onSend);
     },
