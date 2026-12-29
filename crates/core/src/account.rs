@@ -120,7 +120,7 @@ impl Archive {
             ..Default::default()
         };
         User::prepare(self, &Actor::system(), None, &mut input).await?;
-        repeated(|| self.try_to_sign_up(input.clone(), rules, None)).await
+        repeated(|| self.try_to_sign_up(input.clone(), rules, None, None)).await
     }
 
     /// Create an account without a password. If another account already
@@ -132,6 +132,7 @@ impl Archive {
         rules: SignUpRules<'_>,
         identity: crate::ProviderIdentity<'_>,
         provider: crate::ProviderRules<'_>,
+        pending: Option<&crate::PendingProviderStep>,
     ) -> Result<Option<NewAccount>, Error> {
         if !rules.is_open {
             return Ok(None);
@@ -141,7 +142,8 @@ impl Archive {
             email: Some(email.to_owned()),
             ..Default::default()
         };
-        repeated(|| self.try_to_sign_up(input.clone(), rules, Some((identity, provider)))).await
+        repeated(|| self.try_to_sign_up(input.clone(), rules, Some((identity, provider)), pending))
+            .await
     }
 
     async fn try_to_sign_up(
@@ -149,9 +151,17 @@ impl Archive {
         mut input: UserInput,
         rules: SignUpRules<'_>,
         provider: Option<(crate::ProviderIdentity<'_>, crate::ProviderRules<'_>)>,
+        pending: Option<&crate::PendingProviderStep>,
     ) -> Result<Option<NewAccount>, Error> {
         let mut transaction = self.database().begin().await?;
         lock_sign_ups(&mut transaction).await?;
+        // A cancellation or a concurrent submission can win while the form is open.
+        // Any validation failure rolls back the deletion, so the user can correct it.
+        if let Some(step) = pending
+            && !step.finish(&mut transaction).await?
+        {
+            return Ok(None);
+        }
         let is_first = is_new(&mut transaction).await?;
         if !is_first && !rules.is_open {
             return Ok(None);

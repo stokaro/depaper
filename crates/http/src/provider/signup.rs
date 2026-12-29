@@ -26,9 +26,7 @@ const STEP: &str = "sign up";
 
 #[derive(Serialize, Deserialize)]
 struct Offer {
-    service: String,
-    issuer: String,
-    client: String,
+    source: super::RegistrationSource,
     person: Person,
     next: String,
     expires: u64,
@@ -65,9 +63,7 @@ pub(super) async fn offer(
         return closed(state, visitor).await;
     }
     let offer = Offer {
-        service: provider.id.clone(),
-        issuer: provider.issuer.clone(),
-        client: provider.client_id.clone(),
+        source: super::RegistrationSource::new(provider, settings),
         person,
         next: to.address.clone(),
         expires: seconds() + depaper_core::SECOND_STEP.as_secs(),
@@ -121,11 +117,7 @@ pub(super) async fn page(state: &Arc<State>, request: Request) -> Response {
     if offer.expires <= seconds() {
         return failed(state, "expired sign-up");
     }
-    let Some(provider) =
-        state.settings.sign_in.providers.iter().find(|p| {
-            p.id == offer.service && p.issuer == offer.issuer && p.client_id == offer.client
-        })
-    else {
+    let Some(provider) = offer.source.current(&state.settings.sign_in) else {
         return failed(state, "provider changed");
     };
     let to = Destination::read(state, &visitor.visit, Some(&offer.next));
@@ -234,7 +226,7 @@ impl Offer {
             .account_mail
             .count_client(visitor.visit.client)
             .map_err(Mistake::of_no_field)?;
-        let result = super::register(state, provider, &self.person, name, email).await;
+        let result = super::register(state, provider, &self.person, name, email, None).await;
         match result {
             Ok(Some(account)) => Ok(sign_up::finish(
                 state,
