@@ -257,13 +257,25 @@ jobs:
         with:
           path: target/test-documents
           key: test-documents-${{ hashFiles('crates/test-documents/**') }}
+      - run: rustup toolchain install
+      - run: tools/fetch-dependencies.sh
       - if: steps.documents.outputs.cache-hit != 'true'
         run: |
-          rustup toolchain install
-          tools/fetch-dependencies.sh
           cargo run --locked -p depaper-test-documents -- target/test-documents
       - run: sh install/test.sh "$(docker context show)"
+      - run: cargo test --locked -p depaper-archive --example linux_bundle
+      - run: >-
+          bash install/linux.sh "$(docker context show)" depaper:test
+          "${{ matrix.platform }}" "$RUNNER_TEMP/linux"
       - run: image/test/run.sh depaper:test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.platform }}
+          path: ${{ runner.temp }}/linux/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   dependencies:
     runs-on: ubuntu-latest

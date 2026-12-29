@@ -17,6 +17,7 @@ Start with [one scan in an empty archive](first-steps.md). To try an existing in
 
 - Review [what protects the archive](security.md) and [who can read each kind of backup](security.md#which-copies-need-protection).
 - [Install with Docker Compose](install.md), [build the image](image.md), [set up a reverse proxy](reverse-proxy.md) and [create the first administrator](settings.md#first-administrator).
+- On an isolated machine, [try the unsigned Linux package](linux.md).
 - Look up a [setting by name](settings-index.md). Check [which value counts](settings.md#which-value-counts) and [which names have no effect](settings-without-effect.md).
 - Plan [file names](file-names.md), [regular jobs](settings.md#regular-jobs) and [trash retention](trash.md#settings).
 - [Restore a stopped installation](restore.md) or [move from SQLite to PostgreSQL](restore.md#move-from-sqlite-to-postgresql). Check [what an export leaves out](export.md#what-is-not-in-it).
