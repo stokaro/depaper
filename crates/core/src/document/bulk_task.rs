@@ -487,10 +487,12 @@ async fn explained(
     error: Error,
 ) -> Failure {
     match error {
-        Error::ChangedMeanwhile if assignment.input.expected_removed_tags.is_some() => Failure::new(
-            "ChangedMeanwhile",
-            "Nothing was changed. The edit would remove another tag. Check the tags and try again.",
-        ),
+        Error::ChangedMeanwhile if assignment.input.expected_removed_tags.is_some() => {
+            Failure::new(
+                "ChangedMeanwhile",
+                "Nothing was changed. The edit would remove another tag. Check the tags and try again.",
+            )
+        }
         Error::NotFound | Error::Forbidden(_) => {
             let sentences = match refused_edit(archive, assignment, linked).await {
                 Ok(sentences) if !sentences.is_empty() => sentences.join(" "),
