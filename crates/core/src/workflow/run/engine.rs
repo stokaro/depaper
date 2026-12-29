@@ -33,7 +33,7 @@ pub(crate) const EVENTS: [i32; 5] = [
     Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
-pub(crate) const ACTIONS: [i32; 3] = [1, 2, 6];
+pub(crate) const ACTIONS: [i32; 4] = [1, 2, 3, 6];
 
 /// The enabled workflows with a trigger for one event, and what their actions need to know.
 pub(crate) struct Workflows {
@@ -44,6 +44,7 @@ pub(crate) struct Workflows {
     fields: BTreeMap<i64, Definition>,
     /// Whether they run for every document, whatever their triggers say.
     ignores_filters: bool,
+    mail_configured: bool,
 }
 
 /// What the workflows of an event have done.
@@ -54,9 +55,10 @@ pub(crate) struct Outcome {
     /// The templates for a title, with the document as it was after their action. The last
     /// one that gives a text counts.
     pub titles: Vec<(String, Subject)>,
+    pub messages: Vec<super::delivery::Request>,
     /// Whether the document goes to the trash after everything else.
     pub goes_to_trash: bool,
-    /// The actions that Depaper cannot do yet.
+    /// The actions that Depaper could not run.
     pub left_out: Vec<LeftOut>,
     /// How many workflows did not run although they can be for the document, because the rule
     /// for the text has no answer.
@@ -89,13 +91,15 @@ impl Fitting {
     }
 }
 
-/// An action that Depaper cannot do yet, for the log.
+/// A skipped action, for the log.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct LeftOut {
     pub workflow: i64,
     pub name: String,
     /// What it would do, in words.
     pub action: &'static str,
+    /// What an administrator can do to enable it, when supported.
+    pub remedy: Option<&'static str>,
     /// Whether the document stays out of the trash because of it.
     pub keeps_document: bool,
 }
@@ -106,7 +110,10 @@ impl Workflows {
         let mut transaction = archive.database().begin().await?;
         let workflows = Self::read_these(&mut transaction, event, None).await?;
         transaction.commit().await?;
-        Ok(workflows)
+        Ok(Self {
+            mail_configured: archive.workflow_mail.is_some(),
+            ..workflows
+        })
     }
 
     /// Only this one, if somebody can start it by hand. Without the filters, its triggers do
@@ -121,6 +128,7 @@ impl Workflows {
         transaction.commit().await?;
         Ok(Self {
             ignores_filters: !uses_filters,
+            mail_configured: archive.workflow_mail.is_some(),
             ..these
         })
     }
@@ -161,6 +169,7 @@ impl Workflows {
                     "position",
                     "is_enabled",
                     "schedule_needs_review",
+                    "mail_revision",
                 ]
                 .map(Alias::new),
             )
@@ -203,7 +212,11 @@ impl Workflows {
         let mut one = workflow.clone();
         one.triggers = vec![trigger.clone()];
         let mut connection = archive.database().connection().await?;
-        Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await
+        let these = Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await?;
+        Ok(Self {
+            mail_configured: archive.workflow_mail.is_some(),
+            ..these
+        })
     }
 
     async fn with_actions(
@@ -227,6 +240,7 @@ impl Workflows {
             tags,
             workflows,
             ignores_filters: false,
+            mail_configured: false,
         })
     }
 
@@ -330,7 +344,7 @@ impl Workflows {
 
     fn act(&self, workflow: &Workflow, subject: &mut Subject, outcome: &mut Outcome) {
         outcome.ran.push((workflow.id, workflow.name.clone()));
-        let mut missing: Vec<&'static str> = Vec::new();
+        let mut missing = Vec::new();
         let mut goes_to_trash = false;
         for action in &workflow.actions {
             match action.work() {
@@ -341,14 +355,35 @@ impl Workflows {
                     }
                 }
                 Work::Remove => subject.remove(action, &self.tags),
+                Work::Mail => {
+                    if let (true, Some(revision), Some(mail)) =
+                        (self.mail_configured, &workflow.mail_revision, &action.email)
+                    {
+                        outcome.messages.push(super::delivery::Request {
+                            workflow: workflow.id,
+                            action: action.id,
+                            titles_before: outcome.titles.len(),
+                            revision: revision.clone(),
+                            mail: mail.clone(),
+                            subject: subject.clone(),
+                        });
+                    } else {
+                        let remedy = if !self.mail_configured {
+                            "An administrator must configure PAPERLESS_EMAIL_HOST"
+                        } else {
+                            "A local administrator must review and save the mail action"
+                        };
+                        missing.push(("send a mail", Some(remedy)));
+                    }
+                }
                 Work::Trash => goes_to_trash = true,
-                Work::Missing(action) => missing.push(action),
+                Work::Missing(action) => missing.push((action, None)),
             }
         }
         // The file of an import would be gone for good, so nobody has decided yet whether
         // Depaper does this (#207).
         if goes_to_trash && self.event == Event::ConsumptionStarted {
-            missing.push("throw the file away before its import");
+            missing.push(("throw the file away before its import", None));
         }
         // Somebody sends a document away and then throws it away. Without the first step, it
         // would only be gone. The trash is always the last step, wherever it is in the list.
@@ -356,10 +391,11 @@ impl Workflows {
         outcome.goes_to_trash |= goes_to_trash && !stays;
         outcome
             .left_out
-            .extend(missing.into_iter().map(|action| LeftOut {
+            .extend(missing.into_iter().map(|(action, remedy)| LeftOut {
                 workflow: workflow.id,
                 name: workflow.name.clone(),
                 action,
+                remedy,
                 keeps_document: stays,
             }));
     }
@@ -369,6 +405,7 @@ impl Workflows {
 enum Work {
     Assign,
     Remove,
+    Mail,
     Trash,
     Missing(&'static str),
 }
@@ -378,7 +415,7 @@ impl WorkflowAction {
         match self.kind {
             1 => Work::Assign,
             2 => Work::Remove,
-            3 => Work::Missing("send a mail"),
+            3 => Work::Mail,
             4 => Work::Missing("send a web request"),
             5 => Work::Missing("remove the password of the file"),
             6 => Work::Trash,

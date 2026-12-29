@@ -35,6 +35,7 @@ import { hasSchedule, ScheduleQuestion } from './schedule-question.tsx';
 import { actionNames, triggerNames } from './words.ts';
 import {
   type ActionType,
+  actions,
   copyOf,
   type TriggerType,
   trashesAll,
@@ -119,7 +120,10 @@ export function WorkflowsPage() {
   };
   const { data } = list;
 
+  const allowed = (workflow: Workflow) =>
+    myself.user.is_superuser || !workflow.actions.some(({ type }) => type === actions.mail);
   const deedsOf = (workflow: Workflow): Deed[] => {
+    if (!allowed(workflow)) return [];
     const { id, name } = workflow;
     return [
       mayChange && {
@@ -163,7 +167,7 @@ export function WorkflowsPage() {
     const isOn = turning.isOn(workflow);
     return (
       <span className={`${mailStyles.name} ${isOn ? '' : mailStyles.dimmed}`}>
-        {mayChange ? (
+        {mayChange && allowed(workflow) ? (
           <RowButton className={mailStyles.open} dir="auto" onClick={() => edit({ id: workflow.id })}>
             {workflow.name}
           </RowButton>
@@ -173,6 +177,9 @@ export function WorkflowsPage() {
         {isPhone && <span className={mailStyles.more}>{text(isOn ? 'workflow-on' : 'workflow-off')}</span>}
         {turning.isUnknown(workflow) && <span className={mailStyles.alarm}>{text('workflow-unknown')}</span>}
         <Waiting workflow={workflow} />
+        {workflow.mail_needs_review && (
+          <span className={mailStyles.alarm}>{text('workflow-mail-paused')}</span>
+        )}
         {workflow.schedule_needs_review && (
           <span className={mailStyles.alarm}>{text('workflow-restored-schedule')}</span>
         )}
@@ -226,7 +233,7 @@ export function WorkflowsPage() {
                               label={text('mail-turn-on', { name: workflow.name })}
                               value={turning.isOn(workflow)}
                               onChange={(isOn) => turn(workflow, isOn)}
-                              isDisabled={!mayChange}
+                              isDisabled={!mayChange || !allowed(workflow)}
                               isReadOnly={check.isPending && !turning.isOn(workflow)}
                             />
                           </span>

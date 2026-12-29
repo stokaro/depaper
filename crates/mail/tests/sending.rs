@@ -343,6 +343,7 @@ async fn the_log_has_the_reason_of_the_server_and_never_the_password() {
         let password = random_password();
         let mailer = server.mailer(|settings| log_in(settings, &password));
         let error = mailer.send(&hello()).await.unwrap_err();
+        assert!(!error.refused_delivery());
         let encoded = BASE64_STANDARD.encode(format!("\0archive@example.org\0{password}"));
         for text in [text(&log), format!("{error} {error:?} {mailer:?}")] {
             assert!(!reveals(&text, &password), "{text}");
@@ -353,6 +354,27 @@ async fn the_log_has_the_reason_of_the_server_and_never_the_password() {
     }
     assert!(text(&log).contains("the password is wrong"));
     assert!(text(&log).contains("not accepted: PLAIN [hidden]"));
+}
+
+#[tokio::test]
+async fn only_a_permanent_refusal_of_this_delivery_stops_retries() {
+    for (command, answer, refused) in [
+        ("RCPT", "550 no such reader", true),
+        ("RCPT", "450 mailbox busy", false),
+        ("DATA", "554 message refused", true),
+        ("DATA", "451 disk full", false),
+        ("EHLO", "550 try another server", false),
+        ("MAIL", "550 sender configuration", false),
+    ] {
+        let server = Server::start(Behavior {
+            refuses: Some((command, answer)),
+            ..Behavior::default()
+        })
+        .await;
+        let error = server.mailer(|_| {}).send(&hello()).await.unwrap_err();
+        assert_eq!(error.refused_delivery(), refused, "{command} {answer}");
+        assert!(server.heard().mails.is_empty());
+    }
 }
 
 #[tokio::test]

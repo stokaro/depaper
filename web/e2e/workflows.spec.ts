@@ -56,10 +56,52 @@ test.describe('the list', () => {
     await expect(row(page, 'Letters of the bank')).not.toContainText('Depaper does not have this yet');
     const partly = row(page, 'Tell the accountant');
     await expect(partly).toContainText('Only a part of this workflow runs.');
-    await expect(partly).toContainText('Send a mail');
+    await expect(partly).toContainText('Mail is paused');
     await expect(partly).toContainText('"Move to trash" waits for the other actions.');
     await expect(row(page, 'Clean up')).toContainText('Run history is missing.');
     await expect(row(page, 'Clean up')).toContainText('Off');
+  });
+
+  test('lets an administrator review the recipients of a restored action', async ({ page }) => {
+    const requests = sent(page);
+    await page.goto('workflows');
+    await button(page, /^Edit \W*Tell the accountant/).click();
+    const box = dialog(page).getByRole('checkbox', { name: /I reviewed the recipients/ });
+    await expect(box).not.toBeChecked();
+    await expect(dialog(page)).toContainText('accounting@example.org');
+    await box.locator('xpath=ancestor::label').click();
+    await expect(box).toBeChecked();
+    await button(dialog(page), 'Save').click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(row(page, 'Tell the accountant')).not.toContainText('Mail is paused');
+    expect(requests.at(-1)?.data).toEqual({
+      actions: [
+        { id: 23, type: 1 },
+        {
+          id: 24,
+          type: 3,
+          email: {
+            subject: '{{ doc_title }}',
+            body: 'A new invoice: {{ doc_url }}',
+            to: 'accounting@example.org',
+            include_document: true,
+          },
+        },
+        { id: 25, type: 6 },
+      ],
+    });
+  });
+
+  test('does not offer an editor control of outgoing mail', async ({ page }) => {
+    await asUser(page, {
+      is_superuser: false,
+      permissions: ['view_uisettings', 'view_workflow', 'change_workflow', 'add_workflow'],
+    });
+    await page.goto('workflows');
+    const protectedRule = row(page, 'Tell the accountant');
+    await expect(protectedRule).toContainText('Mail is paused');
+    await expect(button(protectedRule, /^Edit /)).toHaveCount(0);
+    await expect(button(page, /^Edit \W*Letters of the bank/)).toBeVisible();
   });
 
   test('turns a workflow off, and changes nothing else', async ({ page }) => {

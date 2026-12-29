@@ -41,6 +41,7 @@ pub(crate) struct NewDocument {
     pub owner: NewOwner,
     /// The workflows that ran for it already. What they did is in the other values.
     pub runs: Vec<(i64, Event)>,
+    pub deliveries: Vec<run::Prepared>,
     /// Whether `tags` has the inbox tags. A workflow can have removed them, and then they
     /// must not come back.
     pub has_inbox_tags: bool,
@@ -267,7 +268,8 @@ pub(crate) async fn create_document(
     let this = Query::select().expr(Expr::val(new.id)).take();
     search::update_later(change.connection, this).await?;
     run::store(change.connection, new.id, &new.runs).await?;
-    if new.goes_to_trash {
+    let queued = run::enqueue(change, Some(new.id), &new.deliveries).await?;
+    if new.goes_to_trash && queued {
         move_into_trash(change.connection, &[new.id]).await?;
     }
     Ok(Ok(()))

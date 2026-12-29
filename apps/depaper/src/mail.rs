@@ -50,6 +50,12 @@ pub async fn follow_up(
 /// a trial, would take the mails away from the real one. At the first start it is a
 /// warning, because nobody can take the first mails back.
 pub async fn announce(settings: &Settings, archive: &Archive) -> anyhow::Result<()> {
+    let (all, pending) = archive.mail_workflows().await?;
+    if all > 0 {
+        tracing::warn!(
+            "enabled workflows with mail actions: {all}. Of these, {pending} cannot send until a local administrator reviews and saves the actions. For a trial, turn the workflows off or start without PAPERLESS_EMAIL_HOST"
+        );
+    }
     let Schedule::At(cron) = schedule(settings, archive).await? else {
         return Ok(());
     };

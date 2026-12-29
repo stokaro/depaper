@@ -11,7 +11,7 @@ use axum::http::HeaderMap;
 use depaper_config::{Confirmation as Setting, Proxy, Rate};
 use depaper_core::{Changes, Confirmation, NewPasswordLink, reasons};
 use depaper_mail::{Mail, Mailer};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 use crate::address::{Client, Visit};
 use crate::limit::{Attempt, Limit, network};
@@ -90,10 +90,6 @@ fn mailbox(address: &str) -> Option<String> {
     (!name.is_empty()).then(|| format!("{name}@{host}").to_lowercase())
 }
 
-/// So many mails with documents leave at the same time. The mailer has one place more, so
-/// a link for a new password does not wait behind large files.
-const WITH_DOCUMENTS: usize = 2;
-
 /// To so many recipients can one user send documents. No person needs more, and somebody
 /// with a stolen account cannot send masses of mails in the name of the installation.
 const FROM_ONE_USER: Rate = Rate {
@@ -103,7 +99,6 @@ const FROM_ONE_USER: Rate = Rate {
 
 pub(crate) struct AccountMail {
     mailer: Mailer,
-    with_documents: Arc<Semaphore>,
     senders: Limit<Option<i64>>,
     new_passwords: Kind,
     confirmations: Kind,
@@ -133,7 +128,6 @@ impl AccountMail {
         };
         Self {
             mailer,
-            with_documents: Arc::new(Semaphore::new(WITH_DOCUMENTS)),
             senders: Limit::new(FROM_ONE_USER),
             new_passwords: Kind::new(),
             confirmations: Kind::new(),
@@ -155,12 +149,6 @@ impl AccountMail {
         recipients: usize,
     ) -> Result<Attempt<'_, Option<i64>>, Duration> {
         self.senders.start_with(user, recipients)
-    }
-
-    /// Waits until another mail with documents can leave.
-    pub async fn turn_for_documents(&self) -> OwnedSemaphorePermit {
-        let turn = Arc::clone(&self.with_documents).acquire_owned();
-        turn.await.expect("it stays open")
     }
 
     pub fn is_configured(&self) -> bool {

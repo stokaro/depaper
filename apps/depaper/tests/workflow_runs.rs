@@ -6,6 +6,9 @@ mod common;
 mod importer;
 #[path = "../../../crates/core/tests/common/log.rs"]
 mod log;
+#[allow(dead_code)]
+#[path = "../../../crates/mail/tests/common/mod.rs"]
+mod smtp;
 
 use std::fs;
 use std::time::Duration;
@@ -131,7 +134,265 @@ async fn correspondent(test: &Test, name: &str) -> i64 {
     created.object.label.id
 }
 
+fn letter(include_document: bool, subject: &str) -> WorkflowActionInput {
+    let mut mail = action(MAIL, &[]);
+    mail.email = Some(WorkflowEmailInput {
+        subject: subject.into(),
+        body: "Read this at {{ doc_url }}".into(),
+        recipients: "a@example.test, b@example.test".into(),
+        include_document,
+    });
+    mail
+}
+
+fn point_at(importer: &mut Importer, server: &smtp::Server) {
+    let mailer = server.mailer(|s| s.host = "127.0.0.1".into());
+    importer.test.archive = importer
+        .test
+        .archive
+        .clone()
+        .with_workflow_mail(mailer, Some("https://docs.example.test/docs".into()));
+}
+
+async fn ready_for_mail(database: TestDatabase, server: &smtp::Server) -> Importer {
+    let mut importer = Importer::new(database).await;
+    importer.test.archive = importer
+        .test
+        .archive
+        .clone()
+        .with_secret_key(&common::random_password());
+    point_at(&mut importer, server);
+    importer
+}
+
 on_every_system! {
+    async fn a_workflow_mail_waits_for_the_document_and_survives_a_restart(database: TestDatabase) {
+        let log = Log::start();
+        let server = smtp::Server::start(smtp::Behavior::default()).await;
+        let importer = ready_for_mail(database, &server).await;
+        let test = &importer.test;
+        let mail = letter(true, "New {{ doc_title }}");
+        workflow(test, ("Letter", 1), on_file(ADDED, "sample"), vec![mail, action(TRASH, &[])]).await;
+        let working = importer.start().await;
+        let sent = end(&importer, &working, "sample.txt", ImportValues::default()).await;
+        assert_eq!(sent.status, "success", "{sent:?}");
+        let id = sent.result["document_id"].as_i64().unwrap();
+        working.stop().await;
+        assert!(server.heard().mails.is_empty());
+        assert_eq!(in_trash(&importer.test).await, [(id, "sample".to_owned())], "{:?}",log.lines(""));
+        let query = Query::select().column(Alias::new("payload"))
+            .from(Alias::new("depaper_workflow_deliveries")).take();
+        let mut db = importer.test.database.connection().await.unwrap();
+        let (stored,): (String,) = db.fetch_one(&query).await.unwrap();
+        drop(db);
+        assert!(!stored.contains("sample") && !stored.contains("example.test"));
+        let working = importer.start().await;
+        let [one, two] = [(); 2].map(|()| depaper_core::WorkflowRuns::new(working.imports.clone()));
+        let (a, b) = tokio::join!(one.deliver_waiting(), two.deliver_waiting());
+        assert_eq!(a.unwrap() + b.unwrap(), 1);
+        assert_eq!(one.deliver_waiting().await.unwrap(), 0);
+        let letter = String::from_utf8(server.mail()).unwrap();
+        for expected in ["a@example.test", "b@example.test", "New sample", "sample.txt"] {
+            assert!(letter.contains(expected), "missing {expected}");
+        }
+        let url = format!("https://docs.example.test/docs/documents/{id}/");
+        assert!(letter.contains(&url));
+        working.stop().await;
+    }
+
+    async fn workflow_mail_retries_only_temporary_refusals(database: TestDatabase) {
+        let log = Log::start();
+        let busy = smtp::Server::start(smtp::Behavior {
+            refuses: Some(("RCPT", "450 postponed")), ..Default::default()
+        }).await;
+        let mut importer = ready_for_mail(database, &busy).await;
+        let rule = workflow(&importer.test, ("Letter", 1), on(ADDED), vec![letter(true, "First")]).await;
+        let working = importer.start().await;
+        let doc = import(&importer, &working, "letter.txt", ImportValues::default()).await;
+        working.stop().await;
+        let due = |importer: &Importer| depaper_core::WorkflowRuns::new(importer.imports());
+        assert_eq!(due(&importer).deliver_waiting().await.unwrap(), 1);
+        assert!(busy.heard().has("RCPT"));
+        assert_eq!(due(&importer).deliver_waiting().await.unwrap(), 0);
+        let db = &importer.test;
+        db.sql("UPDATE depaper_workflow_deliveries SET try_at=0").await;
+        let ready = smtp::Server::start(Default::default()).await;
+        point_at(&mut importer, &ready);
+        assert_eq!(due(&importer).deliver_waiting().await.unwrap(), 1);
+        assert_eq!(ready.heard().mails.len(), 1);
+        let history = importer.test.archive.history(&Actor::system(), doc.id).await.unwrap();
+        assert!(history.iter().any(|entry| entry.changes.get("Email Sent").is_some_and(
+            |change| change[1] == "a@example.test, b@example.test")), "{history:?}");
+        let refuses = smtp::Server::start(smtp::Behavior {
+            refuses: Some(("RCPT", "550 not accepted")), ..Default::default()
+        }).await;
+        point_at(&mut importer, &refuses);
+        let working = importer.start().await;
+        let refused = import(&importer, &working, "refused.txt", Default::default()).await;
+        working.stop().await;
+        assert_eq!(due(&importer).deliver_waiting().await.unwrap(), 1);
+        assert!(refuses.heard().has("RCPT"));
+        assert_eq!(log.lines("recipient or message was refused").iter().filter(|line| {
+            line.contains(&format!("workflow={rule}")) && line.contains(&format!("document={}", refused.id))
+        }).count(), 1, "{:?}",log.lines(""));
+        importer.test.sql("UPDATE depaper_workflow_deliveries SET try_at=0").await;
+        assert_eq!(due(&importer).deliver_waiting().await.unwrap(), 0);
+    }
+
+    async fn workflow_mail_at_start_attaches_only_a_stored_original(database: TestDatabase) {
+        let log = Log::start();
+        let server = smtp::Server::start(Default::default()).await;
+        let mut importer = ready_for_mail(database, &server).await;
+        importer.settings.deletes_duplicates = true;
+        let actions = vec![letter(false, "Start {{ doc_title }}"), letter(true, "Attached {{ doc_title }}")];
+        workflow(&importer.test, ("At start", 1), on(STARTED), actions).await;
+        let working = importer.start().await;
+        let record = end(&importer, &working, "sample.txt", Default::default()).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        let second = end(&importer, &working, "sample.txt", Default::default()).await;
+        assert_ne!(second.status, "success", "{second:?}");
+        working.stop().await;
+        let deliveries = depaper_core::WorkflowRuns::new(importer.imports());
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 3);
+        let heard = server.heard();
+        let texts: Vec<_> = heard.mails.iter().map(|message| String::from_utf8_lossy(message)).collect();
+        assert_eq!(texts.iter().filter(|m| m.contains("Start sample")).count(), 2);
+        assert_eq!(texts.iter().filter(|m| m.contains("sample.txt")).count(), 1);
+        assert_eq!(log.lines("workflow attachments were not sent").len(), 1);
+    }
+
+    async fn workflow_mail_waits_for_the_next_hour_and_can_be_canceled(database: TestDatabase) {
+        let log = Log::start();
+        let server = smtp::Server::start(Default::default()).await;
+        let importer = ready_for_mail(database, &server).await;
+        let test = &importer.test;
+        let rule = workflow(test, ("Letter", 1), on(ADDED), vec![letter(true, "First")]).await;
+        let working = importer.start().await;
+        for name in ["one.txt","two.txt"] {
+            import(&importer, &working, name, Default::default()).await;
+        }
+        working.stop().await;
+        let deliveries = depaper_core::WorkflowRuns::new(importer.imports());
+        test.sql(&format!(
+            "INSERT INTO depaper_workflow_deliveries (id,workflow_id,recipients,created_at,try_at,attempts,charged_at)
+             SELECT 'prior',{rule},199,MAX(created_at),0,0,MAX(created_at) FROM depaper_workflow_deliveries"
+        )).await;
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 0);
+        assert_eq!(log.lines("hourly limit").len(), 1);
+        assert!(server.heard().mails.is_empty());
+        test.sql("UPDATE depaper_workflow_deliveries SET charged_at=0,try_at=0").await;
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 2);
+        let working = importer.start().await;
+        import(&importer, &working, "three.txt", Default::default()).await;
+        working.stop().await;
+        test.change::<Workflow>(rule, WorkflowInput {
+            actions: Some(vec![letter(false,"Changed")]), ..Default::default()
+        }).await;
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 0);
+        assert_eq!(server.heard().mails.len(), 2);
+    }
+
+    async fn invalid_workflow_mail_does_not_stop_later_actions(database: TestDatabase) {
+        let log = Log::start();
+        let server = smtp::Server::start(Default::default()).await;
+        let importer = ready_for_mail(database, &server).await;
+        let working = importer.start().await;
+        workflow(&importer.test, ("Broken", 1), on(ADDED), vec![
+            letter(false, "Bad {{ unknown_key }}"), title("Continued")
+        ]).await;
+        let doc = import(&importer, &working, "sample.txt", Default::default()).await;
+        working.stop().await;
+        assert_eq!(doc.title, "Continued");
+        let deliveries = depaper_core::WorkflowRuns::new(importer.imports());
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 0);
+        assert_eq!(log.lines("invalid template").len(), 1);
+        assert!(server.heard().mails.is_empty());
+    }
+
+    async fn workflow_mail_sees_the_title_at_each_action(database: TestDatabase) {
+        let server = smtp::Server::start(Default::default()).await;
+        let importer = ready_for_mail(database, &server).await;
+        let working = importer.start().await;
+        for (kind, name, first, last) in [
+            (STARTED, "Early", "Received", "Assigned"),
+            (ADDED, "Stored", "Opened", "Filed"),
+        ] {
+            let actions = vec![letter(false, "Before {{ doc_title }}"), title(first),
+                letter(false, "At {{ doc_title }}"), title(last)];
+            workflow(&importer.test, (name, 1), on(kind), actions).await;
+        }
+        let doc = import(&importer, &working, "letter.txt", Default::default()).await;
+        assert_eq!(doc.title, "Filed");
+        working.stop().await;
+        let deliveries = depaper_core::WorkflowRuns::new(importer.imports());
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 4);
+        let heard = server.heard();
+        let texts: Vec<_> = heard.mails.iter().map(|message| String::from_utf8_lossy(message)).collect();
+        for expected in ["Before letter", "At Received", "Before Assigned", "At Opened"] {
+            assert!(texts.iter().any(|message| message.contains(expected)), "missing {expected}");
+        }
+    }
+
+    async fn accepted_workflow_mail_is_recorded_across_an_edit(database: TestDatabase) {
+        let ready = std::sync::Arc::new(tokio::sync::Notify::new());
+        let server = smtp::Server::start(smtp::Behavior {
+            before_data: Some(ready.clone()), ..Default::default()
+        }).await;
+        let importer = ready_for_mail(database, &server).await;
+        let test = &importer.test;
+        let rule = workflow(test, ("Letter", 1), on(ADDED), vec![letter(true, "First")]).await;
+        let working = importer.start().await;
+        let doc = import(&importer, &working, "one.txt", Default::default()).await;
+        let deliveries = depaper_core::WorkflowRuns::new(importer.imports());
+        let edit = async {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while !server.heard().has("DATA") {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await.unwrap();
+            // SMTP is still waiting. Another import must make progress.
+            import(&importer, &working, "two.txt", Default::default()).await;
+            test.change::<Workflow>(rule, WorkflowInput {
+                is_enabled: Some(false), ..Default::default()
+            }).await;
+            ready.notify_one();
+        };
+        let (sent, ()) = tokio::join!(deliveries.deliver_waiting(),edit);
+        assert_eq!(sent.unwrap(), 1);
+        working.stop().await;
+        assert_eq!(server.heard().mails.len(), 1);
+        let history = test.archive.history(&Actor::system(), doc.id).await.unwrap();
+        assert!(history.iter().any(|entry| entry.changes.contains_key("Email Sent")));
+        let rows = Query::select().column(Alias::new("recipients"))
+            .from(Alias::new("depaper_workflow_deliveries"))
+            .and_where(Expr::col(Alias::new("charged_at")).is_not_null()).take();
+        let charged: Vec<(i32,)> = test.database.connection().await.unwrap().fetch_all(&rows).await.unwrap();
+        assert_eq!(charged, [(2,)]);
+    }
+
+    async fn expired_workflow_mail_consumes_no_recipient_budget(database: TestDatabase) {
+        let server = smtp::Server::start(Default::default()).await;
+        let importer = ready_for_mail(database, &server).await;
+        let test = &importer.test;
+        workflow(test, ("Letter", 1), on(ADDED), vec![letter(false, "Old")]).await;
+        let working = importer.start().await;
+        import(&importer, &working, "old.txt", Default::default()).await;
+        test.sql("UPDATE depaper_workflow_deliveries SET created_at=0").await;
+        let deliveries = depaper_core::WorkflowRuns::new(importer.imports());
+        deliveries.deliver_waiting().await.unwrap();
+        assert!(server.heard().commands.is_empty());
+        import(&importer, &working, "new.txt", Default::default()).await;
+        working.stop().await;
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 1);
+        test.sql("UPDATE depaper_workflow_deliveries SET created_at=0").await;
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 0);
+        let rows = Query::select().column(Alias::new("recipients"))
+            .from(Alias::new("depaper_workflow_deliveries"))
+            .and_where(Expr::col(Alias::new("charged_at")).is_not_null()).take();
+        let charged: Vec<(i32,)> = test.database.connection().await.unwrap().fetch_all(&rows).await.unwrap();
+        assert_eq!(charged, [(2,)]);
+    }
+
     async fn each_workflow_sees_the_ones_before_it(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;
@@ -522,14 +783,15 @@ on_every_system! {
         let id = away.result["document_id"].as_i64().unwrap();
         assert_eq!(in_trash(test).await, [(id, "Thrown away".to_owned())]);
         assert_eq!(runs(test).await.len(), 1);
-        // Depaper cannot send the mail yet. Without it, the document would only be gone.
+        // No mail server is configured. Without the message the document would only be gone.
         for _ in 0..2 {
             let name = format!("sent {}.txt", runs(test).await.len());
             let sent = import(&importer, &working, &name, ImportValues::default()).await;
             assert_eq!(sent.title, "Sent");
         }
         import(&importer, &working, "early.txt", ImportValues::default()).await;
-        assert_eq!(log.lines("Depaper cannot do this yet").len(), 2, "{:?}", log.lines(""));
+        assert_eq!(log.lines("Depaper cannot do this yet").len(), 1, "{:?}", log.lines(""));
+        assert_eq!(log.lines("configure PAPERLESS_EMAIL_HOST").len(), 1);
         assert_eq!(log.lines("should send a mail").len(), 1);
         assert_eq!(log.lines("should throw the file away").len(), 1);
         working.stop().await;

@@ -454,6 +454,7 @@ texts! {
     "filters-without-all" => FiltersWithoutAll,
     "tasks-not-unique" => TasksNotUnique,
     "job-needs-superuser" => JobNeedsSuperuser,
+    "workflow-mail-admin" => WorkflowMailAdmin,
     "job-not-by-hand" => JobNotByHand,
     "job-planned" => JobPlanned,
 

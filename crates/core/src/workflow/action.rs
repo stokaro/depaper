@@ -271,6 +271,10 @@ impl WorkflowAction {
         (Self::SUGGESTIONS, "Apply suggestions of a language model"),
     ];
     const EMAIL: i32 = 3;
+
+    pub(super) fn sends_mail(&self) -> bool {
+        self.kind == Self::EMAIL
+    }
     const WEBHOOK: i32 = 4;
     const PASSWORDS: i32 = 5;
     pub(super) const REMOTE_OCR: i32 = 7;
@@ -348,6 +352,11 @@ impl WorkflowAction {
         };
         let mut problems = Problems::default();
         let mut action = old.cloned().or(model).unwrap_or_else(Self::usual);
+        // A non-mail action can still have old addresses. Switching its type
+        // must never activate them without an explicit mail configuration.
+        if input.kind == Some(Self::EMAIL) && !action.sends_mail() && input.email.is_none() {
+            return Err(Problems::one(Problems::WHOLE, Text::EmailMissing));
+        }
         macro_rules! set {
             ($($name:ident)*) => {
                 $(if let Some(value) = input.$name {
@@ -614,6 +623,15 @@ impl Editable for WorkflowAction {
         old: Option<&Self>,
         new: Option<&Self>,
     ) -> Result<(), Error> {
+        if !actor.is_superuser() && old.into_iter().chain(new).any(Self::sends_mail) {
+            return Err(Error::Forbidden(Text::WorkflowMailAdmin));
+        }
+        Parts::check_mail(
+            connection,
+            actor,
+            old.or(new).and_then(|action| action.workflow_id),
+        )
+        .await?;
         let Some(new) = new else {
             return Ok(());
         };

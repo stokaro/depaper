@@ -819,6 +819,7 @@ filters-without-all = `filters` works only together with `all`.
 tasks-not-unique = A number in this list is there twice, or you see no task with it.
 # Work in the background that a person starts, for example the check of all files.
 job-needs-superuser = Only a superuser can start this work.
+workflow-mail-admin = Only a superuser can configure a workflow that sends email.
 job-not-by-hand = Nobody can start this work by hand.
 job-planned = This version of Depaper cannot do this work yet.
 

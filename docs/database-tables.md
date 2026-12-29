@@ -59,13 +59,14 @@ The last column has the main issues that build on the table.
 | `depaper_processed_mails` | Mails that a rule must not handle again | #122, #124 |
 | `depaper_mails_in_work` | Mails whose files wait for their import, or whose action is due | #122, #124 |
 | **Workflows** | | |
-| `depaper_workflows` | Workflows, their order and the review flag for restored schedules, see [workflows.md](workflows.md) | #127, #206 |
+| `depaper_workflows` | Workflows, their order, local mail approval and the review flag for restored schedules, see [workflows.md](workflows.md) | #127, #131, #206 |
 | `depaper_workflow_triggers` | Events that start a workflow, with simple filters | #127, #128 |
 | `depaper_workflow_trigger_objects` | Tags, correspondents and other objects in the filters of a trigger | #127, #128 |
 | `depaper_workflow_actions` | What a workflow does | #127, #129 |
 | `depaper_workflow_action_objects` | Objects that an action assigns or removes | #127, #129 |
 | `depaper_workflow_emails` | The mail of an action | #131 |
-| `depaper_workflow_webhooks` | The web request of an action | #131 |
+| `depaper_workflow_deliveries` | Encrypted messages awaiting delivery, claims, retry times and recent recipient counts. A finished delivery keeps no message | #131 |
+| `depaper_workflow_webhooks` | The web request of an action | #551 |
 | `depaper_workflow_events` | Changed documents whose workflows have not run yet. A change writes the row in its own transaction, and a workflow never does | #128 |
 | `depaper_workflow_runs` | Runs of workflows: the workflow, the document, the event and the time. A schedule acts once because of them | #128, #206 |
 | **Server** | | |

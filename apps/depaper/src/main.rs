@@ -472,6 +472,12 @@ async fn run(
             } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
             let old_files = old_files(settings);
+            let address =
+                settings.proxy.url.as_ref().map(|url| {
+                    url.origin().ascii_serialization() + settings.proxy.base_path.as_str()
+                });
+            let archive = archive
+                .with_workflow_mail(depaper_mail::Mailer::new(settings.mail.clone()), address);
             let imports = engines
                 .imports(archive, settings, old_files.clone())
                 .await?;

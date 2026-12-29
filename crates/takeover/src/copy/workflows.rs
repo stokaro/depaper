@@ -64,6 +64,8 @@ impl Copy<'_, '_> {
                     position: known.in_32_bits(workflow.order, NUMBERS),
                     is_enabled: workflow.enabled && !review,
                     schedule_needs_review: review,
+                    // Even when replacing the same ID, never reuse the old approval.
+                    mail_revision: Option::<String>::None,
                 },
             );
             Ok(())

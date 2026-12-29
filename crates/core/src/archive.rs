@@ -47,6 +47,8 @@ pub struct Archive {
     templates: Templates,
     left_out: Reported,
     workflow_bell: Arc<Notify>,
+    pub(crate) workflow_mail: Option<(depaper_mail::Mailer, Option<String>)>,
+    document_mail: Arc<Semaphore>,
 }
 
 impl Archive {
@@ -72,6 +74,8 @@ impl Archive {
             templates: Templates::default(),
             left_out: Reported::default(),
             workflow_bell: Arc::default(),
+            workflow_mail: None,
+            document_mail: Arc::new(Semaphore::new(2)),
         }
     }
 
@@ -255,6 +259,25 @@ impl Archive {
     /// It rings after each commit, see `ring`.
     pub(crate) fn workflow_bell(&self) -> &Notify {
         &self.workflow_bell
+    }
+
+    /// Only a configured server prepares mail for workflows.
+    #[must_use]
+    pub fn with_workflow_mail(
+        mut self,
+        mailer: depaper_mail::Mailer,
+        address: Option<String>,
+    ) -> Self {
+        self.workflow_mail = mailer.is_configured().then_some((mailer, address));
+        self
+    }
+
+    /// User mail and workflow mail share the memory budget for two attachments.
+    pub async fn turn_for_document_mail(&self) -> tokio::sync::OwnedSemaphorePermit {
+        Arc::clone(&self.document_mail)
+            .acquire_owned()
+            .await
+            .expect("it stays open")
     }
 
     /// The actions of workflows that the log has named as missing.

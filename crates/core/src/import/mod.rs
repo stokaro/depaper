@@ -53,7 +53,7 @@ use crate::{
 };
 pub use area::FOLDER as IMPORT_AREA;
 use area::{Area, Sum};
-pub(crate) use area::{Incoming, RESERVE};
+pub(crate) use area::{Incoming, RESERVE, checksum};
 pub use dates::PrintedDates;
 pub(crate) use dates::day_of;
 pub use folder::{FolderFiles, Known, Leftover, Offered};

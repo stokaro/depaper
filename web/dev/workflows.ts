@@ -8,7 +8,7 @@ type Trigger = Schemas['WorkflowTrigger'];
 type Action = Schemas['WorkflowAction'];
 
 /** What this server runs, as the real one says it. */
-export const workflowParts = { triggers: [1, 2, 3, 4, 5], actions: [1, 2, 6] };
+export const workflowParts = { triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 6] };
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 
@@ -65,6 +65,7 @@ export const createWorkflows = (): WorkflowData => ({
     {
       id: 2,
       name: 'Tell the accountant',
+      mail_needs_review: true,
       order: 1,
       enabled: true,
       triggers: [trigger(13, { type: 2, filter_has_any_document_types: [1, 900] })],
@@ -154,6 +155,7 @@ export async function answerWorkflows(
     actions: complete(actions, found?.actions ?? [], action),
   };
   if (next.enabled || !next.triggers.some((item) => item.type === 4)) delete next.schedule_needs_review;
+  if (actions?.every((action) => action.type !== 3 || action.email)) delete next.mail_needs_review;
   if (found) automation.workflows = automation.workflows.map((one) => (one === found ? next : one));
   else automation.workflows.push(next);
   return json(next, found ? 200 : 201);

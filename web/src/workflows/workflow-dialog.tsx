@@ -32,6 +32,7 @@ import {
   type Action,
   type ActionType,
   actionFields,
+  actions,
   firstWorkflow,
   newAction,
   newTrigger,
@@ -150,7 +151,7 @@ const partName = { triggers: 'workflow-triggers', actions: 'workflow-actions' } 
 
 function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
   const { text } = useLanguage();
-  const { settings } = useMyself();
+  const { settings, user } = useMyself();
   const notices = useNotices(onClose);
   const [kind] = useState(() => kindFrom(first));
   const form = useRecordForm({
@@ -315,7 +316,14 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
     ...partName,
   } as const satisfies Record<keyof WorkflowFields, PlainMessageId>;
 
-  const trash = values && trashNotice(settings, workflowOf(values));
+  const mail = values?.actions.entries.filter((one) => one.type === actions.mail) ?? [];
+  const needsReview = !!form.stored?.mail_needs_review && mail.length > 0;
+  const trash =
+    values &&
+    trashNotice(settings, {
+      ...workflowOf(values),
+      mail_needs_review: needsReview && !values.actions.approveMail,
+    });
   return (
     <AccountDialogFrame
       title={isNew ? text('new-workflow') : text('edit-workflow')}
@@ -323,7 +331,13 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
       isEmpty={!values?.name.trim()}
       fields={[...Object.keys(fieldNames)]}
       isIncomplete={isIncomplete}
-      canSave={!schedule || (count !== undefined && (!values?.enabled || count.result?.due != null))}
+      canSave={
+        (!needsReview ||
+          !!values?.actions.approveMail ||
+          JSON.stringify(values?.actions.entries) ===
+            JSON.stringify(form.stored && workflowFieldsOf(form.stored).actions.entries)) &&
+        (!schedule || (count !== undefined && (!values?.enabled || count.result?.due != null)))
+      }
       note={
         schedule ? (
           <>
@@ -349,6 +363,26 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
           {missing.length > 0 && <MissingLists names={missing} onAgain={loadAgain} />}
           {form.stored?.schedule_needs_review && (
             <Message kind="alarm">{text('workflow-restored-schedule')}</Message>
+          )}
+          {needsReview && (
+            <>
+              <Message kind="alarm">{text('workflow-mail-paused')}</Message>
+              <ul>
+                {mail.map(({ key, email }) => (
+                  <li key={key}>
+                    <bdi className={styles.recipients}>{email.to}</bdi>
+                    <strong>
+                      {text(email.include_document ? 'workflow-mail-original' : 'workflow-mail-text')}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+              <CheckField
+                label={text('workflow-mail-approve')}
+                value={!!values.actions.approveMail}
+                onChange={(approveMail) => form.change('actions', { ...values.actions, approveMail })}
+              />
+            </>
           )}
           <TextInputField
             label={text('name')}
@@ -402,7 +436,9 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
                 {one.type === 6 && trash && <Message kind="alarm">{text(trash)}</Message>}
                 <ActionFields
                   form={formOf('actions', one)}
-                  offered={offeredActions(settings, values.triggers.entries)}
+                  offered={offeredActions(settings, values.triggers.entries).filter(
+                    (type) => type !== actions.mail || user.is_superuser,
+                  )}
                 />
               </>
             )}

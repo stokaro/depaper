@@ -255,13 +255,17 @@ Transfer a template before deleting its owner. Depaper blocks the deletion to ke
 
 **Your workflows come along, and Depaper runs them on import, after changes, on a schedule and on request.** The actions "assign", "remove" and "move to trash" work. A new document has the right owner and the right permissions from its first moment. [workflows.md](workflows.md#when-they-run) has the rules.
 
+**Keep outbound mail off during a trial.** Turn off workflows with mail actions in the copy or start without `PAPERLESS_EMAIL_HOST` and SMTP credentials. A database copy of a running Depaper installation can include approved rules and waiting messages. At startup and during `depaper migrate` the log counts enabled workflows with mail actions and those pending review. Stopping scheduled mailbox checks alone allows outgoing mail.
+
+On takeover, after restoring an export, or when upgrading from a version without workflow mail, a local superuser must [review the mail actions](workflows.md#send-mail) before they send anything. Check recipients and original attachments. A data-only restore cancels waiting messages for replaced workflows and documents. The export contains neither the mail queue nor local approval.
+
 A direct takeover preserves the history and enabled state of scheduled workflows. An export lacks the history. When restoring from one, Depaper turns off workflows with a schedule so they cannot process documents a second time on their own. Open **Workflows** to review [how many documents are due](workflows.md#run-a-workflow-on-a-schedule) before enabling each rule.
 
 After an edit, workflows run in the background. Until they finish, a change to the owner or permissions made by a workflow has yet to take effect. Check who can see the document before you edit sensitive data.
 
 These parts do not work yet:
 
-- Mails and webhooks ([#131](https://github.com/stokaro/depaper/issues/131)), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions of the workflow run, except for "move to trash": it does not run beside an action that is missing.
+- [Webhooks](https://github.com/stokaro/depaper/issues/551), passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash.
 - "Move to trash" for "consumption started". Depaper imports the file.
 
 The log says at each start how many workflows have such a part, and it names each action that is left out.

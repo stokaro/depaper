@@ -880,6 +880,8 @@ tables:
       is_enabled: { type: BOOLEAN, not_null: true }
       # The export left out the runs. Review what is due before enabling the workflow.
       schedule_needs_review: { type: BOOLEAN, not_null: true, default: "false" }
+      # Only a local administrator who saves a mail rule can authorize delivery.
+      mail_revision: { type: VARCHAR(36) }
     indexes:
       depaper_workflows_name: { fields: [name], unique: true }
       depaper_workflows_position: { fields: [position, id] }
@@ -1017,6 +1019,28 @@ tables:
       stamp: { type: BIGINT, not_null: true }
     indexes:
       depaper_workflow_events_stamp: { fields: [stamp] }
+
+  # A workflow prepares a delivery in the transaction of the document. Only
+  # after the commit can a worker send it. A completed row has no payload.
+  depaper_workflow_deliveries:
+    platform: *table
+    columns:
+      id: { type: VARCHAR(120), primary: true, not_null: true }
+      workflow_id: { type: BIGINT, not_null: true, foreign: depaper_workflows(id), on_delete: CASCADE }
+      document_id: { type: BIGINT, foreign: depaper_documents(id), on_delete: CASCADE }
+      payload: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      recipients: { type: INTEGER, not_null: true }
+      created_at: { type: BIGINT, not_null: true }
+      try_at: { type: BIGINT, not_null: true }
+      attempts: { type: INTEGER, not_null: true }
+      claim: { type: VARCHAR(36) }
+      charged_at: { type: BIGINT }
+      warned_at: { type: BIGINT }
+    indexes:
+      depaper_workflow_deliveries_due: { fields: [try_at, id] }
+      depaper_workflow_deliveries_rate: { fields: [workflow_id, charged_at] }
+      depaper_workflow_deliveries_document: { fields: [document_id] }
+      depaper_workflow_deliveries_age: { fields: [created_at] }
 
   # Records of work in the background. The words are those of the API.
   depaper_tasks:

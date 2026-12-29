@@ -20,7 +20,7 @@ use crate::document::naming::{About, placeholders};
 use crate::live::Audience;
 use crate::matching::search;
 use crate::workflow::run::{
-    Arrival, Event, Fitting, Outcome, Source, Subject, Workflows, last_text,
+    Arrival, Event, Fitting, Outcome, Prepared, Source, Subject, Workflows, enqueue, last_text,
 };
 use crate::{Error, Grants, now, sharing};
 
@@ -32,6 +32,7 @@ const LONGEST_TITLE: usize = 128;
 pub(super) struct Started {
     pub owner: NewOwner,
     pub runs: Vec<(i64, Event)>,
+    pub deliveries: Vec<Prepared>,
     /// The last template counts. Its text is made when the import has read the file.
     title: Option<String>,
 }
@@ -66,8 +67,35 @@ impl Imports {
             return Ok(Started::default());
         }
         let runs = tell_log(&outcome, event, &format!("the file {}", escaped(name)));
+        let about = About {
+            name,
+            added_at: now(),
+            created_and_id: None,
+            stored_name: None,
+        };
+        let title = super::values::title(values.title.as_deref(), name);
+        let messages = self
+            .persist(task, name, || {
+                self.prepare_mail(&outcome, &about, &title, Some(task.id))
+            })
+            .await?;
+        let (deliveries, immediate): (Vec<_>, Vec<_>) = messages
+            .into_iter()
+            .partition(|message| message.needs_file());
+        if !immediate.is_empty() {
+            self.persist(task, name, || async {
+                let mut transaction = database.begin().await?;
+                let system = crate::Actor::system();
+                let mut change = self.0.archive.change(&mut transaction, &system);
+                enqueue(&mut change, None, &immediate).await?;
+                transaction.commit().await?;
+                Ok(())
+            })
+            .await?;
+        }
         self.0.archive.left_out().report(outcome.left_out);
         let started = Started {
+            deliveries,
             owner: match subject.owner {
                 Some(owner) => NewOwner::Chosen(Some(owner)),
                 None => NewOwner::OfTask,
@@ -173,11 +201,24 @@ impl Imports {
         if outcome.ran.is_empty() {
             return Ok(());
         }
+        let about = About {
+            name: &new.file.original_name,
+            added_at: now(),
+            created_and_id: Some((new.created, id)),
+            stored_name: None,
+        };
+        let messages = self
+            .persist(task, name, || {
+                self.prepare_mail(&outcome, &about, &new.title, None)
+            })
+            .await?;
+        let ready = messages.len() == outcome.messages.len();
+        new.deliveries.extend(messages);
         if let Some(title) = self.last_text(name, titles).await {
             new.title = title.chars().take(LONGEST_TITLE).collect();
         }
         new.become_subject(subject, owner);
-        new.goes_to_trash = outcome.goes_to_trash;
+        new.goes_to_trash = outcome.goes_to_trash && ready;
         let runs = tell_log(&outcome, event, &format!("the new document {id}"));
         new.runs.extend(runs);
         self.0.archive.left_out().report(outcome.left_out);
