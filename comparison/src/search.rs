@@ -219,6 +219,11 @@ impl Comparison<'_> {
         ask: &str,
         outcome: Result<Option<(Path, String, String)>, String>,
     ) -> bool {
+        let variant = Variant {
+            case,
+            user: "admin".into(),
+            version: 10,
+        };
         let mut deliberate = BTreeSet::new();
         let state = match outcome {
             Ok(None) => State::Passed,
@@ -229,7 +234,7 @@ impl Comparison<'_> {
                     reference: Some(reference.into()),
                     found: Some(found.into()),
                 };
-                deliberate.extend(self.deliberate.find(&case, &difference));
+                deliberate.extend(self.deliberate.find(&variant, &difference));
                 match deliberate.is_empty() {
                     true => State::Failed(vec![Problem::Different(difference)]),
                     false => State::Passed,
@@ -250,11 +255,6 @@ impl Comparison<'_> {
             state,
         };
         let passed = checked.passed();
-        let variant = Variant {
-            case,
-            user: "admin".into(),
-            version: 10,
-        };
         self.results.checked.insert(variant, checked);
         passed
     }

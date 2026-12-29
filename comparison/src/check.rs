@@ -140,7 +140,7 @@ fn check(
         match (outcome.answer, reference) {
             (Ok(answer), Ok(Some(reference))) => {
                 for difference in compare::differences(&step, reference, &answer)? {
-                    match suite.deliberate.find(&variant.case, &difference) {
+                    match suite.deliberate.find(variant, &difference) {
                         Some(position) => {
                             deliberate.insert(position);
                         }

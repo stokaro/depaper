@@ -14,6 +14,8 @@ Disks fail, and people change files by hand. Nobody notices it before somebody n
 
 The record of a task has the numbers in both cases. They count documents and not problems, so a document with three errors is one: `documents_checked`, `documents_with_errors`, `documents_with_warnings`, `documents_with_information` and `global_warnings`.
 
+The task API shows the report to superusers and to readers with `view_global_statistics`. Anyone else who can see the task sees its status and times. The result is null. A search by result skips the report too, because a failure message can give the same numbers. The server checks the current rights on each request.
+
 ```
 Level        Document        Problem
 error        #15 Rent        the original is missing: /usr/src/paperless/media/documents/originals/0000015.pdf

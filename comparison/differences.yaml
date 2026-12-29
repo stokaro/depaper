@@ -2850,6 +2850,30 @@
   depaper: application/json
   issue: 127
   reason: The triggers and actions of a workflow go away together with it. In the reference, they stay without a workflow until somebody saves another one.
+- case: "auth/permissions on lists: GET /api/statistics/ (stranger, v10)"
+  field: body.documents_total
+  reference: 7
+  depaper: 0
+  issue: 493
+  reason: This user has no visible documents and no right to see global statistics.
+- case: "auth/permissions on lists: GET /api/status/"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: A refused request for system status returns a JSON error.
+- case: "auth/permissions on lists: GET /api/status/"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: A refused request for system status returns a JSON error.
+- case: "tasks/list (admin, v10)"
+  field: body.results[2].result_data
+  reference: null
+  depaper: {documents_checked: 12, documents_with_errors: 0, documents_with_information: 0, documents_with_warnings: 0, global_warnings: 0}
+  issue: 961
+  reason: The administrator sees the counts of a file check. The other readers in this case have no right to see global statistics.
 - case: system/statistics
   field: body.character_count_is_complete
   depaper: true
