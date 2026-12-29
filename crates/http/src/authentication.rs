@@ -66,6 +66,13 @@ pub(crate) async fn actor(
     request: &Parts,
     visit: &Visit,
 ) -> Result<Option<Actor>, Failure> {
+    if request
+        .extensions
+        .get::<crate::remote::Asserted>()
+        .is_some()
+    {
+        return session(state, &request.headers).await;
+    }
     match Credential::of(&request.headers) {
         Credential::Password(value) => by_password(state, &value, visit.client).await.map(Some),
         Credential::Token(value) => by_token(state, &value).await.map(Some),
@@ -214,6 +221,7 @@ pub(crate) struct FormToken(pub String);
 pub(crate) async fn needs_field(state: &State, request: &Parts) -> bool {
     let headers = &request.headers;
     !request.method.is_safe()
+        && request.extensions.get::<crate::remote::Asserted>().is_none()
         && !headers.contains_key(CSRF_HEADER)
         && matches!(Credential::of(headers), Credential::Session)
         // Nobody reads the content of a stranger.

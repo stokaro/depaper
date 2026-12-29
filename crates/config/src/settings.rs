@@ -195,6 +195,12 @@ pub struct Proxy {
 /// How users sign in, and how long they stay signed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignIn {
+    /// Only the immediate reverse proxy can assert this name when a list is set.
+    pub remote_user: bool,
+    pub remote_user_api: bool,
+    pub remote_header: String,
+    /// The account to use when a visitor has no session. Never creates one.
+    pub auto_login: Option<String>,
     pub token_rate: Rate,
     /// Whether the session survives the end of the browser.
     pub remember: bool,
@@ -622,7 +628,18 @@ impl Proxy {
 
 impl SignIn {
     fn read(values: &mut Values) -> Self {
+        let remote_user = values
+            .get("PAPERLESS_ENABLE_HTTP_REMOTE_USER")
+            .unwrap_or(false);
+        let remote_user_api = values
+            .get("PAPERLESS_ENABLE_HTTP_REMOTE_USER_API")
+            .unwrap_or(false);
+        let remote_header = remote_header(values, remote_user || remote_user_api);
         Self {
+            remote_user,
+            remote_user_api,
+            remote_header,
+            auto_login: values.get_filled("PAPERLESS_AUTO_LOGIN_USERNAME"),
             token_rate: values
                 .get_filled("PAPERLESS_TOKEN_THROTTLE_RATE")
                 .unwrap_or(Rate {
@@ -663,6 +680,29 @@ impl SignIn {
             trusted_methods: values.get_or("PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR", "mfa"),
         }
     }
+}
+
+/// Convert once, at startup. Never normalize the names on incoming requests.
+fn remote_header(values: &mut Values, enabled: bool) -> String {
+    const SETTING: &str = "PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME";
+    let cgi: String = values
+        .get(SETTING)
+        .unwrap_or_else(|| "HTTP_REMOTE_USER".into());
+    if let Some(name) = cgi.strip_prefix("HTTP_")
+        && !name.is_empty()
+        && name.len() <= 255
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+    {
+        return name.replace('_', "-").to_ascii_lowercase();
+    }
+    if enabled {
+        values.problems.push(format!(
+            "{SETTING} needs a CGI header name such as HTTP_REMOTE_USER"
+        ));
+    }
+    String::new()
 }
 
 impl Accounts {

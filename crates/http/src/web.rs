@@ -145,7 +145,7 @@ impl Web {
     }
 
     /// The name of the file that the path means, if it can only be a file.
-    fn file_name<'a>(&self, path: &'a str) -> Option<&'a str> {
+    pub(crate) fn file_name<'a>(&self, path: &'a str) -> Option<&'a str> {
         let is_known = |name: &str| {
             let files = self.files.as_ref();
             name.starts_with(ASSETS) || files.is_some_and(|files| files.files.contains_key(name))

@@ -172,17 +172,7 @@ impl Archive {
         input.is_superuser = Some(is_first);
         let user = User::changed(None, input)?;
         check_free(&mut transaction, &user).await?;
-        let system = Actor::system();
-        User::check(&mut transaction, &system, None, Some(&user)).await?;
-        let (columns, values): (Vec<_>, Vec<_>) = user.values().into_iter().unzip();
-        let insert = Query::insert()
-            .into_table(Alias::new("depaper_users"))
-            .columns(columns.into_iter().map(Alias::new))
-            .values_panic(values)
-            .take();
-        let id = transaction.insert(&insert).await?;
-        let mut change = self.change(&mut transaction, &system);
-        user.save_parts(&mut change, id, None).await?;
+        let id = self.insert_account(&mut transaction, &user).await?;
         if !user.email.is_empty() {
             transaction
                 .execute(&new_address(id, &user.email, true))
@@ -215,6 +205,102 @@ impl Archive {
             missing_groups,
             confirmation,
         }))
+    }
+
+    async fn insert_account(&self, connection: &mut Connection, user: &User) -> Result<i64, Error> {
+        let system = Actor::system();
+        User::check(connection, &system, None, Some(user)).await?;
+        let (columns, values): (Vec<_>, Vec<_>) = user.values().into_iter().unzip();
+        let insert = Query::insert()
+            .into_table(Alias::new("depaper_users"))
+            .columns(columns.into_iter().map(Alias::new))
+            .values_panic(values)
+            .take();
+        let id = connection.insert(&insert).await?;
+        let mut change = self.change(connection, &system);
+        user.save_parts(&mut change, id, None).await?;
+        Ok(id)
+    }
+
+    /// Only for an identity verified by the configured proxy. A new account
+    /// has no password, roles or groups, even in an empty installation.
+    pub async fn proxy_session(&self, name: &str, age: Duration) -> Result<Option<String>, Error> {
+        self.trusted_session(name, age, true).await
+    }
+
+    /// Automatic sign-in never creates an account.
+    pub async fn automatic_session(
+        &self,
+        name: &str,
+        age: Duration,
+    ) -> Result<Option<String>, Error> {
+        self.trusted_session(name, age, false).await
+    }
+
+    async fn trusted_session(
+        &self,
+        name: &str,
+        age: Duration,
+        create: bool,
+    ) -> Result<Option<String>, Error> {
+        if !crate::user::is_possible_username(name) {
+            return Ok(None);
+        }
+        repeated(|| self.try_trusted_session(name, age, create)).await
+    }
+
+    async fn try_trusted_session(
+        &self,
+        name: &str,
+        age: Duration,
+        create: bool,
+    ) -> Result<Option<String>, Error> {
+        let mut transaction = self.database().begin().await?;
+        // A proxy can distinguish two names that a password login treats as
+        // equivalent. Never substitute one for the other. Hold the name
+        // through session creation so a concurrent rename cannot change it.
+        let lookup = Query::select()
+            .columns(["id", "username"].map(Alias::new))
+            .from(Alias::new("depaper_users"))
+            .and_where(Expr::col(Alias::new("username_fold")).eq(folded(name)))
+            .lock(LockType::Share)
+            .take();
+        let mut known: Vec<(i64, String)> = transaction.fetch_all(&lookup).await?;
+        if known.is_empty() && create {
+            lock_sign_ups(&mut transaction).await?;
+            known = transaction.fetch_all(&lookup).await?;
+        }
+        let id = if known.is_empty() && create {
+            let user = User::changed(
+                None,
+                UserInput {
+                    username: Some(name.to_owned()),
+                    has_any_name: true,
+                    ..UserInput::default()
+                },
+            )?;
+            self.insert_account(&mut transaction, &user).await?
+        } else {
+            let Some((id, _)) = known.into_iter().find(|(_, stored)| stored == name) else {
+                return Ok(None);
+            };
+            if Actor::of_user(&mut transaction, id).await?.is_none()
+                || self.needs_confirmation()
+                    && self
+                        .unconfirmed(&mut transaction, id)
+                        .await?
+                        .is_some_and(|waiting| waiting.stops_sign_in)
+            {
+                return Ok(None);
+            }
+            id
+        };
+        let purpose = Purpose::Session(crate::LoginClient::Browser, None);
+        let key = self
+            .insert_session(&mut transaction, id, age, purpose)
+            .await?;
+        transaction.commit().await?;
+        Ok(Some(key))
     }
 
     /// The address of an account if the user has chosen it and has not

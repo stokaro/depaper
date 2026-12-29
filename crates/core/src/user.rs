@@ -162,7 +162,7 @@ pub fn is_username(name: &str) -> bool {
 
 /// Whether an account with this name works. The sign-in ignores spaces around a
 /// name.
-fn is_possible_username(name: &str) -> bool {
+pub(crate) fn is_possible_username(name: &str) -> bool {
     (1..=LONGEST_NAME).contains(&name.chars().count())
         && name.trim() == name
         && !name.contains(char::is_control)

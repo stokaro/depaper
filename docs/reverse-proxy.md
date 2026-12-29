@@ -69,6 +69,21 @@ If the proxy is not in the list, Depaper sees only its address, and all users co
 
 An API token that an app has already works in all these cases.
 
+## Sign-in at the proxy
+
+**Check the environment before upgrading.** Older Depaper builds ignored the [four sign-in settings](settings.md#sign-in) for proxy accounts and automatic sign-in. Remove them unless you intend to use them. They are off by default.
+
+1. Make the server reachable only from the proxy, including over IPv6. Set `PAPERLESS_TRUSTED_PROXIES` to the address or network of the immediate proxy. Depaper checks the connection address. Without a list, **anyone who can reach the server can claim any account**.
+2. Authenticate visitors at the proxy. Require a second factor there if needed. Strip any identity header from the visitor and set a single `Remote-User` header from the verified account name. Cover every path including the API and live connections. Never forward a name supplied by the browser.
+3. Set `PAPERLESS_ENABLE_HTTP_REMOTE_USER=true` to open the interface. An API request can use the resulting session. The header alone has no effect on the API. Instead, set `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API=true` to accept the identity on both pages and API calls. The API accepts changes with this header without a CSRF token. Protect the proxy against requests from other sites.
+4. For a different header, use the CGI spelling in `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME`. Start with `HTTP_` and replace hyphens with underscores. Only letters A through Z, digits and underscores belong after the prefix. The actual header on the wire must use hyphens. Depaper ignores a header with underscores.
+
+The name must match exactly. A new account starts without a password, groups or permissions, even on an empty server. [Create an administrator](settings.md#first-administrator) first. Check that the account gets only the permissions you grant. An inactive account cannot sign in.
+
+An accepted identity replaces a different browser session. An empty or missing header leaves the session in place. Signing out of Depaper alone does not sign you out at the proxy. Make sure a shared browser loses both sessions when a user leaves. Keep the server private even if you require a second factor at the proxy. Users can still set a password or create an API token in their [profile](profile.md).
+
+**Automatic sign-in** with `PAPERLESS_AUTO_LOGIN_USERNAME` needs no proxy or second factor. A visitor without a session gets the named account, even if it is an administrator. A missing or inactive account leaves the ordinary sign-in in place. Changes through the session need a CSRF token. The token endpoint still checks the supplied password.
+
 ## Connections
 
 Depaper has [limits for its connections](settings.md#connections). A proxy in `PAPERLESS_TRUSTED_PROXIES` has no limit for its address, because it speaks for many visitors. So the proxy must protect itself and Depaper from a visitor who opens too many: with `limit_conn` in nginx, or with the middleware `inFlightReq` in Traefik. A live connection behind such a proxy counts for the address of its visitor.

@@ -20,7 +20,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_AI_LLM_MODEL` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AUTO_LOGIN_USERNAME` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_CACHE_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CHANNELS_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |
@@ -30,13 +29,10 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_FLOWER` | See running and finished tasks on the [tasks page](decisions/python-services.md) or at `/api/tasks/`. |
 | `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
-| `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
-| `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_FILENAME_PARSE_TRANSFORMS` | Depaper reads the input file name without applying these transformations. |
 | `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_GS_BINARY` | Depaper processes PDF files with PDFium and qpdf. |
-| `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_INDEX_TASK_CRON` | Depaper updates its search index as documents change. |
 | `PAPERLESS_LLM_INDEX_TASK_CRON` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
 | `PAPERLESS_NLTK_DIR` | Depaper processes text without NLTK data files. |

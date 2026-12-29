@@ -65,6 +65,37 @@ async fn open_link(browser: &Browser<'_>, link: &str) -> Answer {
     page
 }
 
+#[tokio::test]
+async fn a_first_proxy_visit_sets_only_the_token_in_the_password_form() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(
+        &catcher,
+        &[
+            URL,
+            ("PAPERLESS_ENABLE_HTTP_REMOTE_USER", "true"),
+            ("PAPERLESS_COOKIE_PREFIX", "gate_"),
+        ],
+    )
+    .await;
+    let browser = Browser::at(&server, NAME);
+    let form = browser
+        .send(browser.request("GET", ASK).header("remote-user", "anna"))
+        .await;
+    let field = form.field("csrfmiddlewaretoken");
+    assert!(browser.cookie("gate_sessionid").is_some());
+    assert_eq!(
+        browser.cookie("gate_csrftoken").as_deref(),
+        Some(field.as_str())
+    );
+    assert_eq!(
+        form.cookies()
+            .iter()
+            .filter(|c| c.starts_with("gate_csrftoken="))
+            .count(),
+        1
+    );
+}
+
 /// A stranger can ask for mails as often as they like, and the answer comes
 /// before the work. The work must not pass the requests that wait.
 #[tokio::test]
