@@ -208,7 +208,13 @@ function createOne(archive: Archive): Api {
       return answerWorkflows(archive, id || undefined, request, rightsOf(request), listAnswer);
     if (resource && isMailResource(resource))
       return answerMail(archive, resource, id, action, request, rightsOf(request), listAnswer);
-    if (resource === 'documents' && id && action === 'share_links' && request.method === 'POST')
+    if (
+      resource === 'documents' &&
+      id &&
+      action === 'share_links' &&
+      child === 'create' &&
+      request.method === 'POST'
+    )
       return shares.create(request, rightsOf(request), Number(id));
     if (resource === 'share_links' || resource === 'share_link_bundles') {
       const [one, reader] = [id || undefined, rightsOf(request)];

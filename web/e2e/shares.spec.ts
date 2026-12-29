@@ -69,7 +69,7 @@ test.describe('the links to one document', () => {
     }
     const asked = page.waitForRequest((request) => request.method() === 'POST');
     await create(page).click();
-    expect(new URL((await asked).url()).pathname).toMatch(/\/documents\/101\/share_links\/$/);
+    expect(new URL((await asked).url()).pathname).toMatch(/\/documents\/101\/share_links\/create\/$/);
   });
 
   test('a link to the original always names the displayed file', async ({ page }) => {
@@ -85,7 +85,7 @@ test.describe('the links to one document', () => {
     await expect(dialog(page).getByText(/New uploads will not change this link/)).toBeVisible();
     const asked = page.waitForRequest((request) => request.method() === 'POST');
     await create(page).click();
-    expect(new URL((await asked).url()).pathname).toMatch(/\/documents\/101\/share_links\/$/);
+    expect(new URL((await asked).url()).pathname).toMatch(/\/documents\/101\/share_links\/create\/$/);
     await expect(links(page)).toContainText(/Always the version \W*101/);
   });
 
@@ -98,7 +98,7 @@ test.describe('the links to one document', () => {
     const request = await asked;
     const { expiration, file_version } = request.postDataJSON();
     // It has no archive version.
-    expect(new URL(request.url()).pathname).toMatch(/\/documents\/101\/share_links\/$/);
+    expect(new URL(request.url()).pathname).toMatch(/\/documents\/101\/share_links\/create\/$/);
     expect(file_version).toBe('original');
     const days = (Date.parse(expiration) - Date.now()) / (24 * 60 * 60 * 1000);
     expect(days).toBeCloseTo(7, 1);
@@ -155,7 +155,7 @@ test.describe('the links to one document', () => {
     page.on('request', (request) => {
       if (request.method() === 'POST') {
         files.push(request.postDataJSON().file_version);
-        shared.push(Number(new URL(request.url()).pathname.split('/').at(-3)));
+        shared.push(Number(new URL(request.url()).pathname.split('/').at(-4)));
       }
     });
     await create(page).click();
@@ -249,7 +249,7 @@ test.describe('the links to one document', () => {
     await clipboard(page, true);
     await open(page);
     let isRefused = true;
-    await page.route('**/api/documents/101/share_links/', (route) =>
+    await page.route('**/api/documents/101/share_links/create/', (route) =>
       isRefused && route.request().method() === 'POST'
         ? route.fulfill({ status: 400, json: { document: ['This document is gone.'] } })
         : route.fallback(),

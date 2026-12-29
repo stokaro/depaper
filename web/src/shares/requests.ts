@@ -102,7 +102,7 @@ export async function createLink(file: number, isArchive: boolean, days: number 
   // The ID of a document can also mean its first file. Never fall back to a
   // document link when the request to share one particular file fails.
   const params = { path: { id: file } };
-  return body(await api.POST('/api/documents/{id}/share_links/', { params, body: link }));
+  return body(await api.POST('/api/documents/{id}/share_links/create/', { params, body: link }));
 }
 
 export async function createBundle(

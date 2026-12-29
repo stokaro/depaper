@@ -554,7 +554,23 @@ export interface paths {
         };
         get: operations["documents_share_links_list"];
         put?: never;
-        post: operations["documents_share_links_create"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/share_links/create/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_share_links_create_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8355,7 +8371,7 @@ export interface operations {
             };
         };
     };
-    documents_share_links_create: {
+    documents_share_links_create_create: {
         parameters: {
             query?: never;
             header?: never;
