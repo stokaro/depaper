@@ -193,6 +193,29 @@ test.describe('the pages of a PDF', () => {
     await expect(page.getByText(`Sheet ${pages} of ${pages}`)).toBeVisible();
   });
 
+  test('Whole page fits the current page after scrolling and resizing', async ({ page, request }) => {
+    await openLong(page, request);
+    const number = page.getByRole('textbox', { name: 'Page' });
+    await number.fill('3');
+    await number.press('Enter');
+    const drawing = sheet(page, 3).locator('canvas');
+    await expect(drawing).toBeInViewport();
+    const scroll = () =>
+      pages(page).evaluate((area) => {
+        area.scrollTop += 110;
+      });
+    await scroll();
+    await expect(number).toHaveValue('3');
+    await page.getByRole('button', { name: /Zoom$/ }).filter({ hasText: 'Page width' }).click();
+    await page.getByRole('option', { name: 'Whole page' }).click();
+    await expect(drawing).toBeInViewport({ ratio: 1 });
+    await scroll();
+    await expect(drawing).not.toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1280, height: 660 });
+    await expect(drawing).toBeInViewport({ ratio: 1 });
+    await expect(number).toHaveValue('3');
+  });
+
   test('changes the zoom, and only page width follows the window', async ({ page, request }) => {
     await openLong(page, request);
     const sheet = page.getByRole('region', { name: /^Page \W*1\W*$/ });
