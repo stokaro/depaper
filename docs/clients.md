@@ -133,6 +133,27 @@ PASSWD="$UPLOAD_PASSWORD" smbclient //inbox/inbox -U scanner -m SMB3 -c "rename 
 
 Discard the trial data and credentials before repeating the test with the other transfer.
 
+## A scanner that uploads through the API
+
+On December 29, 2026, we ran [Scan Station 0.6.0](https://github.com/BenBoffie/scan-station/releases/tag/v0.6.0) in Chromium on Linux arm64. We used its photo input to make a one-page PDF. This checks the client, the archive connection and the upload status. We did not use a physical scanner or camera.
+
+| Archive | Status in Scan Station | Saved metadata | Original compared with Scan Station's saved upload |
+| --- | --- | --- | --- |
+| paperless-ngx v3.6.3 | In Paperless | All five fields matched | All 153,260 bytes matched |
+| Depaper development build `ea9df5ae0` | In Paperless | All five fields matched | All 153,260 bytes matched |
+
+The task succeeded on both servers. Searching for `Marlowe` found one document in each archive. The recognized text had the same words in the same order. Depaper left out five blank lines between paragraphs.
+
+Compare against the saved upload. **Download PDF** makes a separate file before upload. In a second trial we waited almost three seconds between the two actions. The earlier file differed from the upload on both servers, but each archive returned exactly the bytes Scan Station saved for the upload.
+
+### Repeat the API upload
+
+1. Start a temporary archive and a fresh Scan Station on a private network. Use English OCR, `PAPERLESS_OCR_MODE=skip` and `PAPERLESS_OCR_OUTPUT_TYPE=pdf`. Create a temporary administrator for the trial. Create the correspondent `Marlowe Street`, document type `Inspection` and tag `Service`.
+2. Set `SCANSTATION_PAPERLESS_URL` to the archive address without `/api/`, `SCANSTATION_TOKEN` to the test account's API token and `SCANSTATION_PASSWORD` to a separate password. Give Scan Station an empty, writable folder in `SCANSTATION_COPY_DIR` for its copies of uploaded files. Sign in on port 8765.
+3. Choose **Photo as a new document** and select `ordinary/page.png` from the samples above. Keep the whole page. Enter `Scanner trial 1004` as the title and March 16, 2026 as the date. Choose the three values from step 1.
+4. Choose **Upload this document**. Wait for the client to show **In Paperless**. Check the task, search for `Marlowe` and verify all five fields in the archive. Download the original. Use `cmp` to compare it with the copy in `SCANSTATION_COPY_DIR`.
+5. Discard the test network, volumes and credentials. Repeat on the other server.
+
 ## Document counters
 
 On December 28, 2026, we also checked two read-only clients on Linux arm64 with Python 3.13. We used one fresh paperless-ngx v3.6.3 archive first, then a fresh Depaper development build. We uploaded the same `text-base-fonts.pdf` through the API. Both archives went from zero documents to one.
