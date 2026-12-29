@@ -219,6 +219,8 @@ async fn a_missing_or_damaged_original_does_not_replace_a_completed_zip() {
     let options = ["--zip", "--zip-name", "letters.zip"];
     backup.run_well(&options);
     let previous = fs::read(&zip).unwrap();
+    let another = folder.join("older.zip");
+    fs::copy(&zip, &another).unwrap();
     let originals = backup
         .old
         .places
@@ -231,14 +233,15 @@ async fn a_missing_or_damaged_original_does_not_replace_a_completed_zip() {
         } else {
             fs::write(&path, "damaged").unwrap();
         }
-        let (code, log) = backup.run(&options);
+        let (code, log) = backup.run(&["-z", "-zn", "letters", "-d"]);
         assert_eq!(code, Some(1), "{log}");
         assert!(
             log.contains(path.file_name().unwrap().to_str().unwrap()),
             "{log}"
         );
         assert!(fs::read(&zip).unwrap() == previous);
-        assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+        assert!(fs::read(&another).unwrap() == previous);
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
     }
 }
 
@@ -257,7 +260,7 @@ async fn a_zip_cannot_replace_a_file_in_a_folder_backup() {
 }
 
 #[tokio::test]
-async fn zip_does_not_remove_older_backups_or_unrelated_files() {
+async fn zip_removes_only_verified_backups_when_asked() {
     let backup = Backup::new(Installation::old(System::Sqlite).await).await;
     let folder = backup.target.path();
     let old = folder.join("my.name.zip");
@@ -266,15 +269,137 @@ async fn zip_does_not_remove_older_backups_or_unrelated_files() {
     let complete = fs::read(&old).unwrap();
     let unrelated = folder.join("other.txt");
     fs::write(&unrelated, "Keep this").unwrap();
-    let (status, log) = backup.run(&["-z", "-zn", "my.name.v1", "-d"]);
-    assert_eq!(status, Some(1), "{log}");
-    assert!(log.contains("--delete") && !new.exists(), "{log}");
-    assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
-
-    backup.run_well(&["-z", "-zn", "my.name.v1"]);
+    backup.run_well(&["-z", "-sm", "-p", "-zn", "my.name.v1"]);
     assert!(new.is_file() && fs::read(&old).unwrap() == complete);
+    let linked = folder.join("linked.zip");
+    fs::copy(&old, &linked).unwrap();
+    fs::hard_link(&linked, folder.join("second.zip")).unwrap();
+    let sub = folder.join("more");
+    fs::create_dir(&sub).unwrap();
+    let nested = sub.join("nested.zip");
+    fs::copy(&old, &nested).unwrap();
+    let alias = folder.join("alias.zip");
+    std::os::unix::fs::symlink(&nested, &alias).unwrap();
+    let broken = folder.join("broken.zip");
+    fs::write(&broken, &complete[..complete.len() / 2]).unwrap();
+
+    let unpacked = tempfile::tempdir().unwrap();
+    let copy = unpacked.path().join("export");
+    depaper_archive::unpack_export(&old, &copy, 1 << 30, Job::new()).unwrap();
+    let main = copy.join("manifest.json");
+    let mut records: Vec<Value> = serde_json::from_slice(&fs::read(&main).unwrap()).unwrap();
+    records.retain(|record| !record["model"].as_str().unwrap().starts_with("depaper."));
+    for record in &mut records {
+        record.as_object_mut().unwrap().remove("depaper");
+    }
+    fs::write(&main, serde_json::to_vec(&records).unwrap()).unwrap();
+    fs::write(copy.join("metadata.json"), r#"{"version":"3.6.3"}"#).unwrap();
+    let compatible = folder.join("archive.ZIP");
+    pack(&copy, &compatible, ZipMethod::Deflate);
+    fs::write(copy.join("keep.txt"), "Personal notes").unwrap();
+    let extra = folder.join("extra.zip");
+    pack(&copy, &extra, ZipMethod::Deflate);
+    let before = fs::read(&extra).unwrap();
+    records.push(serde_json::json!({"model":"socialaccount.socialapp","pk":1,"fields":{},"unknown":"keep.txt"}));
+    fs::write(&main, serde_json::to_vec(&records).unwrap()).unwrap();
+    let ignored = folder.join("ignored.zip");
+    pack(&copy, &ignored, ZipMethod::Deflate);
+    let protected = fs::read(&ignored).unwrap();
+    let log = backup.run_well(&["-z", "-zn", "current.ZIP", "-d"]);
+    assert!(fs::read(ignored).unwrap() == protected);
+    assert!(log.contains("3 old files deleted"), "{log}");
+    assert!(!old.exists() && !new.exists() && !compatible.exists());
+    assert!(folder.join("current.ZIP").is_file());
+    assert!(alias.is_symlink() && fs::read(nested).unwrap() == complete);
+    assert!(fs::read(&linked).unwrap() == complete && folder.join("second.zip").is_file());
+    assert!(fs::read(&broken).unwrap() == complete[..complete.len() / 2]);
+    assert!(fs::read(extra).unwrap() == before);
     assert_eq!(fs::read_to_string(unrelated).unwrap(), "Keep this");
-    assert_eq!(fs::read_dir(folder).unwrap().count(), 3);
+}
+
+#[tokio::test]
+async fn zip_with_only_records_does_not_retire_the_only_copy_of_the_files() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let folder = backup.target.path();
+    backup.run_well(&["-z", "-zn", "full"]);
+    let full = folder.join("full.zip");
+    let previous = fs::read(&full).unwrap();
+    let (status, log) = backup.run(&["-z", "-zn", "full", "--data-only"]);
+    assert_eq!(status, Some(1), "{log}");
+    backup.run_well(&["-z", "-zn", "early", "--data-only"]);
+    backup.run_well(&["-z", "-zn", "later", "--data-only", "-d"]);
+    assert!(folder.join("later.zip").is_file());
+    assert!(!folder.join("early.zip").exists());
+    assert!(fs::read(full).unwrap() == previous);
+}
+
+#[tokio::test]
+async fn zip_keeps_a_repacked_backup_when_the_document_no_longer_matches() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let records = backup.records();
+    let name = records
+        .iter()
+        .find_map(|r| r["__exported_file_name__"].as_str())
+        .unwrap();
+    fs::write(backup.target.path().join(name), b"Another file").unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let other = target.path().join("old.zip");
+    pack(backup.target.path(), &other, ZipMethod::Deflate);
+    let previous = fs::read(&other).unwrap();
+    let mut command = backup.command(&["-z", "-d", "-zn", "current"]);
+    let (status, log) = answer(command.arg(target.path()).output().unwrap());
+    assert_eq!(status, Some(0), "{log}");
+    assert!(fs::read(other).unwrap() == previous);
+}
+
+#[tokio::test]
+async fn zip_still_replaces_a_backup_when_an_optional_thumbnail_was_missing() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let thumbnails = backup
+        .old
+        .places
+        .media_directory
+        .join(Folder::OldThumbnails.path());
+    let thumbnail = fs::read_dir(thumbnails)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    fs::remove_file(thumbnail).unwrap();
+    for _ in 0..2 {
+        backup.run_well(&["-z", "-zn", "test"]);
+    }
+}
+
+#[tokio::test]
+async fn zip_refuses_to_replace_a_different_archive_even_with_delete() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let folder = backup.target.path();
+    backup.run_well(&["-z", "-zn", "old"]);
+    let before = fs::read(folder.join("old.zip")).unwrap();
+    let source = tempfile::tempdir().unwrap();
+    fs::write(
+        source.path().join("metadata.json"),
+        r#"{"version":"3.6.3"}"#,
+    )
+    .unwrap();
+    fs::write(
+        source.path().join("manifest.json"),
+        r#"[{"model":"documents.document","pk":1,"fields":{}}]"#,
+    )
+    .unwrap();
+    let other = folder.join("other.zip");
+    pack(source.path(), &other, ZipMethod::Stored);
+    let contents = fs::read(&other).unwrap();
+    for options in [&["-z", "-zn", "other"][..], &["-z", "-zn", "other", "-d"]] {
+        let (status, log) = backup.run(options);
+        assert_eq!(status, Some(1), "{log}");
+        assert!(log.contains("other.zip"), "{log}");
+        assert!(fs::read(&other).unwrap() == contents);
+        assert!(fs::read(folder.join("old.zip")).unwrap() == before);
+    }
 }
 
 #[tokio::test]

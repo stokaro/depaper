@@ -4,7 +4,7 @@ use std::io::{BufReader, BufWriter, Seek, Write};
 use std::path::Path;
 
 use anyhow::{Context, bail};
-use depaper_archive::{Job, ZipMethod, pack_export};
+use depaper_archive::{Job, ZipMethod, pack_export, verify_export};
 use depaper_core::{Export, Exported, escaped};
 use depaper_storage::{EXPORT_WORK, ExportFolder};
 use jiff::Timestamp;
@@ -15,6 +15,7 @@ pub(super) struct Zip {
     name: String,
     method: ZipMethod,
     level: Option<u8>,
+    delete: bool,
 }
 
 impl Zip {
@@ -61,6 +62,7 @@ impl Zip {
             name,
             method,
             level,
+            delete: options.delete,
         })
     }
 
@@ -75,6 +77,7 @@ impl Zip {
             name,
             method,
             level,
+            delete,
         } = self;
         let target = ExportFolder::open(&export.target)?;
         if target.unfinished_folder() {
@@ -91,6 +94,7 @@ impl Zip {
         let private = tempfile::tempdir_in(target.path().join(EXPORT_WORK))
             .context("cannot make a private folder for the ZIP export")?;
         export.target = private.path().to_owned();
+        let data_only = export.choices.data_only;
         let archive = work.archive;
         // A long export can have millions of names. Keep them on disk.
         let (_, list) = target.create()?;
@@ -108,7 +112,7 @@ impl Zip {
             .into_inner()
             .context("cannot finish the list of ZIP files")?;
         list.rewind()?;
-        let exported = prepared.publish().await?;
+        let mut exported = prepared.publish().await?;
         if exported.missing > 0 || exported.problems > 0 {
             bail!("the export has problems. No ZIP was published. {left}");
         }
@@ -117,32 +121,41 @@ impl Zip {
         let job = Job::new();
         let cancel = job.cancel_handle();
         tracing::info!("writing the ZIP export to {destination}");
-        let mut writing = tokio::task::spawn_blocking(move || {
-            pack_export(
-                private.path(),
-                BufReader::new(list),
-                file,
-                method,
-                level,
-                job,
-            )
+        let mut writing = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            let mut names = BufReader::new(list);
+            let file = pack_export(private.path(), &mut names, file, method, level, job.clone())
+                .map_err(|code| {
+                    anyhow::anyhow!("cannot write {destination} ({code:?}). Check the free space in the target folder")
+                })?;
+            file.sync_all()
+                .context("cannot finish writing the ZIP export")?;
+            names.rewind()?;
+            let plan = target.plan_zip(&name, delete, |source| {
+                !job.is_canceled()
+                    && depaper_takeover::can_replace_backup(source, private.path(), &job, data_only)
+            })?;
+            let complete = target.stage_zip(path, file)?;
+            verify_export(&complete.reader(), private.path(), names, job)
+                .map_err(|code| anyhow::anyhow!("cannot verify {destination} ({code:?})"))?;
+            Ok((target, complete, plan))
         });
-        let result = tokio::select! {
-            result = &mut writing => result?,
+        let (target, complete, plan) = tokio::select! {
+            biased;
             () = &mut work.stop => {
                 cancel.cancel();
                 let _ = writing.await;
                 bail!("a signal stopped the ZIP export. {left}");
             }
+            result = &mut writing => result??,
         };
-        let file = result.map_err(|code| anyhow::anyhow!(
-            "cannot write {destination} ({code:?}). Check the free space in the target folder. {left}"
-        ))?;
-        file.sync_all()
-            .context("cannot finish writing the ZIP export")?;
-        let complete = target.seal(path, &file)?;
-        drop(file);
-        target.publish_zip(complete, &name)?;
+        let cleaned = target.publish_zip(complete, plan)?;
+        exported.deleted = cleaned.files;
+        for problem in cleaned.problems {
+            tracing::warn!(
+                "the new ZIP was published but an old file was kept: {}",
+                depaper_core::reasons(&problem)
+            );
+        }
         Ok(exported)
     }
 }

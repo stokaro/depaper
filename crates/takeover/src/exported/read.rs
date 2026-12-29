@@ -54,6 +54,8 @@ impl ExportedScan {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Installation {
     pub format: i64,
+    #[serde(default)]
+    pub version: serde_json::Value,
     /// No later document may get the number of one that is gone.
     pub last_document_id: i64,
     #[serde(default)]
@@ -93,7 +95,10 @@ pub async fn read(
 ) -> Result<Exported, Error> {
     let mut tables = Tables::create(file).await?;
     let (sender, mut records) = mpsc::channel(WAITING);
-    let reader = tokio::task::spawn_blocking(move || read_all(&source, &sender));
+    let reader = tokio::task::spawn_blocking(move || {
+        let send = |record| sender.blocking_send(record).map_err(|_| Stop::NobodyWaits);
+        read_all(&source, send, |_| Ok(()))
+    });
     let mut mistake = None;
     let mut has_first_file = false;
     while let Some(mut record) = records.recv().await {
@@ -134,18 +139,18 @@ pub async fn read(
 }
 
 /// Why the reading of one manifest ends early.
-enum Stop {
+pub(super) enum Stop {
     Mistake(Mistake),
     /// The other side has found a mistake, and tells it.
     NobodyWaits,
 }
 
-fn read_all(
+pub(super) fn read_all(
     source: &ExportSource,
-    sender: &mpsc::Sender<Record>,
+    mut send: impl FnMut(Record) -> Result<(), Stop>,
+    mut manifest: impl FnMut(&str) -> Result<(), Mistake>,
 ) -> Result<Option<Installation>, Error> {
     let (mut installation, mut parts) = (None, Vec::new());
-    let send = |record: Record| sender.blocking_send(record).map_err(|_| Stop::NobodyWaits);
     let mut has_documents = false;
     let main = BufReader::new(source.open(MAIN_MANIFEST)?.file);
     let result = record::read(main, |record| match record.model.as_str() {
@@ -186,6 +191,7 @@ fn read_all(
     }
     if installation.is_none() && !has_documents && parts.is_empty() {
         for name in separate(source)? {
+            manifest(&name)?;
             let input = BufReader::new(source.open(&name)?.file);
             let result = record::read(input, |record| match record.model.as_str() {
                 "documents.document"
@@ -202,8 +208,9 @@ fn read_all(
         }
     }
     for part in parts {
+        manifest(&part.file)?;
         let mut input = Summed::new(source.open(&part.file)?.file);
-        let result = record::read(&mut input, &send);
+        let result = record::read(&mut input, &mut send);
         if !finish(result, &part.file)? {
             return Ok(None);
         }

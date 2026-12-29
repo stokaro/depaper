@@ -40,6 +40,12 @@ const BYTES: usize = 1 << 20;
 /// The tables of the temporary database, and the rows on their way there.
 pub struct Tables {
     scratch: Scratch,
+    batch: Batch,
+}
+
+/// Check the same record shapes when recognizing an old backup. The
+/// exporter discards each batch without creating a database.
+pub(super) struct Batch {
     models: BTreeMap<&'static str, Model>,
     waiting: BTreeMap<String, Rows>,
     count: usize,
@@ -55,19 +61,35 @@ struct Rows {
 
 impl Tables {
     pub async fn create(file: PathBuf) -> Result<Self, Error> {
-        let models = layout::models();
-        let sql = statements(&models);
+        let batch = Batch::new();
+        let sql = statements(&batch.models);
         Ok(Self {
             scratch: Scratch::create(file, sql).await?,
-            models,
+            batch,
+        })
+    }
+
+    pub fn add(&mut self, record: Record) -> Result<(), Mistake> {
+        self.batch.add(record)
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.batch.is_full()
+    }
+}
+
+impl Batch {
+    pub fn new() -> Self {
+        Self {
+            models: layout::models(),
             waiting: BTreeMap::new(),
             count: 0,
             bytes: 0,
             known: BTreeMap::new(),
-        })
+        }
     }
 
-    /// Checks a record and keeps it for the next [`Self::write`].
+    /// Checks a record and keeps it until the batch is written or cleared.
     pub fn add(&mut self, record: Record) -> Result<(), Mistake> {
         let shown = record.to_string();
         let field = |name: &str| (shown.clone(), layout::shown(name));
@@ -201,14 +223,25 @@ impl Tables {
         rows.rows.push(values);
     }
 
-    pub fn is_full(&self) -> bool {
+    fn is_full(&self) -> bool {
         self.count >= ROWS || self.bytes >= BYTES
     }
 
+    pub fn check(&mut self, record: Record) -> Result<(), Mistake> {
+        self.add(record)?;
+        if self.is_full() {
+            self.waiting.clear();
+            (self.count, self.bytes) = (0, 0);
+        }
+        Ok(())
+    }
+}
+
+impl Tables {
     /// Writes the rows that wait.
     pub async fn write(&mut self) -> Result<(), Error> {
-        (self.count, self.bytes) = (0, 0);
-        for (table, rows) in std::mem::take(&mut self.waiting) {
+        (self.batch.count, self.batch.bytes) = (0, 0);
+        for (table, rows) in std::mem::take(&mut self.batch.waiting) {
             let mut insert = Query::insert();
             insert
                 .into_table(Alias::new(table))
@@ -225,13 +258,14 @@ impl Tables {
     pub async fn finish(mut self) -> Result<DatabaseSettings, Error> {
         self.write().await?;
         let names: BTreeMap<_, _> = self
+            .batch
             .models
             .iter()
             .map(|(name, it)| (it.table, *name))
             .collect();
         let settings = self.scratch.finish().await?;
         let mut snapshot = Snapshot::open(&settings).await?;
-        for (name, model) in &self.models {
+        for (name, model) in &self.batch.models {
             let own = model.columns.iter().filter(|(_, it)| it.kind == Kind::Int);
             let own = own.map(|(field, it)| (*field, model.table.to_owned(), "id", it.name));
             let lists = model.lists.iter();

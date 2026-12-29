@@ -201,6 +201,59 @@ mod tests {
     use std::io::{Seek, Write};
 
     #[test]
+    fn a_split_export_can_have_explicit_directory_entries() {
+        let target = tempfile::NamedTempFile::new().unwrap();
+        let job = Job::new();
+        let mut writer =
+            ZipWriter::new(target.reopen().unwrap(), &ZipOptions::default(), &job).unwrap();
+        let entry = EntryOptions::default();
+        writer.add_folder("json/", &entry).unwrap();
+        for name in ["metadata.json", "manifest.json", "json/doc-manifest.json"] {
+            writer.add(name, b"[]".as_slice(), &entry).unwrap();
+        }
+        writer.finish().unwrap();
+        let private = tempfile::tempdir().unwrap();
+        let mut index =
+            crate::export_index(target.path(), &private.path().join("index"), job).unwrap();
+        assert!(index.take("json/doc-manifest.json", None));
+        assert!(index.only(&std::collections::HashSet::new()));
+    }
+
+    #[test]
+    fn verification_checks_the_list_sizes_and_bytes_before_publication() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("export.zip");
+        let original = folder.path().join("one");
+        std::fs::write(&original, b"preserved text").unwrap();
+        let names = b"one\0".as_slice();
+        let mut zip = pack_export(
+            folder.path(),
+            names,
+            File::create(&path).unwrap(),
+            ZipMethod::Stored,
+            None,
+            Job::new(),
+        )
+        .unwrap();
+        let check = |list: &[u8]| crate::verify_export(&path, folder.path(), list, Job::new());
+        check(names).unwrap();
+        assert!(check(b"one\0two\0").is_err());
+        assert!(check(b"").is_err());
+        assert!(check(b"two\0").is_err());
+        std::fs::write(&original, b"short").unwrap();
+        assert!(check(names).is_err());
+        std::fs::write(&original, b"preserved text").unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let start = bytes
+            .windows(14)
+            .position(|s| s == b"preserved text")
+            .unwrap();
+        zip.seek(std::io::SeekFrom::Start(start as u64)).unwrap();
+        zip.write_all(b"X").unwrap();
+        assert!(check(names).is_err());
+    }
+
+    #[test]
     fn an_export_must_fit_the_readers_entry_limit() {
         let folder = tempfile::tempdir().unwrap();
         let write = |n| {
@@ -291,6 +344,7 @@ mod tests {
         .unwrap();
         assert!(output.metadata().unwrap().len() > size);
         drop(output);
+        crate::verify_export(target.path(), folder.path(), list.as_slice(), Job::new()).unwrap();
         let archive = arcforge_sdk::Archive::open(
             target.path(),
             &arcforge_sdk::OpenOptions::default(),

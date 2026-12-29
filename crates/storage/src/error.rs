@@ -28,6 +28,13 @@ pub enum Error {
     )]
     ExportRuns { path: PathBuf },
 
+    #[error("could not confirm the ZIP replacement. Check the previous file at {}",path.display())]
+    ZipRecovery {
+        path: PathBuf,
+        #[source]
+        source: Box<Self>,
+    },
+
     #[error(
         "{} belongs to an archive, so nothing is deleted there; use another folder for the \
          export, which has only this",
