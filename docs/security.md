@@ -1,5 +1,7 @@
 # What protects an archive
 
+[Report a security issue privately](../SECURITY.md). The reporting guide explains what to include and what to leave out.
+
 **Treat each copy of an archive as private.** The database and search index can hold the text of the documents. File names and log messages can reveal details too. A person who controls the server can read the entire archive. Application permissions apply to people who use Depaper through its web interface and API.
 
 ## Before opening the archive
@@ -24,7 +26,7 @@
 
 ## Threats and checks
 
-The [security baseline](https://github.com/stokaro/depaper/issues/64) also calls for automatic checks across all API operations and a private reporting policy.
+The [security baseline](https://github.com/stokaro/depaper/issues/64) still calls for automatic checks across all API operations and a response time for private reports.
 
 ### Someone without an account
 
