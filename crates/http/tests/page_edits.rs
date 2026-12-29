@@ -198,6 +198,46 @@ async fn tasks(server: &Server) -> i64 {
 }
 
 #[tokio::test]
+async fn page_changes_can_require_the_document_and_latest_file_seen_at_confirmation() {
+    let server = server().await;
+    let admin = server.superuser("owner").await;
+    let id = document(&server, "first", None).await;
+    let other = document(&server, "second", None).await;
+    let newer = common::NewFile::default()
+        .insert_version(&server.test.database, id)
+        .await;
+    let request = json!({
+        "documents": [id], "source_mode": "explicit_selection",
+        "current_version_id": newer,
+        "delete_original": true, "operations": [{"page": 2}]
+    });
+    let unlock = json!({"password": common::random_password()});
+    for (record, current) in [(id, id), (other, newer)] {
+        let stale = with(&request, json!({"current_version_id": current}));
+        let edit = format!("/api/documents/{record}/edit_pdf/");
+        admin.send("POST", &edit, stale.clone()).await.refused(404);
+        let path = format!("/api/documents/{record}/remove_password/");
+        let unlock = with(&without(&stale, "operations"), unlock.clone());
+        admin.send("POST", &path, unlock).await.refused(404);
+    }
+    let edit = format!("/api/documents/{id}/edit_pdf/");
+    let latest = with(&request, json!({"source_mode": "latest_version"}));
+    admin
+        .send("POST", &edit, latest)
+        .await
+        .wrong(&["source_mode"]);
+    for field in ["current_version_id", "source_mode"] {
+        admin
+            .send("POST", &edit, without(&request, field))
+            .await
+            .wrong(&[field]);
+    }
+    assert_eq!(tasks(&server).await, 0);
+    // An earlier file is still a valid choice when the user has seen the newest one.
+    admin.send("POST", &edit, request).await.ok();
+}
+
+#[tokio::test]
 async fn a_wrong_request_says_what_is_wrong() {
     let server = server().await;
     let admin = server.superuser("admin").await;

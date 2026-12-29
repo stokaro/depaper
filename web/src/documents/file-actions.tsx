@@ -7,7 +7,15 @@ import { may } from '../pages/table.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { Dialog } from '../parts/dialog.tsx';
 import { TextInputField } from '../parts/fields.tsx';
-import { DocumentsIcon, DownIcon, DownloadIcon, EditIcon, LinkIcon, TrashIcon } from '../parts/icons.tsx';
+import {
+  DocumentsIcon,
+  DownIcon,
+  DownloadIcon,
+  EditIcon,
+  LinkIcon,
+  LockIcon,
+  TrashIcon,
+} from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
 import { LaterPart } from '../parts/later-part.tsx';
 import { Action, ActionLine, MenuOf, MenuPart } from '../parts/menu.tsx';
@@ -22,7 +30,8 @@ import { restore } from '../trash/undo.ts';
 import { progressOf, stepTexts, workText } from '../uploads/status.ts';
 import { isFinished, type Upload } from '../uploads/store.ts';
 import { outcomeText } from '../uploads/text.ts';
-import { fileOf, type ShownFile } from '../viewer/file.ts';
+import { fileOf, numberOf, type ShownFile } from '../viewer/file.ts';
+import { useKeptPassword } from '../viewer/passwords.ts';
 import { PrintButton } from '../viewer/print.tsx';
 import styles from './document-page.module.css';
 import { chooseVersion, openDocument } from './open/list.ts';
@@ -31,6 +40,7 @@ import { UploadVersion } from './upload-version.tsx';
 import type { DocumentFormState } from './use-document-form.ts';
 
 const loadMore = async () => (await import('./more-menu.tsx')).MoreMenu;
+const loadEditor = async () => (await import('./edit-pdf/editor.tsx')).Editor;
 const loadVersions = async () => (await import('./bulk/versions-dialog.tsx')).VersionsDialog;
 
 /** File controls and actions that always apply to the whole document. */
@@ -57,6 +67,7 @@ export function FileActions({
     <>
       <PrintButton document={document} />
       <DownloadMenu document={document} />
+      <PdfButton document={document} busy={hasDraft || form.isSaving} />
       <VersionMenu
         document={document}
         isSaving={form.isSaving}
@@ -82,6 +93,40 @@ export function FileActions({
         hasEntries={hasDraft}
         onDeleted={onDeleted}
       />
+    </>
+  );
+}
+
+function PdfButton({ document, busy }: { document: Document; busy: boolean }) {
+  const { text } = useLanguage();
+  const file = numberOf(fileOf(document));
+  const unlock = !!useKeptPassword(file);
+  const [opened, setOpened] = useState<{ file: number; newest: number; unlock: boolean }>();
+  const newest = document.versions[0]?.id ?? document.id;
+  const allowed =
+    document.user_access?.change && document.user_access.share && fileOf(document).type === 'application/pdf';
+  return (
+    <>
+      {allowed && (
+        <IconButton
+          icon={unlock ? <LockIcon /> : <EditIcon />}
+          reason={busy ? text('pdf-unsaved') : undefined}
+          label={text(unlock ? 'pdf-unlock' : 'pdf-edit')}
+          onPress={() => setOpened({ file, newest, unlock })}
+        />
+      )}
+      {opened && (
+        <LaterDialog
+          load={loadEditor}
+          isOpen
+          onClose={() => setOpened(undefined)}
+          source={opened}
+          document={document}
+          stale={
+            !allowed || busy || opened.file !== file || opened.newest !== newest || opened.unlock !== unlock
+          }
+        />
+      )}
     </>
   );
 }

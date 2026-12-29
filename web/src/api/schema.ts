@@ -433,6 +433,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/edit_pdf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_edit_pdf_edit_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/email/": {
         parameters: {
             query?: never;
@@ -507,6 +523,22 @@ export interface paths {
         get: operations["documents_preview_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/remove_password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_remove_password_unlock_file"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2254,6 +2286,33 @@ export interface components {
             /** @description What a value can be. The type of the custom field decides. */
             value: (string | boolean | number | number[]) | null;
         };
+        DocumentEditPdfRequest: {
+            /** @description The latest file when the editor opened, even when editing an older one. Use explicit_selection. */
+            current_version_id: number;
+            /** @description Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`. */
+            delete_original?: boolean;
+            documents: number[];
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing. */
+            include_metadata?: boolean;
+            /** @description The pages of the result in their new order. A page that is not here is left out. */
+            operations: {
+                /** @description The new file that gets the page, from 0. Each number up to the highest one needs a page. */
+                doc?: number;
+                /** @description The number of the page, from 1 */
+                page: number;
+                /** @description A multiple of 90. The page turns to the right by it, in addition to the turn that it has. */
+                rotate?: number;
+            }[];
+            /**
+             * @description Use explicit_selection and give the ID of the file in documents.
+             * @enum {string}
+             */
+            source_mode: "explicit_selection";
+            /** @description With `true`, the result is a new version of the document. Otherwise it is a new document. */
+            update_document?: boolean;
+        };
         DocumentNote: {
             /** Format: date-time */
             created: string;
@@ -2272,6 +2331,26 @@ export interface components {
             id: number;
             last_name?: string;
             username: string;
+        };
+        DocumentRemovePdfPasswordRequest: {
+            /** @description The latest file when the editor opened, even when editing an older one. Use explicit_selection. */
+            current_version_id: number;
+            /** @description Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`. */
+            delete_original?: boolean;
+            documents: number[];
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing. */
+            include_metadata?: boolean;
+            /** @description The password that opens the files. Depaper keeps it nowhere. */
+            password: string;
+            /**
+             * @description Use explicit_selection and give the ID of the file in documents.
+             * @enum {string}
+             */
+            source_mode: "explicit_selection";
+            /** @description With `true`, the result is a new version of the document. Otherwise it is a new document. */
+            update_document?: boolean;
         };
         DocumentRequest: {
             archive_serial_number?: number | null;
@@ -7927,6 +8006,50 @@ export interface operations {
             };
         };
     };
+    documents_edit_pdf_edit_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocumentEditPdfRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_email_email_document: {
         parameters: {
             query?: never;
@@ -8234,6 +8357,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_remove_password_unlock_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DocumentRemovePdfPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
             };
             /** @description The request has no success */
             "4XX": {

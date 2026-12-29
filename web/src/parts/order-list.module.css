@@ -20,6 +20,24 @@
   cursor: grab;
 }
 
+.row.page {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding-block: var(--space-2);
+}
+
+@media (max-width: 36rem) {
+  .row.page {
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+
+  .page > :nth-child(2) {
+    grid-row: 1 / span 3;
+    grid-column: 2 / span 3;
+  }
+}
+
 .row + .row {
   border-block-start: 1px solid var(--line);
 }
