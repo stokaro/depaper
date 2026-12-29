@@ -154,6 +154,24 @@ test('a file that is no PDF is left out, and the notice says which', async ({ pa
   await expect(done).toContainText('Left out, not a PDF file: \u2068Shopping list\u2069');
 });
 
+test.describe('the German notice about a failed document', () => {
+  test.use({ locale: 'de-DE' });
+  test('names the file and translates the reason', async ({ page }) => {
+    await patch(page, third, { title: 'Locked' });
+    await page.goto(listOf([first, third]));
+    for (const id of [first, third]) await page.locator(`[data-document="${id}"]`).click(free);
+    await page.getByRole('button', { name: /^Aktionen$/ }).click();
+    await page.getByRole('menuitem', { name: /^Seiten drehen/ }).click();
+    const dialog = page.getByRole('dialog');
+    await press(dialog, 'Nach rechts drehen');
+    await press(dialog, 'Drehen');
+    const partly = notice(page, /^Nicht alle Dokumente wurden gedreht.*Locked/);
+    await partly.getByText('Einzelheiten').click();
+    await expect(partly).toContainText('Ausgelassen, mit einem Passwort geschützt: \u2068Locked\u2069');
+    await expect(partly).not.toContainText('needs a password');
+  });
+});
+
 test.describe('when a file has a password', () => {
   const unsure = {
     turn: /^The server has finished turning\. .*may have been left out\.$/,
@@ -744,15 +762,19 @@ test.describe('a server that does not say which documents are in the list', () =
     });
     await actions(page).click();
     await inMenu(page, 'Turn').click();
-    await press(turning(page), 'Turn right');
     const turn = turning(page).getByRole('button', { name: 'Turn', exact: true });
+    // The slow list notice moves the turn controls when it appears.
     await expect(turning(page)).toContainText('Depaper is looking which documents are in the list.');
+    await press(turning(page), 'Turn right');
+    const angle = turning(page).getByRole('status').filter({ hasText: 'Turned' });
+    await expect(angle).toHaveText('Turned right by 90 degrees');
     await expect(turn).toBeDisabled();
     const words = turning(page).getByText(/Nothing has changed yet, because the server did not say in time/);
     await expect(words).toBeVisible({ timeout: 40_000 });
     isSilent = false;
     await press(turning(page), 'Try again');
     await expect(turn).toBeEnabled();
+    await expect(angle).toHaveText('Turned right by 90 degrees');
     await expect(words).toHaveCount(0);
     // The page asks once more at the click, and that can fail too.
     isSilent = true;

@@ -663,6 +663,9 @@ export interface Messages {
   'run-waiting': undefined;
   'run-done': undefined;
   'run-failed': undefined;
+  'run-failed-for': { names: string | number };
+  'run-uncertain-for': { names: string | number };
+  'zones-failed-for': { names: string | number };
   'run-unanswered': undefined;
   'run-unknown': undefined;
   'delete-selected': undefined;
@@ -754,6 +757,11 @@ export interface Messages {
   'pages-needs-password': { names: string | number };
   'pages-file-missing': { names: string | number };
   'pages-damaged': { names: string | number };
+  'pages-wrong-password': { names: string | number };
+  'pages-no-password': { names: string | number };
+  'pages-no-such-page': { names: string | number };
+  'pages-no-pages-left': { names: string | number };
+  'pages-unknown-reason': { names: string | number };
   'pages-unsure': undefined;
   'pages-without-bookmarks': { names: string | number };
   'selection-clear': undefined;

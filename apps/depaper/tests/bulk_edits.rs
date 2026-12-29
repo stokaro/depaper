@@ -85,6 +85,7 @@ fn end(task_id: &str, method: &str, end: BulkEnd) -> LiveMessage {
         task_id: task_id.into(),
         method: method.into(),
         end,
+        page_failures: None,
     })
 }
 

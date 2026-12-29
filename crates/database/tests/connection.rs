@@ -1283,6 +1283,11 @@ async fn a_statement_that_is_too_large_for_mariadb_is_never_sent() {
     let (limit,): (i64,) = transaction.fetch_one(&limit).await.unwrap();
     let limit = usize::try_from(limit).unwrap();
     let (id,): (i64,) = transaction.fetch_one(&connection_id).await.unwrap();
+    assert!(matches!(
+        transaction.check_write_size(limit).await,
+        Err(Error::StatementTooLarge { .. })
+    ));
+    transaction.check_write_size(limit - 1).await.unwrap();
     for (bytes, is_sent) in [(limit - 200, true), (limit, false), (limit * 2, false)] {
         let text = "x".repeat(bytes);
         let length = Expr::cust_with_values("CAST(LENGTH(?) AS SIGNED)", [text.as_str()]);

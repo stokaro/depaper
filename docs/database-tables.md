@@ -72,7 +72,7 @@ The last column has the main issues that build on the table.
 | `depaper_scan_sides` | Arrival order by scanner folder, options and time left for a matching stack of backs | #197 |
 | `depaper_scan_sources` | Task, sender, storage name, checksum and number of parts of an original scan | #862 |
 | `depaper_scan_parts` | The current import task of each part and the source it belongs to | #862 |
-| `depaper_tasks` | Records of work in the background | #40, #110, #111 |
+| `depaper_tasks` | Records of work in the background and the request that started each reading | #40, #110, #111, #407 |
 | `depaper_upload_keys` | The keys that clients send with their uploads, so that a file that is sent again is added once | #251 |
 | `depaper_unfinished_imports` | What is left to do with the files of an import, see [imports.md](imports.md#a-stop-at-any-moment). A number below 0 is not a task: it has files of an [export](export.md#how-an-import-works) on their way into the archive | #39, #144 |
 | `depaper_folder_files` | The files of the consumption folder whose import waits, or that are still there after it, see [below](#main-choices) | #106 |

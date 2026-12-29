@@ -75,6 +75,14 @@ impl Work for Script {
                 self.note(format!("stopped {name}"));
                 return Err(Failure::new("Test", "stopped").into());
             }
+            Some("large_failure") => {
+                let bytes = usize::try_from(input["bytes"].as_u64().unwrap()).unwrap();
+                let failure = Failure::new("WorkflowError", "Check the documents.").with(
+                    "failed",
+                    json!([{"document_id":1, "reason":"x".repeat(bytes)}]),
+                );
+                return Err(failure.into());
+            }
             Some("fail") => {
                 let failure = Failure::new("ConsumerError", format!("{name}: broken"));
                 return Err(failure.into());
@@ -343,6 +351,41 @@ const FOREVER: u64 = 600_000;
 
 /// A folder with a name that a pattern or a careless text in a statement would break.
 const AWAY: &str = r"/secret/Ä%_'\/";
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_failure_list_above_the_current_packet_limit_releases_the_mariadb_worker() {
+    let test = Test::new(TestDatabase::create(depaper_database::System::MariaDb).await).await;
+    let script = Script::default();
+    let mut connection = test.database.connection().await.unwrap();
+    let query = Query::select()
+        .expr(Expr::cust("CAST(@@max_allowed_packet AS SIGNED)"))
+        .take();
+    let (limit,): (i64,) = connection.fetch_one(&query).await.unwrap();
+    drop(connection);
+    // The limit might be lower for this worker than for the request.
+    test.add_kind(
+        Kind::BulkUpdate,
+        "batch",
+        json!({"do":"large_failure","bytes":limit}),
+    )
+    .await;
+    test.add("next", json!({})).await;
+    let server = test.serve(&script, ONE).await;
+    server.bell.ring();
+    test.wait_for(&["failure", "success"]).await;
+    let records = test.records().await;
+    let result = records[0].result();
+    assert_eq!(result["error_message"], "Check the documents.");
+    assert_eq!(result["error_type"], "WorkflowError");
+    assert_eq!(result["failed_list_omitted"], true);
+    assert!(result.get("failed").is_none());
+    assert_eq!(
+        script.journal(),
+        ["start batch 1", "start next 1", "end next"]
+    );
+    server.stop().await;
+}
 
 on_every_system! {
     /// The folder of two files is away. That is no failure, and nobody waits for them.

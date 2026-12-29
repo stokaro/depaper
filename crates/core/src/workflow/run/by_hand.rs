@@ -4,6 +4,7 @@ use depaper_database::Connection;
 use depaper_tasks::{Failure, Outcome, Running};
 use depaper_texts::Text;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::stored::Cause;
 use super::{Event, StoredRuns, Workflows};
@@ -116,17 +117,19 @@ impl ByHand {
                 Ok(End::Unanswered) => numbers.failed.push(*document),
                 Ok(End::Stopped) => {
                     let words = numbers.in_words(documents.len());
-                    return Err(Failure::new(
-                        "Stopped",
-                        format!("The run was stopped. {words}"),
-                    ));
+                    return Err(
+                        Failure::new("Stopped", format!("The run was stopped. {words}"))
+                            .with("failed", numbers.failures()),
+                    );
                 }
                 // Nobody can start it any more, so the next documents have the same answer.
                 Ok(End::Unavailable) => {
                     let words = numbers.in_words(documents.len());
                     let message =
                         format!("Somebody has turned the workflow off or deleted it. {words}");
-                    return Err(Failure::new("InvalidInput", message));
+                    return Err(
+                        Failure::new("InvalidInput", message).with("failed", numbers.failures())
+                    );
                 }
                 Err(error) => {
                     tracing::error!(
@@ -140,7 +143,11 @@ impl ByHand {
                         let message = format!(
                             "The result for document {document} is uncertain. Check it before starting again. The server log has the reason. {words}"
                         );
-                        return Err(Failure::new("InstallationError", message));
+                        let mut failed = numbers.failures();
+                        failed.push(json!({ "document_id": document, "reason": "uncertain" }));
+                        return Err(
+                            Failure::new("InstallationError", message).with("failed", failed)
+                        );
                     }
                     numbers.failed.push(*document);
                 }
@@ -149,13 +156,14 @@ impl ByHand {
         if numbers.failed.is_empty() {
             let count = |number: usize| u64::try_from(number).unwrap_or(u64::MAX);
             return Ok(Outcome::default()
+                .with("failed", numbers.failures())
                 .with("workflow_runs", count(numbers.ran))
                 .with("filtered_out", count(numbers.left_out)));
         }
-        Err(Failure::new(
-            "WorkflowError",
-            numbers.in_words(documents.len()),
-        ))
+        Err(
+            Failure::new("WorkflowError", numbers.in_words(documents.len()))
+                .with("failed", numbers.failures()),
+        )
     }
 
     async fn run_for(
@@ -233,6 +241,13 @@ impl ByUser<'_> {
 }
 
 impl Numbers {
+    fn failures(&self) -> Vec<Value> {
+        self.failed
+            .iter()
+            .map(|id| json!({ "document_id": id, "reason": "workflow_failed" }))
+            .collect()
+    }
+
     /// For the user, who has named the documents.
     fn in_words(&self, all: usize) -> String {
         let Self {

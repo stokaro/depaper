@@ -131,6 +131,7 @@ function passes(task: Known, query: URLSearchParams): boolean {
     isOneOf('task_type', type) &&
     isOneOf('trigger_source', task.trigger_source) &&
     isOneOf('task_id', task.task_id) &&
+    (!query.has('parent_task_id') || task.input_data?.parent_task_id === query.get('parent_task_id')) &&
     isOneOf('owner', task.owner === undefined ? undefined : String(task.owner)) &&
     has('name', `${task.input_data?.filename ?? ''} ${words[type ?? 'consume_file'] ?? ''}`) &&
     has('result', messageOf(task)) &&

@@ -606,6 +606,10 @@ async fn form_zones_with_a_broken_rule_do_not_report_a_successful_batch() {
         .unwrap();
     let record = importer.end_of(&task).await;
     assert_eq!(record.status, "failure", "{record:?}");
+    assert_eq!(
+        record.result["failed"],
+        json!([{ "document_id": document.id, "reason": "ocr_failed" }])
+    );
     let one = working
         .imports
         .run_zone_ocr(&actor, document.id, None, None, Trigger::ApiUpload)

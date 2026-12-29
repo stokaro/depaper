@@ -288,6 +288,10 @@ impl Held<MySql> {
     async fn check_size(&mut self, sql: &str, values: &SqlxValues) -> Result<(), Error> {
         // The text of the statement and its values go separately.
         let bytes = sql.len().max(size_of(values)) + 16;
+        self.check_packet_size(bytes).await
+    }
+
+    async fn check_packet_size(&mut self, bytes: usize) -> Result<(), Error> {
         if bytes < LARGE_STATEMENT {
             return Ok(());
         }
@@ -1033,6 +1037,15 @@ macro_rules! run {
 }
 
 impl Connection {
+    /// Check the space for a later write before a job can make partial changes.
+    /// The connection used for the write still checks the actual statement.
+    pub async fn check_write_size(&mut self, bytes: usize) -> Result<(), Error> {
+        if let Link::MariaDb(held) = &mut self.0 {
+            held.check_packet_size(bytes).await?;
+        }
+        Ok(())
+    }
+
     pub fn system(&self) -> System {
         match self.0 {
             Link::Sqlite(_) => System::Sqlite,

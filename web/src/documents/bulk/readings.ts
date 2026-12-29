@@ -1,7 +1,5 @@
 /**
- * How far the server is with reading documents again. The request only makes a task for each document, and these
- * tasks can take hours. Nothing links them with the request, so this finds them by the time: the server makes all
- * of them while the task of the request runs.
+ * The request starts one reading per document. Only the current attempt counts for its request.
  */
 
 import { api, body } from '../../api/client.ts';
@@ -21,12 +19,6 @@ const pauses = [1, 2, 4, 8, 15, 30];
 /** So many failures have their reason in the notice. */
 const mostFailures = 100;
 
-/** The time in which the server has made the tasks. */
-interface Period {
-  date_created_after: string;
-  date_created_before: string;
-}
-
 /** What the end of all readings was. */
 export interface Outcome {
   /** How many could not be read, also the ones that are not in the list. */
@@ -41,25 +33,31 @@ interface Conditions {
   status?: ('failure' | 'revoked')[];
 }
 
-async function ask(period: Period, conditions: Conditions) {
+async function ask(parent_task_id: string, total: number, conditions: Conditions) {
   const query = {
-    ...period,
+    parent_task_id,
     ...conditions,
     task_type: ['reprocess_document' as const],
     page_size: conditions.status ? mostFailures : 1,
   };
   const answer = body(await api.GET('/api/tasks/', { params: { query }, signal: answerLimit() }));
-  return 'results' in answer ? answer : { count: 0, results: [] };
-}
-
-/** When the task of the request ran. */
-async function periodOf(task_id: string): Promise<Period | undefined> {
-  const answer = body(
-    await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() }),
-  );
-  const [task] = 'results' in answer ? answer.results : [];
-  if (!task?.date_started || !task.date_done) return undefined;
-  return { date_created_after: task.date_started, date_created_before: task.date_done };
+  if (!('results' in answer) || !Array.isArray(answer.results)) return undefined;
+  const { count, results } = answer;
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 0 ||
+    count > total ||
+    results.length !== Math.min(query.page_size, count)
+  )
+    return undefined;
+  // An older server may ignore a filter on any of the requests.
+  for (const row of results) {
+    if (row.input_data?.parent_task_id !== parent_task_id || row.result_data?.next_task_id) return undefined;
+    if (conditions.status && !conditions.status.some((status) => status === row.status)) return undefined;
+    if (conditions.is_complete === false && row.status !== 'pending' && row.status !== 'started')
+      return undefined;
+  }
+  return answer;
 }
 
 /** Asks again when the server is back. Any other failure is the end, for example a right that is gone. */
@@ -75,20 +73,19 @@ async function insist<Answer>(question: () => Promise<Answer>): Promise<Answer> 
 }
 
 /**
- * Waits for the last one of `total` readings. Nothing comes back if another number of them began in this time,
- * because somebody else has started some too. Then nobody can say which ones belong to this request.
+ * A server that ignores the filter, or a task that someone has removed, cannot tell us the outcome.
  */
 export async function waitForReadings(
   taskId: string,
   total: number,
   tellDone: (done: number) => void,
 ): Promise<Outcome | undefined> {
-  const period = await insist(() => periodOf(taskId));
-  if (!period) return undefined;
-  const count = (conditions: Conditions) => insist(() => ask(period, conditions));
-  if ((await count({})).count !== total) return undefined;
+  const count = (conditions: Conditions) => insist(() => ask(taskId, total, conditions));
+  const completeSet = async () => (await count({}))?.count === total;
+  if (!(await completeSet())) return undefined;
   for (let turn = 0; ; turn += 1) {
-    const { count: waiting } = await count({ is_complete: false });
+    const waiting = (await count({ is_complete: false }))?.count;
+    if (waiting === undefined) return undefined;
     if (!waiting) break;
     tellDone(total - waiting);
     const pause = pauses[Math.min(turn, pauses.length - 1)] ?? 30;
@@ -98,6 +95,8 @@ export async function waitForReadings(
     count({ status: ['failure'] }),
     count({ status: ['revoked'] }),
   ]);
+  if (!failures || !canceled || failures.count + canceled.count > total) return undefined;
+  if (!(await completeSet())) return undefined;
   const failed = failures.results.flatMap(({ related_document_ids: [id], result_data }) =>
     id === undefined ? [] : { id, reason: String(result_data?.error_message ?? '') },
   );

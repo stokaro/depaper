@@ -7,6 +7,7 @@ use depaper_database::sea_query::ExprTrait;
 use depaper_processing::Stop;
 use depaper_tasks::{Failure, Outcome, Running, Trigger};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::choose::{Target, matching, templates};
 use super::preview::source;
@@ -335,11 +336,12 @@ impl ReadZones {
             address,
             run: self,
         };
-        let mut failed = 0;
+        let mut failed = Vec::new();
         for &id in documents {
             let result = tokio::select! {
                 biased;
-                () = task.stopped() => return Err(Failure::new("Stopped", "The OCR run was stopped.")),
+                () = task.stopped() => return Err(Failure::new("Stopped", "The OCR run was stopped.")
+                    .with("failed", failed)),
                 result = by.apply(id) => result,
             };
             if let Err(error) = result {
@@ -348,15 +350,19 @@ impl ReadZones {
                     "cannot apply an OCR template: {}",
                     reasons(&error)
                 );
-                failed += 1;
+                failed.push(json!({ "document_id": id, "reason": "ocr_failed" }));
             }
         }
-        if failed > 0 {
+        if !failed.is_empty() {
             return Err(Failure::new(
                 "OcrError",
-                format!("Could not apply the template to {failed} documents."),
-            ));
+                format!(
+                    "Could not apply the template to {} documents.",
+                    failed.len()
+                ),
+            )
+            .with("failed", failed));
         }
-        Ok(Outcome::default())
+        Ok(Outcome::default().with("failed", failed))
     }
 }

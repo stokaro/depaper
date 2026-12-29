@@ -396,6 +396,7 @@ test('leads to the documents of an entry', async ({ page }) => {
 });
 
 test('changes the access of several entries together', async ({ page }) => {
+  const sent = manyChanges(page);
   await change(page, 'tags', 5, { set_permissions: { view: { users: [2] } } });
   await page.goto('attributes/tags');
   await choose(page, 'Car');
@@ -403,10 +404,16 @@ test('changes the access of several entries together', async ({ page }) => {
   await button(page, 'Change access').click();
   const dialog = page.getByRole('dialog', { name: /Owner and access of \W*2/ });
   const group = dialog.getByRole('group', { name: 'Who may see it' });
-  await group.getByRole('combobox', { name: 'Users' }).fill('Clara Birch');
-  await group.getByRole('combobox', { name: 'Users' }).press('Enter');
+  const users = group.getByRole('combobox', { name: 'Users' });
+  await users.click();
+  await users.fill('Clara Birch');
+  await expect(page.getByRole('option')).toHaveText(['Clara Birch office']);
+  await users.press('Enter');
+  await expect(group.getByRole('grid', { name: 'Users' }).getByRole('row')).toHaveText(['Clara Birch']);
+  expect(sent).toHaveLength(0);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(notice(page, /Access of \W*2\W* entries changed/)).toBeVisible();
+  expect(sent).toHaveLength(1);
   expect((await stored(page, 'tags', 5)).permissions.view.users).toEqual([2, 3]);
   expect((await stored(page, 'tags', 4)).permissions.view.users).toEqual([3]);
 });

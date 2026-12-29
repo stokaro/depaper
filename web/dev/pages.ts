@@ -14,6 +14,7 @@ export interface Work {
   error?: string;
   /** What else the task of the operation says. */
   result?: object;
+  page_failures?: object;
 }
 
 interface Around {
@@ -90,13 +91,21 @@ export function turn(found: Document[], { imports, reader, tell }: Around): Work
       return {};
     });
   }
-  // Only for a turn, a file with a password is a failure. The sentence names it, and the result does not.
+  // Only for a turn, a file with a password is a failure.
   const closed = found.filter(({ title }) => title === locked).map(({ id }) => id);
-  if (!closed.length) return { result };
-  const start = parts.length ? 'Only a part of the documents was changed.' : 'Nothing was changed.';
-  const names = closed.map((id) => `${id} (it needs a password)`).join(', ');
+  if (!closed.length) return { result: { ...result, failed: [] } };
+  const failures = closed.map((document_id) => ({ document_id, reason: 'needs_password' }));
   const others = result.left_out.filter(({ document_id }) => !closed.includes(document_id));
-  return { error: `${start} Depaper could not do this for: ${names}.`, result: { left_out: others } };
+  // Deliberately omit the numbers from the sentence. Only the lists can name these documents.
+  return {
+    error: 'Could not turn a file.',
+    result: { failed: failures, left_out: others },
+    page_failures: {
+      failed: failures.slice(0, 20),
+      partial: parts.length > 0,
+      more: Math.max(failures.length - 20, 0),
+    },
+  };
 }
 
 export function join(

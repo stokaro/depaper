@@ -1,7 +1,7 @@
 /** The changes that run on the server. Each one gets a notice about its end. */
 
 import type { LiveMessage } from '../../api/live.ts';
-import type { Notes } from './pages.ts';
+import { type Failures, liveFailures, type Notes } from './pages.ts';
 
 /** Milliseconds. A change that is done by then gets only one notice. */
 const patience = 500;
@@ -16,6 +16,8 @@ export interface End {
   error: string;
   /** Only the task has them, and not the message about the end. */
   notes?: Notes;
+  /** The live message can name a few failures even without the right to see tasks. */
+  failures?: Failures;
 }
 
 /** What the changes need from the page. A `Job` says what a notice has to name. */
@@ -55,7 +57,11 @@ export class Operations<Job> {
   hear({ type, data }: LiveMessage): void {
     if (type !== 'bulk_operation_status' || !isObject(data)) return;
     const taskId = String(data.task_id);
-    const end = { isDone: data.status === 'success', error: String(data.error ?? '') };
+    const end: End = { isDone: data.status === 'success', error: String(data.error ?? '') };
+    if (!end.isDone && isObject(data.page_failures)) {
+      const failures = liveFailures(data.page_failures);
+      if (failures) end.failures = failures;
+    }
     if (this.#running.has(taskId)) return void this.#finish(taskId, end);
     this.#early.set(taskId, end);
     const [oldest] = this.#early.keys();

@@ -329,6 +329,8 @@ A change writes many rows in parts, and PostgreSQL would plan the statements of 
 
 `POST /api/documents/reprocess/` reads documents again, for example after a change of the settings for OCR. The answer has the number of a task, and this task only adds one more for each document. So a document that nobody can read does not end the others, and a client sees the end of each one. The commands [`document_archiver` and `document_thumbnails`](commands.md) do the same work without a task.
 
+After the request task succeeds, use its `task_id` as `parent_task_id` on `GET /api/tasks/`. Each reading names this request in `input_data.parent_task_id`. Filter by `status` for the number of pending, started, successful, failed or revoked readings. The same request filter works on `GET /api/tasks/status_counts/`. It counts only the current attempt per document. A previous attempt remains in the history and names its replacement in `result_data.next_task_id`. Access to tasks still applies. Readings made before migration 26 have no request number.
+
 - **What changes:** the newest version gets another text, another thumbnail and another archive file. The number of pages is the one of the new reading. If the settings want no archive file, the old one stays. The pages of a [mail](imports.md#mails) get the layout that the settings have now. **The original never changes**, and the title, the tags and the time of the last change stay too.
 - **`remote_ocr` changes nothing yet.** Depaper has no other service that reads scans. With `true`, it reads the documents itself, and the log says so. [#200](https://github.com/stokaro/depaper/issues/200) will add the service.
 - **A text that somebody has corrected is lost to the reading, and not to the history.** The new text takes its place without a question, as in v3.6.3. The [history](#history) has an entry with the old and the new text, so nothing is gone for good. The entry has no user, because the task of a document belongs to nobody.
@@ -415,6 +417,22 @@ document ID could change a different document.
 A signature in the old file is not valid in the new one, because the bytes are others.
 
 `merge_as_versions/` is one transaction without an import. The files of the other documents become versions of the root, in the order of the request, and the last one is the current version. The root keeps its values. It gets the first archive serial number of the others if it has none. Notes and share links move to the root. A link that was there before still leads to the same file, also one to the root itself, because nobody has shared the files of the others. The history of each document stays with its file: `/api/documents/{id}/history/` shows it as before. Links between documents that lead to the others go away. The numbers of the others are the numbers of versions from then on. There is no way back, so the operation needs the right to delete. A document that has versions already cannot become one.
+
+### Failures in a batch
+
+A page operation, a manual workflow or a run of form recognition can fail for some documents and finish for others. Each document that failed has an entry in `result_data.failed` on the task. For example, `[{"document_id":42,"reason":"damaged"}]` means that the server could not read the file of document 42. A completed run without individual failures has an empty list. A rejection of the whole request can have only the usual error message. The sender and superusers can see the failure list. The English `error_message` remains available to older clients.
+
+| Reason | What to check |
+| --- | --- |
+| `damaged`, `file_missing` | Check the stored file. |
+| `needs_password`, `wrong_password` | Check whether the file opens with a password. |
+| `no_such_page`, `no_pages_left` | Check the page numbers and keep at least one page. |
+| `workflow_failed`, `ocr_failed` | Check the workflow or form template and the server log. |
+| `uncertain` | Check the document before trying again. The server could not confirm the change. |
+
+Documents skipped by the operation stay in `left_out`. A live message about a failed page operation also gives the sender `page_failures` with up to 20 entries in `failed`, the remaining count in `more` and whether any files were made in `partial`. The user can receive that message without access to the task list.
+
+Before a manual workflow or a batch of form recognition starts, Depaper checks whether the longest possible result fits in the MariaDB packet limit. If the server answers 413, send smaller batches. If the worker has a lower limit and the failure list does not fit, the result keeps its error message and sets `failed_list_omitted` to true. Check the documents before starting again.
 
 ### Rules for several documents
 

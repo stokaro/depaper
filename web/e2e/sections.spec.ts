@@ -341,6 +341,7 @@ test('sections that the user may not see are missing, and their addresses lead t
   const settings = { notes_enabled: false };
   // The account changes here. The old rights cookie would still read the
   // live update below as user 2, who loses access when the owner changes.
+  await page.goto('about:blank');
   await page.context().clearCookies({ name: 'test_rights' });
   await asUser(page, { settings, ofServer: { ...serverSettings, auditlog_enabled: false } });
   await page.goto(`${address}/history`);
@@ -352,6 +353,8 @@ test('sections that the user may not see are missing, and their addresses lead t
   const set_permissions = { change: { users: [3] } };
   await page.request.patch(`api/documents/${id}/`, { data: { owner: 1, set_permissions } });
   const all = [...permissions, 'view_note', 'view_logentry'];
+  // Finish the administrator page before its requests can use the next account's rights.
+  await page.goto('about:blank');
   await asUser(page, { id: 3, permissions: all, ofServer: serverSettings });
   await page.goto(`${address}/permissions`);
   await isAt('details');

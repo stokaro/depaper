@@ -9,9 +9,8 @@ vi.mock('../../address.ts', () => ({
 
 import { linesOfFailures, waitForReadings } from './readings.ts';
 
-const period = { date_started: '2026-12-01T10:00:00.000001Z', date_done: '2026-12-01T10:00:01.000002Z' };
-/** What the server says about the readings in this time. */
-let readings: { status: string; id?: number; reason?: string }[];
+/** What the server says about all readings, even the ones of another request. */
+let readings: { parent?: string; status: string; id?: number; reason?: string }[];
 let asked: URLSearchParams[];
 
 beforeEach(() => {
@@ -19,13 +18,14 @@ beforeEach(() => {
   asked = [];
   vi.stubGlobal('fetch', async (request: Request) => {
     const { searchParams: query } = new URL(request.url);
-    if (query.has('task_id')) return Response.json({ count: 1, results: [period] });
     asked.push(query);
     const wanted = query.getAll('status');
     const found = readings
+      .filter(({ parent = 'a' }) => !query.has('parent_task_id') || query.get('parent_task_id') === parent)
       .filter(({ status }) => !query.has('is_complete') || status === 'pending')
       .filter(({ status }) => !wanted.length || wanted.includes(status))
-      .map(({ id, reason, status }) => ({
+      .map(({ id, reason, status, parent = 'a' }) => ({
+        input_data: { parent_task_id: parent || undefined },
         status,
         related_document_ids: id === undefined ? [] : [id],
         result_data: reason === undefined ? null : { error_message: reason },
@@ -39,7 +39,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('counts the readings of the time in which the request ran, until the last one', async () => {
+it('counts only the readings of this request, until the last one', async () => {
   readings = [{ status: 'success' }, { status: 'pending' }, { status: 'pending' }];
   const heard: number[] = [];
   const end = waitForReadings('a', 3, (done) => heard.push(done));
@@ -50,14 +50,46 @@ it('counts the readings of the time in which the request ran, until the last one
   expect(await end).toEqual({ count: 1, canceled: 1, failed: [{ id: 7, reason: 'Damaged.' }] });
   for (const query of asked) {
     expect(query.get('task_type')).toBe('reprocess_document');
-    expect(query.get('date_created_after')).toBe(period.date_started);
-    expect(query.get('date_created_before')).toBe(period.date_done);
+    expect(query.get('parent_task_id')).toBe('a');
+    expect(query.has('date_created_after')).toBe(false);
+    expect(query.has('date_created_before')).toBe(false);
   }
 });
 
-it('says nothing when somebody else has started readings at the same moment', async () => {
-  readings = Array.from({ length: 4 }, () => ({ status: 'failure', id: 9, reason: 'Of somebody else.' }));
-  expect(await waitForReadings('a', 3, () => {})).toBeUndefined();
+it('ignores a simultaneous failure from another request', async () => {
+  readings = [{ status: 'success' }, { parent: 'b', status: 'failure', id: 9, reason: 'Of somebody else.' }];
+  expect(await waitForReadings('a', 1, () => {})).toEqual({ count: 0, canceled: 0, failed: [] });
+});
+
+it.each(['foreign', 'retry', 'missing', 'overflow'])(
+  'rejects a %s failure page between two valid counts',
+  async (kind) => {
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const query = new URL(request.url).searchParams;
+      if (query.has('is_complete') || query.get('status') === 'revoked')
+        return Response.json({ count: 0, results: [] });
+      const isFailure = query.get('status') === 'failure';
+      const row = {
+        status: 'failure',
+        input_data: { parent_task_id: isFailure && kind === 'foreign' ? 'b' : 'a' },
+        related_document_ids: [7],
+        result_data:
+          isFailure && kind === 'retry' ? { next_task_id: 'second' } : { error_message: 'Damaged.' },
+      };
+      if (isFailure && kind === 'missing') return Response.json({ count: 1 });
+      return Response.json({ count: isFailure && kind === 'overflow' ? 2 : 1, results: [row] });
+    });
+    expect(await waitForReadings('a', 1, () => {})).toBeUndefined();
+  },
+);
+
+it('cannot report success after a task disappears during a run', async () => {
+  readings = [{ status: 'pending' }, { status: 'success' }];
+  const end = waitForReadings('a', 2, () => {});
+  await vi.advanceTimersByTimeAsync(500);
+  readings = [{ status: 'success' }];
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await end).toBeUndefined();
 });
 
 it('puts the documents with the same reason into one line', () => {

@@ -318,6 +318,44 @@ fn is_success(record: &Record, operation: &str, documents: usize) {
 }
 
 on_every_system! {
+    async fn a_turn_names_the_file_that_failed(database: TestDatabase) {
+        let world = World::new(database).await;
+        let a = world.upload("a.pdf", &["Boathouse"]).await;
+        let b = world.upload("b.pdf", &["Sandwiches"]).await;
+        let c = world.upload("c.pdf", &["Storeroom"]).await;
+        let (name, _) = world.importer.original(b).await;
+        let path = world.importer.path("media/documents/originals").join(name);
+        fs::write(path, b"%PDF-1.7\ntruncated").unwrap();
+
+        let mut sender = crate::common::live::browser(world.test(), world.user).await;
+        let mut other = crate::common::live::superuser(world.test()).await;
+        let (record, new) = world.edit(&[a, b, c], PageEdit::Turn { degrees: 90 }).await;
+        assert_eq!(record.status, "failure", "{record:?}");
+        let reason = format!("{b} (the file is damaged)");
+        let start = "Only a part of the documents was changed.";
+        assert_eq!(record.message(), format!("{start} Depaper could not do this for: {reason}."));
+        assert_eq!(record.result["failed"], json!([{ "document_id": b, "reason": "damaged" }]));
+        let pages = |messages: Vec<depaper_core::LiveMessage>| {
+            messages.into_iter().find_map(|message| match message {
+                depaper_core::LiveMessage::BulkOperation(operation) => operation.page_failures,
+                _ => None,
+            })
+        };
+        let live = pages(sender.heard(world.test()).await).unwrap();
+        assert!(live.partial);
+        assert_eq!(live.more, 0);
+        assert_eq!(json!(live.failed), record.result["failed"]);
+        assert!(pages(other.heard(world.test()).await).is_none());
+        assert_eq!(new.len(), 2);
+        for (id, word) in [(a, "Boathouse"), (c, "Storeroom")] {
+            let document = world.document(id).await;
+            assert_eq!(document.versions.len(), 2);
+            assert_eq!(world.pages(document.current_file_id).await, [(word.to_owned(), 90)]);
+        }
+        assert_eq!(world.document(b).await.versions.len(), 1);
+        world.stop().await;
+    }
+
     async fn a_turn_makes_a_version_and_a_turn_back_another(database: TestDatabase) {
         let world = World::new(database).await;
         let words = ["Boathouse", "Sandwiches"];
@@ -328,6 +366,7 @@ on_every_system! {
 
         let (record, new) = world.edit(&[id, text], PageEdit::Turn { degrees: 90 }).await;
         is_success(&record, "rotate", 2);
+        assert_eq!(record.result["failed"], json!([]));
         let left_out = json!([{ "document_id": text, "reason": "not_a_pdf" }]);
         assert_eq!(record.result["left_out"], left_out);
         assert_eq!(new.len(), 1);
