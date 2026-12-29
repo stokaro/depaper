@@ -212,6 +212,8 @@ Depaper imports all types of office files that paperless-ngx imports with the tw
 
 ## Settings and differences
 
+Check `PAPERLESS_OCR_USER_ARGS` before the first start. Paperless-ngx v3.6.3 silently ignores malformed JSON. Depaper stops and reports the variable and the position of the error. A valid JSON value other than an object can also leave you without the intended options. Check the startup warnings and the [list of supported options](decisions/document-engines.md#paperless_ocr_user_args). A bad value for a known option in the application configuration generates a warning during import. The other options still apply.
+
 Check the first-start log and [settings reference](settings.md#messages-at-the-start) before relying on an option. Depaper lists configured options with no effect. The [settings catalog](settings-without-effect.md) lists the options that this revision knows and why they have no effect. Before reconnecting scripts or clients, check the [API changes by operation](migration-api.md). The sections below explain differences in daily use.
 
 API errors use JSON. Failed tasks give a reason and omit the internal traceback. A request to create or change an object may return only its ID to an account that can make the change but cannot see the object. Depaper refuses to delete users who still own documents or other records. Give their objects to another owner before deleting them, or set the users inactive.

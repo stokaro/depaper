@@ -348,7 +348,7 @@ impl Imports {
             reading.settings.barcodes.store_values |= rules.split || rules.tags || rules.asn;
         }
         let picture_settings = (rules.split && identified.media_type == "image/tiff")
-            .then(|| reading.settings.clone());
+            .then(|| reading.before_options.clone());
         let (processed, mut barcodes) = self
             .read(task, &name, &file, &identified, reading, stop)
             .await?;
@@ -1075,11 +1075,8 @@ impl Imports {
         effect: Effect,
         stop: &Stop,
     ) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), End> {
-        let Effect {
-            settings,
-            pixels_from,
-            ..
-        } = effect;
+        let pixels_from = effect.pixels_from;
+        let settings = effect.into_settings(identified.processor);
         let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
         let identified = identified.clone();
         let layout = made::layout_of(task);

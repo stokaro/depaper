@@ -43,6 +43,10 @@ pub struct Settings {
     pub barcode_rules: BarcodeRules,
     pub barcodes: crate::BarcodeSettings,
     pub mode: Mode,
+    /// An OCR option can change how a scan is read. In automatic mode it
+    /// cannot start a conversion just to read a PDF that already has text.
+    #[serde(skip)]
+    pub skip_usable_pdfs: bool,
     pub languages: Languages,
     pub archive_files: ArchiveFiles,
     pub output: Output,
@@ -79,6 +83,7 @@ impl Default for Settings {
             barcodes: crate::BarcodeSettings::default(),
             barcode_rules: BarcodeRules::default(),
             mode: Mode::Auto,
+            skip_usable_pdfs: false,
             languages: Languages::default(),
             archive_files: ArchiveFiles::Auto,
             output: Output::PdfA2,

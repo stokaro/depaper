@@ -164,11 +164,6 @@ impl Form {
     /// Checks a value of a client. It can come from JSON or from a form, where
     /// everything is a text.
     pub fn read(self, name: &str, value: &Value) -> Result<New, Text> {
-        // A mapping must arrive as text. Parsing an object into Value may
-        // already have changed which barcode rule comes first.
-        if let (Arguments, Value::Object(object)) = (self, value) {
-            return self.read_json(&Value::Object(object.clone()).to_string());
-        }
         let text = match value {
             Value::Null => return Ok(New::Nothing),
             Value::String(text) => text.trim().to_owned(),
@@ -246,11 +241,11 @@ impl Form {
                 return Err(self.expected());
             }
         } else if let (_, refusals) = UserArguments::read(text)
-            && let Some(refusal) = refusals.first()
+            && let Some(refusal) = refusals.into_iter().find(|r| r.prevents_save)
         {
             return Err(Text::WrongOption {
-                option: refusal.option.clone().unwrap_or_default(),
-                reason: refusal.reason.clone(),
+                option: refusal.option.unwrap_or_default(),
+                reason: refusal.reason,
             });
         }
         // The spelling stays, and with it the order of a mapping.
@@ -443,10 +438,8 @@ mod tests {
             "user_args",
             &[(json!(spelling), spelling), (json!("{}"), "{}")],
         );
-        is_saved(
-            "user_args",
-            &[(json!({ "optimize": 1 }), r#"{"optimize":1}"#)],
-        );
+        let warning = r#"{"deskew": "maybe"}"#;
+        is_saved("user_args", &[(json!(warning), warning)]);
         is_refused(
             "user_args",
             &[
@@ -457,7 +450,7 @@ mod tests {
                 json!(r#"{"sidecar": "/tmp/a"}"#),
                 json!({ "sidecar": "/tmp/a" }),
                 json!(r#"{"no_such_option": 1}"#),
-                json!(r#"{"deskew": "maybe"}"#),
+                json!({ "optimize": 1 }),
             ],
         );
         let mapping = r#"{"b": "1", "a": "\\g<1>"}"#;

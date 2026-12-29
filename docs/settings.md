@@ -100,7 +100,13 @@ A change counts for new documents. The others keep their text and their archive 
 | `unpaper_clean` | `PAPERLESS_OCR_CLEAN` | `clean` | Dots and dark borders go away: `clean` only for the recognition, `clean-final` also in the archive file, `none` never. |
 | `image_dpi` | `PAPERLESS_OCR_IMAGE_DPI` | none | The resolution of a picture that does not say its own. |
 | `max_image_pixels` | `PAPERLESS_OCR_MAX_IMAGE_PIXELS` | 100 million | A picture with more pixels gives a warning, and one with more than twice this number is refused. The variable can be 0 for no limit. |
-| `user_args` | `PAPERLESS_OCR_USER_ARGS` | none | More options as a JSON object, with the names of OCRmyPDF. Depaper knows a list of them, and the log names the ones without an effect. |
+| `user_args` | `PAPERLESS_OCR_USER_ARGS` | none | Extra options for text recognition. See the [supported options and their effects](decisions/document-engines.md#paperless_ocr_user_args). |
+
+Enter a JSON object such as `{"output_type":"pdfa-3","title":"Invoice"}`. In an API request, put that object in a string, for example `{"user_args":"{\"output_type\":\"pdfa-3\"}"}`. Send `null` or an empty string to use the environment again.
+
+The options have no effect when recognition is off. They also leave office files, mail and the intermediate pages of a split or two-sided scan alone. In automatic mode, `force_ocr` and `redo_ocr` affect a scan or a PDF that needs a new archive file. They leave a PDF with usable text alone if it needs no new file.
+
+The API refuses unknown options, unsupported switches in `unpaper_args` and the file options `input_file_or_options`, `output_file` and `sidecar`. It returns HTTP 400 and keeps the previous settings. If a known option has a wrong value, Depaper skips that option and logs its name at import. Other options still apply. For example, `{"deskew":"maybe","title":"Invoice"}` leaves the deskew setting alone and sets the title of the archive file.
 
 `image_dpi` has the same limits as `PAPERLESS_OCR_IMAGE_DPI`, from 1 to 9600. If an old installation has saved another value, or a word that Depaper does not know, the variable counts, and the log of each import has a warning.
 

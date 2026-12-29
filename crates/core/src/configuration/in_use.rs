@@ -112,7 +112,7 @@ impl Saved {
                 }
                 _ => options.sets(name),
             };
-            let source = if by_option {
+            let source = if by_option && settings.mode != Mode::Off {
                 ValueSource::Arguments
             } else if saved {
                 ValueSource::Configuration
