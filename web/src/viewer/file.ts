@@ -16,6 +16,8 @@ export interface StoredFile {
    * the interface that asks more than once names it.
    */
   version?: number | undefined;
+  /** The bytes that the viewer actually received, before any subsequent refresh. */
+  onMark?: (mark: string) => void;
 }
 
 /** What a part that shows, opens or prints a file has to know. */
@@ -86,6 +88,23 @@ export class UnreadableFile extends Error {}
 
 /** The parts that the server sends now are from another file than the ones before. */
 export class ChangedFile extends Error {}
+
+/**
+ * The server names the content of a file in this header, see docs/api-resources.md. The ETag is no use here: a
+ * new title gives the file another name, and with it another ETag.
+ */
+export const markOf = (response: Response) => response.headers.get('Depaper-File-Mark');
+
+/** HEAD is available for each GET but has no separate entry in the schema. */
+export async function previewMark({ id, version }: StoredFile, signal: AbortSignal) {
+  const { response } = await api.GET('/api/documents/{id}/preview/', {
+    params: { path: { id }, ...(version !== undefined && { query: { version } }) },
+    signal,
+    parseAs: 'stream',
+    middleware: [{ onRequest: ({ request }) => new Request(request, { method: 'HEAD' }) }],
+  });
+  return response.ok ? markOf(response) : null;
+}
 
 /** Asks for the file with the methods of the API, so that the frame hears of an ended session. */
 export async function fetchFile(

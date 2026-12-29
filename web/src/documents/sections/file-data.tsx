@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { api, body, type Document } from '../../api/client.ts';
 import type { components } from '../../api/schema.ts';
@@ -8,6 +8,7 @@ import { Failure } from '../../parts/message.tsx';
 import { foreignLink } from '../../parts/safe-link.ts';
 import { useLanguage } from '../../text/language.tsx';
 import { useFormats } from '../../text/use-formats.ts';
+import { shownVersion } from '../shown-version.ts';
 import { shorten } from './history-lines.ts';
 import styles from './section.module.css';
 
@@ -25,11 +26,17 @@ export function FileDataSection({ document }: FileDataSectionProps) {
   const { text } = useLanguage();
   const formats = useFormats();
   const { id, modified } = document;
+  const version = shownVersion(document);
   const { data, error, isFetching, refetch } = useQuery({
-    queryKey: ['document-metadata', id, modified],
+    queryKey: ['document-metadata', id, version, modified],
     queryFn: async ({ signal }) =>
-      body(await api.GET('/api/documents/{id}/metadata/', { params: { path: { id } }, signal })),
-    placeholderData: keepPreviousData,
+      body(
+        await api.GET('/api/documents/{id}/metadata/', {
+          params: { path: { id }, query: { version } },
+          signal,
+        }),
+      ),
+    placeholderData: (data, old) => (old?.queryKey[2] === version ? data : undefined),
   });
   if (!data) {
     if (error && !isFetching) return <Failure error={error} onRetry={() => void refetch()} />;

@@ -34,6 +34,12 @@ The built-in PDF viewer keeps the visible pages and stops requesting more data. 
 
 [See the warning on a desktop and a phone](../screenshots/document-access/README.md).
 
+### When the file changes
+
+The download menu and **File data** ask for the version on the screen. A newer upload can be waiting for the next refresh. When that version appears, its file data replace the old values.
+
+An archive PDF can change without a new version. On each successful document refresh, the viewer checks the [file mark](#files) with a `HEAD` request. A new mark reloads the file. The built-in viewer stays on the same page, or the last one if the file is shorter. Changing the title alone leaves the pages in place.
+
 ### Filters
 
 `document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:

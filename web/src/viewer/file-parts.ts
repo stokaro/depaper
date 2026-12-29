@@ -1,15 +1,9 @@
 import { PDFDataRangeTransport } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { RequestError } from '../api/failure.ts';
-import { ChangedFile, fetchFile, type StoredFile, UnreadableFile } from './file.ts';
+import { ChangedFile, fetchFile, markOf, type StoredFile, UnreadableFile } from './file.ts';
 
 /** Bytes that are enough for the start of a small preview. */
 const firstPart = 65_536;
-
-/**
- * The server names the content of a file in this header, see docs/api-resources.md. The ETag is no use here: a
- * new title gives the file another name, and with it another ETag.
- */
-const markOf = (response: Response) => response.headers.get('Depaper-File-Mark');
 
 /** Milliseconds before each new attempt, when the connection has broken and nothing has arrived. */
 const pauses = [0, 500, 2000];
@@ -44,9 +38,11 @@ export class FileParts extends PDFDataRangeTransport {
   static async open(options: Options): Promise<FileParts | Uint8Array> {
     const { file, isSparing, signal } = options;
     const response = await fetchFile(file, signal, `bytes=0-${isSparing ? firstPart - 1 : ''}`);
+    const mark = markOf(response);
+    if (mark && !signal.aborted) file.onMark?.(mark);
     const [, length] = /\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '') ?? [];
     if (response.status !== 206 || !length) return new Uint8Array(await response.arrayBuffer());
-    const parts = new FileParts(Number(length), markOf(response), options);
+    const parts = new FileParts(Number(length), mark, options);
     if (isSparing) parts.initialData = new Uint8Array(await response.arrayBuffer());
     else parts.follow(response);
     return parts;
