@@ -370,8 +370,10 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
               <ul>
                 {mail.map(({ key, email }) => (
                   <li key={key}>
-                    <bdi>{email.to}</bdi>{' '}
-                    {text(email.include_document ? 'workflow-mail-original' : 'workflow-mail-text')}
+                    <bdi className={styles.recipients}>{email.to}</bdi>
+                    <strong>
+                      {text(email.include_document ? 'workflow-mail-original' : 'workflow-mail-text')}
+                    </strong>
                   </li>
                 ))}
               </ul>
