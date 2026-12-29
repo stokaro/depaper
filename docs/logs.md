@@ -61,6 +61,8 @@ These never get into the files: passwords, tokens, links for a new password, wha
 
 A failed sign-in names the user as somebody has typed it. A password in the wrong field is in the log then.
 
+See [the sign-in log check](clients.md#failed-sign-ins) to verify which client address Fail2ban and CrowdSec read before you configure blocking.
+
 ## The page
 
 `/logs` has a tab for each file. It shows the last 5,000 lines, or another number, with the newest one at the bottom. Each level has a color. Every five seconds, new lines come in, and a switch stops this.
