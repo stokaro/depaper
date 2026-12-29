@@ -533,6 +533,7 @@ async fn the_description_is_open_and_complete() {
             "/api/documents/{id}/root/",
             "/api/documents/{id}/run-zone-ocr/",
             "/api/documents/{id}/share_links/",
+            "/api/documents/{id}/share_links/create/",
             "/api/documents/{id}/suggestions/",
             "/api/documents/{id}/thumb/",
             "/api/documents/{id}/update_version/",
