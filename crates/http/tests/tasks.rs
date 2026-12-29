@@ -155,6 +155,46 @@ const READER: [&str; 3] = [
 ];
 
 on_every_system! {
+    async fn only_the_scan_sender_and_admin_can_download_an_original(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let bert = server.user("bert", &READER).await;
+        let admin = server.superuser("admin").await;
+        let folder = server.folder.path().join("media/documents/depaper-scans");
+        std::fs::create_dir_all(&folder).unwrap();
+        let data = b"the exact bytes of the synthetic scan";
+        let checksum = depaper_storage::StoredFile::copy_from(&mut data.as_slice(), &mut std::io::sink()).unwrap().sha256;
+        for (id, owner) in [(1, Some(ada.id)), (2, None), (3, Some(ada.id))] {
+            Row::failure(owner, "No pages to import.").insert(&server, id).await;
+            let stored = format!("00000000-0000-4000-8000-{id:012}");
+            std::fs::write(folder.join(&stored), data).unwrap();
+            let mut connection = server.test.database.connection().await.unwrap();
+            let row: [(&str, Expr); 5] = [
+                ("sender_id", owner.filter(|_|id==1).into()),
+                ("task_id", id.into()), ("storage_id", stored.into()),
+                ("checksum", checksum.clone().into()), ("parts", 0.into())
+            ];
+            insert(&mut connection, "depaper_scan_sources", row).await;
+        }
+        let path = "/api/tasks/1/original/";
+        server.get(path).send().await.refused(401);
+        bert.get(path).await.refused(404);
+        ada.get("/api/tasks/2/original/").await.refused(404);
+        // A workflow chose Ada as the audience for this folder import.
+        ada.get("/api/tasks/3/original/").await.refused(404);
+        ada.get("/api/tasks/9/original/").await.refused(404);
+        for answer in [ada.get(path).await, admin.get(path).await, admin.get("/api/tasks/2/original/").await] {
+            assert_eq!(answer.status, 200);
+            assert_eq!(answer.content, data);
+            assert!(answer.header("content-disposition").starts_with("attachment"));
+            assert!(answer.header("cache-control").contains("no-store"));
+        }
+        std::fs::write(folder.join("00000000-0000-4000-8000-000000000001"), b"another file").unwrap();
+        let changed = ada.get(path).await;
+        assert_ne!(changed.status, 200);
+        assert_ne!(changed.content, b"another file");
+    }
+
     async fn both_versions_have_their_form(database: TestDatabase) {
         let server = Server::with(database, &[("PAPERLESS_TIME_ZONE", "Europe/Berlin")]).await;
         let ada = server.user("ada", &READER).await;

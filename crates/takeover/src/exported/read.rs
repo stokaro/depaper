@@ -18,17 +18,46 @@ const MAIN_MANIFEST: &str = "manifest.json";
 
 /// The version of the format that this program can read. A newer one says something that nobody
 /// here knows.
-const FORMAT: i64 = 1;
+const FORMAT: i64 = 2;
 
 /// So many records wait for the database. A text can have some megabytes.
 const WAITING: usize = 16;
 
+/// Only a canonical UUID can be part of a scan's file name.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ExportedScan {
+    pub storage_id: String,
+    pub filename: String,
+    pub sender_id: Option<i64>,
+    pub checksum: String,
+    pub parts: i32,
+    pub complete: bool,
+    pub created_at: i64,
+    pub finished_at: Option<i64>,
+    pub trigger_source: String,
+}
+
+impl ExportedScan {
+    fn valid(&self) -> bool {
+        uuid::Uuid::parse_str(&self.storage_id).is_ok_and(|id| id.to_string() == self.storage_id)
+            && self.checksum.len() == 64
+            && self.checksum.bytes().all(|b| b.is_ascii_hexdigit())
+            && self.parts >= 0
+            && (!self.complete || self.parts > 0)
+            && !self.filename.is_empty()
+            && !self.filename.contains(['/', '\\', '\0', '\r', '\n'])
+    }
+}
+
 /// The first record of an export of Depaper.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Installation {
     pub format: i64,
     /// No later document may get the number of one that is gone.
     pub last_document_id: i64,
+    #[serde(default)]
+    pub scan_sources: Vec<ExportedScan>,
 }
 
 /// The manifest of one document, in a file of its own.
@@ -95,9 +124,24 @@ fn read_all(
     let main = BufReader::new(source.open(MAIN_MANIFEST)?.file);
     let result = record::read(main, |record| match record.model.as_str() {
         "depaper.installation" => {
-            let own: Installation = own(&record, &["format", "version", "last_document_id"])?;
-            if own.format != FORMAT {
+            let own: Installation = own(
+                &record,
+                &["format", "version", "last_document_id", "scan_sources"],
+            )?;
+            if !(1..=FORMAT).contains(&own.format) {
                 return Err(Stop::Mistake(Mistake::Format { found: own.format }));
+            }
+            let mut keys = std::collections::HashSet::new();
+            if installation.is_some()
+                || (own.format == 1) != own.scan_sources.is_empty()
+                || own
+                    .scan_sources
+                    .iter()
+                    .any(|scan| !scan.valid() || !keys.insert(&scan.storage_id))
+            {
+                return Err(Stop::Mistake(Mistake::Own {
+                    record: record.to_string(),
+                }));
             }
             installation = Some(own);
             Ok(())

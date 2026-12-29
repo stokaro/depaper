@@ -94,7 +94,13 @@ impl Sanity {
         let bundles: Vec<(String,)> = connection.fetch_all(&bundles).await?;
         let bundles = bundles.into_iter();
         let bundles = bundles.map(|(name,)| (Folder::ShareLinkBundles, name));
-        Ok(logos.chain(bundles).collect())
+        let scans = Query::select()
+            .column(Alias::new("storage_id"))
+            .from(Alias::new("depaper_scan_sources"))
+            .take();
+        let scans: Vec<(String,)> = connection.fetch_all(&scans).await?;
+        let scans = scans.into_iter().map(|(name,)| (Folder::ScanSources, name));
+        Ok(logos.chain(bundles).chain(scans).collect())
     }
 
     /// Asks once more who knows these files.
@@ -120,7 +126,10 @@ impl Sanity {
             };
             let is_new = |file: &FoundFile| {
                 let folder = file.place.as_ref().map(|(folder, _)| *folder);
-                matches!(folder, Some(Folder::Logo | Folder::ShareLinkBundles))
+                matches!(
+                    folder,
+                    Some(Folder::Logo | Folder::ShareLinkBundles | Folder::ScanSources)
+                )
             };
             if strays.iter().any(is_new) {
                 sleep(PAUSE).await;

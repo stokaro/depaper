@@ -257,6 +257,15 @@ fn both_unicode_forms_are_written_as_they_are_given() {
 }
 
 #[test]
+fn original_scans_have_their_own_folder() {
+    let media = TestMedia::new();
+    store(&media, Folder::ScanSources, "source", b"first").unwrap();
+    assert!(store(&media, Folder::ScanSources, "source", b"second").is_err());
+    assert_eq!(media.read(Folder::ScanSources, "source").unwrap(), b"first");
+    assert!(names(&media.root).contains(&"documents/depaper-scans/source".to_owned()));
+}
+
+#[test]
 fn the_folder_for_bundles_appears_with_the_first_bundle() {
     let media = TestMedia::new();
     store(&media, Folder::ShareLinkBundles, "slug.zip", b"zip").unwrap();

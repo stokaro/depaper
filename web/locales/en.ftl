@@ -1835,6 +1835,7 @@ task-dismissed = Dismissed
 # Links to documents: the new one, the one that the task is about, and the one that had the same file before
 task-document = Open the document
 task-subject = Show the document
+task-scan-download = Download original scan
 task-older = Open the document that was there before
 task-older-trash = The document that was there before is in the trash
 # Controls of an entry. $name is the name of the file or of the operation.

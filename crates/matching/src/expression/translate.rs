@@ -9,6 +9,8 @@
 //! grows only with the length of the text. The others need an engine that tries one way
 //! after the other.
 
+pub(super) mod mapping;
+
 use std::collections::{BTreeSet, HashMap};
 use std::iter::Peekable;
 use std::str::Chars;
@@ -84,6 +86,19 @@ pub(super) fn translate(
     ignores_case: bool,
     has_turkish: bool,
 ) -> Result<Expression, Mistake> {
+    let translation = read(pattern, ignores_case, has_turkish)?;
+    let needs_wide = translation.needs_steps || translation.has_borders;
+    Ok(Expression {
+        source: translation.exact(),
+        wide: needs_wide.then(|| translation.wide()),
+        engine: match translation.needs_steps {
+            true => Engine::Steps,
+            false => Engine::Linear,
+        },
+    })
+}
+
+fn read(pattern: &str, ignores_case: bool, has_turkish: bool) -> Result<Translation<'_>, Mistake> {
     let mut translation = Translation {
         rest: pattern.chars().peekable(),
         pieces: Vec::new(),
@@ -100,15 +115,7 @@ pub(super) fn translate(
         has_turkish,
     };
     translation.all()?;
-    let needs_wide = translation.needs_steps || translation.has_borders;
-    Ok(Expression {
-        source: translation.exact(),
-        wide: needs_wide.then(|| translation.wide()),
-        engine: match translation.needs_steps {
-            true => Engine::Steps,
-            false => Engine::Linear,
-        },
-    })
+    Ok(translation)
 }
 
 fn unknown(part: impl Into<String>) -> Mistake {

@@ -124,6 +124,22 @@ Each file version keeps its own list in page order. Read `barcodes` in [document
 
 To add barcodes to existing documents, select them and run reprocessing. A complete reading replaces the previous list, including when it finds no codes. If the setting is off, the file type is outside the selection or the reader fails, the previous list stays. Check the log for reader errors. Rebuilding only the thumbnail leaves the list alone.
 
+### Split a scan
+
+Turn on [stack splitting](settings.md#barcodes) to file several letters from one PDF. A page with the exact code `PATCHT` separates them. By default that sheet is left out. With retention on it starts the next letter. Leading, trailing and consecutive separators never create empty documents. A page with a serial number or a tag that starts a part stays with that part.
+
+For example, the parts of `letters.tiff` are `letters_document_0.pdf`, `letters_document_1.pdf` and so on. Turn on TIFF support first. Each part goes through its own import. It inherits the source, upload values, file time and mail rule. A path filter sees the original path. The pages beyond the reading limit stay in the last part. Each part stores only labels from its own pages, starting at page 1. Uploading a new version and reprocessing a document never split it.
+
+Open **Tasks** to see how the whole scan ended. The parent succeeds only when at least one part was created and all parts succeeded. It has no document ID. A scan consisting only of separators or one with a failed part has a failed parent. Successful parts stay. Before trying again, check which ones were imported and correct any conflicting numbers.
+
+Choose **Download original scan** on the parent task to recover the exact input, including a TIFF or the attachments of a PDF. This requires permission to view the task. Only the sender or a superuser can download it. For an input with no sender, ask an administrator. A workflow recipient does not get the original by receiving a part. The archive keeps a separate copy in `documents/depaper-scans` even after a successful split. Include it in backups and allow space for both the originals and the parts.
+
+### Serial numbers and tags
+
+A code starting with `ASN` supplies the archive serial number. The prefix is case sensitive. Depaper takes the digits after the first matching prefix. For instance, `ASN 30-1 a` gives 301. A number from the caller is checked first, then the one from the code. A value must be in the range 0 through 4294967295 and unused, including in the trash. A label with no digits clears the suggested number. A matching page begins a new part when splitting is on.
+
+Tag rules apply to comma-separated values. For each value the first matching expression wins. Send `barcode_tag_mapping` as a JSON string containing an ordered object. The API rejects a nested object because its keys can change order. The default mapping `{"TAG:(.*)": "\\g<1>"}` turns `TAG:invoice` into `invoice`. An empty replacement uses the matched value. A tag can be created automatically. Choose this setting only for sources you trust. Without tag splitting, all parts receive the tags from the whole stack. With tag splitting, a matching page begins a part and only its tags go with it.
+
 ### OCR templates
 
 For a form with a fixed layout, an OCR template says which parts of a page hold the title, date, archive serial number or values of custom fields. Depaper reads the archive PDF if there is one, otherwise the original PDF or picture. A text zone needs its languages in Tesseract. A barcode zone needs `ZXingReader`.

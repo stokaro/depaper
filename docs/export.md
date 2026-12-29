@@ -136,6 +136,7 @@ By default, a document has the name `<date> <correspondent> <title>` with the en
 - Characters that some systems do not allow become `-`, and a long name is cut so that all names of a document fit.
 - If two documents have the same name, the second one gets `_01`. This is also so if only the case is different, because `Rent.pdf` and `rent.pdf` are one file on many disks.
 - Files of share links for several documents are in `share_link_bundles`, and the logo is in `logo`.
+- A scan that Depaper split or tried to split is in `scan_sources` under a unique storage name. Treat these originals as private. They can include separator sheets, attachments and pages that did not become documents.
 
 The export keeps each ZIP file until it finishes copying the snapshot, even if somebody removes the link in the meantime. The server uses a packing number, a checksum and a list of files awaiting removal to manage these ZIP files. Those details stay in the database.
 
@@ -143,7 +144,7 @@ A name can change when documents come and go. `manifest.json` says which file be
 
 ## What is not in it
 
-- Tokens for the API, sign-ins and the list of tasks. After an import, programs need new tokens.
+- Tokens for the API, sign-ins and the task history. After an import, programs need new tokens. Depaper creates one finished task per saved scan so that the sender or a superuser can download the original. If the sender is gone, only a superuser can download it. An interrupted split comes back as a failed task. Restoring it does not start another import.
 - The mails that Depaper has looked at. After an import, a mail rule can fetch an old mail again.
 - Past and pending workflow runs and the flag for schedules awaiting review. The export includes the workflows themselves. Let pending runs finish before you export if you need their results. On restore, Depaper sets the flag for every workflow with a schedule and leaves it off until you [review it](workflows.md#run-a-workflow-on-a-schedule).
 - Which mail addresses the users have confirmed.
@@ -177,6 +178,8 @@ A name can change when documents come and go. `manifest.json` says which file be
 ```
 
 An export without `depaper` is from paperless-ngx. `split_manifest`, `data_only`, `no_archive` and `no_thumbnail` are the options of the call. With the last three, files are missing on purpose. With `data_only`, the records name files that this export did not write. `damaged` names the files whose content was not the one of the database, with the checksum that they have in the export.
+
+Depaper writes format 2 when it has original scans to preserve. Otherwise it writes format 1. In format 2 the `depaper.installation` record lists the scans in `scan_sources`, with the original name, storage ID, checksum, sender and import result. Keep the files with the records. The importer checks each supplied scan against its checksum before it saves the records.
 
 `manifest.json` is one array with a record for each object, such as
 

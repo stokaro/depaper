@@ -358,16 +358,31 @@ impl Archive {
     /// lower case do not matter, and a tag that everybody can see comes first. If
     /// there is none, this creates one that belongs to nobody.
     pub async fn tag_named(&self, actor: &Actor, name: &str) -> Result<i64, Error> {
-        match self.tag_with_name(actor, name).await? {
-            Some(tag) => Ok(tag),
-            None => self.create_tag(actor, name).await,
-        }
+        self.find_or_create_tag(actor, Some(actor), name).await
     }
 
-    async fn tag_with_name(&self, actor: &Actor, name: &str) -> Result<Option<i64>, Error> {
+    /// An administrator enabled automatic tag creation. A matching name on a
+    /// private tag must not give the sender access to it, even after a race.
+    pub(crate) async fn tag_from_scan(&self, reader: &Actor, name: &str) -> Result<i64, Error> {
+        let can_list = reader.may(crate::Right::To(crate::Action::View, Kind::Tag));
+        self.find_or_create_tag(&Actor::system(), can_list.then_some(reader), name)
+            .await
+    }
+
+    async fn tag_with_name(
+        &self,
+        reader: Option<&Actor>,
+        name: &str,
+    ) -> Result<Option<i64>, Error> {
         let column = |name| Kind::Tag.column(name);
-        let tag = actor
-            .visible(Kind::Tag)
+        let mut allowed = match reader {
+            Some(actor) => actor.visible(Kind::Tag),
+            None => Actor::system()
+                .visible(Kind::Tag)
+                .and_where(column("owner_id").is_null())
+                .take(),
+        };
+        let tag = allowed
             .expr(column("id"))
             .and_where(column("name_fold").eq(folded(name)))
             .order_by_expr(column("owner_id").is_not_null(), SortOrder::Asc)
@@ -379,7 +394,15 @@ impl Archive {
         Ok(tag.map(|(id,)| id))
     }
 
-    async fn create_tag(&self, actor: &Actor, name: &str) -> Result<i64, Error> {
+    async fn find_or_create_tag(
+        &self,
+        actor: &Actor,
+        reader: Option<&Actor>,
+        name: &str,
+    ) -> Result<i64, Error> {
+        if let Some(tag) = self.tag_with_name(reader, name).await? {
+            return Ok(tag);
+        }
         if name.chars().count() > LONGEST_NAME {
             let characters = LONGEST_NAME;
             return Err(Problems::one("name", Text::TextTooLong { characters }).into());
@@ -399,7 +422,7 @@ impl Archive {
             Ok(Written::Shown(tag)) => Ok(tag.object.id()),
             Ok(Written::Hidden(id)) => Ok(id),
             // Somebody else has created it at this moment.
-            Err(error @ Error::Invalid(_)) => self.tag_with_name(actor, name).await?.ok_or(error),
+            Err(error @ Error::Invalid(_)) => self.tag_with_name(reader, name).await?.ok_or(error),
             Err(error) => Err(error),
         }
     }

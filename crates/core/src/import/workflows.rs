@@ -313,6 +313,10 @@ fn arrival(task: &Task, name: &str) -> Arrival {
     let private = task.private_input.as_deref();
     let private: Option<Value> = private.and_then(|input| serde_json::from_str(input).ok());
     // Pages that somebody has split or merged count as a file from the folder, as in v3.6.3.
+    let scan_path = private
+        .as_ref()
+        .and_then(|input| input["scan_path"].as_str())
+        .map(str::to_owned);
     let is_made = private.is_some_and(|private| private[IS_MADE] == true);
     let source = match task.trigger_source {
         _ if is_made => Source::Folder,
@@ -324,7 +328,7 @@ fn arrival(task: &Task, name: &str) -> Arrival {
     let place = task.private_input.as_deref().and_then(Place::read);
     let path = match place {
         Some(Place::Folder(file)) => file.path().to_string_lossy().into_owned(),
-        Some(Place::Area(_)) | None => name.into(),
+        Some(Place::Area(_)) | None => scan_path.unwrap_or_else(|| name.into()),
     };
     let mail_rule = task.input_value("mailrule_id");
     Arrival {
@@ -443,6 +447,22 @@ mod tests {
         }
         let of_rule = task(Trigger::EmailConsume, &json!({"mailrule_id": 7}), &area);
         assert_eq!(arrival(&of_rule, "a.pdf").mail_rule, Some(7));
+
+        for (trigger, source, path) in [
+            (Trigger::ApiUpload, Source::Api, "stack.pdf"),
+            (Trigger::EmailConsume, Source::Mail, "stack.pdf"),
+            (
+                Trigger::FolderConsume,
+                Source::Folder,
+                "/consume/In/stack.pdf",
+            ),
+        ] {
+            let part = json!({"file":"part", "scan_path":path});
+            let found = arrival(&task(trigger, &json!({}), &part), "stack_document_1.pdf");
+            assert_eq!(found.path, path);
+            assert_eq!(found.name, "stack_document_1.pdf");
+            assert_eq!(found.source, source);
+        }
     }
 
     #[test]

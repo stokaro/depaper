@@ -210,6 +210,10 @@ impl TaskRecord {
         if !is_own {
             // Nobody has looked whether the reader can see this one.
             self.input.remove("document_id");
+            self.input.remove("source_path");
+            if let Some(result) = &mut self.result {
+                result.remove("scan_original");
+            }
         }
         if self.shows_duplicate {
             self.tell_about_the_trash();
@@ -461,6 +465,41 @@ impl Object for TaskRecord {
         for task in &mut *tasks {
             task.show(reading.actor);
         }
+        // A workflow can give a folder task an owner for notifications.
+        // Only the actual sender or an administrator can have its original.
+        let scans: Vec<_> = tasks
+            .iter()
+            .filter(|task| {
+                task.kind == TaskKind::ConsumeFile
+                    && task.finished_at.is_some()
+                    && (reading.actor.is_superuser() || task.owner_id == reading.actor.user_id())
+            })
+            .map(|task| task.id)
+            .collect();
+        if !scans.is_empty() {
+            let mut query = Query::select()
+                .column(Alias::new("task_id"))
+                .from(Alias::new("depaper_scan_sources"))
+                .and_where(
+                    connection
+                        .system()
+                        .id_in_set(Expr::col(Alias::new("task_id")), &scans),
+                )
+                .take();
+            if let Some(user) = reading.actor.limited_user() {
+                query.and_where(Expr::col(Alias::new("sender_id")).eq(user));
+            }
+            let allowed: Vec<(i64,)> = connection.fetch_all(&query).await?;
+            for task in &mut *tasks {
+                if let Some(result) = &mut task.result {
+                    if allowed.contains(&(task.id,)) {
+                        result.entry("scan_original").or_insert(true.into());
+                    } else {
+                        result.remove("scan_original");
+                    }
+                }
+            }
+        }
         let ids: Vec<_> = tasks
             .iter()
             .filter_map(|task| task.duplicate_of_id)
@@ -495,6 +534,34 @@ pub enum SeenTasks<'a> {
 }
 
 impl Archive {
+    /// Name, storage ID and checksum of the original scan. Other readers can
+    /// see tasks without owners, but only an administrator can have those files.
+    pub async fn original_scan(
+        &self,
+        actor: &Actor,
+        id: i64,
+    ) -> Result<(String, String, String), Error> {
+        let task = self.get::<TaskRecord>(actor, id, false).await?.object;
+        if !actor.is_superuser() && (task.owner_id.is_none() || task.owner_id != actor.user_id()) {
+            return Err(Error::NotFound);
+        }
+        let source = Query::select()
+            .columns(["storage_id", "checksum", "sender_id"].map(Alias::new))
+            .from(Alias::new("depaper_scan_sources"))
+            .and_where(Expr::col(Alias::new("task_id")).eq(id))
+            .take();
+        let mut connection = self.database().connection().await?;
+        let (stored, checksum, sender): (String, String, Option<i64>) = connection
+            .fetch_optional(&source)
+            .await?
+            .ok_or(Error::NotFound)?;
+        if !actor.is_superuser() && (sender.is_none() || sender != actor.user_id()) {
+            return Err(Error::NotFound);
+        }
+        let name = task.file_name().unwrap_or("scan").to_owned();
+        Ok((name, stored, checksum))
+    }
+
     /// Takes back pending readings and explicitly selected page operations.
     /// A superuser can include tasks of other users in the same request.
     pub async fn cancel_tasks(

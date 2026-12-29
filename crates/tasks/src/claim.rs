@@ -104,6 +104,21 @@ fn pending(kinds: &[Kind], waiting: &Waiting) -> SelectStatement {
         .and_where(column("kind").is_in(kinds.iter().map(|kind| kind.name())))
         .cond_where(may_start.fold(Cond::all(), Cond::add))
         .take();
+    // A source must yield to all its parts. Polling it as the oldest task
+    // would prevent a single worker from ever starting the first part.
+    if kinds.contains(&Kind::ConsumeFile) {
+        let unfinished = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new(TABLE))
+            .and_where(column("status").is_in([Status::Pending.name(), Status::Started.name()]))
+            .take();
+        let waiting = Query::select()
+            .column(Alias::new("source_id"))
+            .from(Alias::new("depaper_scan_parts"))
+            .and_where(column("task_id").in_subquery(unfinished))
+            .take();
+        pending.and_where(column("id").not_in_subquery(waiting));
+    }
     if !waiting.last.is_empty() {
         let is_last = column("id").is_in(waiting.last.iter().copied());
         let place = CaseStatement::new().case(is_last, 1).finally(0);

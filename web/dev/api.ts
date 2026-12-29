@@ -230,6 +230,14 @@ function createOne(archive: Archive): Api {
     }
     if (resource === 'config') return configuration.answer(userOf(request), request);
     if (resource === 'tasks') {
+      if (id === '910' && action === 'original') {
+        return new Response('Willow', {
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': 'attachment; filename="stack.pdf"',
+          },
+        });
+      }
       const { searchParams: query } = url;
       const isReading = query.get('task_type') === 'reprocess_document';
       const started = [...bulk.tasks(query), ...(isReading ? [] : imports.tasks(query))];

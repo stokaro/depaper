@@ -156,6 +156,7 @@ struct Out<'a> {
     choices: Choices,
     version: &'static str,
     names: Names,
+    format: i64,
     numbers: Numbers,
     seal: &'a Seal,
     /// The types of the custom fields.
@@ -351,6 +352,7 @@ impl Archive {
                 version,
                 names: Names::new(folder.tells_apart()),
                 numbers: Numbers::new(),
+                format: FORMAT,
                 seal: self.seal()?,
                 data_types: HashMap::new(),
                 documents: 0,
@@ -396,6 +398,7 @@ impl Archive {
         let (done, damaged, foreign) = (copier.done, copier.damaged, copier.foreign);
         drop(mark);
         Ok(PreparedExport {
+            format: out.format,
             folder,
             choices,
             version,
@@ -417,6 +420,7 @@ impl Archive {
 
 /// An export with all of its files. The last one is still in the target.
 pub struct PreparedExport {
+    format: i64,
     folder: Arc<ExportFolder>,
     choices: Choices,
     version: &'static str,
@@ -434,6 +438,7 @@ impl PreparedExport {
     pub async fn publish(self) -> Result<Exported, Error> {
         let Self {
             folder,
+            format,
             choices,
             version,
             manifest,
@@ -461,7 +466,7 @@ impl PreparedExport {
         let metadata = json!({
             "version": version,
             OWN: {
-                "format": FORMAT,
+                "format": format,
                 "split_manifest": choices.split_manifest,
                 "data_only": choices.data_only,
                 "no_archive": choices.no_archive,

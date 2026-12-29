@@ -1007,6 +1007,7 @@ export interface Messages {
   'task-dismissed': undefined;
   'task-document': undefined;
   'task-subject': undefined;
+  'task-scan-download': undefined;
   'task-older': undefined;
   'task-older-trash': undefined;
   'task-choose': { name: string | number };

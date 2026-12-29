@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { outcomeOf } from './outcome.ts';
 import { taskFrom } from './task.ts';
 
 const answer = (changes: Partial<Parameters<typeof taskFrom>[0]>) => ({
@@ -11,6 +12,22 @@ const answer = (changes: Partial<Parameters<typeof taskFrom>[0]>) => ({
 });
 
 describe('a task of the server', () => {
+  it('offers the scan on failure or success only with the server flag', async () => {
+    const read = async () => undefined;
+    const result_data = { scan_original: true, error_message: 'One part failed.' };
+    const failed = taskFrom(answer({ result_data }));
+    expect(await outcomeOf(failed, read)).toEqual({
+      kind: 'refused',
+      originalScan: 1,
+      reason: 'said',
+      words: 'One part failed.',
+    });
+    const done = taskFrom(answer({ status: 'success', result_data: { scan_original: true } }));
+    expect(await outcomeOf(done, read)).toMatchObject({ kind: 'imported', originalScan: 1 });
+    const hidden = taskFrom(answer({ result_data: { scan_original: 'false' } }));
+    expect(await outcomeOf(hidden, read)).not.toHaveProperty('originalScan');
+  });
+
   it('has the result of the import', () => {
     const result_data = {
       duplicate_of: 5,

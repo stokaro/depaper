@@ -88,6 +88,8 @@ const OTHER_TABLES: &[&str] = &[
     "depaper_provider_sign_ins",
     "depaper_saved_view_rules",
     "depaper_saved_views",
+    "depaper_scan_parts",
+    "depaper_scan_sources",
     // Both belong to Ptah.
     "depaper_schema_migrations",
     "depaper_schema_migrations_log",
@@ -197,6 +199,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::open",
     "Archive::open_version",
     "Archive::order_waiting_bundles",
+    "Archive::original_scan",
     "Archive::own_account",
     "Archive::pack_share_link_bundle",
     "Archive::ping",

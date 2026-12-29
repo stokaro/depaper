@@ -94,11 +94,12 @@ impl OwnFile {
     }
 }
 
-const FOLDERS: [(Folder, &str); 5] = [
+const FOLDERS: [(Folder, &str); 6] = [
     (Folder::Originals, "originals"),
     (Folder::ArchiveFiles, "archive"),
     (Folder::Thumbnails, "thumbnails"),
     (Folder::ShareLinkBundles, "share_link_bundles"),
+    (Folder::ScanSources, "scan_sources"),
     (Folder::Logo, "logo"),
 ];
 
@@ -458,10 +459,22 @@ pub(super) async fn of_task(
 pub(super) async fn of_ended(
     connection: &mut Connection,
 ) -> Result<Vec<(i64, Left)>, depaper_database::Error> {
+    // A source yields its worker until all children have ended. It still
+    // needs the identity of the input to finish the import.
+    let sources = Query::select()
+        .column(Alias::new("task_id"))
+        .from(Alias::new("depaper_scan_sources"))
+        .take();
     let running = Query::select()
         .column(Alias::new("id"))
         .from(Alias::new("depaper_tasks"))
-        .and_where(Expr::col(Alias::new("status")).eq(Status::Started.name()))
+        .and_where(
+            Expr::col(Alias::new("status"))
+                .eq(Status::Started.name())
+                .or(Expr::col(Alias::new("status"))
+                    .eq(Status::Pending.name())
+                    .and(Expr::col(Alias::new("id")).in_subquery(sources))),
+        )
         .take();
     let notes = Query::select()
         .columns(["task_id", "note"].map(Alias::new))

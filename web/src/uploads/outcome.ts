@@ -34,6 +34,7 @@ export type Reason =
 export type Outcome =
   | {
       kind: 'imported';
+      originalScan?: number;
       /** Undefined if the user may not see the document. */
       document?: { id: number; title: string } | undefined;
       /** Another document has the same content. */
@@ -47,6 +48,7 @@ export type Outcome =
     }
   | {
       kind: 'refused';
+      originalScan?: number;
       reason: Reason;
       /** The reason in the words of the server, in English. */
       words?: string | undefined;
@@ -85,6 +87,12 @@ export async function outcomeOf(
   heard?: Reason | undefined,
 ): Promise<Outcome> {
   const { document_id, duplicate_of, duplicate_in_trash, error_message, reason, missing } = task.result_data;
+  if (task.result_data.scan_original === true) {
+    const originalScan = task.id;
+    return task.status === 'success'
+      ? { kind: 'imported', originalScan, isCopy: false, words: reason }
+      : { kind: 'refused', originalScan, reason: 'said', words: error_message ?? reason };
+  }
   if (task.status === 'success') {
     const document = document_id ? await readDocument(document_id) : undefined;
     const isCopy = !!document?.duplicate_documents?.length;

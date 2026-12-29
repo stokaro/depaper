@@ -126,10 +126,8 @@ async fn names_without_an_effect_are_in_the_log() {
     assert!(unknown.ends_with(": PAPERLESS_OCR_LANGUGE"), "{unknown}");
     let planned =
         server.wait_for("WARN depaper: this version of Depaper does not use these settings yet: ");
-    assert_eq!(
-        planned,
-        "PAPERLESS_CONSUMER_ENABLE_BARCODES, PAPERLESS_TASK_WORKERS"
-    );
+    // The enabled barcode reader must not appear among the planned settings.
+    assert_eq!(planned, "PAPERLESS_TASK_WORKERS");
     let font = server.wait_for("/does/not/exist");
     assert!(font.contains("the font that Depaper has itself"), "{font}");
     server.wait_for("listening on ");

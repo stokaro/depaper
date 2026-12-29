@@ -352,16 +352,20 @@ test('a setting that somebody else has changed meanwhile needs a decision', asyn
 
 test('functions that do not exist yet say so, with their tasks', async ({ page }) => {
   await open(page, 'barcodes');
-  for (const name of ['Search for barcodes', 'Contents of barcodes']) {
-    const active = page.getByRole('region', { name });
+  for (const name of [
+    'Search for barcodes',
+    'Contents of barcodes',
+    'Tags',
+    'Archive serial number',
+    'Separate documents in a stack',
+  ]) {
+    const active = page.getByRole('region', { name, exact: true });
     await expect(active).toBeVisible();
     await expect(active.getByText('Depaper does not have this function yet.')).toHaveCount(0);
   }
   const group = page.getByRole('region', { name: 'Separate documents in a stack' });
-  await expect(group.getByText('Depaper does not have this function yet.')).toBeVisible();
-  await expect(group.getByRole('link', { name: /193/ })).toHaveAttribute('href', /\/issues\/193$/);
-  await says(group, 'PAPERLESS_CONSUMER_ENABLE_BARCODES is set on the server. A value here wins.');
-  await expect(group.getByText(/^Now:/)).toHaveCount(0);
+  await expect(group.getByText(/PAPERLESS_CONSUMER_ENABLE_BARCODES/).first()).toBeVisible();
+  await expect(group.getByText(/PATCHT/).first()).toBeVisible();
   await tab(page, 'Text recognition').click();
   await expect(field(page, 'user_args')).toHaveAccessibleDescription(/explicit pixel limit/);
   await expect(page.getByText(/Depaper does not send documents/)).toBeVisible();

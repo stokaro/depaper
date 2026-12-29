@@ -24,12 +24,12 @@ thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "macros", "parsing"] }
 tokio = { version = "1.55.0", features = ["rt", "sync", "time"] }
 tracing = "0.1.45"
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "regexp", "runtime-tokio", "sqlite-bundled"] }
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
-uuid = { version = "1.29.3", features = ["v4"] }
 
 [lints]
 workspace = true

@@ -1062,6 +1062,28 @@ tables:
       depaper_tasks_document: { fields: [document_id] }
       depaper_tasks_owner: { fields: [owner_id] }
 
+  # A separate original for every stack of pages, also for a failed split.
+  # Storage names are independent of task numbers across export and restore.
+  depaper_scan_sources:
+    platform: *table
+    columns:
+      task_id: { type: BIGINT, primary: true, foreign: depaper_tasks(id) }
+      sender_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
+      storage_id: { type: VARCHAR(36), not_null: true }
+      checksum: { type: VARCHAR(64), not_null: true }
+      parts: { type: INTEGER, not_null: true }
+    indexes:
+      depaper_scan_sources_storage: { fields: [storage_id], unique: true }
+
+  # A part can have another import task after an interruption.
+  depaper_scan_parts:
+    platform: *table
+    columns:
+      task_id: { type: BIGINT, primary: true, foreign: depaper_tasks(id), on_delete: CASCADE }
+      source_id: { type: BIGINT, not_null: true, foreign: depaper_scan_sources(task_id), on_delete: CASCADE }
+    indexes:
+      depaper_scan_parts_source: { fields: [source_id] }
+
   # The keys that clients sent with their uploads. A file that is sent again
   # with its key does not become a second document.
   depaper_upload_keys:

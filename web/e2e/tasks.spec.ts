@@ -373,3 +373,30 @@ test.describe('a server that does not answer', () => {
     await expect(page.getByText('No entry was dismissed.').first()).toBeVisible();
   });
 });
+
+test('a failed stack offers its original for a retry only when the server allows it', async ({ page }) => {
+  await page.route('**/api/tasks/?**', async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    for (const task of answer.results) {
+      if (task.input_data.filename === 'Bill of the garage.pdf') {
+        task.id = 910;
+        task.result_data = {
+          error_message: 'Some parts of the scan could not be imported.',
+          scan_original: true,
+        };
+      }
+    }
+    await route.fulfill({ response, json: answer });
+  });
+  await page.goto('tasks?show=needs_attention');
+  const link = page.getByRole('link', { name: 'Download original scan' });
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute('href', /\/api\/tasks\/910\/original\/$/);
+  await expect(entry(page, 'Bill of the garage.pdf')).toContainText('Some parts of the scan');
+  await link.focus();
+  await expect(link).toBeFocused();
+  const next = page.waitForEvent('download');
+  await link.press('Enter');
+  expect((await next).suggestedFilename()).toBe('stack.pdf');
+});

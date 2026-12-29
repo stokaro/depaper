@@ -172,6 +172,10 @@ pub(super) fn is_whole_mail(task: &Task) -> bool {
     private(task, WHOLE) == Some(Value::Bool(true))
 }
 
+pub(super) fn from_pages(task: &Task) -> bool {
+    private(task, IS_MADE) == Some(Value::Bool(true))
+}
+
 fn private(task: &Task, name: &str) -> Option<Value> {
     let input: Value = serde_json::from_str(task.private_input.as_deref()?).ok()?;
     input.get(name).cloned()

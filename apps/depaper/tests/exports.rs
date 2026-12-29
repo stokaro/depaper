@@ -404,7 +404,7 @@ async fn the_records_are_those_of_the_old_database() {
 
 /// Tables that are not in an export. `docs/export.md` names the ones that a user can miss, and
 /// the others are for the work of the server.
-const OTHER_TABLES: [&str; 21] = [
+const OTHER_TABLES: [&str; 22] = [
     "depaper_api_tokens",
     "depaper_file_identities",
     "depaper_folder_files",
@@ -413,6 +413,8 @@ const OTHER_TABLES: [&str; 21] = [
     "depaper_mails_in_work",
     "depaper_processed_mails",
     "depaper_provider_sign_ins",
+    // The restored scan is a finished task and never starts its parts again.
+    "depaper_scan_parts",
     "depaper_schema_migrations",
     "depaper_schema_migrations_log",
     "depaper_search_stamps",
@@ -486,6 +488,23 @@ const OTHER_COLUMNS: &[(&str, &[&str])] = &[
 #[tokio::test]
 async fn every_column_is_in_the_export_or_has_a_reason() {
     let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    // The old installation predates scans. Include one so that changing
+    // any of its stored fields must also change this data-only export.
+    let key = "0bff8ed6-4d51-4db4-bf85-bf55f92aca15";
+    let input = r#"{"filename":"stack.pdf"}"#;
+    backup.old.test.run_sql(&format!(
+        "INSERT INTO depaper_tasks (id,task_id,kind,trigger_source,status,created_at,input,attempt,is_acknowledged)
+         VALUES (9971,'{key}','consume_file','folder_consume','failure',123,'{input}',1,FALSE)"
+    )).await;
+    let checksum = "a".repeat(64);
+    backup
+        .old
+        .test
+        .run_sql(&format!(
+            "INSERT INTO depaper_scan_sources (task_id,storage_id,checksum,parts)
+         VALUES (9971,'{key}','{checksum}',2)"
+        ))
+        .await;
     let settings = &backup.old.places.database;
     let DatabaseSettings::Sqlite { file, .. } = settings else {
         panic!()

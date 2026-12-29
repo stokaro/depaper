@@ -133,17 +133,7 @@ pub fn variable(name: &str) -> String {
 /// Whether Depaper uses the setting. It stores the others for a function that comes later,
 /// so that a takeover loses nothing.
 pub fn has_effect(name: &str) -> bool {
-    if matches!(
-        name,
-        "barcode_store_values"
-            | "barcode_enable_tiff_support"
-            | "barcode_dpi"
-            | "barcode_max_pages"
-            | "barcode_upscale"
-    ) {
-        return true;
-    }
-    let later = ["barcode", "remote_ocr_", "ai_", "llm_"];
+    let later = ["remote_ocr_", "ai_", "llm_"];
     !later.iter().any(|beginning| name.starts_with(beginning))
 }
 
@@ -174,9 +164,9 @@ impl Form {
     /// Checks a value of a client. It can come from JSON or from a form, where
     /// everything is a text.
     pub fn read(self, name: &str, value: &Value) -> Result<New, Text> {
-        // An object would lose the order of its keys only here, so a text is
-        // the better way.
-        if let (Arguments | Mapping, Value::Object(object)) = (self, value) {
+        // A mapping must arrive as text. Parsing an object into Value may
+        // already have changed which barcode rule comes first.
+        if let (Arguments, Value::Object(object)) = (self, value) {
             return self.read_json(&Value::Object(object.clone()).to_string());
         }
         let text = match value {

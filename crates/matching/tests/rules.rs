@@ -21,6 +21,44 @@ fn runner(limit: Limit) -> Runner {
     )
 }
 
+#[test]
+fn the_first_mapping_of_a_label_decides_its_name() {
+    let check = runner(Limit::new(Duration::from_secs(2)));
+    let map = |text: &str, pairs: &[(&str, &str)]| {
+        let pairs: Vec<_> = pairs
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect();
+        check.map_first(text, &pairs)
+    };
+    let rules = [
+        (r"TAG:(?P<year>\d+)-(.+)", r"\2 \g<year> \g<2>"),
+        ("Tag:.*", "other"),
+    ];
+    let name = map("tag:2022-May", &rules).unwrap();
+    assert_eq!(name.as_deref(), Some("May 2022 May"));
+    assert_eq!(map("XTAG:2022-may", &rules).unwrap(), None);
+    assert_eq!(map("TAG:abc", &rules).unwrap().as_deref(), Some("other"));
+    assert_eq!(
+        map("ACME7", &[("ACME", "")]).unwrap().as_deref(),
+        Some("ACME7")
+    );
+    assert_eq!(
+        map("Hi", &[("hi()", r"\g<1>"), ("hi", "late")])
+            .unwrap()
+            .as_deref(),
+        Some("")
+    );
+    assert!(map("TAG:abc", &[("tag:(.*)", r"\2")]).is_err());
+    assert!(map("TAG:abc", &[("(", "")]).is_err());
+    let check = runner(Limit::new(Duration::ZERO));
+    assert!(
+        check
+            .map_first("ACME7", &[("ACME".to_owned(), String::new())])
+            .is_err()
+    );
+}
+
 fn rule(number: i32, pattern: &str, ignores_case: bool) -> Rule {
     Rule {
         algorithm: match number {

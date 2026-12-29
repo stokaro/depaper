@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use depaper_database::Connection;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_storage::{Error as StorageError, Folder, MediaStore, SourceFolder};
 
 use super::duplicate::{self, Match};
@@ -16,6 +17,7 @@ use crate::Error;
 pub(super) struct Copies {
     media: MediaStore,
     places: Vec<(Folder, String)>,
+    scan_checksum: Option<String>,
     /// More names of the same files, see [`Match::other_names`].
     other_names: Vec<(Folder, String)>,
 }
@@ -25,6 +27,7 @@ impl Copies {
         Self {
             media: media.clone(),
             places: found.iter().filter_map(Match::place).collect(),
+            scan_checksum: None,
             other_names: found.iter().flat_map(Match::other_names).collect(),
         }
     }
@@ -35,7 +38,20 @@ impl Copies {
         checksum: &str,
     ) -> Result<Self, Error> {
         let found = duplicate::find(connection, checksum).await?;
-        Ok(Self::new(media, &found))
+        let mut copies = Self::new(media, &found);
+        let scans = Query::select()
+            .column(Alias::new("storage_id"))
+            .from(Alias::new("depaper_scan_sources"))
+            .and_where(Expr::col(Alias::new("checksum")).eq(checksum))
+            .take();
+        let keys: Vec<(String,)> = connection.fetch_all(&scans).await?;
+        if !keys.is_empty() {
+            copies.scan_checksum = Some(checksum.to_owned());
+            copies
+                .places
+                .extend(keys.into_iter().map(|(key,)| (Folder::ScanSources, key)));
+        }
+        Ok(copies)
     }
 
     /// Without the documents that have lost their file already.
@@ -45,6 +61,7 @@ impl Copies {
         Self {
             media: self.media.clone(),
             places: self.places.iter().filter(is_there).cloned().collect(),
+            scan_checksum: self.scan_checksum.clone(),
             other_names: self.other_names.iter().filter(is_there).cloned().collect(),
         }
     }
@@ -57,7 +74,12 @@ impl Copies {
     /// because a share can remember a name for some time.
     pub fn are_there(&self) -> bool {
         let mut places = self.places.iter();
-        let is_there = |(folder, name): &(Folder, String)| self.media.open_file(*folder, name);
+        let is_there = |(folder, name): &(Folder, String)| match (folder, &self.scan_checksum) {
+            (Folder::ScanSources, Some(checksum)) => {
+                self.media.open_verified(*folder, name, checksum)
+            }
+            _ => self.media.open_file(*folder, name),
+        };
         !self.is_empty() && places.all(|place| is_there(place).is_ok())
     }
 
