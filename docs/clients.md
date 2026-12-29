@@ -47,6 +47,47 @@ python trials/clients/check_command.py http://127.0.0.1:8000 admin target/client
 
 The [Python](../trials/clients/check_python.py), [MCP](../trials/clients/check_tools.mjs) and [command line](../trials/clients/check_command.py) trials print `All checks passed` at the end. Discard the test archive and unset `TEST_PASSWORD`. The [comparison suite](comparison.md) replays [representative requests](../comparison/cases/clients.yaml) in the shared test archive without installing the clients.
 
+## A scanner that writes to a folder
+
+On December 29, 2026, we tested two ways to [deliver a scan](imports.md#set-up-a-scanner) on Linux arm64. Each file server shared the archive's local consumption folder. A client in another container played the part of the scanner. We ran both transfers against paperless-ngx v3.6.3 first, then against Depaper built from `ea9df5ae0`. Each transfer used a fresh archive.
+
+| Transfer | Client | File server | Reference | Depaper |
+| --- | --- | --- | --- | --- |
+| FTP | curl 8.14.1 | pyftpdlib 2.0.1 | Passed | Passed |
+| SMB | smbclient 4.22.11 | Samba 4.22.11 | Passed | Passed |
+
+Both servers left `scan.tmp` alone for seven seconds. After the rename to `scan.pdf`, each made one document, reported one successful import and removed the file from the folder. The original download matched all 555,707 bytes of `scan-gray.pdf`. English recognition gave 1,129 characters on the reference and 1,124 on Depaper. This checks that the page has text. It does not measure recognition accuracy.
+
+These results cover the transfer and the import. We did not test a physical scanner, a network mount on the archive host, interruptions, or a scanner that writes directly to the final name.
+
+### Repeat the folder trial
+
+Use an isolated network with no published ports. FTP sends its password and file in clear text. Use only temporary credentials and the invented [sample](#repeat-a-trial). Run the archive as `archive` on port 8000, with `PAPERLESS_OCR_LANGUAGE=eng` and `PAPERLESS_OCR_OUTPUT_TYPE=pdf`. Give the file server `inbox` the same folder as the archive's `/usr/src/paperless/consume`. Allow a test user named `scanner` to write there. The archive must be able to read and remove the files.
+
+Use Node.js 24 to run [the check](../trials/clients/check_scanner.mjs) inside the network. Give only the check the test administrator's password in `TRIAL_ADMIN`. Give the transfer client the scanner's password in `UPLOAD_PASSWORD`.
+
+1. Run `node trials/clients/check_scanner.mjs ready` to check the empty archive.
+2. Transfer the sample as `scan.tmp` with one of the commands below. Wait seven seconds. Check that the temporary file is still there and run `node trials/clients/check_scanner.mjs pending`.
+3. Rename the file with the matching command. Run `node trials/clients/check_scanner.mjs final /tmp/sample.pdf` with the original sample at that path. The check uses API version 10. Verify that neither name remains in the folder.
+
+For FTP, use port 2121 and the consumption folder as the user's root.
+
+```sh
+curl -fsS --user "scanner:$UPLOAD_PASSWORD" -T /tmp/sample.pdf ftp://inbox:2121/scan.tmp
+# Wait and check the archive before renaming.
+curl -fsS --user "scanner:$UPLOAD_PASSWORD" -Q "RNFR scan.tmp" -Q "RNTO scan.pdf" ftp://inbox:2121/ -o /dev/null
+```
+
+For SMB, call the share `inbox`.
+
+```sh
+PASSWD="$UPLOAD_PASSWORD" smbclient //inbox/inbox -U scanner -m SMB3 -c "put /tmp/sample.pdf scan.tmp"
+# Wait and check the archive before renaming.
+PASSWD="$UPLOAD_PASSWORD" smbclient //inbox/inbox -U scanner -m SMB3 -c "rename scan.tmp scan.pdf"
+```
+
+Discard the trial data and credentials before repeating the test with the other transfer.
+
 ## Document counters
 
 On December 28, 2026, we also checked two read-only clients on Linux arm64 with Python 3.13. We used one fresh paperless-ngx v3.6.3 archive first, then a fresh Depaper development build. We uploaded the same `text-base-fonts.pdf` through the API. Both archives went from zero documents to one.
