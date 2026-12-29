@@ -32,6 +32,8 @@ The web page checks the document every 30 seconds while the tab is active. If th
 
 The built-in PDF viewer keeps the visible pages and stops requesting more data. If the reader chose the browser's own PDF viewer, Depaper closes that frame because only the browser controls its requests. After access returns, the page loads the preview again and offers the actions the reader can use.
 
+[See the warning on a desktop and a phone](../screenshots/document-access/README.md).
+
 ### Filters
 
 `document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:
