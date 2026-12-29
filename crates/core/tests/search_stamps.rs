@@ -214,6 +214,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::prune_history",
     "Archive::quick_documents",
     "Archive::rebuild_search_index",
+    "Archive::record_first_visit",
     "Archive::record_mail",
     "Archive::remove_expired_bundles",
     "Archive::remove_expired_sessions",

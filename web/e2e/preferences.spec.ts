@@ -151,6 +151,11 @@ test('a user without the right to save keeps a choice until the next reload', as
 });
 
 test.describe('when the user leaves during a save', () => {
+  const narrowed = {
+    ...serverSettings,
+    whats_new: { last_seen_version: serverSettings.depaper_version },
+    slim_sidebar: true,
+  };
   const slow = (page: Page, method: string) =>
     page.route('**/api/ui_settings/', async (route) => {
       if (route.request().method() === method) await new Promise((done) => setTimeout(done, 1500));
@@ -165,11 +170,17 @@ test.describe('when the user leaves during a save', () => {
     await page.goto('dashboard');
     await expect(narrow(page)).toBeVisible();
     await slow(page, 'POST');
-    const sent = page.waitForRequest((request) => request.method() === 'POST');
+    // The first visit can also save the installed version.
+    const sent = page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' &&
+        request.url().endsWith('/api/ui_settings/') &&
+        request.postDataJSON().settings?.slim_sidebar === true,
+    );
     await narrow(page).click();
     await sent;
     await page.goto('about:blank');
-    await expect.poll(() => stored(context)).toEqual({ ...serverSettings, slim_sidebar: true });
+    await expect.poll(() => stored(context)).toEqual(narrowed);
   });
 
   test('the browser asks if the change is not sent yet', async ({ page, context }) => {
@@ -182,7 +193,7 @@ test.describe('when the user leaves during a save', () => {
     await page.evaluate(() => setTimeout(() => location.assign('about:blank')));
     expect((await question).type()).toBe('beforeunload');
     await (await question).dismiss();
-    await expect.poll(() => stored(context)).toEqual({ ...serverSettings, slim_sidebar: true });
+    await expect.poll(() => stored(context)).toEqual(narrowed);
   });
 });
 

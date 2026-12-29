@@ -208,6 +208,7 @@ impossible-method = The method { $method } is not possible here.
 # $formats is one media type or a list, for example "application/json".
 answer-formats = The server can answer with { $formats }.
 api-versions = The server has the versions 9 and 10 of the API.
+release-version = Enter a version number, for example 0.1.0.
 too-many-requests =
     { $seconds ->
         [one] Too many requests. Try again in { $seconds } second.

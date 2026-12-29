@@ -1,0 +1,61 @@
+.about,
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.choice {
+  padding: var(--space-4);
+  background: var(--steel);
+  border-radius: var(--radius-control);
+}
+
+.choice h3,
+.choice p {
+  margin: 0;
+}
+
+.compatibility {
+  display: block;
+  margin-block-start: var(--space-1);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.links,
+.release h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  font-size: var(--text-small);
+}
+
+.release > * + * {
+  margin-block-start: var(--space-2);
+}
+
+.release pre {
+  white-space: pre-wrap;
+}
+
+.release ul,
+.release ol {
+  padding-inline-start: var(--space-6);
+}
+
+.current {
+  padding: var(--space-1) var(--space-2);
+  background: var(--manila);
+  color: var(--on-manila);
+  border-radius: var(--radius-control);
+  font-size: var(--text-small);
+}

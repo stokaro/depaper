@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use super::second_factor::Nothing;
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, Input, Permission, REFERENCE_VERSION, WithCookie,
 };
@@ -59,6 +60,23 @@ pub(super) fn endpoint() -> Endpoint<Call> {
     Endpoint::new("ui_settings/", Permission::ByMethod(Kind::UiSettings))
         .get("retrieve", read)
         .post("create", save)
+}
+
+pub(super) fn first_visit() -> Endpoint<Call> {
+    Endpoint::new(
+        "ui_settings/first_visit/",
+        Permission::ByMethod(Kind::UiSettings),
+    )
+    .post("first_visit", initialize)
+}
+
+async fn initialize(call: Call, _: Body<Nothing>) -> Result<Json<Saved>, Failure> {
+    call.request
+        .state
+        .archive
+        .record_first_visit(&call.actor)
+        .await?;
+    Ok(Json(Saved { success: true }))
 }
 
 async fn save(call: Call, body: Body<Preferences>) -> Result<WithCookie<Json<Saved>>, Failure> {

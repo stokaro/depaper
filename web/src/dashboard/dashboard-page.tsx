@@ -7,6 +7,7 @@ import { isCustomKey } from '../documents/custom-fields.ts';
 import { useNames } from '../documents/names.ts';
 import { noteScroll, restoreScroll } from '../documents/place.ts';
 import { useCustomFields } from '../documents/use-custom-fields.ts';
+import { TourButton } from '../frame/tour-start.tsx';
 import { may } from '../pages/table.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { DownIcon, GripIcon, UpIcon, UploadIcon } from '../parts/icons.tsx';
@@ -56,7 +57,7 @@ export function DashboardPage() {
   }, []);
   return (
     <Page title={text('title-dashboard')}>
-      <p className={styles.hello}>
+      <p className={styles.hello} data-tour="dashboard">
         {text('dashboard-hello', { name: first_name || username, archive: title ?? 'Depaper' })}
       </p>
       <div ref={area} className={styles.parts}>
@@ -226,6 +227,7 @@ function useWelcome({ needsView, mayNeedDocument }: { needsView: boolean; mayNee
           </li>
         )}
       </ul>
+      <TourButton />
       <ActionButton onPress={() => save({ tour_complete: true })}>
         {text('dashboard-welcome-end')}
       </ActionButton>

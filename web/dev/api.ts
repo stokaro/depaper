@@ -228,15 +228,24 @@ function createOne(archive: Archive): Api {
       return answerFields(archive, id ? Number(id) : undefined, request, listAnswer);
     if (resource === 'profile') return answerProfile(request, id || undefined, userOf(request));
     if (resource === 'ui_settings') {
-      const id = userOf(request);
-      if (request.method === 'POST') {
-        const { settings } = (await request.json()) as { settings: Record<string, unknown> };
-        stored.set(id, settings);
+      const reader = userOf(request);
+      if (id === 'first_visit' && request.method === 'POST') {
+        const settings = stored.get(reader);
+        const news = (settings?.whats_new ?? {}) as Record<string, unknown>;
+        if (!news.last_seen_version) {
+          const whats_new = { ...news, last_seen_version: serverSettings.depaper_version };
+          stored.set(reader, { ...settings, whats_new });
+        }
         return json({ success: true });
       }
-      const settings = { ...stored.get(id), ...serverSettings, ...configuration.appearance(id) };
-      const { first_name, last_name } = archive.users.find((one) => one.id === id) ?? user;
-      return json({ user: { ...user, id, first_name, last_name }, settings, permissions });
+      if (request.method === 'POST') {
+        const { settings } = (await request.json()) as { settings: Record<string, unknown> };
+        stored.set(reader, settings);
+        return json({ success: true });
+      }
+      const settings = { ...stored.get(reader), ...serverSettings, ...configuration.appearance(reader) };
+      const { first_name, last_name } = archive.users.find((one) => one.id === reader) ?? user;
+      return json({ user: { ...user, id: reader, first_name, last_name }, settings, permissions });
     }
     if (resource === 'config') return configuration.answer(userOf(request), request);
     if (resource === 'tasks') {

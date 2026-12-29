@@ -43,7 +43,9 @@ A line that Depaper cannot read has no effect. The log has its number.
 
 ## Application configuration
 
-`PAPERLESS_ENABLE_UPDATE_CHECK` is optional. The server reports its value in `settings.update_checking.backend_setting` in the UI settings response, or `"default"` when you leave it unset.
+`PAPERLESS_ENABLE_UPDATE_CHECK` sets the default for users who have yet to choose. Set it to `true` or `false`, or leave it unset to let each user decide in **About Depaper**. A user's choice in **Settings** under **General** takes precedence. The server reports the default in `settings.update_checking.backend_setting`, or `"default"` when you leave it unset.
+
+With checks on, opening the interface checks for a newer version of Depaper. Choose the version at the bottom of the navigation to see release notes. The [two requests](api.md#check-for-updates) can cause the server to contact GitHub. Checks are off until the user or the administrator enables them. The setting controls the web interface. Other signed-in clients can request either endpoint independently.
 
 Administrators change some settings while the server runs. Depaper keeps them in its database, and a takeover brings the ones of paperless-ngx along. The API has them at `/api/config/`, and the web interface has the page "Configuration" for them.
 

@@ -27,6 +27,43 @@ async fn settings(user: &User<'_>) -> Value {
     user.get(PATH).await.ok()["settings"].clone()
 }
 
+on_every_system! {
+    async fn first_visit_only_fills_a_missing_version(database: TestDatabase) {
+        let server = Server::with(database, &[]).await;
+        let user = server.user("anna", &BOTH).await;
+        let viewer = server.user("bert", &["view_uisettings"]).await;
+        let path = "/api/ui_settings/first_visit/";
+        viewer.send("POST", path, json!({})).await.refused(403);
+        let mark = || user.send("POST", path, json!({}));
+        mark().await.ok();
+        let version = env!("CARGO_PKG_VERSION");
+        let first = settings(&user).await;
+        assert_eq!(first["whats_new"]["last_seen_version"], version);
+        assert!(settings(&viewer).await["whats_new"].is_null());
+
+        // Another client saves after the page reads the settings, before its first visit arrives.
+        let mut newer = json!({"seen": "other", "whats_new": {"extra": 7}});
+        save(&user, newer.clone()).await;
+        mark().await.ok();
+        let after = settings(&user).await;
+        assert_eq!(after["seen"], "other");
+        assert_eq!(after["whats_new"]["extra"], 7);
+        assert_eq!(after["whats_new"]["last_seen_version"], version);
+        newer["whats_new"]["last_seen_version"] = "3.6.3".into();
+        save(&user, newer.clone()).await;
+        mark().await.ok();
+        assert_eq!(settings(&user).await["whats_new"], newer["whats_new"]);
+
+        let more = json!({"seen": "in parallel", "custom": [1, 2]});
+        save(&user, json!({})).await;
+        let (visit, ()) = tokio::join!(mark(), save(&user, more.clone()));
+        visit.ok();
+        let after = settings(&user).await;
+        assert_eq!(after["seen"], more["seen"]);
+        assert_eq!(after["custom"], more["custom"]);
+    }
+}
+
 #[tokio::test]
 async fn preferences_come_back_unchanged() {
     let server = server_with(&[]).await;

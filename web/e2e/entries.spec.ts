@@ -369,8 +369,12 @@ test.describe('a stack of thirty documents on pages of ten', () => {
     await expect(page.getByText(/^\W*14\W* of \W*33\W*$/)).toBeVisible();
     await page.getByRole('button', { name: 'Previous document' }).click();
     await opened(page, ids[9]);
+    // The address can change while the page still has the previous controls.
+    await expect(page.getByRole('button', { name: new RegExp(`^Copy the ID \\W*${ids[9]}`) })).toBeVisible();
+    await expect(page.getByText(/^\W*13\W* of \W*33\W*$/)).toBeVisible();
     await page.getByRole('button', { name: 'Previous document' }).click();
     await opened(page, ids[8]);
+    await expect(page.getByText(/^\W*12\W* of \W*33\W*$/)).toBeVisible();
   });
 
   test('goes on at the old place when a save moves the document', async ({ page, request }) => {

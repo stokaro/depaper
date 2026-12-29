@@ -7729,6 +7729,80 @@
         ],
         "type": "object"
       },
+      "Release": {
+        "properties": {
+          "body_html": {
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "name",
+          "body_html",
+          "html_url",
+          "published_at"
+        ],
+        "type": "object"
+      },
+      "ReleaseNotes": {
+        "properties": {
+          "depaper_version": {
+            "type": "string"
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/Release"
+            },
+            "type": "array"
+          },
+          "stars": {
+            "description": "Depaper does not query the repository for a star count.",
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "version": {
+            "description": "API compatibility version.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "depaper_version",
+          "releases",
+          "stars"
+        ],
+        "type": "object"
+      },
+      "RemoteVersion": {
+        "properties": {
+          "update_available": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Tag of the latest public release, or 0.0.0 when unavailable.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "update_available"
+        ],
+        "type": "object"
+      },
       "RemovePdfPasswordRequest": {
         "properties": {
           "delete_original": {
@@ -21349,6 +21423,127 @@
         ]
       }
     },
+    "/api/release_notes/": {
+      "get": {
+        "operationId": "release_notes_retrieve",
+        "parameters": [
+          {
+            "description": "Through this release. Defaults to the installed version",
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "After this release. Omit for only the release at until",
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseNotes"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "release_notes"
+        ]
+      }
+    },
+    "/api/remote_version/": {
+      "get": {
+        "operationId": "remote_version_retrieve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteVersion"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "remote_version"
+        ]
+      }
+    },
     "/api/saved_views/": {
       "get": {
         "operationId": "saved_views_list",
@@ -25751,6 +25946,77 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/UiSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "ui_settings"
+        ]
+      }
+    },
+    "/api/ui_settings/first_visit/": {
+      "post": {
+        "operationId": "ui_settings_first_visit_first_visit",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
               }
             }
           }

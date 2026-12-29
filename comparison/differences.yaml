@@ -2067,6 +2067,18 @@
   depaper: 403
   issue: 147
   reason: Depaper knows every name below /api/logs/ as the name of a log, and there is none with this one. The reference does not know an address with a dot. Nobody gets a file in either case.
+- case: "system/release notes that are refused: GET /api/release_notes/?since=x"
+  field: body
+  reference: "<page>"
+  depaper: {"since": ["<text>"]}
+  issue: 25
+  reason: Invalid release parameters return a JSON field error like other API errors.
+- case: "system/release notes that are refused: GET /api/release_notes/?since=x"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: Invalid release parameters return a JSON field error like other API errors.
 - case: system/arguments of the text recognition
   field: status
   reference: 400

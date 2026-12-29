@@ -540,7 +540,11 @@ test.describe('new objects', () => {
     await expect(saved(page)).toBeVisible();
     const { settings } = await (await page.request.get('api/ui_settings/')).json();
     // The user is the owner without a choice, and the page does not store one.
-    expect(settings).toEqual({ ...serverSettings, permissions: { default_view_users: [2] } });
+    expect(settings).toEqual({
+      ...serverSettings,
+      whats_new: { last_seen_version: serverSettings.depaper_version },
+      permissions: { default_view_users: [2] },
+    });
 
     await page.goto(`documents/${ownDocument(278)}/details`);
     await button(page, 'New tag').click();
@@ -632,7 +636,7 @@ test.describe('the check for new versions', () => {
     await expect(page.getByRole('region', { name: 'New versions of Depaper' })).toBeFocused();
     await expect(field(page)).toBeInViewport();
     await expect(field(page)).toContainText('Not decided');
-    await expect(page.getByText(/asks the release page of Depaper on GitHub/)).toBeVisible();
+    await expect(page.getByText(/asks GitHub for the latest Depaper release/)).toBeVisible();
     await box(page, 'Show only the icons').press('Space');
     await button(page, 'Save').click();
     await expect(saved(page)).toBeVisible();
@@ -711,6 +715,7 @@ test('a change in another tab appears, and is not undone by a save', async ({ co
   const { settings } = await (await second.request.get('api/ui_settings/')).json();
   expect(settings).toEqual({
     ...serverSettings,
+    whats_new: { last_seen_version: serverSettings.depaper_version },
     notifications: { consumer_success: false, consumer_failed: false },
   });
 });

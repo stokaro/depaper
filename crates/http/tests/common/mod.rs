@@ -105,7 +105,9 @@ fn config(secret_key: &str, variables: &[(&str, &str)]) -> depaper_config::Setti
 
 /// The settings of a server with these variables.
 fn settings(secret_key: &str, variables: &[(&str, &str)]) -> Settings {
-    Settings::new(&config(secret_key, variables)).unwrap()
+    let mut settings = Settings::new(&config(secret_key, variables)).unwrap();
+    settings.release_page = None;
+    settings
 }
 
 impl Server {

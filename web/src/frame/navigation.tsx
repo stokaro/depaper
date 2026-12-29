@@ -24,6 +24,8 @@ import { useTasksNumber, useViewNumbers } from '../views/use-numbers.ts';
 import { ViewPicture } from '../views/view-picture.tsx';
 import styles from './navigation.module.css';
 
+export const loadVersion = async () => (await import('./version-button.tsx')).VersionButton;
+
 interface EntryProps {
   page: Page & { icon?: MainPage['icon'] };
   address: string;
@@ -190,7 +192,6 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const hidden = usePreference('sidebar.hidden_items');
   const list = useListAddress();
   const attention = useTasksNumber();
-  const { depaper_version: version } = myself.settings;
   const hasDocuments = useSyncExternalStore(subscribeToOpen, hasOpen);
   const visible = pages.filter(
     (page) => isOpen(page, myself) && !(page.hides && hidden.includes(page.hides)),
@@ -242,9 +243,8 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
           </Fragment>
         );
       })}
-      {/* #186 adds the link to its release notes. */}
-      {!narrow && typeof version === 'string' && (
-        <p className={styles.version}>{text('version', { version })}</p>
+      {typeof myself.settings.depaper_version === 'string' && (
+        <LaterPart load={loadVersion} waiting={null} narrow={narrow} />
       )}
     </nav>
   );

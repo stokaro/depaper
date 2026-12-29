@@ -435,6 +435,7 @@ test.describe('deleting', () => {
 
   test('says when the server never empties the trash', async ({ page }) => {
     await page.route('**/api/ui_settings/', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
       const answer = await (await route.fetch()).json();
       Object.assign(answer.settings, { trash_cleanup_enabled: false });
       await route.fulfill({ json: answer });
