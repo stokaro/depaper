@@ -23,7 +23,7 @@ Both CI image jobs build the commit they checked out. To try the same build loca
 ```sh
 bash image/build.sh "$context" --load --tag depaper:test
 docker --context "$context" image inspect --format '{{json .Config.Labels}}' depaper:test
-sh image/test/labels.sh "$context" depaper:test
+sh image/test/labels.sh "$context" depaper:test > software.txt
 ```
 
 The script uses the files committed at `HEAD`. Edits in the working directory stay out of the image. A direct `docker build` still lets you try local edits.
@@ -36,6 +36,16 @@ The script uses the files committed at `HEAD`. Edits in the working directory st
 | `org.opencontainers.image.licenses` | MIT for Depaper. Bundled software has its own licenses in `/usr/share/licenses/depaper/`. |
 
 Several development commits can have the same version. Use the revision to tell them apart. Labels describe a build. They do not authenticate its publisher.
+
+To check a build without running it, open the CI run in GitHub Actions. The
+image jobs keep `software-amd64` and `software-arm64` as artifacts for seven
+days. These are inventories of test builds. Check the job result separately.
+
+The first three lines give the revision, local image ID and platform. The
+first list gives the version and source of each part. In the second list,
+look up a path such as `usr/local/bin/tesseract` to see the components and
+licenses of that file. The check compares both entries for Tesseract with
+the program in the image. Full license texts stay in the image.
 
 ## What stays the same
 
