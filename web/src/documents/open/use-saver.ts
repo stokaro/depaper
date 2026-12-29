@@ -8,8 +8,18 @@ import { may } from '../../pages/table.ts';
 import { useFailureText } from '../../parts/message.tsx';
 import { useApp, useMyself, usePreference } from '../../start/app.tsx';
 import { isChanged, newDraft, Unanswered } from '../draft.ts';
-import { deletedOf, fieldsOf, openFields, Stop, saveDocument, sectionOf } from '../save-document.ts';
+import {
+  deletedOf,
+  fieldsOf,
+  openFields,
+  rememberDocument,
+  Stop,
+  saveDocument,
+  sectionOf,
+} from '../save-document.ts';
+import { shownVersion } from '../shown-version.ts';
 import { hasPosted, keepForm, keepNote, keptForm, newestNote } from './entries.ts';
+import { hasUnboundText } from './kept.ts';
 import { openDocument } from './list.ts';
 import { setSaver } from './save-kept.ts';
 
@@ -23,8 +33,11 @@ export function useSaver(): void {
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
 
   const saveFields = async (id: number): Promise<void> => {
-    const document = await queries.fetchQuery({ ...documentQuery(id), staleTime: 0 });
-    const kept = keptForm(id, fieldsOf(document));
+    const entries = openDocument(id)?.entries;
+    if (hasUnboundText(entries)) throw new Stop('content', 'open');
+    const version = entries?.textVersion;
+    const document = await queries.fetchQuery({ ...documentQuery(id, version), staleTime: 0 });
+    const kept = keptForm(id, fieldsOf(document), version ?? shownVersion(document));
     if (!kept) return;
     const { draft, typed, lost } = kept;
     const tags = may(myself, 'view_tag') ? await queries.fetchQuery(tagsQuery) : null;
@@ -35,6 +48,7 @@ export function useSaver(): void {
     try {
       const order = {
         closing: true,
+        version,
         entries: draft,
         open,
         lost,
@@ -45,14 +59,22 @@ export function useSaver(): void {
       };
       // The user cannot read here that a tag takes others with it. So the save stops then, and the page says it.
       const { answer } = await saveDocument(id, queries, { ...order, announced: [] });
-      if (isStillSeen(answer)) queries.setQueryData(documentQuery(id).queryKey, answer);
+      if (isStillSeen(answer)) rememberDocument(queries, answer, version);
     } catch (error) {
       if (error instanceof Unanswered)
-        keepForm(id, { draft, typed, lost: error.sent as typeof draft }, document.modified);
+        keepForm(
+          id,
+          { draft, version: kept.version, typed, lost: error.sent as typeof draft },
+          document.modified,
+        );
       throw error;
     }
     // The note can still fail.
-    keepForm(id, { draft: newDraft(draft.stored), typed: {}, lost: undefined }, document.modified);
+    keepForm(
+      id,
+      { draft: newDraft(draft.stored), version: kept.version, typed: {}, lost: undefined },
+      document.modified,
+    );
   };
 
   const saveNote = async (id: number): Promise<void> => {

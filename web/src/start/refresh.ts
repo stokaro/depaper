@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { Document } from '../api/client.ts';
 import type { LiveMessage } from '../api/live.ts';
 import { dashboard, documentQuery, statistics, tasks, trash } from '../api/start-queries.ts';
+import { openDocuments } from '../documents/open/kept.ts';
 import { afterSave } from '../documents/open/updates.ts';
 import { progressFrom } from '../uploads/progress.ts';
 import { numbersChanged, untilNumbers, viewNumbers } from '../views/use-numbers.ts';
@@ -67,16 +68,20 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
       }
       const changed = changedDocument(message);
       if (!changed) return;
-      const query = documentQuery(changed.id);
-      const { queryKey } = query;
+      const current = () => {
+        const version = openDocuments().find(({ id }) => id === changed.id)?.entries?.textVersion;
+        return documentQuery(changed.id, version);
+      };
       const check = () => {
-        const known = queries.getQueryData<Document>(queryKey);
+        const known = queries.getQueryData<Document>(current().queryKey);
         if (known && Date.parse(known.modified) !== changed.modified)
-          void queries.invalidateQueries({ queryKey });
+          void queries.invalidateQueries({ queryKey: documentQuery(changed.id).queryKey });
       };
       afterSave(changed.id, () => {
+        // A save can have released the editor's version since the message arrived.
+        const query = current();
         // Join an unfinished read. An invalidation on its own can be lost when that read completes.
-        if (queries.getQueryState(queryKey)?.fetchStatus === 'fetching')
+        if (queries.getQueryState(query.queryKey)?.fetchStatus === 'fetching')
           void queries.fetchQuery({ ...query, staleTime: 0 }).then(
             () => afterSave(changed.id, check),
             () => {},

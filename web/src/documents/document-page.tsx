@@ -67,7 +67,7 @@ import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { TagsUnknown } from './newest-tags.ts';
-import { askToClose, subscribeToOpen } from './open/kept.ts';
+import { askToClose, hasUnboundText, subscribeToOpen } from './open/kept.ts';
 import { closeDocuments, needsRoom, noteOpen, openDocument } from './open/list.ts';
 import { noteOpened } from './place.ts';
 import { sectionOf } from './save-document.ts';
@@ -75,6 +75,7 @@ import type { DuplicatesSectionProps } from './sections/duplicates.tsx';
 import type { FileDataSectionProps } from './sections/file-data.tsx';
 import type { HistorySectionProps } from './sections/history.tsx';
 import type { NotesSectionProps } from './sections/notes.tsx';
+import { shownVersion } from './shown-version.ts';
 import { useCustomFields } from './use-custom-fields.ts';
 import { useDocumentForm } from './use-document-form.ts';
 import { useNotes } from './use-notes.ts';
@@ -121,16 +122,28 @@ export function DocumentPage() {
   const navigate = useNavigate();
   const lastList = useListAddress();
   const loaded = useLoaderData() as Gone | null;
-  const { data, dataUpdatedAt, error, isLoadingError, refetch } = useQuery({
-    ...documentQuery(id),
+  const version = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.entries?.textVersion);
+  const unbound = useSyncExternalStore(subscribeToOpen, () => hasUnboundText(openDocument(id)?.entries));
+  const {
+    data: source,
+    dataUpdatedAt,
+    error,
+    isLoadingError,
+    refetch,
+  } = useQuery({
+    ...documentQuery(id, version),
     refetchInterval: 30_000,
-    enabled: !loaded?.isGone,
+    enabled: !loaded?.isGone && !unbound,
   });
+  const data = useMemo(
+    () => (source && version !== undefined ? { ...source, displayedVersion: version } : source),
+    [source, version],
+  );
   // An outage says nothing about access. After a 404, wait for a successful lookup.
   const wasMissing = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.isMissing);
   const isMissing = !!error && (wasMissing || (error instanceof RequestError && error.kind === 'missing'));
   // Two steps right after each other can cancel the question of the first one. Then only the page itself asks.
-  const isGone = loaded?.isGone || (isLoadingError && isMissing);
+  const isGone = unbound || loaded?.isGone || (isLoadingError && isMissing);
   useEffect(() => {
     if (!isGone) noteOpened(id);
   }, [id, isGone]);
@@ -206,15 +219,21 @@ export function DocumentPage() {
   // Even without a server copy, the user can still copy what they wrote in this tab.
   const entries = openDocument(id)?.entries;
   if (isGone && entries) {
+    const lastText = entries.lost?.edits.find(([name]) => name === 'content')?.[1];
     const texts = [...entries.edits, ...entries.typed].map(([, value]) => {
       if (value && typeof value === 'object' && 'text' in value && typeof value.text === 'string')
         return value.text;
       return typeof value === 'string' ? value : JSON.stringify(value);
     });
+    if (typeof lastText === 'string' && !texts.includes(lastText)) texts.push(lastText);
     if (entries.note) texts.push(entries.note);
     return (
       <Page title={text('title-documents')}>
-        <Missing list={listAddress} />
+        {unbound ? (
+          <Message kind="alarm">{text('document-unbound')}</Message>
+        ) : (
+          <Missing list={listAddress} />
+        )}
         <h2>{text('document-recover')}</h2>
         {texts.map(
           (value, index) =>
@@ -432,7 +451,14 @@ function DocumentView({
       </In>
       <In place={places.buttons}>{!isPhone && !isAtEnd && buttons}</In>
       <In place={places.messages}>
-        {isGone && <Message kind="alarm">{text('document-gone')}</Message>}
+        {isGone && (
+          <Message kind="alarm">
+            {text(openDocument(id)?.entries?.textVersion ? 'document-file-gone' : 'document-gone')}
+          </Message>
+        )}
+        {!isGone && shownVersion(document) !== document.versions[0]?.id && document.versions.length > 1 && (
+          <Message kind="info">{text('document-editing-earlier')}</Message>
+        )}
         {!isGone && form.newer && (
           <Message
             kind="info"

@@ -36,10 +36,12 @@ import {
   leftTagsOf,
   mayLoseTags,
   openFields,
+  rememberDocument,
   Stop,
   saveDocument,
   undecided,
 } from './save-document.ts';
+import { shownVersion } from './shown-version.ts';
 import { keepLeft, removeLeft } from './tag-changes.ts';
 import { tagWords } from './tag-words.ts';
 import type { CustomFields } from './use-custom-fields.ts';
@@ -49,6 +51,7 @@ export type AfterSave = () => void;
 
 interface Saved {
   entries: Draft<Fields>;
+  version: number;
   open: (keyof Fields)[];
   /** The changes of a save before, if the server did not answer to it. */
   lost: Draft<Fields> | undefined;
@@ -93,7 +96,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
   const { id } = document;
   /** The user can come back to entries from before, also after a reload. */
-  const [kept] = useState(() => keptForm(id, fieldsOf(document)));
+  const version = shownVersion(document);
+  const [kept] = useState(() => keptForm(id, fieldsOf(document), version));
   const [draft, setDraft] = useState<Draft<Fields>>(() => kept?.draft ?? newDraft(fieldsOf(document)));
   const [seen, setSeen] = useState(document);
   /** What the last save has sent, until it is known whether the server got it. */
@@ -133,9 +137,12 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const written = useRef(openDocument(id)?.entries?.edits);
   const stillOurs = () => written.current === openDocument(id)?.entries?.edits;
   useLayoutEffect(() => {
-    keepForm(id, { draft, typed, lost }, newer ? '' : modified);
+    // On the first keystroke the page switches to the query for this file. Keep the editor mounted.
+    if ('content' in draft.edits && openDocument(id)?.entries?.textVersion === undefined)
+      queries.setQueryData(documentQuery(id, version).queryKey, document);
+    keepForm(id, { draft, version, typed, lost }, newer ? '' : modified);
     written.current = openDocument(id)?.entries?.edits;
-  }, [id, draft, typed, lost, newer, modified]);
+  }, [id, draft, version, typed, lost, newer, modified, document, queries]);
   const tellChange = useEffectEvent(() => {
     setNewer(undefined);
     notify({ kind: 'info', text: text('document-changed') });
@@ -171,9 +178,10 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const save = useMutation({
     onMutate: () => beginSave(id),
     onSettled: () => endSave(id),
-    mutationFn: ({ entries, open, lost, announced }: Saved) =>
+    mutationFn: ({ entries, version, open, lost, announced }: Saved) =>
       saveDocument(id, queries, {
         entries,
+        version,
         open,
         lost,
         announced,
@@ -185,7 +193,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         // changes of somebody else would then look like entries of the user.
         onNewer: (now) => flushSync(() => setDraft((present) => refreshAfter(present, now, lost))),
       }),
-    onSuccess: async ({ answer, sent, known, tagChanges }, { then }) => {
+    onSuccess: async ({ answer, sent, known, tagChanges }, { then, version: savedVersion }) => {
       queries.invalidateQueries({ queryKey: ['documents'] });
       setLost(undefined);
       setNewer(undefined);
@@ -200,9 +208,9 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       // The user can have gone to another page meanwhile. Then nothing else takes the entries back.
       if (!isHere()) {
         const modified = isSeen ? answer.modified : document.modified;
-        if (stillOurs()) keepForm(id, { draft: next, typed: names, lost: undefined }, modified);
-        else if (isSeen) {
-          const later = keptForm(id, fieldsOf(document));
+        if (stillOurs()) keepForm(id, { draft: next, version, typed: names, lost: undefined }, modified);
+        else if (isSeen && (openDocument(id)?.entries?.textVersion ?? version) === version) {
+          const later = keptForm(id, fieldsOf(document), version);
           if (later)
             keepForm(id, { ...later, draft: refresh(later.draft, fieldsOf(answer), sent) }, modified);
         }
@@ -217,7 +225,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       }
       // An answer that is still on its way can be older than this one.
       await queries.cancelQueries({ queryKey });
-      queries.setQueryData(queryKey, answer);
+      rememberDocument(queries, answer, savedVersion);
       // What the user has typed in the meantime is still here, so the page stays.
       const isEnd = !!then && !hasMore;
       // The page itself says it, but not to a user who has left it.
@@ -233,7 +241,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       if (error instanceof Unanswered) setLost(error.sent);
       if (isHere()) return error instanceof Stop ? seek(error.field) : undefined;
       const lost = error instanceof Unanswered ? (error.sent as Draft<Fields>) : undefined;
-      if (lost && stillOurs()) keepForm(id, { draft, typed, lost }, document.modified);
+      if (lost && stillOurs()) keepForm(id, { draft, version, typed, lost }, document.modified);
       const title = document.title || text('untitled', { id: String(id) });
       const link = { to: `/documents/${id}`, text: text('open-document', { title }) };
       notify({ kind: 'alarm', text: text('open-not-saved', { title }), link });
@@ -317,7 +325,15 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       // After a save without an answer, a try without entries finds out what the server has.
       if (!mayChange || !(canSave || lost) || save.isPending) return;
       setRequest(undefined);
-      save.mutate({ entries: draft, open, lost, announced: inboxTags?.tags ?? [], ...(then && { then }) });
+      save.mutate({
+        entries: draft,
+        // The user can start correcting this file while a title save is waiting for its first answer.
+        version,
+        open,
+        lost,
+        announced: inboxTags?.tags ?? [],
+        ...(then && { then }),
+      });
     },
     discard: () => {
       setRequest(undefined);

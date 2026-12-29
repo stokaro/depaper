@@ -819,6 +819,9 @@ export interface Messages {
   'tags-stay-for': { others: string | number; tags: string | number };
   'tags-stay-hidden': { count: number; tags: string | number };
   'document-gone': undefined;
+  'document-file-gone': undefined;
+  'document-unbound': undefined;
+  'document-editing-earlier': undefined;
   'document-missing': undefined;
   'read-only': undefined;
   'close-document': undefined;

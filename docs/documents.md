@@ -34,6 +34,18 @@ The built-in PDF viewer keeps the visible pages and stops requesting more data. 
 
 [See the warning on a desktop and a phone](../screenshots/document-access/README.md).
 
+### When a new file arrives during a correction
+
+The Content tab keeps a correction with the file you were reading. If
+another file arrives, the page tells you that the text belongs to the
+earlier file. Save writes to that file even after a reload or a lost
+reply. The title, tags and other shared fields apply to the whole
+document.
+
+If that file is no longer available, copy your edits before closing the
+document. A draft from an older client can also lack the file ID. In
+that case the page lets you copy the entries but cannot save them.
+
 ### Filters
 
 `document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:

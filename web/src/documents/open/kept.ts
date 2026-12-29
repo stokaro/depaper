@@ -11,6 +11,8 @@ export type Pairs = [name: string, value?: unknown][];
 /** What the user has entered. Never the document itself, because all of this can be on the disk of the computer. */
 export interface Entries {
   edits: Pairs;
+  /** The file that the user was correcting, even if a newer one has the same words. */
+  textVersion?: number | undefined;
   /** What the server had when the user began with each field. */
   bases: Pairs;
   /** Texts that are no choice yet. */
@@ -145,6 +147,7 @@ function readable(one: OpenDocument): boolean {
   return (
     !!entry &&
     typeof entry.modified === 'string' &&
+    (entry.textVersion === undefined || (Number.isSafeInteger(entry.textVersion) && entry.textVersion > 0)) &&
     pairs(entry.edits) &&
     pairs(entry.bases) &&
     pairs(entry.typed) &&
@@ -152,6 +155,13 @@ function readable(one: OpenDocument): boolean {
     (entry.note === undefined || typeof entry.note === 'string') &&
     (entry.lost === undefined || (!!entry.lost && pairs(entry.lost.edits) && pairs(entry.lost.bases)))
   );
+}
+
+/** Older tabs kept the text but did not say which file it came from. */
+export function hasUnboundText(entry?: Entries): boolean {
+  if (!entry || entry.textVersion !== undefined) return false;
+  const isText = ([name]: Pairs[number]) => name === 'content';
+  return entry.edits.some(isText) || !!entry.lost?.edits.some(isText);
 }
 
 /** Begins with what this user has left in this tab, and removes what somebody else has. */
@@ -166,6 +176,7 @@ export function beginOpen(id: number): void {
     const kept = JSON.parse(sessionStorage.getItem(place) ?? '{}');
     if (kept.user === id && kept.version === version && Array.isArray(kept.documents)) {
       documents = kept.documents.filter(readable);
+      for (const one of documents) if (hasUnboundText(one.entries)) one.isMissing = true;
       if (documents.length !== kept.documents.length) write();
     } else forgetStored();
   } catch {

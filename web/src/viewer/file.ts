@@ -5,7 +5,7 @@ import { api, body, type Document, RequestError } from '../api/client.ts';
 export type FileOf = Pick<
   Document,
   'id' | 'title' | 'mime_type' | 'archived_file_name' | 'root_document' | 'versions'
->;
+> & { displayedVersion?: number };
 
 /** One file that the server has. */
 export interface StoredFile {
@@ -36,9 +36,10 @@ export interface Place {
 export function fileOf(document: FileOf): ShownFile {
   const { id, title, mime_type, archived_file_name, root_document, versions } = document;
   // A version in the trash describes itself. Its list has the versions that its document still has.
-  const newest = root_document === null ? versions[0] : undefined;
-  if (newest) {
-    return { id, title, version: newest.id, type: newest.mime_type, hasArchive: newest.has_archive_version };
+  const selected = document.displayedVersion;
+  const file = selected === undefined ? versions[0] : versions.find((one) => one.id === selected);
+  if (root_document === null && file) {
+    return { id, title, version: file.id, type: file.mime_type, hasArchive: file.has_archive_version };
   }
   return { id, title, type: mime_type, hasArchive: archived_file_name !== null };
 }
