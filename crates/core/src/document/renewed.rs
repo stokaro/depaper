@@ -149,7 +149,13 @@ impl Renewed {
         if let Some(text) = &self.text
             && old.as_ref() != Some(text)
         {
-            write_text(change.connection, version, old.is_some(), text).await?;
+            write_text(
+                change.connection,
+                version,
+                old.is_some(),
+                text.as_str().into(),
+            )
+            .await?;
             changes.insert("content".into(), pair(old.unwrap_or_default(), text));
             has_new_text = true;
         }

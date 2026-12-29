@@ -344,7 +344,7 @@ async fn read_entries(
         }
         let ids: Vec<_> = entries.iter().map(|entry| entry.id).collect();
         let versions = parts::versions_in_trash(connection, &ids).await?;
-        let mut texts = parts::texts(connection, selection.details.text, &ids).await?;
+        let mut texts = parts::page_texts(connection, selection.details.text, &ids).await?;
         for version in versions {
             let Some(main) = documents.get(&version.document_id) else {
                 continue;
@@ -352,10 +352,8 @@ async fn read_entries(
             let id = version.id;
             let entry = entries.iter().find(|entry| entry.id == id);
             let Some(entry) = entry else { continue };
-            let content = texts.remove(&id);
-            let object = main
-                .object
-                .deleted_version(version, entry.deleted_at, content);
+            let mut object = main.object.deleted_version(version, entry.deleted_at);
+            object.take_text(id, texts.remove(&id));
             let sharing = main.sharing.clone();
             found.insert(id, Found { object, sharing });
         }

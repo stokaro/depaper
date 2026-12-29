@@ -304,8 +304,9 @@ async fn a_version_in_the_trash_names_its_document() {
     let server = server().await;
     let admin = server.superuser("admin").await;
     let document = insert(&server, None, "Rent").await;
+    let second = "Marlowe Street ".repeat(10_000);
     let file = NewFile {
-        text: "second".into(),
+        text: second.clone(),
         original_name: Some("v2.pdf".into()),
         has_archive_file: true,
         page_count: Some(2),
@@ -323,7 +324,7 @@ async fn a_version_in_the_trash_names_its_document() {
         ("id", json!(version)),
         ("root_document", json!(document)),
         ("title", json!("Rent")),
-        ("content", json!("second")),
+        ("content", json!(second)),
         ("original_file_name", json!("v2.pdf")),
         ("archived_file_name", json!("2024-03-31 Rent.pdf")),
         ("page_count", json!(2)),

@@ -452,6 +452,7 @@ impl Imports {
             notes: FileNotes::default(),
             barcodes: barcodes.filter(|_| store).unwrap_or_default(),
             text,
+            saved_text: None,
         };
         let mut supplied = forms::Supplied::default();
         let mut new = match target {
@@ -533,6 +534,22 @@ impl Imports {
                 list.push(missing_workflows(new.unanswered));
                 outcome = outcome.with("missing", list);
             }
+            // SQLite builds the complete row in this process. Release the
+            // importer's copy while it does so, but keep the text for retries.
+            if self.0.archive.database().system() == depaper_database::System::Sqlite
+                && new.file_mut().text.len() > 1 << 20
+            {
+                let source = new.file_mut();
+                let text = std::mem::take(&mut source.text);
+                let imports = self.clone();
+                let save = move || {
+                    use std::io::Write as _;
+                    let mut file = imports.0.processing.temporary_file()?;
+                    file.write_all(text.as_bytes())?;
+                    Ok::<_, ProcessingError>((Arc::new(file), text.len()))
+                };
+                source.saved_text = Some(blocking(save).await.map_err(|e| end_of(&name, &e))?);
+            }
             let committed = self.commit(
                 task,
                 (&new, &mut forms, transferred),
@@ -543,6 +560,15 @@ impl Imports {
             );
             if committed.await? {
                 break outcome;
+            }
+            let source = new.file_mut();
+            if source.saved_text.is_some() {
+                source.text = source
+                    .content()
+                    .await
+                    .map_err(|e| end_of(&name, &e))?
+                    .into_owned();
+                source.saved_text = None;
             }
             // Another server was faster, and its version has the number. Or the
             // archive serial number of an older document is another one now.
@@ -1542,6 +1568,7 @@ impl Imports {
                 "the user who gets the new document from a workflow was just deleted",
             )),
             Err(Refused::EditedVersionChanged) => Err(edited_version_changed(&name)),
+            Err(Refused::TemporaryText(error)) => Err(end_of(&name, &error)),
             Err(Refused::Database(_) | Refused::Duplicate(_)) => unreachable!("it was repeated"),
         }
     }
@@ -1619,11 +1646,7 @@ impl Imports {
                 let actor = Actor::system();
                 let mut change = archive.change(&mut transaction, &actor);
                 let creation = create_document(&mut change, new, owner, &reader).await;
-                let result = if forms.is_some() {
-                    creation.map_err(Refused::WithoutForms)?
-                } else {
-                    creation?
-                };
+                let result = creation.map_err(|error| Refused::writing(error, forms.is_some()))?;
                 if let Err(problem) = result {
                     let number = new.archive_serial_number.unwrap_or_default();
                     return Err(Refused::Number(number, problem));
@@ -2311,6 +2334,13 @@ enum New {
 }
 
 impl New {
+    fn file_mut(&mut self) -> &mut NewFile {
+        match self {
+            Self::Document(new) => &mut new.file,
+            Self::Version(new) => &mut new.file,
+        }
+    }
+
     fn id(&self) -> i64 {
         match self {
             Self::Document(new) => new.id,
@@ -2386,12 +2416,24 @@ enum Refused {
     OtherNames,
     /// Discard this transaction and run the workflows again without OCR.
     WithoutForms(Error),
+    /// Retrying without recognized fields would not bring the text back.
+    TemporaryText(ProcessingError),
     Database(Error),
+}
+
+impl Refused {
+    fn writing(error: Error, has_forms: bool) -> Self {
+        match error {
+            Error::Processing(error) => Self::TemporaryText(error),
+            error if has_forms => Self::WithoutForms(error),
+            error => Self::Database(error),
+        }
+    }
 }
 
 impl From<Error> for Refused {
     fn from(error: Error) -> Self {
-        Self::Database(error)
+        Self::writing(error, false)
     }
 }
 
@@ -2644,6 +2686,36 @@ mod tests {
     use super::*;
 
     const SIZE: usize = 300_000;
+
+    #[tokio::test]
+    async fn a_short_scratch_read_never_discards_form_values() {
+        let mut text = tempfile::tempfile().unwrap();
+        text.write_all(b"Marlowe").unwrap();
+        let file = NewFile {
+            path: None,
+            mime_type: "text/plain".into(),
+            checksum: String::new(),
+            original_name: "inspection.txt".into(),
+            page_count: None,
+            mail_layout: None,
+            archive: None,
+            notes: FileNotes::default(),
+            barcodes: Vec::new(),
+            text: String::new(),
+            saved_text: Some((Arc::new(text), "Marlowe Street".len())),
+        };
+        for has_forms in [true, false] {
+            let error = Error::Processing(file.content().await.unwrap_err());
+            let Refused::TemporaryText(error) = Refused::writing(error, has_forms) else {
+                panic!("a failed read must not retry the database or omit fields");
+            };
+            let end = end_of("inspection.txt", &error);
+            assert!(matches!(
+                end,
+                End::Failed(_, Fate::Stays, ImportStep::Failed)
+            ));
+        }
+    }
 
     fn folder_file(path: &Path) -> FolderFile {
         FolderFile {

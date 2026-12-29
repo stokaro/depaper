@@ -12,6 +12,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use super::long::LongTexts;
 use super::search::SearchJson;
 use super::{filters, search};
 use crate::api::{
@@ -211,6 +212,7 @@ async fn counts(call: &Call, selection: &DocumentSelection) -> Result<CountsJson
 
 /// A page of documents, perhaps with the counts for all pages.
 pub(super) struct DocumentPage {
+    long: Option<LongTexts>,
     page: PageOf<Document>,
     search: Option<PageOfSearch>,
     selection_data: Option<CountsJson>,
@@ -249,8 +251,12 @@ impl Answer for DocumentPage {
         Some(schemas.subschema_for::<Self>().to_value())
     }
 
-    fn into_response(self) -> Response {
+    fn into_response(mut self) -> Response {
         let search = self.search.as_ref();
+        if let Some(long) = self.long.take() {
+            let page = self.json(long.language);
+            return long.answer(page, search.is_some_and(|search| search.warning.is_some()));
+        }
         if search.is_none_or(|search| search.warning.is_none()) {
             return Json(self.json(Language::english())).into_response();
         }
@@ -316,6 +322,7 @@ pub(super) async fn list(call: Call) -> Result<DocumentPage, Failure> {
         false => None,
     };
     Ok(DocumentPage {
+        long: LongTexts::of(&call, &list),
         page: PageOf::new(list, &call)?,
         search,
         selection_data,

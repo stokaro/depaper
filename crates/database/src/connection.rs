@@ -1126,6 +1126,24 @@ impl Connection {
         ))
     }
 
+    /// Like `execute`, but release the builder and its copy of the arguments
+    /// before the driver packs them into a message or a SQLite row.
+    pub async fn execute_owned(&mut self, statement: impl SqlxBinder) -> Result<u64, Error> {
+        Changes::start();
+        let result = async {
+            // Move the statement into the expression that builds the query.
+            Ok(run!(
+                self,
+                { statement },
+                sqlx::query_with,
+                execute,
+                rows_affected
+            ))
+        }
+        .await;
+        self.noted(result)
+    }
+
     /// Call this at the start of a transaction that writes many rows in parts.
     ///
     /// PostgreSQL plans a statement again for each of its first runs, and then

@@ -63,7 +63,7 @@ pub fn entry(id: i64, title: &str, content: &str) -> Entry {
 impl TestIndex {
     pub fn put(&mut self, entries: impl IntoIterator<Item = Entry>) {
         for entry in entries {
-            self.writer.put(&entry).unwrap();
+            self.writer.put(entry).unwrap();
         }
         self.writer.commit().unwrap();
     }

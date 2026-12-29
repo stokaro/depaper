@@ -662,6 +662,154 @@ async fn a_time_becomes_the_day_of_the_server() {
 }
 
 #[tokio::test]
+async fn long_texts_arrive_one_at_a_time_in_the_same_page() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+
+    let server = server().await;
+    let user = server.superuser("admin").await;
+    let text = "Marlowe Street \"Boiler\" Service\n🧾\t\\".repeat(6_000);
+    let insert = |text: String| {
+        insert_document(
+            &server,
+            NewDocument {
+                file: NewFile {
+                    text,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+    };
+    let one = insert(text.clone()).await;
+    let two = insert("inspection".into()).await;
+    let three = insert(format!("{text}last")).await;
+    let url = "/api/documents/?ordering=id&page_size=3&fields=id,content&include_selection_data=1";
+    let request = Request::get(url)
+        .header("host", "depaper.test")
+        .header("authorization", format!("Token {}", user.token))
+        .body(Body::empty())
+        .unwrap();
+    let response = server.raw(request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut body = response.into_body();
+    let mut bytes = Vec::new();
+    let mut longest = 0;
+    while let Some(frame) = body.frame().await {
+        let data = frame.unwrap().into_data().unwrap();
+        longest = longest.max(data.len());
+        bytes.extend_from_slice(&data);
+    }
+    let page: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(page["count"], 3);
+    assert!(page["selection_data"].is_object());
+    assert_eq!(
+        page["results"],
+        json!([
+            {"id": one, "content": text},
+            {"id": two, "content": "inspection"},
+            {"id": three, "content": format!("{text}last")},
+        ])
+    );
+    // Escaping a large content field must not require another full copy.
+    assert!(longest < text.len(), "one frame held {longest} bytes");
+}
+
+#[tokio::test]
+async fn a_paused_page_cannot_read_a_long_text_after_sharing_ends() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+
+    let server = server().await;
+    let owner = server.user("anna", &EDITOR).await;
+    let reader = server.user("bert", &EDITOR).await;
+    let text = "Marlowe Street ".repeat(10_000);
+    let file = NewFile {
+        text: text.clone(),
+        ..Default::default()
+    };
+    let document = NewDocument {
+        file,
+        ..owned(owner.id)
+    };
+    let id = insert_document(&server, document).await;
+    let share = |users: &[i64]| json!({"set_permissions": grants(users, &[])});
+    owner
+        .send("PATCH", &path(id), share(&[reader.id]))
+        .await
+        .ok();
+    assert_eq!(reader.get(DOCUMENTS).await.results()[0]["content"], text);
+    let request = Request::get(DOCUMENTS)
+        .header("host", "depaper.test")
+        .header("authorization", format!("Token {}", reader.token))
+        .body(Body::empty())
+        .unwrap();
+    let response = server.raw(request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    owner.send("PATCH", &path(id), share(&[])).await.ok();
+    assert!(response.into_body().collect().await.is_err());
+}
+
+#[tokio::test]
+async fn a_page_keeps_the_complete_stored_text_on_sqlite() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let text = "Marlowe\0Street";
+    let file = NewFile {
+        text: text.into(),
+        ..Default::default()
+    };
+    let id = insert_document(
+        &server,
+        NewDocument {
+            file,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(admin.get(&path(id)).await.ok()["content"], text);
+    assert_eq!(admin.get(DOCUMENTS).await.results()[0]["content"], text);
+}
+
+#[tokio::test]
+async fn a_paused_page_cannot_read_after_the_administrator_is_disabled() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let _other = server.superuser("other").await;
+    let file = NewFile {
+        text: "Marlowe Street ".repeat(10_000),
+        ..Default::default()
+    };
+    insert_document(
+        &server,
+        NewDocument {
+            file,
+            ..Default::default()
+        },
+    )
+    .await;
+    let request = Request::get(DOCUMENTS)
+        .header("host", "depaper.test")
+        .header("authorization", format!("Token {}", admin.token))
+        .body(Body::empty())
+        .unwrap();
+    let response = server.raw(request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let disabled = depaper_core::UserInput {
+        is_active: Some(false),
+        ..Default::default()
+    };
+    server
+        .test
+        .change::<depaper_core::User>(admin.id, disabled)
+        .await;
+    assert!(response.into_body().collect().await.is_err());
+}
+
+#[tokio::test]
 async fn a_text_belongs_to_a_version() {
     let server = server().await;
     let user = server.superuser("admin").await;

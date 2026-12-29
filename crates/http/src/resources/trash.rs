@@ -2,14 +2,17 @@
 //! when a document goes for good.
 
 use axum::Json;
+use axum::http::StatusCode;
+use axum::response::Response;
 use depaper_core::{Action, Document, Kind, Right, TrashOrder, TrashSelection};
-use schemars::JsonSchema;
+use schemars::{JsonSchema, SchemaGenerator};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use super::documents::long::LongTexts;
 use crate::api::{
-    Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission, Resource, Target,
-    Version, common_parameters, page, page_size, sharing_details,
+    Answer, Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission, Resource,
+    Target, Version, common_parameters, page, page_size, sharing_details,
 };
 
 #[derive(Clone, Copy)]
@@ -123,7 +126,27 @@ async fn restore_status(call: Call) -> Result<Json<RestoreStatus>, Failure> {
     }))
 }
 
-async fn list(call: Call) -> Result<Json<PageOf<Document>>, Failure> {
+struct TrashPage {
+    page: PageOf<Document>,
+    long: Option<LongTexts>,
+}
+
+impl Answer for TrashPage {
+    const STATUS: StatusCode = StatusCode::OK;
+
+    fn schema(schemas: &mut SchemaGenerator) -> Option<Value> {
+        Json::<PageOf<Document>>::schema(schemas)
+    }
+
+    fn into_response(self) -> Response {
+        match self.long {
+            Some(long) => long.answer(self.page, false),
+            None => Json(self.page).into_response(),
+        }
+    }
+}
+
+async fn list(call: Call) -> Result<TrashPage, Failure> {
     let query = &call.request.query;
     let mut orders = query.get("ordering").unwrap_or_default().split(',');
     let order = orders.find_map(|name| match name.trim() {
@@ -146,7 +169,10 @@ async fn list(call: Call) -> Result<Json<PageOf<Document>>, Failure> {
         entry.object.notes.clear();
         entry.object.custom_fields.clear();
     }
-    PageOf::new(entries, &call).map(Json)
+    Ok(TrashPage {
+        long: LongTexts::of(&call, &entries),
+        page: PageOf::new(entries, &call)?,
+    })
 }
 
 async fn act(call: Call, body: Body<TrashInput>) -> Result<Json<TrashResultJson>, Failure> {

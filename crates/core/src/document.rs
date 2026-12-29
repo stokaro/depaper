@@ -86,6 +86,10 @@ pub struct Document {
     /// The text of one version, if the reader asked for it.
     #[sqlx(skip)]
     pub content: String,
+    /// With `Text::Page`, a file whose content is too large to keep with the
+    /// other texts. Read it with `Archive::page_text` before sending this row.
+    #[sqlx(skip)]
+    pub deferred_text: Option<i64>,
     /// The pages of the same version.
     #[sqlx(skip)]
     pub page_count: Option<i32>,
@@ -119,6 +123,8 @@ pub enum Text {
     None,
     /// The first characters.
     Beginning(u32),
+    /// The complete text, with long values deferred until the row is sent.
+    Page,
     All,
 }
 
@@ -172,12 +178,7 @@ impl Document {
 
     /// The entry in the trash for one version of this document. It has the names
     /// of the document, so that a person finds it, and nothing else of it.
-    pub(crate) fn deleted_version(
-        &self,
-        version: Version,
-        deleted_at: i64,
-        content: Option<String>,
-    ) -> Self {
+    pub(crate) fn deleted_version(&self, version: Version, deleted_at: i64) -> Self {
         Self {
             id: version.id,
             title: self.title.clone(),
@@ -196,7 +197,8 @@ impl Document {
             versions: self.versions.clone(),
             notes: Vec::new(),
             custom_fields: Vec::new(),
-            content: content.unwrap_or_default(),
+            content: String::new(),
+            deferred_text: None,
             page_count: version.page_count,
             duplicates: Vec::new(),
             hit: None,

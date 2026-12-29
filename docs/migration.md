@@ -5,6 +5,9 @@ Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later
 - Check [who can read each copy](security.md#which-copies-need-protection), including the old tables and the settings of the trial.
 - Use one backup of the database, data, and media from the same moment. Stop every writer before copying volumes.
 - Give the trial a separate, empty consumption folder. Depaper imports files in that folder on startup and removes them after a successful import.
+- Finish both passes of a scan and check every part of a split scan before the switch. Keep a separate copy of the input. [Test the scanner](#check-scanner-jobs) with invented pages before reconnecting it.
+- Pause scheduled exports. Give the trial a new, empty backup directory that only the trial server can write to. [Review the export command](#check-backup-jobs) before using it again.
+- Set `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON=disable` in the Depaper trial. A database takeover keeps enabled schedules. [Review reminders](#workflows) before allowing the first run.
 - Set `PAPERLESS_EMAIL_TASK_CRON=disable` in the trial. Leave manual mail fetching off too, because the copy uses the same mailboxes as the original installation.
 - Remove live SMTP credentials from the trial. Use a test mail server with no external delivery. Disabling scheduled fetching still lets the application send mail.
 - Set `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable` in the trial to keep entries past `PAPERLESS_EMPTY_TRASH_DELAY`, which defaults to 30 days. Without this setting the scheduled job removes the entries. Files still named by the old archive stay on disk.
@@ -179,6 +182,25 @@ Depaper builds its own [search index](search.md#a-new-index) in the data folder 
 
 Old sessions, task history, and waiting uploads do not move across. Keep the files for uploads you have to submit again.
 
+### Check scanner jobs
+
+Use the trial consumption folder. Number the test pages so you can check the order and tell whether a page is missing.
+
+- **[Split a scan](imports.md#split-a-scan).** With separator retention off, try two letters with a `PATCHT` sheet between them, then a scan of just that sheet. Expect two documents from the first scan and a failed task from the second. In v3.6.3 the empty result could look successful. Depaper also marks the parent task as failed if any part fails. Check which parts succeeded before submitting anything again.
+- **[Scan both sides](imports.md#scan-both-sides-in-two-passes).** Send fronts 1 and 3 first, then backs 4 and 2. Open the combined PDF and check for pages 1 through 4 in order. With more backs than fronts, v3.6.3 could discard both inputs. Depaper reports the mismatch on the second task. If the backs never arrive, the first task changes to a failure after 30 minutes. Move any remaining files out of the folder and start again with the fronts.
+
+For these new scans, open **Tasks** as a superuser and choose **Download original scan** on the parent task or on each pass. Compare the bytes with the input, including a TIFF if you use one. Allow room in the media backup for `documents/depaper-scans` as well as the documents. An [export](export.md#names) keeps saved inputs in `scan_sources`. Restoring a saved first pass ends the wait for the backs. Start both passes again.
+
+### Check backup jobs
+
+Try the job with a new name and without `-d`. Keep the old backups offline. For example, `document_exporter ../export -z -zn letters.2026` writes `letters.2026.zip`. In v3.6.3 it could replace `letters.zip`. Check the name that your copy and restore scripts expect.
+
+- **ZIP.** Depaper [checks the new ZIP](export.md#write-one-zip-file) before publishing it. Even without `-d`, replacement requires a recognized backup and a file system that supports atomic exchange. With `-z -d`, [cleanup](export.md#remove-older-zip-backups) can remove other verified exports in that directory after publication, including compatible exports from another installation. Use a separate directory for each installation.
+- **Folder.** Keep unrelated files out of the destination. [Folder cleanup](export.md#delete-old-files) can delete them. Even without cleanup, a link at a temporary file name can damage another file. Use a fresh private directory for each run. See [#989](https://github.com/stokaro/depaper/issues/989) and [#991](https://github.com/stokaro/depaper/issues/991).
+- **Access.** An [export passphrase](export.md#protect-credentials) protects selected credentials. Anyone with the backup can still read documents, extracted text and saved scans, including pages that never became documents.
+
+[Restore the trial export](export.md#import-an-export) into another empty, isolated installation. Check the document count, download an original and compare it with the test input. Verify the saved scans from **Tasks** there too. Keep the stopped installation backup for rollback.
+
 ### Check sign-in through a provider
 
 **Before the first sign-in**, keep password sign-in available on the trial server. Set `PAPERLESS_DISABLE_REGULAR_LOGIN=false` and restart the trial service if you changed the setting. Open `/accounts/login/?loggedout=1` to skip automatic redirection. Test a local administrator account before trying a linked account in another browser.
@@ -253,6 +275,8 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 Depaper keeps your templates and their zones. Enabled templates can fill in fields on new documents and replace values when a document gets a new version. Moving the archive does not run the templates on its existing files. You can [preview a zone or run a template](imports.md#ocr-templates) through the API.
 
+Before running a template on existing documents, [check a numeric zone](ocr-templates.md#check-the-value) with two separate numbers. With `Lot 4 of 7`, v3.6.3 could store `47` in an integer field. Depaper leaves the value unchanged. Narrow the zone to one number or use an explicit format for two zones.
+
 Transfer a template before deleting its owner. Depaper blocks the deletion to keep a private template from becoming public. On MariaDB, the combined field formats of a template must fit in 65,535 bytes of JSON, including quotes and escapes.
 
 ## Workflows
@@ -264,6 +288,8 @@ Transfer a template before deleting its owner. Depaper blocks the deletion to ke
 On takeover, after restoring an export, or when upgrading from a version without workflow mail, a local superuser must [review the mail actions](workflows.md#send-mail) before they send anything. Check recipients and original attachments. A data-only restore cancels waiting messages for replaced workflows and documents. The export contains neither the mail queue nor local approval.
 
 A direct takeover preserves the history and enabled state of scheduled workflows. An export lacks the history. When restoring from one, Depaper turns off workflows with a schedule so they cannot process documents a second time on their own. Open **Workflows** to review [how many documents are due](workflows.md#run-a-workflow-on-a-schedule) before enabling each rule.
+
+Check reminders based on custom date fields. For example, a reminder set for 366 days after the field date could be skipped in v3.6.3 even on the day it was due. Depaper counts the 365-day limit from the due date. Review rules that change ownership or move documents to the trash before restoring the [regular checks](settings.md#regular-jobs).
 
 After an edit, workflows run in the background. Until they finish, a change to the owner or permissions made by a workflow has yet to take effect. Check who can see the document before you edit sensitive data.
 

@@ -1,7 +1,7 @@
 //! The fields of the index. `VERSION` must change with every change here and in
 //! `text.rs`, because old entries do not fit new queries.
 
-use tantivy::TantivyDocument;
+use tantivy::schema::{Document, OwnedValue};
 use tantivy::schema::{
     FAST, Field, INDEXED, IndexRecordOption, NumericOptions, Schema, TextFieldIndexing, TextOptions,
 };
@@ -147,6 +147,34 @@ pub(crate) fn tokenizers(language: Option<Language>) -> TokenizerManager {
     tokenizers
 }
 
+/// A text belongs to several search fields. Keep its bytes once, even
+/// when a worker needs all three tokenizers.
+#[derive(Default)]
+pub(crate) struct Indexed {
+    values: Vec<OwnedValue>,
+    fields: Vec<(Field, usize)>,
+}
+
+impl Indexed {
+    fn add(&mut self, field: Field, value: impl Into<OwnedValue>) {
+        self.fields.push((field, self.values.len()));
+        self.values.push(value.into());
+    }
+}
+
+impl Document for Indexed {
+    type Value<'a> = &'a OwnedValue;
+    type FieldsValuesIter<'a> = Box<dyn Iterator<Item = (Field, &'a OwnedValue)> + 'a>;
+
+    fn iter_fields_and_values(&self) -> Self::FieldsValuesIter<'_> {
+        Box::new(
+            self.fields
+                .iter()
+                .map(|&(field, index)| (field, &self.values[index])),
+        )
+    }
+}
+
 impl Fields {
     pub fn new() -> Self {
         let mut schema = Schema::builder();
@@ -191,42 +219,32 @@ impl Fields {
         self.texts[position.unwrap_or_default()]
     }
 
-    pub fn document(&self, entry: &Entry) -> TantivyDocument {
-        let mut document = TantivyDocument::new();
-        document.add_i64(self.id, entry.id);
-        document.add_i64(self.stamp, entry.stamp);
-        document.add_text(self.checksum, entry.checksum.to_lowercase());
-        document.add_text(self.whole_words, &entry.title);
-        document.add_text(self.whole_words, &entry.content);
-        let mut add = |field, text: &str| {
+    pub fn document(&self, entry: Entry) -> Indexed {
+        let mut document = Indexed::default();
+        document.add(self.id, entry.id);
+        document.add(self.stamp, entry.stamp);
+        document.add(self.checksum, entry.checksum.to_lowercase());
+        let mut add = |field, text: String| {
             let forms = self.text(field);
-            document.add_text(forms.words, text);
+            let index = document.values.len();
+            document.add(forms.words, text);
             if let Some(chunks) = forms.chunks {
-                document.add_text(chunks, text);
+                document.fields.push((chunks, index));
+            }
+            if matches!(field, TextField::Title | TextField::Content) {
+                document.fields.push((self.whole_words, index));
             }
         };
-        add(TextField::Title, &entry.title);
-        add(TextField::Content, &entry.content);
-        if let Some(name) = &entry.original_name {
+        add(TextField::Title, entry.title);
+        add(TextField::Content, entry.content);
+        if let Some(name) = entry.original_name {
             add(TextField::OriginalName, name);
         }
-        for (note, _) in &entry.notes {
-            add(TextField::Note, note);
-        }
-        for (_, value) in &entry.custom_fields {
-            match value {
-                CustomText::Value(value) => add(TextField::CustomValue, value),
-                CustomText::Label(label) => add(TextField::ChoiceLabel, label),
-            }
-        }
-        for (value, format) in &entry.barcodes {
-            add(TextField::BarcodeValue, value);
-            add(TextField::BarcodeFormat, format);
-        }
+        let note_count = i64::try_from(entry.notes.len()).unwrap_or(i64::MAX);
         let ids: [Vec<i64>; 6] = [
             entry.correspondent.into_iter().collect(),
             entry.document_type.into_iter().collect(),
-            entry.tags.clone(),
+            entry.tags,
             entry.storage_path.into_iter().collect(),
             entry
                 .notes
@@ -239,12 +257,24 @@ impl Fields {
                 .map(|(field, _)| *field)
                 .collect(),
         ];
-        for (field, ids) in self.named.iter().zip(ids) {
-            for id in ids {
-                document.add_i64(*field, id);
+        for (note, _) in entry.notes {
+            add(TextField::Note, note);
+        }
+        for (_, value) in entry.custom_fields {
+            match value {
+                CustomText::Value(value) => add(TextField::CustomValue, value),
+                CustomText::Label(label) => add(TextField::ChoiceLabel, label),
             }
         }
-        let note_count = i64::try_from(entry.notes.len()).unwrap_or(i64::MAX);
+        for (value, format) in entry.barcodes {
+            add(TextField::BarcodeValue, value);
+            add(TextField::BarcodeFormat, format);
+        }
+        for (field, ids) in self.named.iter().zip(ids) {
+            for id in ids {
+                document.add(*field, id);
+            }
+        }
         let numbers = [
             entry.serial_number,
             entry.page_count,
@@ -255,9 +285,37 @@ impl Fields {
         ];
         for (field, number) in self.numbers.iter().zip(numbers) {
             if let Some(number) = number {
-                document.add_i64(*field, number);
+                document.add(*field, number);
             }
         }
         document
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tantivy::schema::Value as _;
+
+    use super::*;
+
+    #[test]
+    fn three_search_fields_share_one_text() {
+        let fields = Fields::new();
+        let entry = Entry {
+            content: "Marlowe Street ".repeat(10_000),
+            ..Entry::default()
+        };
+        let expected = entry.content.as_ptr();
+        let document = fields.document(entry);
+        let mut count = 0;
+        for (_, value) in document.iter_fields_and_values() {
+            if let Some(text) = value.as_str()
+                && text.starts_with("Marlowe")
+            {
+                assert_eq!(text.as_ptr(), expected);
+                count += 1;
+            }
+        }
+        assert_eq!(count, 3);
     }
 }

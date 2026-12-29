@@ -129,9 +129,9 @@ pub(super) async fn complete(
             document.duplicates = copies.remove(&id).unwrap_or_default();
         }
     }
-    let mut texts = texts(connection, details.text, &files).await?;
+    let mut texts = page_texts(connection, details.text, &files).await?;
     for (document, file) in documents.iter_mut().zip(files) {
-        document.content = texts.remove(&file).unwrap_or_default();
+        document.take_text(file, texts.remove(&file));
     }
     Ok(())
 }
@@ -446,7 +446,7 @@ pub(crate) async fn texts(
             let length = i32::try_from(length).unwrap_or(i32::MAX);
             part.args([content, 1.into(), length.into()]).into()
         }
-        Text::All => content,
+        Text::All | Text::Page => content,
     };
     let of_files = connection
         .system()
@@ -461,7 +461,91 @@ pub(crate) async fn texts(
     Ok(texts.into_iter().collect())
 }
 
+/// For a page, load up to eight MiB of text with the other columns. Use the
+/// actual number of rows, even if the caller asked for a much larger page.
+/// NULL marks a text to read separately. A missing row still means no text.
+pub(crate) async fn page_texts(
+    connection: &mut Connection,
+    text: Text,
+    files: &[i64],
+) -> Result<BTreeMap<i64, Option<String>>, Error> {
+    if text != Text::Page {
+        let read = texts(connection, text, files).await?;
+        return Ok(read
+            .into_iter()
+            .map(|(id, text)| (id, Some(text)))
+            .collect());
+    }
+    let share = (8 << 20) / files.len().max(1);
+    let limit = share.min(128 << 10) as i64;
+    let content = Expr::col(Alias::new("content"));
+    let size = Func::cust(Alias::new("OCTET_LENGTH")).arg(content.clone());
+    let short = Expr::case(Expr::from(size).lte(limit), content);
+    let of_files = connection
+        .system()
+        .id_in_set(Expr::col(Alias::new("file_id")), files);
+    let query = Query::select()
+        .column(Alias::new("file_id"))
+        .expr_as(short, Alias::new("content"))
+        .from(Alias::new("depaper_document_texts"))
+        .and_where(of_files)
+        .take();
+    let rows: Vec<(i64, Option<String>)> = connection.fetch_all(&query).await?;
+    Ok(rows.into_iter().collect())
+}
+
+impl Document {
+    pub(crate) fn take_text(&mut self, file: i64, text: Option<Option<String>>) {
+        if let Some(text) = text {
+            match text {
+                None => self.deferred_text = Some(file),
+                Some(content) => self.content = content,
+            }
+        }
+    }
+}
+
 impl Archive {
+    /// One complete text for a page that already has the file IDs. The client
+    /// might have paused. Refresh the account and check grants with the text.
+    /// Release the connection before sending it.
+    pub async fn page_text(&self, actor: &Actor, file: i64) -> Result<String, Error> {
+        let user = actor.user_id().ok_or(Error::NotFound)?;
+        self.read(true, move |mut connection| async move {
+            let actor = Actor::of_user(&mut connection, user)
+                .await?
+                .ok_or(Error::NotFound)?;
+            actor.require(Right::To(Action::View, Kind::Document))?;
+            const TEXTS: &str = "depaper_document_texts";
+            let documents = Kind::Document.place().table;
+            let active = Condition::all()
+                .add(column(documents, "deleted_at").is_null())
+                .add(column(FILES, "deleted_at").is_null())
+                .add(actor.condition(Access::See, Kind::Document));
+            // A grant on the document never gives access to a deleted version.
+            let visible = Condition::any()
+                .add(active)
+                .add(actor.condition(Access::Share, Kind::Document));
+            let query = Query::select()
+                .expr(column(TEXTS, "content"))
+                .from(Alias::new(TEXTS))
+                .inner_join(
+                    Alias::new(FILES),
+                    column(TEXTS, "file_id").equals((FILES, "id")),
+                )
+                .inner_join(
+                    Alias::new(documents),
+                    column(FILES, "document_id").equals((documents, "id")),
+                )
+                .and_where(column(TEXTS, "file_id").eq(file))
+                .cond_where(visible)
+                .take();
+            let text: Option<(String,)> = connection.fetch_optional(&query).await?;
+            text.map(|(content,)| content).ok_or(Error::NotFound)
+        })
+        .await
+    }
+
     /// The ID of the document that a file belongs to. The first file has the ID
     /// of its document. It also works for files and documents in the trash.
     pub async fn document_of_file(&self, actor: &Actor, file: i64) -> Result<i64, Error> {
