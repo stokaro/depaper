@@ -61,12 +61,44 @@ fn bytes(text: &str) -> Option<Vec<u8>> {
 }
 
 impl ExportKey {
+    /// Use a separate label for Depaper archives. Only the key derivation
+    /// parameters are shared with the older format.
+    pub(crate) fn backup_seal(&self) -> Seal {
+        Seal::new(&format!(
+            "Depaper backup 1:{}",
+            URL_SAFE.encode(self.backup)
+        ))
+    }
+
     /// Read and bound all parameters before starting the expensive operation.
     pub fn from_metadata(
         settings: &serde_json::Value,
         phrase: &Secret,
         destination: Option<&str>,
     ) -> Result<Self, ProtectedFieldError> {
+        let (rounds, salt) = Self::parameters(settings)?;
+        let mut key = [0; 32];
+        pbkdf2::derive(
+            pbkdf2::PBKDF2_HMAC_SHA256,
+            rounds,
+            &salt,
+            phrase.expose().as_bytes(),
+            &mut key,
+        );
+        Ok(Self {
+            backup: key,
+            destination: destination.map(Seal::new),
+        })
+    }
+
+    /// Even a recovery without credentials must recognize the format.
+    pub fn validate(settings: &serde_json::Value) -> Result<(), ProtectedFieldError> {
+        Self::parameters(settings).map(drop)
+    }
+
+    fn parameters(
+        settings: &serde_json::Value,
+    ) -> Result<(NonZeroU32, Vec<u8>), ProtectedFieldError> {
         let parameters = Parameters::deserialize(settings).map_err(|_| Settings)?;
         if parameters.algorithm != "pbkdf2_sha256"
             || parameters.bytes != 32
@@ -80,18 +112,7 @@ impl ExportKey {
             .and_then(NonZeroU32::new)
             .ok_or(Iterations)?;
         let salt = bytes(&parameters.salt).ok_or(Settings)?;
-        let mut key = [0; 32];
-        pbkdf2::derive(
-            pbkdf2::PBKDF2_HMAC_SHA256,
-            rounds,
-            &salt,
-            phrase.expose().as_bytes(),
-            &mut key,
-        );
-        Ok(Self {
-            backup: key,
-            destination: destination.map(Seal::new),
-        })
+        Ok((rounds, salt))
     }
 
     fn open(&self, field: &str) -> Result<Secret, ProtectedFieldError> {

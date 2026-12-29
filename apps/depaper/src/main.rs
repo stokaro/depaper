@@ -18,6 +18,7 @@ mod learning;
 mod log;
 mod mail;
 mod own_folders;
+mod passphrase;
 mod processing;
 mod reader;
 mod renamer;

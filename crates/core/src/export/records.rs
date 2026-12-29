@@ -78,7 +78,7 @@ impl Records<'_> {
             Ok(())
         })
         .await?;
-        if !scans.is_empty() {
+        if !scans.is_empty() && self.out.format == 1 {
             self.out.format = 2;
         }
         let mut fields = fields! {

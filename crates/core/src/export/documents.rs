@@ -327,7 +327,12 @@ impl Records<'_> {
                 !out.choices.data_only && bundle.file_checksum.is_some() && bundle.status == "ready"
             }) {
                 if out.has_file(Folder::ShareLinkBundles, &path) {
-                    let name = Names::bundle(&bundle.slug);
+                    // The slug grants access. A protected export cannot use it in a path.
+                    let name = if out.format == 3 {
+                        Names::bundle(&format!("by-id/{}", bundle.id))
+                    } else {
+                        Names::bundle(&bundle.slug)
+                    };
                     record
                         .files
                         .push(("__exported_share_link_bundle_name__", name.clone()));

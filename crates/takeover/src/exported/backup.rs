@@ -18,6 +18,21 @@ use super::record::Record;
 struct Metadata {
     version: String,
     depaper: Option<Options>,
+    #[serde(default, rename = "__crypto__", deserialize_with = "present")]
+    crypto: Option<serde_json::Value>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(input).map(Some)
+}
+
+/// A key that authenticated the checksum of the previous backup also has
+/// to open every protected value before that backup counts for rotation.
+pub struct BackupProof {
+    pub sum: String,
+    pub check: Box<super::ProtectFields<'static>>,
 }
 
 #[derive(Deserialize)]
@@ -35,18 +50,37 @@ struct Options {
 
 /// A records-only export may replace only another records-only export.
 /// Import still checks the references and checksums against the database.
-pub fn can_replace_backup(path: &Path, scratch: &Path, job: &Job, records_only: bool) -> bool {
-    recognize(path, scratch, job)
+pub fn can_replace_backup(
+    path: &Path,
+    scratch: &Path,
+    job: &Job,
+    records_only: bool,
+    unlock: impl FnOnce(&serde_json::Value) -> Option<BackupProof>,
+) -> bool {
+    recognize(path, scratch, job, unlock)
         .is_some_and(|previous_records_only| !records_only || previous_records_only)
 }
 
 /// Return the previous data-only setting for a recognized export.
-fn recognize(path: &Path, scratch: &Path, job: &Job) -> Option<bool> {
+fn recognize(
+    path: &Path,
+    scratch: &Path,
+    job: &Job,
+    unlock: impl FnOnce(&serde_json::Value) -> Option<BackupProof>,
+) -> Option<bool> {
     let private = tempfile::tempdir_in(scratch).ok()?;
     let root = private.path().join("index");
     let mut files = export_index(path, &root, job.clone()).ok()?;
     let source = ExportSource::new(&root);
     let meta: Metadata = serde_json::from_reader(source.open("metadata.json").ok()?.file).ok()?;
+    let proof = match (
+        &meta.crypto,
+        meta.depaper.as_ref().map(|options| options.format),
+    ) {
+        (Some(parameters), Some(3)) => Some(unlock(parameters)?),
+        (Some(_), _) | (_, Some(3)) => return None,
+        _ => None,
+    };
     let data_only = match &meta.depaper {
         Some(own) if own.damaged.is_empty() && !meta.version.is_empty() => own.data_only,
         None if matches!(meta.version.as_str(), "3.6.0" | "3.6.1" | "3.6.2" | "3.6.3") => false,
@@ -56,7 +90,7 @@ fn recognize(path: &Path, scratch: &Path, job: &Job) -> Option<bool> {
     let mut recognized = false;
     let mut parts = HashSet::new();
     let mut documents = 0;
-    let check = |record: Record| {
+    let check = |mut record: Record| {
         let invalid = || {
             Stop::Mistake(Mistake::Type {
                 record: record.to_string(),
@@ -77,6 +111,9 @@ fn recognize(path: &Path, scratch: &Path, job: &Job) -> Option<bool> {
             _ => {}
         }
         account_for_files(&mut files, &record, data_only).ok_or_else(invalid)?;
+        if let Some(proof) = &proof {
+            (proof.check)(&record.model, record.pk, &mut record.fields).map_err(Stop::Mistake)?;
+        }
         batch.check(record).map_err(Stop::Mistake)
     };
     let part = |name: &str| {
@@ -89,6 +126,7 @@ fn recognize(path: &Path, scratch: &Path, job: &Job) -> Option<bool> {
     match (meta.depaper, installation) {
         (Some(options), Some(own)) => {
             if own.format != options.format
+                || own.manifest_sum.as_ref() != proof.as_ref().map(|p| &p.sum)
                 || own.version != meta.version
                 || parts.len() != if options.split_manifest { documents } else { 0 }
             {

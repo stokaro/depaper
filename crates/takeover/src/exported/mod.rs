@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use depaper_database::{Database, Snapshot, Transaction};
 
-pub use backup::can_replace_backup;
+pub use backup::{BackupProof, can_replace_backup};
 pub use files::{ExportedFile, ExportedVersion, Named};
 pub use fill::EXTRAS;
 pub use mistake::Mistake;
@@ -28,13 +28,41 @@ use crate::check::OldDatabase;
 use crate::portion::Writer;
 use crate::{Error, copy};
 
+/// Open a verified field only when its final row or destination path is needed.
+pub type OpenField = dyn Fn(&str, i64, &str, &str) -> Result<String, Mistake> + Send + Sync;
+
+pub(crate) enum Credentials {
+    Plain,
+    Mail,
+    Protected(Box<OpenField>),
+    Recovery,
+}
+
+impl Credentials {
+    pub fn open(
+        &self,
+        model: &str,
+        id: i64,
+        name: &str,
+        stored: String,
+    ) -> Result<String, Mistake> {
+        match self {
+            Self::Protected(open) => open(model, id, name, &stored),
+            _ => Ok(stored),
+        }
+    }
+
+    pub fn is_protected(&self) -> bool {
+        matches!(self, Self::Protected(_))
+    }
+}
+
 /// The records of an export. They are complete, and each of them fits.
 pub struct Records {
     snapshot: Snapshot,
     /// Whether Depaper has written them.
     is_own: bool,
-    /// The reader has already sealed every imported mail credential with the new key.
-    sealed_mail: bool,
+    credentials: Credentials,
     last_document_id: i64,
     pub scans: Vec<ExportedScan>,
 }
@@ -56,7 +84,70 @@ impl Records {
         scratch: PathBuf,
         protect: Option<&ProtectFields<'_>>,
     ) -> Result<Self, Error> {
-        let exported = read::read(source, scratch, protect).await?;
+        let credentials = if protect.is_some() {
+            Credentials::Mail
+        } else {
+            Credentials::Plain
+        };
+        Self::stage(source, scratch, protect, credentials, None).await
+    }
+
+    /// For a protected Depaper backup. Check the original manifest and all of
+    /// its split parts before making any change to the destination.
+    pub async fn read_protected(
+        source: ExportSource,
+        scratch: PathBuf,
+        protect: &ProtectFields<'_>,
+        sum: &str,
+        open: Box<OpenField>,
+    ) -> Result<Self, Error> {
+        Self::stage(
+            source,
+            scratch,
+            Some(protect),
+            Credentials::Protected(open),
+            Some(sum),
+        )
+        .await
+    }
+
+    /// A separate operation for a lost passphrase. A reference backup only
+    /// loses mail credentials. A Depaper archive also loses links and factors.
+    pub async fn recover(
+        source: ExportSource,
+        scratch: PathBuf,
+        discard: &ProtectFields<'_>,
+        own: bool,
+    ) -> Result<Self, Error> {
+        let credentials = if own {
+            Credentials::Recovery
+        } else {
+            Credentials::Plain
+        };
+        Self::stage(source, scratch, Some(discard), credentials, None).await
+    }
+
+    async fn stage(
+        source: ExportSource,
+        scratch: PathBuf,
+        protect: Option<&ProtectFields<'_>>,
+        credentials: Credentials,
+        expected: Option<&str>,
+    ) -> Result<Self, Error> {
+        let recovering = matches!(credentials, Credentials::Recovery);
+        let exported = read::read(source, scratch, protect, recovering).await?;
+        let found = exported
+            .installation
+            .as_ref()
+            .and_then(|own| own.manifest_sum.as_deref());
+        let invalid = if recovering {
+            found.is_none()
+        } else {
+            found != expected
+        };
+        if invalid {
+            return Err(Mistake::Protected.into());
+        }
         let mut snapshot = Snapshot::open(&exported.database).await?;
         let sql = "SELECT CAST(COALESCE(max(id), 0) AS INTEGER) FROM documents_document";
         let highest: Vec<(i64,)> = snapshot.all(sql.into()).await?;
@@ -83,7 +174,7 @@ impl Records {
             scans,
             snapshot,
             is_own,
-            sealed_mail: protect.is_some(),
+            credentials,
             last_document_id: highest.max(given),
         })
     }
@@ -107,6 +198,16 @@ impl Records {
     /// The files that belong to no document.
     pub async fn other_files(&mut self) -> Result<Vec<ExportedFile>, Error> {
         let mut files = files::others(&mut self.snapshot).await?;
+        for file in &mut files {
+            if file.folder == depaper_storage::Folder::ShareLinkBundles {
+                file.to = self.credentials.open(
+                    "documents.sharelinkbundle",
+                    file.id,
+                    "file_path",
+                    std::mem::take(&mut file.to),
+                )?;
+            }
+        }
         for (index, scan) in self.scans.iter().enumerate() {
             files.push(ExportedFile {
                 id: i64::try_from(index + 1).expect("a scan has a record number"),
@@ -134,7 +235,7 @@ impl Records {
         copy::copy(
             OldDatabase::of_export(self.snapshot, self.is_own),
             &mut writer,
-            self.sealed_mail,
+            &self.credentials,
         )
         .await?;
         let mut transaction = writer.settle().await?;

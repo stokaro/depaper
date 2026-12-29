@@ -81,5 +81,5 @@ The beginning `clear:` is always there. So a real password that begins like an e
 
 ## What follows
 
-- **[#213](https://github.com/stokaro/depaper/issues/213), exports.** The export has to open the secrets and to encrypt them with its passphrase. The import does the opposite. An export without a passphrase has them in clear text or not at all, and #213 decides that.
+- **[#213](https://github.com/stokaro/depaper/issues/213), exports.** A [protected export](../export.md#protect-credentials) opens secrets and encrypts them with a separate passphrase. The import seals credentials under the destination key. An export without a passphrase still contains readable credentials.
 - **Errors and logs.** Only encrypted values get into a statement for the database, because an error of the database can have parts of a row. No message has a secret or its encrypted form.

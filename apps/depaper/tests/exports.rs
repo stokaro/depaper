@@ -669,7 +669,7 @@ async fn a_wrong_call_changes_nothing() {
         (&["-z", "-zn", "sub/file"], 1, "--zip-name"),
         (&["-z", "-zn", "sub\\file"], 1, "--zip-name"),
         (&["-z", "-zn", ""], 1, "--zip-name"),
-        (&["--passphrase", "abc"], 1, "issues/213"),
+        (&["--passphrase", ""], 1, "empty passphrase"),
         (&["--batch-size", "0"], 2, "--batch-size"),
         (&["--unknown"], 2, "--unknown"),
     ] {

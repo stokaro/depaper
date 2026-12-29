@@ -12,6 +12,7 @@ mod actor;
 mod administrator;
 mod archive;
 mod automatic;
+mod backup_key;
 mod bundle;
 mod configuration;
 mod correspondent;
@@ -76,6 +77,7 @@ pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use automatic::{AutomaticMatching, Trained, Training};
+pub use backup_key::{BackupDestination, BackupKey, private_field};
 pub use bundle::{BundleInput, BundleStatus, PackedFile, ShareLinkBundle};
 pub use configuration::{
     CONFIGURATION, ConfigurationInput, ConfigurationSnapshot, Form, InUse, NewLogo, ValueSource,

@@ -95,6 +95,12 @@ impl Zip {
             .context("cannot make a private folder for the ZIP export")?;
         export.target = private.path().to_owned();
         let data_only = export.choices.data_only;
+        let phrase = export.choices.passphrase.clone();
+        let destination_key = work
+            .settings
+            .secret_key()
+            .ok()
+            .map(|key| depaper_core::Secret::new(key.expose().to_owned()));
         let archive = work.archive;
         // A long export can have millions of names. Keep them on disk.
         let (_, list) = target.create()?;
@@ -132,7 +138,19 @@ impl Zip {
             names.rewind()?;
             let plan = target.plan_zip(&name, delete, |source| {
                 !job.is_canceled()
-                    && depaper_takeover::can_replace_backup(source, private.path(), &job, data_only)
+                    && depaper_takeover::can_replace_backup(
+                        source,
+                        private.path(),
+                        &job,
+                        data_only,
+                        |settings| {
+                            crate::importer::check_previous(
+                                settings,
+                                phrase.as_ref()?,
+                                destination_key.as_ref().map(depaper_core::Secret::expose),
+                            )
+                        },
+                    )
             })?;
             let complete = target.stage_zip(path, file)?;
             verify_export(&complete.reader(), private.path(), names, job)
