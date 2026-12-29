@@ -102,7 +102,7 @@ export function Editor({ source: { file, newest, unlock }, document, stale, isOp
         isWide
         isOpen={isOpen}
         onClose={cancel}
-        title={text(unlock ? 'pdf-unlock' : review ? 'pdf-review' : 'pdf-edit')}
+        title={unlock ? text('pdf-unlock') : review ? text('pdf-review') : text('pdf-edit')}
         actions={
           <>
             {review ? (

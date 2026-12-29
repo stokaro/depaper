@@ -1,4 +1,5 @@
 .list {
+  position: relative;
   overflow: auto;
   max-height: 40dvh;
   border: 1px solid var(--line);

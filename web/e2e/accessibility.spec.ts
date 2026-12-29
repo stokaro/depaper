@@ -20,6 +20,12 @@ import { violations } from './violations.ts';
 
 test.use({ expectedMessages: [/400|401|404|409|503|504/] });
 
+/** The discard question opens over an inert editor. Playwright still finds both by role. */
+const dialogOf = (page: Page, name: string) =>
+  name === 'pdf-discard'
+    ? page.getByRole('alertdialog')
+    : page.getByRole('dialog').or(page.getByRole('alertdialog'));
+
 const sizes = [
   { colorScheme: 'light', width: 1440 },
   { colorScheme: 'light', width: 390 },
@@ -49,7 +55,7 @@ for (const { colorScheme, width } of sizes) {
     for (const [name, { opener, open, accepted }] of Object.entries(dialogs)) {
       test(`the dialog "${name}" has no problem`, async ({ page }) => {
         await open(page, await opener(page));
-        await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
+        await expect(dialogOf(page, name)).toBeVisible();
         expect(await problems(page, accepted)).toEqual([]);
       });
     }
@@ -302,7 +308,7 @@ const opened: Pick<View, 'name' | 'prepare' | 'again'>[] = [
     name: `the dialog "${title}"`,
     prepare: async (page: Page) => {
       await open(page, await opener(page));
-      await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
+      await expect(dialogOf(page, title)).toBeVisible();
     },
   })),
 ];
@@ -372,8 +378,11 @@ for (const [name, { opener, open, back }] of Object.entries(dialogs)) {
   test(`the dialog "${name}" keeps the focus and gives it back`, async ({ page }) => {
     const button = await opener(page);
     await open(page, button);
-    const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'));
+    const dialog = dialogOf(page, name);
     await expect(dialog).toBeVisible();
+    if (name === 'pdf-discard') {
+      await expect(page.locator('[inert] [role=dialog]')).toHaveCount(1);
+    }
     for (let step = 0; step < 6; step += 1) {
       await page.keyboard.press('Tab');
       await expect(dialog.locator(':focus')).toHaveCount(1);
@@ -382,6 +391,9 @@ for (const [name, { opener, open, back }] of Object.entries(dialogs)) {
     if (name === 'signed-out') return;
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
+    if (name === 'pdf-discard') {
+      await expect(page.getByRole('dialog', { name: 'Edit PDF pages' })).toBeVisible();
+    }
     await expect(back?.(page) ?? button).toBeFocused();
   });
 }
