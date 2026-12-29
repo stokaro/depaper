@@ -28,6 +28,8 @@ export interface Entries {
 export interface OpenDocument {
   id: number;
   title: string;
+  /** The last lookup found that access was lost. Keep the entries for a later visit. */
+  isMissing?: boolean | undefined;
   /** The query of the list that the user came from. */
   list?: string | undefined;
   entries?: Entries | undefined;

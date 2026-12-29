@@ -1,4 +1,4 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
   useEffect,
@@ -74,7 +74,7 @@ import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { TagsUnknown } from './newest-tags.ts';
 import { askToClose, subscribeToOpen } from './open/kept.ts';
-import { closeDocuments, closeGone, needsRoom, noteOpen, openDocument } from './open/list.ts';
+import { closeDocuments, needsRoom, noteOpen, openDocument } from './open/list.ts';
 import { noteOpened } from './place.ts';
 import { sectionOf } from './save-document.ts';
 import type { DuplicatesSectionProps } from './sections/duplicates.tsx';
@@ -131,7 +131,9 @@ export function DocumentPage() {
     refetchInterval: 30_000,
     enabled: !loaded?.isGone,
   });
-  const isMissing = error instanceof RequestError && error.kind === 'missing';
+  // An outage says nothing about access. After a 404, wait for a successful lookup.
+  const wasMissing = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.isMissing);
+  const isMissing = !!error && (wasMissing || (error instanceof RequestError && error.kind === 'missing'));
   // Two steps right after each other can cancel the question of the first one. Then only the page itself asks.
   const isGone = loaded?.isGone || (isLoadingError && isMissing);
   useEffect(() => {
@@ -145,8 +147,8 @@ export function DocumentPage() {
     if (waitsFor) {
       const stay = () => navigate(`/documents/${waitsFor}/details`, { replace: true });
       askToClose({ ids: [waitsFor], stay });
-    } else noteOpen({ id, title: openTitle, list: from });
-  }, [id, openTitle, from, waitsFor, navigate]);
+    } else noteOpen({ id, title: openTitle, list: from, isMissing });
+  }, [id, openTitle, from, waitsFor, navigate, isMissing]);
   const neighbors = useNeighbors(
     id,
     from,
@@ -248,7 +250,7 @@ export function DocumentPage() {
           <h1 aria-live="polite">
             <bdi>{title}</bdi>
           </h1>
-          {!isGone && <CopyId key={id} id={id} />}
+          {!isGone && !isMissing && <CopyId key={id} id={id} />}
           <div className={styles.tools} ref={setTools} />
         </header>
         <div className={styles.moves}>
@@ -310,7 +312,7 @@ function DocumentView({
   /** The time of the last answer, also of one without a change. */
   loadedAt: number;
   title: string;
-  /** Somebody has deleted it while it was open. */
+  /** The document is gone or no longer visible to this user. */
   isGone: boolean;
   /** The query of the list that the user came from. */
   from: string | undefined;
@@ -324,7 +326,7 @@ function DocumentView({
   const { text } = useLanguage();
   const { id } = document;
   const { time } = useFormats();
-  const { section } = useParams() as { section: SectionName };
+  const { section: requested } = useParams() as { section: SectionName };
   const myself = useMyself();
   const navigate = useNavigate();
   const isNarrow = useNarrow('laptop');
@@ -340,7 +342,11 @@ function DocumentView({
   const { fields, seen, failed: failedFields } = useCustomFields(true, [document], latest.loadedAt);
   const failed = [...failedNames, ...failedFields];
   const isLeaving = useIsLeaving(`/documents/${id}`, true);
+  // The server knows the rules. It says for each document what this user may do with it.
+  const access = isGone ? undefined : document.user_access;
+  const mayChange = access?.change === true;
   const form = useDocumentForm(document, {
+    mayChange,
     onNoAccess: onClose,
     tags: names.tag,
     fields,
@@ -348,38 +354,25 @@ function DocumentView({
     onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
   });
 
-  const saveMessages = <SaveMessages form={form} fields={seen} section={section} tags={names.tag} />;
-
-  // The server knows the rules. It says for each document what this user may do with it.
-  const access = isGone ? undefined : document.user_access;
-  const mayChange = access?.change === true;
   const suggestions = useSuggestions(document, names.tag, mayChange);
-  const notes = useNotes(document);
-  const deletingHere = useIsMutating({ mutationKey: ['delete-document', id] }) > 0;
-  const canLeave = !form.isChanged && !form.isSaving && !notes.hasDraft && !deletingHere && !isLeaving;
-  const leaveMissing = useEffectEvent(() => {
-    if (closeGone([id]).length) notify({ kind: 'info', text: text('document-missing') });
-  });
-  useEffect(() => {
-    if (isGone && canLeave) leaveMissing();
-  }, [isGone, canLeave]);
+  const notes = useNotes(document, mayChange);
   const duplicates = document.duplicate_documents;
-  const isPreview = section === 'preview';
   /** The sections of this document that this user can see. */
   const hasSection: Record<SectionName, boolean> = {
     details: true,
     content: true,
     preview: true,
-    notes: notes.isShown,
+    notes: notes.isShown && (!isGone || notes.hasDraft),
     // Whoever may share the document may also read what was in it before.
     history:
-      may(myself, 'view_logentry') &&
-      myself.settings.auditlog_enabled === true &&
-      document.user_access?.share === true,
-    metadata: true,
-    duplicates: duplicates.length > 0,
-    permissions: document.user_access?.share === true,
+      may(myself, 'view_logentry') && myself.settings.auditlog_enabled === true && access?.share === true,
+    metadata: !isGone,
+    duplicates: !isGone && duplicates.length > 0,
+    permissions: access?.share === true,
   };
+  const section = hasSection[requested] ? requested : 'details';
+  const isPreview = section === 'preview';
+  const saveMessages = <SaveMessages form={form} fields={seen} section={section} tags={names.tag} />;
   /** The sections beside the form load when they open. The form keeps its entries meanwhile. */
   const isForm = ['details', 'content', 'preview', 'permissions'].includes(section);
   /** The buttons are below the page, where they stay in sight while the whole page scrolls. */
@@ -405,39 +398,39 @@ function DocumentView({
         {label}
       </NavLink>
     );
-  if (!hasSection[section]) return <Navigate to={`/documents/${id}/details`} state={state} replace />;
-
   return (
     <>
+      {/* Keep the preview mounted when switching away from a section that became unavailable. */}
+      {section !== requested && <Navigate to={`/documents/${id}/details`} state={state} replace />}
       <In place={places.tools}>
-        {!isGone && <PrintButton document={document} />}
-        <DownloadMenu document={document} />
-        <AccessButton
-          document={document}
-          title={title}
-          isAllowed={access?.share === true}
-          entries={form}
-          onNoAccess={leave}
-          isAsked={section === 'permissions'}
-          onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
-        />
-        {!isGone && may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
         {!isGone && (
-          <MoreMenu
-            document={document}
-            mayChange={mayChange}
-            hasDraft={form.isChanged || notes.hasDraft}
-            isSaving={form.isSaving}
-          />
-        )}
-        {!isGone && (
-          <DeleteButton
-            document={document}
-            title={title}
-            isAllowed={access?.delete === true}
-            hasEntries={form.isChanged || notes.hasDraft}
-            onDeleted={leave}
-          />
+          <>
+            <PrintButton document={document} />
+            <DownloadMenu document={document} />
+            <AccessButton
+              document={document}
+              title={title}
+              isAllowed={access?.share === true}
+              entries={form}
+              onNoAccess={leave}
+              isAsked={section === 'permissions'}
+              onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
+            />
+            {may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
+            <MoreMenu
+              document={document}
+              mayChange={mayChange}
+              hasDraft={form.isChanged || notes.hasDraft}
+              isSaving={form.isSaving}
+            />
+            <DeleteButton
+              document={document}
+              title={title}
+              isAllowed={access?.delete === true}
+              hasEntries={form.isChanged || notes.hasDraft}
+              onDeleted={leave}
+            />
+          </>
         )}
       </In>
       <In place={places.buttons}>{!isPhone && !isAtEnd && buttons}</In>
@@ -460,7 +453,7 @@ function DocumentView({
         {failed.length > 0 && !(form.error instanceof TagsUnknown) && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
-        {!(isAtEnd && buttons) && saveMessages}
+        {!isGone && !(isAtEnd && buttons) && saveMessages}
       </In>
       {/* The form stays in the page while the preview is open, so that no entry is lost. */}
       <div className={styles.side}>
@@ -514,7 +507,13 @@ function DocumentView({
         </AtEnd>
       )}
       {(!isNarrow || isPreview) && (
-        <LaterPart load={loadPreview} document={document} words={words} failedClass={styles.message} />
+        <LaterPart
+          load={loadPreview}
+          document={document}
+          words={words}
+          isPaused={isGone}
+          failedClass={styles.message}
+        />
       )}
     </>
   );

@@ -61,6 +61,7 @@ export class FileParts extends PDFDataRangeTransport {
 
   /** PDF.js needs this part now, for example for a page far behind. */
   override requestDataRange(begin: number, end: number): void {
+    if (this.options.signal.aborted) return;
     this.attempt(async () => {
       const response = await this.fetchPart(`${begin}-${end - 1}`);
       const part = new Uint8Array(await response.arrayBuffer());

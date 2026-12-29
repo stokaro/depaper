@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { asUser, expect, ownArchive, ownTag, sentChanges, test } from './test.ts';
+import { asUser, comeBack, expect, ownArchive, ownTag, requestsOf, sentChanges, test } from './test.ts';
 
 const sidebar = (page: Page) => page.getByRole('region', { name: 'Open documents' });
 const links = (page: Page) => sidebar(page).getByRole('link');
@@ -45,6 +45,30 @@ test('a different user in the same tab cannot see an earlier draft', async ({ pa
   await expect(dashboard(page)).toBeVisible();
   await expect(sidebar(page)).toHaveCount(0);
   expect(await stored(page)).not.toContain('Only the first user');
+});
+
+test.describe('a draft without access', () => {
+  test.use({ expectedMessages: [/status of 404/] });
+
+  test('a sixth document cannot offer to save an inaccessible draft', async ({ page }) => {
+    await page.goto('documents?sort=title');
+    await page.locator('[data-document]').first().getByRole('link').first().click();
+    await title(page).fill('My first draft');
+    const id = Number(/documents\/(\d+)/.exec(page.url())?.[1]);
+    await page.route(requestsOf(id), (route) => route.fulfill({ status: 404, json: {} }));
+    await comeBack(page);
+    await expect(title(page)).toHaveAttribute('readonly');
+    const next = button(page, 'Next document');
+    for (let count = 2; count <= 5; count++) {
+      await next.click();
+      await expect(links(page)).toHaveCount(count);
+    }
+    await next.click();
+    await expect(page.getByRole('alertdialog')).toContainText('You can keep');
+    await expect(button(page, 'Save and leave')).toHaveCount(0, { timeout: 3000 });
+    await button(page, 'Stay here').click();
+    await expect(links(page).last()).toHaveAccessibleName(/unsaved changes/);
+  });
 });
 
 test('a sixth document waits for the oldest draft and can save it without changing the others', async ({

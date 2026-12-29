@@ -57,6 +57,62 @@ const openLong = async (page: Page, request: APIRequestContext) => {
   return document;
 };
 
+test.describe('document access in the preview', () => {
+  test.use({ expectedMessages: [/status of 404/] });
+  test('a late image error after access loss makes no diagnostic request', async ({ page }) => {
+    const id = sample('picture');
+    await page.goto(`documents/${id}/preview`);
+    const picture = preview(page).getByRole('img', { name: 'A document with the file picture' });
+    await expect(picture).toBeVisible();
+    const element = await picture.elementHandle();
+    await page.route(requestsOf(id), (route) => route.fulfill({ status: 404, json: {} }));
+    await comeBack(page);
+    await expect(page.getByRole('alert').filter({ hasText: 'This document was deleted' })).toBeVisible();
+    const ranges: string[] = [];
+    await page.route('**/preview/*', (route) => {
+      ranges.push(route.request().headers().range ?? 'all');
+      return route.fallback();
+    });
+    await element.dispatchEvent('error');
+    const answer = page.waitForResponse(requestsOf(id));
+    await comeBack(page);
+    await answer;
+    expect(ranges).toEqual([]);
+  });
+
+  test('a PDF keeps the visible page and stops loading until access returns', async ({ page, request }) => {
+    let visits = 0;
+    await page.route('**/preview/*', (route) => {
+      visits++;
+      return route.fallback();
+    });
+    const { id } = await openLong(page, request);
+    const first = page.locator('.page[data-page-number="1"] canvas').first();
+    const area = await pages(page).elementHandle();
+    await expect(first).toBeVisible();
+    await page.getByRole('link', { name: 'File data', exact: true }).click();
+    await expect(page).toHaveURL(/\/metadata$/);
+    await page.route(requestsOf(id), (route) => route.fulfill({ status: 404, json: {} }));
+    await comeBack(page);
+    const notice = page.getByRole('alert').filter({ hasText: 'This document was deleted' });
+    await expect(notice).toBeVisible();
+    const before = visits;
+    await expect(page.getByRole('toolbar', { name: 'Preview tools' })).toHaveCount(0);
+    await expect(first).toBeVisible();
+    await area.evaluate((scroller) => {
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+    await comeBack(page);
+    await expect(first).toBeAttached();
+    expect(visits).toBe(before);
+    await page.unroute(requestsOf(id));
+    await comeBack(page);
+    await expect(notice).toHaveCount(0);
+    await expect(preview(page).getByRole('toolbar')).toBeVisible();
+    await expect(first).toBeVisible();
+  });
+});
+
 test('a title refresh finds the preview without adding it to ordinary lists', async ({ request }) => {
   const id = sample('picture');
   const all = async (filter: string) => {

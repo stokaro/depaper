@@ -266,6 +266,39 @@ test('a document is shared to read, then to change, and the page offers only wha
   await reader.page.close();
 });
 
+test('a second session revokes and restores access while the editor keeps a draft', async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.slow();
+  const owner = await another(browser, request, nameRights);
+  try {
+    const editor = await Archive.open(page, request, base);
+    const id = await owner.archive.import('letter.txt', `Letter ${mark()}\n`, { title: 'First draft' });
+    const viewers = [editor.user.id];
+    await owner.archive.change(id, { owner: owner.archive.user.id, ...share(viewers, viewers) });
+    await page.goto(`${base}/documents/${id}/details`);
+    await title(page).fill('My draft across two sessions');
+    await owner.archive.change(id, share([], []));
+    const notice = page.getByRole('alert').filter({ hasText: 'This document was deleted' });
+    // The periodic check must also work without a message to the former reader.
+    await expect(notice).toBeVisible({ timeout: 35_000 });
+    await expect(title(page)).toHaveValue('My draft across two sessions');
+    await expect(title(page)).toHaveAttribute('readonly');
+    await expect(button(page, 'Save')).toHaveCount(0);
+    await expect(button(page, 'Download')).toHaveCount(0);
+    await owner.archive.change(id, share(viewers, viewers));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(notice).toHaveCount(0, { timeout: 35_000 });
+    await title(page).press('ControlOrMeta+s');
+    await expect(saved(page)).toBeVisible();
+    expect((await owner.archive.read(id)).title).toBe('My draft across two sessions');
+  } finally {
+    await owner.page.close();
+  }
+});
+
 test('who may not see the users keeps the shared access of an own document', async ({
   page,
   request,

@@ -29,6 +29,8 @@ interface Props {
   words: string[];
   /** Without controls, for a small window beside something else. */
   isSmall: boolean;
+  /** Keep what is visible, but do not load other pages after a loss of access. */
+  isPaused?: boolean;
   /** Only files with pages have one. */
   place?: RefObject<Place>;
 }
@@ -37,7 +39,7 @@ interface Props {
 const once = { staleTime: 'static', gcTime: 0 } as const;
 
 /** Chooses how a file is shown, and loads only what this file needs. */
-export function FileView({ file, words, isSmall, place }: Props) {
+export function FileView({ file, words, isSmall, place, isPaused = false }: Props) {
   const { text } = useLanguage();
   const wantsNative = usePreference('document_details.native_pdf_viewer');
   switch (displayOf(file)) {
@@ -45,17 +47,20 @@ export function FileView({ file, words, isSmall, place }: Props) {
       // Phones have no viewer that could stand in a page.
       return wantsNative && !isSmall && navigator.pdfViewerEnabled !== false ? (
         <div className={styles.desk}>
-          <iframe className={styles.native} src={previewWithWords(file, words)} title={text('viewer')} />
+          {/* Only the browser controls requests inside this frame. */}
+          {!isPaused && (
+            <iframe className={styles.native} src={previewWithWords(file, words)} title={text('viewer')} />
+          )}
         </div>
       ) : (
-        <Pages file={file} words={words} isSmall={isSmall} place={place} />
+        <Pages file={file} words={words} isSmall={isSmall} place={place} isPaused={isPaused} />
       );
     case 'tiff':
-      return <TiffFile file={file} words={words} isSmall={isSmall} place={place} />;
+      return <TiffFile file={file} words={words} isSmall={isSmall} place={place} isPaused={isPaused} />;
     case 'picture':
-      return <Picture file={file} isSmall={isSmall} />;
+      return <Picture file={file} isSmall={isSmall} isPaused={isPaused} />;
     case 'text':
-      return <PlainText file={file} words={words} isSmall={isSmall} />;
+      return <PlainText file={file} words={words} isSmall={isSmall} isPaused={isPaused} />;
     case 'none':
       return (
         <Notice>
@@ -92,6 +97,7 @@ function TiffFile(props: Props) {
   const { file } = props;
   const pdf = useQuery({
     queryKey: ['file', numberOf(file), 'tiff'],
+    enabled: !props.isPaused,
     queryFn: async ({ signal }) => {
       const [content, { pdfFromTiff }] = await Promise.all([
         fetchFile(file, signal).then((response) => response.arrayBuffer()),
@@ -114,11 +120,17 @@ function TiffFile(props: Props) {
   return <Picture {...props} />;
 }
 
-function Picture({ file, isSmall }: Pick<Props, 'file' | 'isSmall'>) {
+function Picture({ file, isSmall, isPaused }: Pick<Props, 'file' | 'isSmall' | 'isPaused'>) {
   const { text } = useLanguage();
   const [attempt, setAttempt] = useState(0);
   const [isShown, setShown] = useState(false);
   const [error, setError] = useState<Error>();
+  const [missed, setMissed] = useState(false);
+  if (isPaused && !isShown) return null;
+  if (!isPaused && missed) {
+    setMissed(false);
+    setAttempt(attempt + 1);
+  }
   if (error) {
     const retry = () => {
       setError(undefined);
@@ -143,7 +155,10 @@ function Picture({ file, isSmall }: Pick<Props, 'file' | 'isSmall'>) {
           src={previewAddress(file)}
           alt={file.title || text('untitled', { id: file.id })}
           onLoad={() => setShown(true)}
-          onError={async () => setError(await reasonOfFailure(file))}
+          onError={async () => {
+            if (isPaused) setMissed(true);
+            else setError(await reasonOfFailure(file));
+          }}
         />
       </Scroller>
       {!isShown && <Waiting file={file} />}
@@ -170,11 +185,12 @@ function Scroller({ isSmall, children }: { isSmall: boolean; children: React.Rea
 /** Bytes of a text that are shown at most. A browser gets slow with much more. */
 const longest = { page: 1_000_000, window: 20_000 };
 
-function PlainText({ file, words, isSmall }: Props) {
+function PlainText({ file, words, isSmall, isPaused }: Props) {
   const area = useRef<HTMLPreElement>(null);
   const limit = isSmall ? longest.window : longest.page;
   const answer = useQuery({
     queryKey: ['file', numberOf(file), 'text', limit],
+    enabled: !isPaused,
     queryFn: ({ signal }) => readText(file, limit, signal),
     ...once,
   });

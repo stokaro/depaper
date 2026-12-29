@@ -57,6 +57,7 @@ interface Saved {
 }
 
 interface Moves {
+  mayChange: boolean;
   /** The own access is gone with a save. */
   onNoAccess: () => void;
   /** Shows the section of a field. The field then takes the focus. */
@@ -85,7 +86,7 @@ function isChangeOfOthers(before: Document, now: Document): boolean {
 const pauseOfTags = 30_000;
 
 /** The entries of the user over a document, and the way to the server. */
-export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, fields }: Moves) {
+export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, fields, mayChange }: Moves) {
   const { text } = useLanguage();
   const queries = useQueryClient();
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
@@ -255,7 +256,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   return {
     values: shown(draft),
     stored: draft.stored,
-    conflicts: waiting,
+    conflicts: mayChange ? waiting : [],
     /** Tags that are left below a tag that the user has removed, and the two ways out. */
     leftTags: leftTags &&
       tags && {
@@ -310,7 +311,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     newer: hasChanges ? newer : undefined,
     save: (then?: AfterSave) => {
       // After a save without an answer, a try without entries finds out what the server has.
-      if (!(canSave || lost) || save.isPending) return;
+      if (!mayChange || !(canSave || lost) || save.isPending) return;
       setSought(undefined);
       save.mutate({ entries: draft, open, lost, announced: inboxTags?.tags ?? [], ...(then && { then }) });
     },
