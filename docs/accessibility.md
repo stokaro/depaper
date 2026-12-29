@@ -62,7 +62,7 @@ A finding that is accepted needs a reason in `views.ts`. There are three at the 
 
 ## Check by a person
 
-A program finds only a part of the problems. **Before each release, a person goes through the interface with a screen reader.** Nobody has done this yet. The person uses NVDA with Firefox, or VoiceOver with Safari, without a look at the screen, and records the result here.
+A program finds only a part of the problems. **Before each release, a person goes through the interface with a screen reader.** Use NVDA with Firefox or VoiceOver with Safari, without looking at the screen. Record the result here.
 
 1. Sign in. Upload a file, and wait until it is imported. Is the end read out?
 2. Find the document with the search and with a filter by a tag. Is the number of documents read out?
@@ -73,6 +73,20 @@ A program finds only a part of the problems. **Before each release, a person goe
 7. Select two documents. Is the number of selected documents read out?
 8. Open the settings. Change the language and the theme color, and save. Is it read out that they are saved? Go to another part with a change that is not saved. Open and close the list of keys.
 9. Delete the document.
+
+Append one row for each run, including failed attempts. Use plain text in each
+cell. Enter the UTC date (`YYYY-MM-DD`), the exact tag including its `v`, the
+tester's name or handle, `NVDA with Firefox` or `VoiceOver with Safari`, and
+`Passed` or `Failed`. A pass means that the person completed all nine steps.
+After a failure, fix the problem and record a new run below it. Keep the table
+together at the end of this guide.
+
+Before tagging, run `cargo xtask release-check <tag>` with the proposed tag.
+It must match the workspace version in `Cargo.toml`, and the last result for
+that version must be a pass. An empty table means no check has been recorded.
+The [release workflow](../.github/workflows/release.yml) runs the same check
+on tags starting with `v`. It only reports the result. Future publishing jobs
+must depend on its `screen-reader` job.
 
 | Date | Version | Person | Screen reader and browser | Result |
 | --- | --- | --- | --- | --- |
