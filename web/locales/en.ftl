@@ -627,6 +627,7 @@ filter-none-of = None of these
 filter-dates = Dates
 period = Period
 period-any = Any time
+similar-dates = Choose specific dates for similar documents. Relative periods need a separate search.
 # Also a button that writes the present day into a field.
 period-today = Today
 period-yesterday = Yesterday
@@ -729,6 +730,8 @@ duplicates-with = Has duplicates
 duplicates-without = Has no duplicates
 # $title is the title of a document.
 similar-to = Similar to { $title }
+find-similar = Find similar documents
+find-similar-to = Find documents similar to { $title }
 
 ## Many documents at once
 

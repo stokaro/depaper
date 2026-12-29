@@ -96,15 +96,22 @@ pub(super) async fn matching(
     given: &Map<String, Value>,
 ) -> Result<Vec<Filter<Document>>, Failure> {
     let mut filters = read_strictly(given, &call.request, filters::read)?;
-    if let Some(text) = search::read(|name| filter_text(given.get(name)?))? {
-        let result = search::search(call, &text).await?;
+    // The document list returns a short text for an invalid source. Operations
+    // that take a selection in JSON keep their ordinary JSON errors.
+    let json_error = |error| match error {
+        Failure::Plain(status, detail) => Failure::Refused(status, detail),
+        other => other,
+    };
+    let search = search::read(|name| filter_text(given.get(name)?)).map_err(json_error)?;
+    if let Some(text) = search {
+        let result = search::search(call, &text).await.map_err(json_error)?;
         // The client cannot see here that documents are missing.
         if let Some(warning) = result.warning {
             return Err(Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, warning));
         }
         // The operation is for the documents of the list that the user saw.
         let ordering = given.get("ordering").and_then(filter_text);
-        filters.push(result.filter(search::order(ordering.as_deref())));
+        filters.push(result.filter(search::order(&text, ordering.as_deref())));
     }
     Ok(filters)
 }
@@ -287,7 +294,7 @@ pub(super) async fn list(call: Call) -> Result<DocumentPage, Failure> {
         None => (archive.list(&call.actor, selection).await?, None),
         Some(text) => {
             let result = search::search(&call, &text).await?;
-            let order = search::order(query.get("ordering"));
+            let order = search::order(&text, query.get("ordering"));
             filters.push(result.filter(order));
             let list = archive.list_found(&call.actor, &result, order, selection);
             let warning = result.warning.clone();

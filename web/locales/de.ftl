@@ -536,6 +536,7 @@ filter-none-of = Keines davon
 filter-dates = Zeiten
 period = Zeitraum
 period-any = Jederzeit
+similar-dates = Wählen Sie für ähnliche Dokumente feste Daten. Relative Zeiträume brauchen eine eigene Suche.
 period-today = Heute
 period-yesterday = Gestern
 period-last-week = Seit 7 Tagen
@@ -626,6 +627,8 @@ serial-below = ist kleiner als
 duplicates-with = Hat Duplikate
 duplicates-without = Hat keine Duplikate
 similar-to = Ähnlich wie { $title }
+find-similar = Ähnliche Dokumente finden
+find-similar-to = Ähnliche Dokumente wie { $title } finden
 
 ## Many documents at once
 

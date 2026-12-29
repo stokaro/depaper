@@ -1357,7 +1357,13 @@ const rule = (rule_type: number, value: string) => ({ rule_type, value });
 /** Opens a view of an own archive, whose rules have everything that the page has to explain. */
 async function openView(page: Page): Promise<void> {
   await ownArchive(page);
-  const filter_rules = [rule(6, '4'), rule(17, '999'), rule(26, '998'), rule(21, '12'), rule(42, '["x"]')];
+  const filter_rules = [
+    rule(6, '4'),
+    rule(17, '999'),
+    rule(26, '998'),
+    rule(21, 'invalid'),
+    rule(42, '["x"]'),
+  ];
   const data = { name: 'Papers with a long name for the insurance', icon: 'receipt', filter_rules };
   const { id } = await (await page.request.post('api/saved_views/', { data })).json();
   const saved_views = { sidebar_views_visible_ids: [id], dashboard_views_visible_ids: [id] };

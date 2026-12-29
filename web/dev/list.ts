@@ -88,6 +88,8 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
     text: ({ title, content }) => hasWords(`${title}\n${content}`, value),
     title_search: ({ title }) => hasWords(title, value),
     query: queryTest(value),
+    // The browser tests exercise navigation and source exclusion. The server ranks matches.
+    more_like_id: ({ id }) => id !== Number(value),
     title_content: ({ title, content }) => plain(`${title}\n${content}`).includes(plain(value)),
     mime_type: ({ mime_type: type }) => plain(type).includes(plain(value)),
     tags__id__all: ({ tags }) => ids(value).every((id) => tags.includes(id)),
@@ -125,7 +127,12 @@ const asHtml = (text: string) =>
   );
 
 /** What the server adds to a document that a search has found: the place with a whole word, as HTML. */
-export function withHit(document: Document, query: URLSearchParams): Document {
+export function withHit(document: Document, query: URLSearchParams, rank: number): Document {
+  if (query.has('more_like_id')) {
+    return Object.assign({}, document, {
+      __search_hit__: { score: 0, rank, highlights: '', note_highlights: null },
+    });
+  }
   const [word] = plain(query.get('text') || restOf(query.get('query') ?? '') || '').split(/\s+/);
   if (!word) return document;
   const { content } = document;

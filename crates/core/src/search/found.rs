@@ -1,5 +1,7 @@
 //! Searches, and lists of the found documents.
 
+mod similar;
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -45,7 +47,8 @@ pub struct SearchText {
 /// The documents that a search found for one user.
 #[derive(Clone, Debug)]
 pub struct SearchResult {
-    search: Arc<Search>,
+    /// Only a word search has passages and a public score.
+    search: Option<Arc<Search>>,
     /// The best one first.
     hits: Vec<Hit>,
     /// Weaker documents are only in lists with another order.
@@ -143,7 +146,7 @@ impl Archive {
             }
         }
         Ok(SearchResult {
-            search,
+            search: Some(search),
             hits,
             least_relation: search_index.0.least_relation,
             has_note_passages: text.query.is_some() && sees_notes,
@@ -245,9 +248,21 @@ impl Archive {
                 .await?
             }
         };
-        let scores = result.scores();
         let mut rank = (list.page - 1) * page_size;
-        let passages = Arc::new(result.search.passages(result.until)?);
+        let Some(search) = &result.search else {
+            for found in &mut list.objects {
+                rank += 1;
+                found.object.hit = Some(SearchHit {
+                    score: 0.0,
+                    rank,
+                    content: String::new(),
+                    notes: None,
+                });
+            }
+            return Ok(list);
+        };
+        let scores = result.scores();
+        let passages = Arc::new(search.passages(result.until)?);
         for part in list.objects.chunks_mut(TEXTS_AT_ONCE) {
             let passages = self.passages(actor, result, &passages, text, part).await?;
             for (found, (content, notes)) in part.iter_mut().zip(passages) {

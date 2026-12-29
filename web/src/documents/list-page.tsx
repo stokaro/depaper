@@ -353,12 +353,14 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
           {isPhone && pager}
           <div className={styles.tools}>
             {!isPhone && pager}
-            <SortMenu
-              shown={order ?? orderOfServer(filters)}
-              hasRelevance={hasRelevance(filters)}
-              columns={columns}
-              onOrder={(next) => setAddress((current) => withOrder(current, next))}
-            />
+            {!filters.more_like_id && (
+              <SortMenu
+                shown={order ?? orderOfServer(filters)}
+                hasRelevance={hasRelevance(filters)}
+                columns={columns}
+                onOrder={(next) => setAddress((current) => withOrder(current, next))}
+              />
+            )}
             <SelectMenu
               onPage={data?.results.length ?? 0}
               total={data?.count ?? 0}
@@ -476,7 +478,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
             {display.form === 'table' ? (
               <DocumentTable
                 {...form}
-                order={order ?? orderOfServer(filters)}
+                order={filters.more_like_id ? undefined : (order ?? orderOfServer(filters))}
                 onOrder={(field) => setAddress((current) => withOrder(current, nextOrder(order, field)))}
               />
             ) : (

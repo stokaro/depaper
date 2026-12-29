@@ -269,6 +269,58 @@ test.describe('the form of the list', () => {
   });
 });
 
+test('removing all filters after a similar search restores the text field', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (asked) => requests.push(asked.url()));
+  await page.goto('documents?more_like_id=101');
+  await expect(page.getByText(/^Similar to /)).toBeVisible();
+  await page.getByRole('button', { name: 'Remove all filters' }).first().click();
+  await expect(page.getByRole('searchbox', { name: 'Title and content' })).toBeVisible();
+  expect(requests.some((url) => url.includes('/api/documents/0/'))).toBe(false);
+});
+
+test('a similar search by version shows the title of the main document', async ({ page }) => {
+  const { title } = await (await page.request.get('api/documents/101/')).json();
+  expect(title).toBeTruthy();
+  await page.route('**/api/documents/900001/?*', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route('**/api/documents/900001/root/', (route) => route.fulfill({ json: { root_id: 101 } }));
+  await page.goto('documents?more_like_id=900001');
+  await expect(page.getByText(/^Similar to /)).toContainText(title);
+  await expect(page).toHaveURL(/more_like_id=900001$/);
+});
+
+test('a similar document has no measured score on a large card', async ({ page }) => {
+  await showAs(page, 'largeCards');
+  await page.goto('documents?more_like_id=101');
+  await expect(page.locator('[data-document]').first()).toBeVisible();
+  await expect(page.getByText('Low relevance')).toHaveCount(0);
+});
+
+test('finds similar documents from a card and the document page', async ({ page }) => {
+  await showAs(page, 'smallCards');
+  await page.goto('documents?title_content=piano');
+  const first = page.locator('[data-document]').first();
+  await expect(first).toContainText('Piano tuning');
+  const id = Number(await first.getAttribute('data-document'));
+  const link = first.getByRole('link', { name: /Find documents similar to .*Piano tuning/ });
+  await link.press('Enter');
+  const url = new RegExp(`/documents\\?more_like_id=${id}$`);
+  await expect(page).toHaveURL(url);
+  const source = page.getByText(/^Similar to .*Piano tuning/);
+  await expect(source).toBeVisible();
+  await expect(card(page, id)).toHaveCount(0);
+  await page.reload();
+  await expect(source).toBeVisible();
+  await page.getByRole('button', { name: /Remove the filter.*Similar to .*Piano tuning/ }).click();
+  await expect(page).toHaveURL(/\/documents$/);
+  await expect(documentCount(page)).toHaveText(allDocuments);
+  await page.goto(`documents/${id}/details`);
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Find similar documents' }).click();
+  await expect(page).toHaveURL(url);
+  await expect(source).toBeVisible();
+});
+
 test.describe('a card', () => {
   test('filters by a tag with one click, and gives all back with the next', async ({ page, request }) => {
     const [one = 0, other = 0] = [ownDocument(103), ownDocument(104)];

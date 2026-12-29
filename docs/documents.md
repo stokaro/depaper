@@ -160,7 +160,7 @@ See [Whole page at desktop and phone sizes](../screenshots/whole-page/README.md)
 
 `custom_fields__icontains` looks for a part of a decimal number in the text that the database makes from it. The systems write very small and very large numbers in different ways, so the result depends on the system: 0.0000001 is `1e-07` with PostgreSQL, `0.0000001` with MariaDB, and `1.0e-07` with SQLite. This is a known difference, and other numbers have the same text everywhere.
 
-The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. The list also refuses a filter of the contract that Depaper does not have yet, because all documents would look like a result. This is `more_like_id` (#208).
+The list ignores an unknown filter and an unknown order, because old clients send some that nobody knows anymore. It refuses a value that it cannot read, with the name of the filter. A text can have 1000 characters, and `search` 20 words. Spaces around a text do not count. Use `more_like_id` to [find similar documents](search.md#similar-documents). This search always ranks the best matches first.
 
 A filter that has to read something first is a `Filter::reading`. It gets the reader and the connection, and returns a condition. `Filter::ids` lets a list of documents through. Both work together with all other filters, the orders, the pages, `all` and the counts, and cannot show a hidden document.
 

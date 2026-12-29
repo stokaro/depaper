@@ -44,6 +44,18 @@ async function choosePeriod(page: Page, name: string, of: 'Date' | 'Added' = 'Da
 
 test.beforeEach(({ page }) => ownArchive(page));
 
+test('a similar search accepts dates without adding a conflicting query', async ({ page }) => {
+  await page.goto('documents?more_like_id=101');
+  await menu(page, 'Dates').click();
+  await expect(field(page, 'From')).toBeVisible();
+  await expect(period(page)).toHaveCount(0);
+  await expect(period(page, 'Added')).toHaveCount(0);
+  await field(page, 'From').fill('2/1/2026');
+  await expect(page).toHaveURL(/created__date__gte=2026-02-01/);
+  expect(query(page)).toContain('more_like_id=101');
+  expect(query(page)).not.toContain('query=');
+});
+
 test.describe('the days', () => {
   test('from and to are both in the list, and half a day changes nothing', async ({ page }) => {
     const days = ['2026-01-31', '2026-02-01', '2026-02-28', '2026-03-01'];

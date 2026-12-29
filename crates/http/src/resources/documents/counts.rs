@@ -61,7 +61,7 @@ pub(super) fn endpoint() -> Endpoint<Call> {
 }
 
 /// The parameters that ask the index. `search::read` has their meaning.
-const SEARCHES: [&str; 3] = ["text", "title_search", "query"];
+const SEARCHES: [&str; 4] = ["text", "title_search", "query", "more_like_id"];
 
 /// Counts one list after the other, so one request never has more than one
 /// connection. The fast ones come first, and the ones with a slow filter last.

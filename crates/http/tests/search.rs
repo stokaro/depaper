@@ -34,6 +34,118 @@ async fn found(user: &User<'_>, query: &str) -> Vec<i64> {
 }
 
 #[tokio::test]
+async fn similar_documents_keep_their_order_across_versions_filters_and_pages() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let db = &server.test.database;
+    let bank = "Balance transfer savings deposit monthly interest";
+    let bill = "Orchid copper supplier shipment invoice";
+    let mut invoices = Vec::new();
+    for year in 2006..=2025 {
+        let invoice = NewDocument {
+            created: Date::from_calendar_date(year, Month::January, 2).unwrap(),
+            ..document(&format!("Zinc {year}"), bill)
+        };
+        invoices.push(invoice.insert(db).await);
+        document("Account", bank).insert(db).await;
+        document("Other", "timetables station railroads")
+            .insert(db)
+            .await;
+    }
+    let source = invoices.remove(0);
+    let version = document("unused", bill)
+        .file
+        .insert_version(db, source)
+        .await;
+    let similar = format!("more_like_id={source}");
+    let result = found(&admin, &similar).await;
+    assert!(!result.contains(&source));
+    assert!(
+        result
+            .iter()
+            .take(10)
+            .filter(|id| invoices.contains(id))
+            .count()
+            >= 8
+    );
+    assert_eq!(
+        found(&admin, &format!("more_like_id={version}")).await,
+        result
+    );
+    for order in ["title", "score", "-id"] {
+        assert_eq!(
+            found(&admin, &format!("{similar}&ordering={order}")).await,
+            result
+        );
+    }
+    let query = format!("{similar}&created__year=2025");
+    assert_eq!(found(&admin, &query).await, invoices[18..]);
+    let page = admin
+        .get(&format!("/api/documents/?{similar}&page_size=2&page=2"))
+        .await;
+    assert_eq!(page.ids(), result[2..4]);
+    assert_eq!(
+        page.results()[0]["__search_hit__"],
+        json!({
+            "rank": 3, "score": 0.0, "highlights": "", "note_highlights": null
+        })
+    );
+}
+
+#[tokio::test]
+async fn similar_documents_refuse_an_invisible_source_and_ignore_invisible_matches() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let reader = server.user("reader", &["view_document", "view_tag"]).await;
+    let db = &server.test.database;
+    let hidden_tag = admin
+        .create("/api/tags/", json!({"name":"Sundial","owner":admin.id}))
+        .await["id"]
+        .as_i64()
+        .unwrap();
+    let source = NewDocument {
+        tags: vec![hidden_tag],
+        ..document("Compasses", "Maritime cargo")
+    }
+    .insert(db)
+    .await;
+    let other = NewDocument {
+        tags: vec![hidden_tag],
+        ..document("", "")
+    }
+    .insert(db)
+    .await;
+    let visible = document("Transport", "maritime cargo").insert(db).await;
+    let secret = NewDocument {
+        owner: Some(admin.id),
+        ..document("Compasses", "Maritime cargo")
+    }
+    .insert(db)
+    .await;
+    let blank = document("", "").insert(db).await;
+    let query = format!("more_like_id={source}");
+    assert_eq!(found(&reader, &query).await, [visible]);
+    let all = found(&admin, &query).await;
+    assert!(all.contains(&other) && all.contains(&secret) && all.contains(&visible));
+    assert!(
+        found(&admin, &format!("more_like_id={blank}"))
+            .await
+            .is_empty()
+    );
+    let path = "/api/documents/?more_like_id=";
+    for id in ["", "abc", "999999", &secret.to_string()] {
+        let answer = reader.get(&format!("{path}{id}")).await;
+        assert_eq!(answer.status, 403, "{id}");
+        assert_eq!(answer.text, "Invalid more_like_id");
+    }
+    for conflict in ["text=a", "title_search=b", "query=", "query=apple"] {
+        let answer = reader.get(&format!("{path}{source}&{conflict}")).await;
+        answer.refused(400);
+        assert!(answer.json["detail"].is_string());
+    }
+}
+
+#[tokio::test]
 async fn words_find_documents_with_all_of_them() {
     let server = server().await;
     let admin = server.superuser("admin").await;
@@ -273,8 +385,11 @@ async fn filters_counts_and_selections_know_the_search() {
             .send("POST", "/api/documents/selection_data/", json)
             .await
     };
+    count(json!({"more_like_id": "invalid"})).await.refused(403);
+    count(json!({"more_like_id": 999999})).await.refused(403);
     for (filters, expected) in [
         (json!({ "text": "walrus" }), 1),
+        (json!({ "more_like_id": two }), 1),
         (json!({ "query": "walrus OR pelican" }), 2),
         (json!({ "text": "walrus", "query": "zebra" }), 1),
         (json!({ "title_search": "wal" }), 0),
@@ -302,13 +417,10 @@ async fn a_wrong_search_is_refused() {
         "text=a&title_search=b",
         "text=a&title_search=",
         "title_search=b&text=a&query=c",
+        "text=a&more_like_id=1",
     ] {
         admin.get(&format!("{list}?{query}")).await.refused(400);
     }
-    admin
-        .get(&format!("{list}?text=a&more_like_id=1"))
-        .await
-        .wrong(&["more_like_id"]);
     for name in ["text", "title_search", "query"] {
         admin.get(&format!("{list}?{name}={longest}")).await.ok();
         let answer = admin.get(&format!("{list}?{name}={longest}a")).await;

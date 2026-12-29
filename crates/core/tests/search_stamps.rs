@@ -229,6 +229,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::seal_mail_accounts",
     "Archive::seal_workflows",
     "Archive::search",
+    "Archive::similar_documents",
     "Archive::second_step",
     "Archive::share_labels",
     "Archive::share_links_of",

@@ -141,8 +141,8 @@ const textNames: Record<'text' | 'title' | 'type' | 'query' | 'similar', string[
   text: ['text', 'title_content'],
   title: ['title_search', 'title__icontains'],
   query: ['query'],
-  type: ['mime_type'],
   similar: ['more_like_id'],
+  type: ['mime_type'],
 };
 
 const serialNames: Record<Exclude<SerialTest, 'empty' | 'any'>, string> = {

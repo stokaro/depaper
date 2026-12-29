@@ -211,7 +211,6 @@ texts! {
     // Filters and the order of a list.
     "filter-no-boolean" => FilterNoBoolean,
     "filter-no-numbers" => FilterNoNumbers,
-    "filter-planned" => FilterPlanned,
     "filter-unknown" => FilterUnknown,
     "filter-empty" => FilterEmpty,
     "filter-wrong-type" => FilterWrongType,
@@ -462,6 +461,8 @@ texts! {
 
     // The search.
     "two-searches" => TwoSearches,
+    "invalid-similarity-source" => InvalidSimilaritySource,
+    "mixed-similarity-search" => MixedSimilaritySearch,
     "search-term-missing" => SearchTermMissing,
     "search-query-short" => SearchQueryShort,
     "search-too-long" => SearchTooLong { characters: usize },

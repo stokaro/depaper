@@ -32,8 +32,6 @@ pub(super) fn read(filters: &mut Filters<'_, Document>) {
     numbers_and_dates(filters);
     files_and_sharing(filters);
     search::describe(filters);
-    // This one is #208.
-    filters.missing(&["more_like_id"]);
 }
 
 /// The order by a custom field has the ID of the field in its name.
