@@ -354,7 +354,7 @@ const AWAY: &str = r"/secret/Ä%_'\/";
 
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
-async fn a_failure_list_above_the_current_packet_limit_releases_the_worker() {
+async fn a_failure_list_above_the_current_packet_limit_releases_the_mariadb_worker() {
     let test = Test::new(TestDatabase::create(depaper_database::System::MariaDb).await).await;
     let script = Script::default();
     let mut connection = test.database.connection().await.unwrap();
