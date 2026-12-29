@@ -14,12 +14,12 @@ const places = [
   { name: 'caddy, a path', base: 'https://localhost:9464/paperless' },
 ];
 
-/** Goes on with Tab until this control has the focus. At the end of the page, it goes back with Shift. */
+/** Tab reaches a control or enters a toolbar. At the end of the page, go back with Shift. */
 async function tabTo(page: Page, control: Locator): Promise<void> {
   await expect(control).toBeVisible();
   let key = 'Tab';
   for (let step = 0; step < 300; step += 1) {
-    if (await control.evaluate((element) => element === document.activeElement)) return;
+    if (await control.evaluate((element) => element.contains(document.activeElement))) return;
     const before = await page.evaluateHandle(() => document.activeElement);
     await page.keyboard.press(key);
     // Firefox leaves the page after the last control, and does not come back to the first one.
@@ -234,7 +234,15 @@ for (const { name, base } of places) {
       await expect(count(page)).toContainText('with these filters');
 
       await keyboard.press('o');
-      await tabTo(page, button(page, 'Delete this document'));
+      const actions = page.getByRole('toolbar', { name: 'Document actions' });
+      await tabTo(page, actions);
+      const remove = actions.getByRole('button', { name: 'Delete this document', exact: true });
+      const steps = await actions.getByRole('button').count();
+      for (let step = 0; step < steps; step += 1) {
+        if (await remove.evaluate((element) => element === document.activeElement)) break;
+        await keyboard.press('ArrowRight');
+      }
+      await expect(remove).toBeFocused();
       await keyboard.press('Enter');
       await tabTo(page, page.getByRole('alertdialog').getByRole('button', { name: /^(?:Delete|Move)/ }));
       await keyboard.press('Enter');

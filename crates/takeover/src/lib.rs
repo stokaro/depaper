@@ -31,7 +31,9 @@ pub use bundles::verify_restored_bundles;
 use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
 use error::{EMPTY_FILE, EMPTY_TABLES, HAS_DATA, IGNORE, TAKE_OVER, reasons};
-pub use exported::{ExportedFile, ExportedScan, ExportedVersion, Mistake, Named, Records};
+pub use exported::{
+    ExportedFile, ExportedScan, ExportedVersion, Mistake, Named, Records, can_replace_backup,
+};
 use portion::Writer;
 pub use way_back::named_files;
 

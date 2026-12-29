@@ -15,6 +15,6 @@ fn is_zip(archive: &arcforge_sdk::Archive) -> bool {
 
 pub use arcforge_sdk::{CancelHandle, ErrorCode, Job, ZipMethod};
 pub use names::portable;
-pub use unpack::unpack_export;
+pub use unpack::{ExportIndex, export_index, unpack_export, verify_export};
 pub use verify::member_checksums;
 pub use zip::{FileToPack, Zip, pack_export};
