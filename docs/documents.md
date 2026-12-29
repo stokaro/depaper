@@ -40,6 +40,8 @@ The download menu and **File data** ask for the version on the screen. A newer u
 
 An archive PDF can change without a new version. On each successful document refresh, the viewer checks the [file mark](#files) with a `HEAD` request. A new mark reloads the file. The built-in viewer stays on the same page, or the last one if the file is shorter. Changing the title alone leaves the pages in place.
 
+See [Whole page at desktop and phone sizes](../screenshots/whole-page/README.md).
+
 ### Filters
 
 `document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:
