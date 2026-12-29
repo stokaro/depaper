@@ -36,6 +36,8 @@ The [security baseline](https://github.com/stokaro/depaper/issues/64) still call
 
 ### Someone with access to part of the archive
 
+The [permission tests](../crates/http/tests/hidden_objects.rs) send every method in the [API index](api-operations.md) twice, first without signing in and then with an account that has no global grants. A new method gets both checks. The usual replies are 401 and 403. The test names exceptions such as the public token request, the user's own profile and searches limited to visible results. A separate test compares replies in two archives that differ only in what the reader cannot see.
+
 The server checks global rights and access to individual objects. An ID or a count can reveal a document even when the file stays hidden. A hidden object usually looks like a missing one. Some [file requests return 403](api-resources.md#what-you-get-for-free). Check [permissions](../crates/http/tests/permissions.rs), [hidden objects](../crates/http/tests/hidden_objects.rs), [statistics](../crates/http/tests/statistics.rs), [search](../crates/http/tests/search_secrets.rs), [suggestions](../crates/http/tests/suggestions.rs) and [files and thumbnails](../crates/http/tests/document_files.rs).
 
 Access can change during work. [Bulk edits](../crates/http/tests/bulk_documents.rs), [tasks](../crates/http/tests/tasks.rs) and [history](../crates/http/tests/history.rs) have their own rules. A task may show that work took place without listing the documents. AI suggestions and chat are planned in [#211](https://github.com/stokaro/depaper/issues/211) and [#212](https://github.com/stokaro/depaper/issues/212).

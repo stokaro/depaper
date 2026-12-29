@@ -408,6 +408,98 @@ impl Request {
     }
 }
 
+/// Use the same ID for the first file of a document and the document itself.
+fn object_path(template: &str, id: i64) -> String {
+    let number = id.to_string();
+    let path = template
+        .replace("{id}", &number)
+        .replace("{version_id}", &number)
+        .replace("{doc_id}", &number)
+        .replace("{page}", "1");
+    assert!(!path.contains('{'), "missing test parameter in {template}");
+    path
+}
+
+/// Most resources check the global permission before reading any input.
+/// An account can use its own profile, but has no second factor or provider yet.
+fn without_grants(method: &str, template: &str) -> u16 {
+    match (method, template) {
+        ("GET" | "PATCH", "/api/profile/")
+        | ("POST", "/api/profile/generate_auth_token/")
+        | ("GET", "/api/profile/social_account_providers/" | "/api/profile/totp/")
+        | ("GET", "/api/statistics/" | "/api/search/") => 200,
+        ("DELETE", "/api/profile/totp/") | ("GET", "/api/trash/restore/{id}/") => 404,
+        (
+            "POST",
+            "/api/token/" | "/api/profile/totp/" | "/api/profile/disconnect_social_account/",
+        ) => 400,
+        _ => 403,
+    }
+}
+
+/// A few operations need fields to decide which permission to check.
+fn inputs(path: &str) -> Value {
+    match path {
+        "/api/bulk_edit_objects/" => json!({
+            "operation": "delete", "object_type": "document_types", "objects": [1]
+        }),
+        "/api/mail_accounts/test/" => json!({
+            "imap_server": "nobody.invalid", "imap_port": 993, "imap_security": 2, "username": "anna",
+            "password": common::random_password()
+        }),
+        _ => json!({}),
+    }
+}
+
+#[tokio::test]
+async fn each_operation_checks_the_visitor_and_an_account_without_grants() {
+    let database = common::TestDatabase::create(depaper_database::System::Sqlite).await;
+    let server = common::Server::new(database).await;
+    let reader = server.user("reader", &[]).await;
+    let other = server.user("other", &[]).await;
+    let mut differences = Vec::new();
+    for (path, operations) in server.schema()["paths"].as_object().unwrap() {
+        let mut target = object_path(path, 1);
+        if path == "/api/search/" {
+            target.push_str("?query=letter");
+        }
+        for (verb, operation) in operations.as_object().unwrap() {
+            let method = verb.to_ascii_uppercase();
+            let public = path == "/api/token/" && method == "POST";
+            assert_eq!(
+                operation["security"].as_array().unwrap().is_empty(),
+                public,
+                "{method} {path}"
+            );
+            // Rotating a token must not sign the test account out halfway through the list.
+            let user = if path == "/api/profile/generate_auth_token/" {
+                &other
+            } else {
+                &reader
+            };
+            let visit = server.request(&method, &target);
+            let signed_in = user.request(&method, &target);
+            let input = inputs(path);
+            for (who, call, expected) in [
+                ("visitor", visit, if public { 400 } else { 401 }),
+                ("account", signed_in, without_grants(&method, path)),
+            ] {
+                let call = match method.as_str() {
+                    "POST" | "PUT" | "PATCH" => call.json(&input),
+                    _ => call,
+                };
+                let got = call.send().await.status.as_u16();
+                if got != expected {
+                    differences.push(format!(
+                        "{who} {method} {path}: expected {expected}, got {got}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
 /// Every request that the description of the API allows, without the paths of
 /// lists that are closed for the reader.
 fn requests(schema: &Value, lists: &[String], closed: &[String], reader: &str) -> Vec<Request> {
@@ -422,12 +514,8 @@ fn requests(schema: &Value, lists: &[String], closed: &[String], reader: &str) -
         if operations.as_object().unwrap().values().all(is_open) {
             continue;
         }
-        // The first file of a document is a version with the same number.
-        let of_id = |id: i64| {
-            let id = id.to_string();
-            path.replace("{id}", &id).replace("{version_id}", &id)
-        };
-        let has_id = path.contains("{id}");
+        let of_id = |id| object_path(path, id);
+        let has_id = path.contains('{');
         let targets: Vec<_> = match has_id {
             true => [VISIBLE[0], VISIBLE[1], VIEWED, HIDDEN[0], REFERRED]
                 .map(of_id)
@@ -494,6 +582,23 @@ fn requests(schema: &Value, lists: &[String], closed: &[String], reader: &str) -
         }
     }
     requests
+}
+
+#[test]
+fn the_page_image_uses_a_real_document_in_both_worlds() {
+    let schema = json!({"paths": {
+        "/api/ocr_templates/document-page-image/{doc_id}/{page}/": {
+            "get": {"security": [{"token": []}], "parameters": []}
+        }
+    }});
+    let asked = requests(&schema, &[], &[], "reader");
+    for id in [VISIBLE[0], HIDDEN[0]] {
+        let path = format!("/api/ocr_templates/document-page-image/{id}/1/?");
+        assert!(
+            asked.iter().any(|r| r.method == "GET" && r.path == path),
+            "{path}"
+        );
+    }
 }
 
 /// A path with each order and each parameter.
