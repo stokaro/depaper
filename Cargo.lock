@@ -2294,6 +2294,7 @@ dependencies = [
  "depaper-storage",
  "depaper-tasks",
  "depaper-texts",
+ "flate2",
  "form_urlencoded",
  "futures-util",
  "http-body-util",

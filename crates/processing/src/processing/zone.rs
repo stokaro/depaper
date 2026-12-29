@@ -38,6 +38,13 @@ pub struct ZonePage<'a> {
 }
 
 impl Processing {
+    fn zone_gate(&self, reader: &ZoneReader) -> &super::Gate {
+        match reader {
+            ZoneReader::Text(_) => &self.gate,
+            ZoneReader::Barcode => &self.short_gate,
+        }
+    }
+
     /// One numbered page of a PDF for the form editor, at 150 dpi.
     pub fn form_page(&self, file: &Path, page: i32, stop: &Stop) -> Result<std::fs::File> {
         let _place = enter(&self.short_gate, 1, stop)?;
@@ -103,7 +110,7 @@ impl ZonePage<'_> {
         let Some(((x, w), (y, h))) = across.zip(down) else {
             return Ok(None);
         };
-        let _place = enter(&self.processing.short_gate, 1, stop)?;
+        let _place = enter(self.processing.zone_gate(&reader), 1, stop)?;
         let folder = self.processing.folder()?;
         let file = self.folder.path().join(job::GRAY);
         let task = Task::Zone {
@@ -125,6 +132,18 @@ impl ZonePage<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_zones_wait_for_ocr_and_barcode_zones_can_still_work() {
+        let processing = Processing::new(crate::Programs::find(), crate::Limits::default());
+        let stop = Stop::new();
+        let _busy = enter(&processing.gate, 1, &stop).unwrap();
+        // A stopped wait returns immediately when all places are occupied.
+        stop.stop();
+        let text = ZoneReader::Text(Languages::default());
+        assert!(enter(processing.zone_gate(&text), 1, &stop).is_err());
+        assert!(enter(processing.zone_gate(&ZoneReader::Barcode), 1, &stop).is_ok());
+    }
 
     #[test]
     fn scale_the_edges_before_clipping() {

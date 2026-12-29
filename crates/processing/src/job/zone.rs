@@ -70,6 +70,7 @@ pub fn draw(
             let mut file = PictureFile::open(input)?;
             let rules = Rules {
                 pixels,
+                input_pixels: None,
                 dpi: None,
                 dpi_wins: false,
             };

@@ -15,8 +15,9 @@ use depaper_processing::{
 /// What the processing of documents may use.
 pub fn limits(settings: &depaper_config::Settings) -> Limits {
     Limits {
-        // One document at a time, until PAPERLESS_TASK_WORKERS works (#182).
-        at_once: pages_at_once(settings),
+        at_once: settings
+            .task_workers
+            .saturating_mul(pages_at_once(settings)),
         folder: settings.directories.scratch.clone(),
         time: settings.import.time.unwrap_or(NO_LIMIT),
         ..Limits::default()
@@ -73,6 +74,7 @@ pub fn settings(
             max_pages: ocr.barcode_max_pages,
             upscale: ocr.barcode_upscale,
             pixels: None,
+            input_pixels: input_pixels(settings),
         },
         mode: match ocr.mode {
             OcrMode::Auto => Mode::Auto,
@@ -101,6 +103,7 @@ pub fn settings(
         },
         image_dpi: ocr.image_dpi.map(Into::into),
         max_image_pixels: ocr.max_image_pixels,
+        input_pixels: input_pixels(settings),
         clean: match ocr.cleaning {
             Cleaning::None => Clean::None,
             Cleaning::Clean => Clean::Input,
@@ -116,6 +119,11 @@ pub fn settings(
     Ok((settings, arguments, warnings))
 }
 
+fn input_pixels(settings: &depaper_config::Settings) -> Option<u64> {
+    let pixels = settings.max_image_pixels.unwrap_or(100_000_000);
+    u64::try_from(pixels).ok().filter(|limit| *limit > 0)
+}
+
 /// How thumbnails are drawn, and perhaps a warning. No font is worth a server
 /// that does not start.
 pub fn thumbnails(settings: &depaper_config::Settings) -> (ThumbnailSettings, Option<String>) {
@@ -129,11 +137,8 @@ pub fn thumbnails(settings: &depaper_config::Settings) -> (ThumbnailSettings, Op
     let warning = warning.map(|error| {
         format!("{error}; the thumbnails of text files get the font that Depaper has itself")
     });
-    /// The same as for text recognition: an A4 page with 1000 dpi has fewer.
-    const PIXELS: i64 = 100_000_000;
-    let pixels = u64::try_from(settings.max_image_pixels.unwrap_or(PIXELS));
     let thumbnails = ThumbnailSettings {
-        pixels: pixels.ok().filter(|limit| *limit > 0),
+        pixels: input_pixels(settings),
         font,
     };
     (thumbnails, warning)
@@ -147,7 +152,10 @@ const USUAL_FONT: &str = "/usr/share/fonts/liberation/LiberationSerif-Regular.tt
 fn pages_at_once(settings: &depaper_config::Settings) -> usize {
     match settings.threads_per_worker {
         Some(count) if count > 0 => count as usize,
-        _ => std::thread::available_parallelism().map_or(1, usize::from),
+        _ => {
+            let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+            (cpus / settings.task_workers).max(1)
+        }
     }
 }
 
@@ -202,6 +210,44 @@ mod tests {
                 value.into(),
             )]);
             assert!(findings.settings.is_err());
+        }
+    }
+
+    #[test]
+    fn workers_share_the_cpus_and_each_document_has_its_own_page_limit() {
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+        for (workers, threads, places, pages) in [
+            ("1", "0", 1, cpus),
+            ("2", "0", 2, (cpus / 2).max(1)),
+            ("2", "1", 2, 1),
+            ("3", "4", 3, 4),
+            ("0", "0", 1, cpus),
+        ] {
+            let settings = depaper_config::load([
+                ("PAPERLESS_TASK_WORKERS".into(), workers.into()),
+                ("PAPERLESS_THREADS_PER_WORKER".into(), threads.into()),
+            ])
+            .settings
+            .unwrap();
+            assert_eq!(crate::imports::limits(&settings).at_once, places);
+            assert_eq!(pages_at_once(&settings), pages);
+            let limits = limits(&settings);
+            assert_eq!(limits.at_once, places * pages);
+            assert_eq!(limits.short_at_once, 2);
+        }
+    }
+
+    #[test]
+    fn input_pixels_do_not_follow_the_ocr_limit() {
+        for (limit, expected) in [("42000", Some(42_000)), ("0", None)] {
+            let (settings, _) = read(&[
+                ("PAPERLESS_MAX_IMAGE_PIXELS", limit),
+                ("PAPERLESS_OCR_MAX_IMAGE_PIXELS", "0"),
+            ])
+            .unwrap();
+            assert_eq!(settings.input_pixels, expected);
+            assert_eq!(settings.barcodes.input_pixels, expected);
+            assert_eq!(settings.pixel_limit(), None);
         }
     }
 

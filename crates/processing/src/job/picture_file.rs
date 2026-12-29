@@ -43,6 +43,8 @@ enum Content {
 pub struct Rules {
     /// The most pixels, without a warning.
     pub pixels: Option<u64>,
+    /// A separate hard limit on input dimensions, even with OCR off.
+    pub input_pixels: Option<u64>,
     /// The resolution of a picture that does not say its own.
     pub dpi: Option<f32>,
     /// Whether `dpi` wins over the resolution in the file.
@@ -198,6 +200,43 @@ impl PictureFile {
             Content::Other(file) => other(file, index, rules),
         }
     }
+}
+
+/// An import without OCR or an archive still needs the dimensions of
+/// every input page. A thumbnail visits only the first one.
+pub(super) fn check_dimensions(path: &Path, limit: u64) -> Result<()> {
+    let rules = Rules {
+        input_pixels: Some(limit),
+        pixels: None,
+        dpi: None,
+        dpi_wins: false,
+    };
+    match PictureFile::open(path)?.content {
+        Content::Other(mut file) => {
+            let count = if file.format() == Format::Tiff {
+                file.frames()
+            } else {
+                1
+            };
+            for index in 0..count {
+                let info = file.info(index, &Stop::new()).map_err(picture_error)?;
+                rules.check(info.width, info.height)?;
+            }
+        }
+        #[cfg(feature = "heic")]
+        Content::Heic(data) => {
+            let head = craft_heif::probe(&data).map_err(heic_error)?;
+            rules.check(head.width, head.height)?;
+        }
+        #[cfg(not(feature = "heic"))]
+        Content::Heic(_) => {
+            return Err(FileError::Unsupported {
+                media_type: "image/heic".into(),
+            }
+            .into());
+        }
+    }
+    Ok(())
 }
 
 fn unknown_format() -> Error {
@@ -364,6 +403,7 @@ pub fn preview(
     let mut file = PictureFile::open(path)?;
     let rules = Rules {
         pixels,
+        input_pixels: None,
         dpi: None,
         dpi_wins: false,
     };
@@ -435,13 +475,21 @@ impl Rules {
     /// Above this a picture is refused. Between the limit and this it has a
     /// warning.
     fn most_pixels(&self) -> u64 {
-        self.pixels.unwrap_or(u64::MAX).saturating_mul(2)
+        self.pixels
+            .unwrap_or(u64::MAX)
+            .saturating_mul(2)
+            .min(self.input_pixels.unwrap_or(u64::MAX))
     }
 
     pub(super) fn check(&self, width: u32, height: u32) -> Result<Vec<String>> {
         let pixels = u64::from(width) * u64::from(height);
         if pixels == 0 {
             return Err(unreadable("it has no pixels"));
+        }
+        if let Some(limit) = self.input_pixels
+            && pixels > limit
+        {
+            return Err(FileError::InputTooLarge { pixels, limit }.into());
         }
         let limit = self.pixels.unwrap_or(u64::MAX);
         if pixels > self.most_pixels() {
@@ -617,6 +665,7 @@ mod tests {
 
     const RULES: Rules = Rules {
         pixels: None,
+        input_pixels: None,
         dpi: None,
         dpi_wins: false,
     };
@@ -1125,6 +1174,42 @@ mod tests {
         data.extend(photo.as_raw());
         data.truncate(data.len() * share / 100);
         data
+    }
+
+    #[test]
+    fn the_import_pixel_limit_checks_dimensions_before_reading_any_pixels() {
+        let rules = Rules {
+            input_pixels: Some(100_000_000),
+            ..RULES
+        };
+        assert!(rules.check(10_000, 10_000).is_ok());
+        assert_eq!(
+            rules.check(40_000, 40_000),
+            Err(Error::File(FileError::InputTooLarge {
+                pixels: 1_600_000_000,
+                limit: 100_000_000,
+            }))
+        );
+    }
+
+    #[test]
+    fn the_import_pixel_limit_counts_each_page_in_an_unconverted_tiff() {
+        let mut data = Cursor::new(Vec::new());
+        let mut encoder = TiffEncoder::new(&mut data).unwrap();
+        let first = encoder.new_image::<colortype::Gray8>(4, 4).unwrap();
+        first.write_data(&[10; 16]).unwrap();
+        let second = encoder.new_image::<colortype::Gray8>(4, 5).unwrap();
+        second.write_data(&[90; 20]).unwrap();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), data.into_inner()).unwrap();
+        assert!(check_dimensions(file.path(), 20).is_ok());
+        assert_eq!(
+            check_dimensions(file.path(), 19),
+            Err(Error::File(FileError::InputTooLarge {
+                pixels: 20,
+                limit: 19,
+            }))
+        );
     }
 
     #[test]
