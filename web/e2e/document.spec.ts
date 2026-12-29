@@ -520,7 +520,7 @@ test.describe('a document', () => {
     await page.getByRole('button', { name: 'Remove Inbox' }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
-    expect(changes).toEqual([{ tags: [999, 8] }]);
+    expect(changes).toEqual([{ tags: [999, 8], expected_removed_tags: [1] }]);
   });
 
   test('keeps a tag with a long name inside of its column', async ({ page, request }) => {

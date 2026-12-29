@@ -330,6 +330,9 @@ impl Input for DocumentRequest {
                 tags: fields.field("tags").required().ids(),
                 remove_inbox_tags: remove_inbox_tags.flatten().unwrap_or(false),
                 remove_tags: remove_tags.flatten().unwrap_or_default(),
+                expected_removed_tags: fields.field("expected_removed_tags")
+                    .about("Only these tags may be removed, including descendants. A further removal returns 409.")
+                    .ids().map(|ids| ids.into_iter().collect()),
                 custom_fields,
                 unchanged_since: None,
             },

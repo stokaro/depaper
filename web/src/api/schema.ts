@@ -1950,6 +1950,8 @@ export interface components {
                 delete_originals?: boolean;
                 /** @description For the operation with this name. Null takes it away. */
                 document_type?: number | null;
+                /** @description For remove_tag and modify_tags. Only these tags may be removed, including descendants. A further removal returns 409 before queuing or stops the task. */
+                expected_removed_tags?: number[];
                 /** @description For `run_workflow`. With `false`, the workflow runs for all of the documents, and not only for the ones that fit such a trigger. */
                 filter_documents?: boolean;
                 /** @description Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing. */
@@ -2413,6 +2415,8 @@ export interface components {
                 value: unknown;
             }[];
             document_type: number | null;
+            /** @description Only these tags may be removed, including descendants. A further removal returns 409. */
+            expected_removed_tags?: number[];
             owner?: number | null;
             remove_inbox_tags?: boolean | null;
             remove_tags?: number[] | null;
@@ -3529,6 +3533,8 @@ export interface components {
                 value: unknown;
             }[];
             document_type?: number | null;
+            /** @description Only these tags may be removed, including descendants. A further removal returns 409. */
+            expected_removed_tags?: number[];
             owner?: number | null;
             remove_inbox_tags?: boolean | null;
             remove_tags?: number[] | null;

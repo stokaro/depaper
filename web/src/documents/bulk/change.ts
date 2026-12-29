@@ -35,7 +35,7 @@ export const noPlan: Plan = { steps: noSteps, value: undefined };
 export const isEmptyPlan = ({ steps, value }: Plan): boolean => !steps.size && value === undefined;
 
 export type Change =
-  | { kind: 'tag'; steps: Steps }
+  | { kind: 'tag'; steps: Steps; removed: number[] }
   | { kind: OneOfKind; value: number | null }
   | { kind: 'field'; added: ReadonlyMap<number, CustomValue>; removed: readonly number[] }
   | { kind: 'access'; way: SharingWay; sharing: Sharing };
@@ -47,7 +47,12 @@ export function bodyOf(change: Change): Pick<Body, 'method' | 'parameters'> {
   switch (change.kind) {
     case 'tag': {
       const { steps } = change;
-      const parameters = { add_tags: withStep(steps, 'add'), remove_tags: withStep(steps, 'remove') };
+      const remove_tags = withStep(steps, 'remove');
+      const parameters = {
+        add_tags: withStep(steps, 'add'),
+        remove_tags,
+        ...(remove_tags.length > 0 && { expected_removed_tags: change.removed }),
+      };
       return { method: 'modify_tags', parameters };
     }
     case 'field': {

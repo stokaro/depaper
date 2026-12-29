@@ -204,6 +204,7 @@ export async function saveDocument(
   };
   stopAt('open', open);
   let known = tags;
+  let refusedAt: string | undefined;
   let present = fields;
   // The value of somebody else can be in a section that the user does not see. Only a decision counts.
   stopAt('conflict', undecided(leaveOut(entries, deletedOf(entries, present)), known));
@@ -224,22 +225,43 @@ export async function saveDocument(
     const { edits } = latest;
     // Somebody can have added a tag or moved one, and the page can have heard of it before the click or not
     // at all. So only the present tree counts. Null means no right to see tags.
-    if (known !== null && isChanged(latest) && mayLoseTags(latest, known, removesInboxTags))
+    if (
+      known !== null &&
+      isChanged(latest) &&
+      (mayLoseTags(latest, known, removesInboxTags) || (refusedAt !== undefined && removesInboxTags))
+    )
       known = await newestTags(queries);
     stopAt('conflict', undecided(latest, known));
-    if (!isChanged(latest)) return { answer: now, sent: edits, known, tagChanges: [] };
-    if (inboxTagsOf(latest, known, removesInboxTags)?.tags.some((id) => !announced.includes(id)))
-      throw new MoreTagsGo();
+    if (!isChanged(latest)) return { answer: now, sent: edits, known, tagChanges: [], skippedInbox: false };
+    // A private inbox tag can block even a title edit. After a refusal on the same
+    // revision, keep those tags and still check every explicit removal.
+    const skippedInbox =
+      removesInboxTags && refusedAt === now.modified && (!known || now.tags.some((id) => !known?.has(id)));
+    const removeInbox = removesInboxTags && !skippedInbox;
+    const below = inboxTagsOf(latest, known, removeInbox)?.tags ?? [];
+    if (below.some((id) => !announced.includes(id))) throw new MoreTagsGo();
+    const expected = now.tags.filter(
+      (id) =>
+        (edits.tags && !edits.tags.includes(id)) ||
+        (removeInbox && (known?.get(id)?.is_inbox_tag || below.includes(id))),
+    );
     const json = requestOf(now, edits, known);
     const query = { ...withAccess, version: version ?? shownVersion(now), unchanged_since: now.modified };
     let answer: Document | { id: number };
     try {
       const saved = await api.PATCH('/api/documents/{id}/', {
         params: { path: { id }, query },
-        body: { ...json, ...(removesInboxTags && { remove_inbox_tags: true }) },
+        body: {
+          ...json,
+          ...(removeInbox && { remove_inbox_tags: true }),
+          ...((removeInbox || expected.length > 0) && { expected_removed_tags: expected }),
+        },
       });
       // Somebody has saved between the two requests. The next round has the new state.
-      if (saved.response.status === 409 && tries < mostTries) continue;
+      if (saved.response.status === 409 && tries < mostTries) {
+        refusedAt = now.modified;
+        continue;
+      }
       const error = atCustomFields(saved.error, json.custom_fields);
       answer = body({ ...saved, error });
     } catch (error) {
@@ -262,11 +284,11 @@ export async function saveDocument(
     const request = { before: now.tags, shown: shown(latest).tags };
     // Who may not see tags has none on the page.
     if (known === null || !isStillSeen(answer) || !differences({ ...request, after: answer.tags }).length)
-      return { answer, sent: edits, known, tagChanges: [] };
+      return { answer, sent: edits, known, tagChanges: [], skippedInbox };
     // The save is done. Without an answer, the page says what it can with the names that it knows.
     known = await newestTags(queries).catch(() => known);
     // Without any names, nobody can choose a tag on the page.
-    const changes = known && compareTags({ ...request, after: answer.tags }, known, removesInboxTags);
-    return { answer, sent: edits, known, tagChanges: changes ?? [] };
+    const changes = known && compareTags({ ...request, after: answer.tags }, known, removeInbox);
+    return { answer, sent: edits, known, tagChanges: changes ?? [], skippedInbox };
   }
 }

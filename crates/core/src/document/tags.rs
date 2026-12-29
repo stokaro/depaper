@@ -26,13 +26,28 @@ impl<'a> TagInput<'a> {
         match self {
             Self::List(list, unwanted) => TagRule::List(list, unwanted),
             Self::Named(removed, added) => {
-                let mut removed = removed.to_vec();
-                tree.add_descendants(&mut removed);
-                let removed = removed.into_iter().collect();
-                TagRule::Named(removed, with_ancestors(tree, added.iter()))
+                let (removed, added) = named_changes(tree, removed, added);
+                TagRule::Named(removed, added)
             }
         }
     }
+}
+
+/// Adding a tag restores its ancestors, even after an explicit removal.
+/// Use the same sets before queuing the edit and when the task runs.
+pub(super) fn named_changes(
+    tree: &Tree,
+    removed: &[i64],
+    added: &[i64],
+) -> (BTreeSet<i64>, BTreeSet<i64>) {
+    let added = with_ancestors(tree, added.iter());
+    let mut removed = removed.to_vec();
+    tree.add_descendants(&mut removed);
+    let removed = removed
+        .into_iter()
+        .filter(|id| !added.contains(id))
+        .collect();
+    (removed, added)
 }
 
 impl TagRule<'_> {

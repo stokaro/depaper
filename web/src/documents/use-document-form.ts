@@ -194,7 +194,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         // changes of somebody else would then look like entries of the user.
         onNewer: (now) => flushSync(() => setDraft((present) => refreshAfter(present, now, lost))),
       }),
-    onSuccess: async ({ answer, sent, known, tagChanges }, { then, version: savedVersion }) => {
+    onSuccess: async ({ answer, sent, known, tagChanges, skippedInbox }, { then, version: savedVersion }) => {
+      if (skippedInbox) notify({ kind: 'info', text: text('inbox-skipped') }, { isKept: true });
       queries.invalidateQueries({ queryKey: ['documents'] });
       setLost(undefined);
       setNewer(undefined);

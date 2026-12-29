@@ -661,7 +661,8 @@ bulk-tags-below =
         [one] Dieses Schlagwort liegt darunter und wird auch entfernt, wo ein Dokument es hat: { $names }
        *[other] Diese Schlagwörter liegen darunter und werden auch entfernt, wo ein Dokument sie hat: { $names }
     }
-bulk-tags-below-private = Falls es darunter Schlagwörter gibt, die Sie nicht sehen dürfen, fallen diese Schlagwörter auch weg.
+bulk-tags-blocked = Ein Dokument würde ein Schlagwort verlieren, das in dieser Liste fehlt. Behalten Sie das übergeordnete Schlagwort oder bitten Sie einen Administrator, die Auswahl zu prüfen.
+bulk-tags-below-private = Wenn ein Dokument ein für Sie unsichtbares Schlagwort verlieren würde, wird die Änderung für alle Dokumente abgebrochen.
 bulk-all-names = Alle Namen
 bulk-fields-removed =
     { $count ->
@@ -1205,6 +1206,7 @@ save-close = Speichern und zur Liste
 save-next-short = und nächstes öffnen
 save-close-short = und zur Liste
 discard = Änderungen verwerfen
+inbox-skipped = Die Schlagwörter des Posteingangs wurden nicht automatisch entfernt, da die Liste der Schlagwörter unvollständig war. Ihre anderen Änderungen wurden gespeichert.
 saved-title = Gespeichert: { $title }
 saved-no-access = Gespeichert. Sie können dieses Dokument nicht mehr sehen.
 entries-kept = Nichts wurde gespeichert. Ihre Eingaben sind noch hier.
