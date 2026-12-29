@@ -30,7 +30,7 @@ Both are without everything that was added or changed in Depaper. A user can alw
 ## What follows
 
 - **#143, the format.** The exports of Depaper have the same kind of files and records as those of v3.6.3, so one reader is enough, and scripts that read `manifest.json` find what they know. They can have more types, fields and keys, and can leave out what only v3.6.3 needs. `metadata.json` says that Depaper wrote the export, and names the version of the format. The documentation lists each type and field that differs.
-- **#213, secrets.** With a passphrase, Depaper encrypts all secrets in its exports, not only the four fields that v3.6.3 encrypts. It still decrypts what v3.6.3 encrypted.
+- **#213, secrets.** Depaper reads the four protected fields of v3.6.3 exports. The planned writer will protect all secrets in Depaper exports when the operator supplies a passphrase.
 - **#144, the import.** It reads the exports of v3.6.3 and those of Depaper, and tells them apart by `metadata.json`.
 - **Passwords.** New ones have a form that v3.6.3 does not know, see [passwords.md](passwords.md).
 - **The documentation for administrators** says that an export cannot go back, in the [README](../../README.md#compatibility), later in the migration guide ([#74](https://github.com/stokaro/depaper/issues/74)) and in the help of the command (#142).

@@ -41,6 +41,12 @@ docker --context "$context" run --detach --name "$name" \
 
 Open [Depaper on this computer](http://127.0.0.1:8000/). The first start prepares the database and may take a little time. If the page stays unavailable, check `docker --context "$context" logs "$name"` and the [startup checks](settings.md#checks-at-the-start).
 
+## Explore the archive
+
+After you sign in, choose **Take a tour** under **First steps** on the dashboard. The tour opens only the pages that you can use. Press Enter or the right arrow to go forward, the left arrow to go back and Escape to leave the tour. You can start it again in **Settings** under **General**.
+
+The version at the bottom of the navigation opens **About Depaper**. It shows the version of Depaper and the version of the paperless-ngx API it follows. See [update checks](settings.md#application-configuration) before you decide whether to load release notes.
+
 ## Choose a scan
 
 Print **Marlowe Street Boiler Service** in large dark type and scan the page as `scan-gray.pdf`. A clear photo named `scan-gray.jpg` works too. Leave the word Marlowe out of the file name.

@@ -1,0 +1,69 @@
+.overlay,
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 10;
+}
+
+.screen {
+  display: grid;
+  place-items: center;
+}
+
+.screen:not(:has(.marker)) {
+  background: var(--veil);
+}
+
+.marker {
+  position: absolute;
+  border-radius: var(--radius-control);
+  outline: 3px solid var(--manila);
+  box-shadow: 0 0 0 100vmax var(--veil);
+  pointer-events: none;
+}
+
+.card {
+  position: absolute;
+  display: grid;
+  gap: var(--space-4);
+  width: min(24rem, 100% - 1.5rem);
+  max-height: calc(100% - 1.5rem);
+  overflow: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  border-block-start: var(--space-1) solid var(--manila);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.marker + .card {
+  transform: translateX(-50%);
+}
+
+.words {
+  display: grid;
+  gap: var(--space-2);
+  outline-offset: var(--space-2);
+}
+
+.words h2,
+.words p {
+  margin: 0;
+}
+
+.words h2 {
+  font-size: 1.25rem;
+}
+
+.number {
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: end;
+}

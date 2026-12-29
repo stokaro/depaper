@@ -70,9 +70,9 @@ pub trait Maintenance: Args + 'static {
     /// knows. For `clap`, `-cj` would be the two options `-c` and `-j`.
     const SHORT: &'static [(&'static str, &'static str)] = &[];
 
-    /// A records-only restore expects to find media without records.
-    fn restores_data_only(&self) -> bool {
-        false
+    /// Only an import has to read its input before the database can be opened.
+    fn importer(&mut self) -> Option<&mut Importer> {
+        None
     }
 
     async fn run(self, work: Work<'_>) -> anyhow::Result<()>;
@@ -141,7 +141,7 @@ const fn missing(name: &'static str, issue: u16) -> Entry {
 
 /// `Maintenance` for a list of different commands.
 pub trait Run {
-    fn restores_data_only(&self) -> bool;
+    fn importer(&mut self) -> Option<&mut Importer>;
 
     fn run<'a>(
         self: Box<Self>,
@@ -150,8 +150,8 @@ pub trait Run {
 }
 
 impl<T: Maintenance> Run for T {
-    fn restores_data_only(&self) -> bool {
-        Maintenance::restores_data_only(self)
+    fn importer(&mut self) -> Option<&mut Importer> {
+        Maintenance::importer(self)
     }
 
     fn run<'a>(

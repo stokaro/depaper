@@ -462,6 +462,7 @@ async fn a_link_to_the_first_file_needs_the_installation_record() {
     incomplete.retain(|record| record["model"] != "depaper.installation");
     fs::write(&manifest, serde_json::to_vec(&incomplete).unwrap()).unwrap();
     let new = Empty::new(System::Sqlite).await;
+    new.0.start().await.unwrap();
     let (code, log) = new.import(folder, &[]);
     assert_eq!(code, Some(1), "{log}");
     assert!(log.contains("depaper.installation"), "{log}");
@@ -811,6 +812,188 @@ async fn a_records_only_restore_accepts_existing_media_and_leaves_it_alone() {
         assert_eq!(code, Some(0), "{log}");
         assert_eq!(new.folder(Folder::Originals), before);
         assert!(!new.0.rows("id", "depaper_documents").await.is_empty());
+    }
+}
+
+// The synthetic Fernet example in #213, also used in the token records that never become logins.
+const FIELD: &str = "674141414141426c555f45414141414141414141414141414141414141414141414754707931614c7869565278377643612d4a47656a31304f5a6b45523143733044502d4f7036384f766d4539337a4d716c7850326770526e66707a3878364c6f413d3d";
+
+fn example(folder: &Path, mail: &str, social: &str, rounds: i64) {
+    let metadata = serde_json::json!({"version":"3.6.3","__crypto__":{
+        "__key_algo__":"pbkdf2_sha256","__key_iters__":rounds,"__key_size__":32,
+        "__salt_hex__":"000102030405060708090a0b0c0d0e0f"
+    }});
+    let records = serde_json::json!([
+        {"pk":1,"model":"paperless_mail.mailaccount","fields":{
+            "name":"For letters","owner":null,"imap_server":"letters.invalid","imap_port":993,
+            "imap_security":1,"username":"reader","password":mail,"is_token":false,
+            "refresh_token":FIELD,"expiration":null,"character_set":"UTF-8","account_type":1
+        }},
+        {"pk":2,"model":"socialaccount.socialtoken","fields":{"token":social,"token_secret":""}}
+    ]);
+    fs::write(folder.join("metadata.json"), metadata.to_string()).unwrap();
+    fs::write(folder.join("manifest.json"), records.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn protected_fields_are_checked_before_the_first_change() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path();
+    let new = Empty::new(System::Sqlite).await;
+    new.0.start().await.unwrap();
+    let before = new.0.content().await;
+    let media = files(&new.0.places.media_directory);
+    let pass = ["--passphrase", "pässword"];
+    for (mail, social, rounds, arguments, reason) in [
+        (FIELD, FIELD, 1_000_000, &[][..], "passphrase"),
+        (
+            FIELD,
+            FIELD,
+            1_000_000,
+            &["--passphrase", "wrong phrase"],
+            "damaged",
+        ),
+        (&FIELD[..198], FIELD, 1_000_000, &pass, "damaged"),
+        (FIELD, "broken", 1_000_000, &pass, "damaged"),
+        (FIELD, FIELD, 10_000_000_000, &pass, "iterations"),
+    ] {
+        example(source, mail, social, rounds);
+        let (code, log) = new.import(source, arguments);
+        assert!(
+            !["tok-ä", FIELD, "pässword", "wrong phrase"]
+                .iter()
+                .any(|text| log.contains(text))
+        );
+        assert_eq!(code, Some(1), "{log}");
+        assert!(log.contains(reason), "{log}");
+        assert!(before == new.0.content().await);
+        assert!(media == files(&new.0.places.media_directory));
+    }
+}
+
+fn entries(root: &Path) -> BTreeSet<std::path::PathBuf> {
+    let mut names = BTreeSet::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for file in fs::read_dir(dir).unwrap() {
+            let file = file.unwrap();
+            // Startup records the error in the normal log, even on a fresh installation.
+            if file.path() == root.join("log") {
+                continue;
+            }
+            if file.file_type().unwrap().is_dir() {
+                pending.push(file.path());
+            }
+            names.insert(file.path().strip_prefix(root).unwrap().to_path_buf());
+        }
+    }
+    names
+}
+
+#[tokio::test]
+async fn protected_fields_fail_before_opening_a_new_archive() {
+    let source = tempfile::tempdir().unwrap();
+    example(source.path(), FIELD, FIELD, 1_000_000);
+    let new = Empty::new(System::Sqlite).await;
+    let data = &new.0.places.data_directory;
+    let before = entries(data);
+    let (code, log) = new.import(source.path(), &["--passphrase", "not the key"]);
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("damaged"), "{log}");
+    assert_eq!(entries(data), before);
+}
+
+#[tokio::test]
+async fn protected_fields_never_become_literal_passwords_on_null_settings() {
+    let source = tempfile::tempdir().unwrap();
+    example(source.path(), FIELD, FIELD, 1_000_000);
+    fs::write(
+        source.path().join("metadata.json"),
+        r#"{"version":"3.6.3","__crypto__":null}"#,
+    )
+    .unwrap();
+    let new = Empty::new(System::Sqlite).await;
+    let (code, log) = new.import(source.path(), &["--passphrase", "pässword"]);
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("encryption settings"), "{log}");
+}
+
+#[tokio::test]
+async fn protected_fields_refuse_a_pipe_without_waiting_for_a_writer() {
+    use rustix::fs::{CWD, FileType, Mode, mknodat};
+    let source = tempfile::tempdir().unwrap();
+    example(source.path(), FIELD, FIELD, 1_000_000);
+    let pipe = source.path().join("pipe");
+    mknodat(CWD, &pipe, FileType::Fifo, Mode::RUSR | Mode::WUSR, 0).unwrap();
+    let new = Empty::new(System::Sqlite).await;
+    let mut command = program(
+        &new.0.places,
+        "another key of the tests",
+        "document_importer",
+    );
+    let mut child = command
+        .arg(source.path())
+        .arg("--passphrase-file")
+        .arg(pipe)
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed().as_secs() >= 8 {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("reading a passphrase waited for the other end of the pipe");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    let (code, log) = answer(child.wait_with_output().unwrap());
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("regular file"), "{log}");
+}
+
+on_every_old_system! {
+    async fn protected_mail_reaches_the_archive_under_its_own_key(old: Installation) {
+        let folder = tempfile::tempdir().unwrap();
+        example(folder.path(), FIELD, FIELD, 1_000_000);
+        let new = Empty::new(old.places.database.system()).await;
+        let private = tempfile::tempdir().unwrap();
+        let file = private.path().join("phrase");
+        fs::write(&file, "pässword\r\n").unwrap();
+        let options = ["--passphrase-file", file.to_str().unwrap()];
+        let (code, log) = new.import(folder.path(), &options);
+        assert!(
+            !["tok-ä", FIELD, "pässword"]
+                .iter()
+                .any(|text| log.contains(text))
+        );
+        assert_eq!(code, Some(0), "{log}");
+        let protected = "depaper_mail_accounts WHERE password LIKE 'sealed:1:%' AND refresh_token LIKE 'sealed:1:%'";
+        assert_eq!(new.0.rows("id", protected).await, ["1"]);
+        // Only the explicit, separate command to make a plain export may write a readable password.
+        let output = tempfile::tempdir().unwrap();
+        let mut export = program(
+            &new.0.places,
+            "another key of the tests",
+            "document_exporter",
+        );
+        let (code, log) = answer(
+            export
+                .arg("--data-only")
+                .arg(output.path())
+                .output()
+                .unwrap(),
+        );
+        assert_eq!(code, Some(0), "{log}");
+        let data = fs::read(output.path().join("manifest.json")).unwrap();
+        let records: Vec<Value> = serde_json::from_slice(&data).unwrap();
+        let account = records
+            .iter()
+            .find(|r| r["model"] == "paperless_mail.mailaccount")
+            .unwrap();
+        assert!(
+            account["fields"]["password"] == "tok-ä" && account["fields"]["refresh_token"] == "tok-ä"
+        );
     }
 }
 

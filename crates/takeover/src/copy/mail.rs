@@ -9,7 +9,9 @@ const RULE_NUMBERS: &str =
     "numbers of mail rules that do not fit, which are the nearest possible ones now";
 
 impl Copy<'_, '_> {
-    pub async fn mail(&mut self) -> Result<(), Error> {
+    pub async fn mail(&mut self, sealed: bool) -> Result<(), Error> {
+        // Never decide this by a prefix. A plain password may look like a sealed value.
+        let store = |text: String| if sealed { text } else { in_clear(&text) };
         self.each("ORDER BY id", |known, portion, account: MailAccount| {
             known.add("mail_account", account.id);
             portion.add(
@@ -21,9 +23,9 @@ impl Copy<'_, '_> {
                     imap_port: known.in_32_bits(account.imap_port, ACCOUNT_NUMBERS),
                     imap_security: account.imap_security,
                     username: account.username,
-                    password: in_clear(&account.password),
+                    password: store(account.password),
                     is_token: account.is_token,
-                    refresh_token: account.refresh_token.as_deref().map(in_clear),
+                    refresh_token: account.refresh_token.map(store),
                     token_expires_at: account.expiration,
                     character_set: account.character_set,
                     account_type: account.account_type,

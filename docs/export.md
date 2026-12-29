@@ -94,12 +94,27 @@ docker compose exec webserver document_importer ../export
 - **The server can run meanwhile**, and the search finds the documents some minutes later.
 - **The mail accounts work at once.** A running server reads the mails of the accounts in the export, and does with them what the rules say. An export does not say which mails were read before, so a rule can fetch an old mail again. If you only try an export, set `PAPERLESS_EMAIL_TASK_CRON=disable` first.
 - **If the command says that somebody here has the name of a user in the export**, give the user here another name. This happens if your first user has a name that has another ID in the export.
-- **Encrypted exports are unsupported** until [#213](https://github.com/stokaro/depaper/issues/213).
+- **Use a trusted backup.** A passphrase in paperless-ngx v3.6.3 protects four values. It does not protect the files, user records or addresses of mail servers against changes.
+
+### Restore a backup with a passphrase
+
+For a protected folder or ZIP file from paperless-ngx v3.6.3, put the passphrase in a private file outside the export. Make it readable only by the account that runs the command. For example, with the file mounted at `/run/secrets/backup`, run
+
+```sh
+docker compose exec webserver document_importer ../export.zip --passphrase-file /run/secrets/backup
+```
+
+Depaper checks mail passwords, refresh tokens and both values of each social login token. It protects mail credentials with the destination's `PAPERLESS_SECRET_KEY` before writing the records to temporary storage. It discards the social login tokens.
+
+A missing passphrase, a damaged protected value or a wrong passphrase stops the import before database preparation. If all four fields are empty or absent throughout the backup, the format provides no value to check. The command still requires a passphrase. For a plain export the command warns and ignores either passphrase option.
+
+### Import options
 
 | Option | Meaning |
 | --- | --- |
 | `--data-only` | Import only the records. The media folder must have the files already, and nobody looks at them. The archive can have documents then, and those with the same IDs get replaced. |
-| `--passphrase <text>` | Not possible yet |
+| `--passphrase-file <file>` | Read a regular UTF-8 file of up to 64 KiB. Depaper removes one final LF or CRLF and keeps spaces. |
+| `--passphrase <text>` | Supply the passphrase directly instead. Other users may see it in the process list and the shell may save it in its history. |
 | `--batch-size <number>` | How many documents are read at once, 500 by default |
 | `--no-progress-bar` | Do not say how many files are done |
 
@@ -117,7 +132,7 @@ An export without archive files or thumbnails (`-na`, `-nt`) works too. The last
 
 Before choosing a destination, compare [what is readable in an export, the database and a copy of the server volumes](security.md#which-copies-need-protection).
 
-**An export has passwords that everybody can read who gets its files:** those of mail accounts and workflows, keys for other services, and the secrets of authenticator apps. The passwords of users are only there as hashes. Encryption with `--passphrase` is planned with [#213](https://github.com/stokaro/depaper/issues/213), and until then this option is an error.
+**Anyone who gets a Depaper export can read its secrets.** These include passwords of mail accounts and workflows, keys for other services and the secrets of authenticator apps. The passwords of users are only there as hashes. Encryption of new exports is planned in [#213](https://github.com/stokaro/depaper/issues/213). Until then `document_exporter` rejects `--passphrase`.
 
 So all files and folders of an export belong to the user of the server, and nobody else on this computer can read them. A file that another program has written with other rights keeps them until its content changes. The rights do not help on a disk that has none, such as an SMB share, and not against somebody who gets the disk.
 

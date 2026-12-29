@@ -22,7 +22,8 @@ import { DropArea } from '../uploads/drop-area.tsx';
 import { UploadPanel } from '../uploads/panel.tsx';
 import { UploadControls } from '../uploads/upload-button.tsx';
 import styles from './frame.module.css';
-import { ArrangeButton, Navigation, Sidebar } from './navigation.tsx';
+import { type Guide, InTour, ShowGuide } from './guide.ts';
+import { ArrangeButton, loadVersion, Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
 
@@ -88,6 +89,12 @@ export function Frame() {
   };
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
+  const [guide, setGuide] = useState<Guide>();
+  const showGuide = (next: Guide) => {
+    setIsMenuOpen(false);
+    setGuide(next);
+  };
+  const backToMenu = hasDrawer ? () => document.getElementById('menu-button')?.focus() : undefined;
   const myself = useMyself();
   const list = useListAddress();
   const focusSearch = useRef<() => void>(null);
@@ -129,9 +136,9 @@ export function Frame() {
   useEffect(() => {
     const area = content.current;
     const hasFocus = document.activeElement !== area && area?.contains(document.activeElement);
-    if (shownPage.current !== page && !hasFocus) area?.focus();
+    if (!guide?.tour && shownPage.current !== page && !hasFocus) area?.focus();
     shownPage.current = page;
-  }, [page]);
+  }, [page, guide?.tour]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each change of the address closes the menu
   useEffect(() => setIsMenuOpen(false), [key]);
 
@@ -143,45 +150,55 @@ export function Frame() {
       }}
       useHref={useHref}
     >
-      <div className={styles.frame}>
-        <a className={styles.skip} href={contentAddress}>
-          {text('skip-to-content')}
-        </a>
-        <TopBar
-          focusSearch={focusSearch}
-          onKeyboard={() => setIsKeyboardOpen(true)}
-          onMenu={hasDrawer ? () => setIsMenuOpen(true) : undefined}
-          actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}
-        />
-        <AwayNotice />
-        {!hasDrawer && <Sidebar onArrange={() => setIsArranging(true)} />}
-        <main id="content" ref={content} tabIndex={-1} className={styles.content}>
-          <div className={styles.progress} hidden={!isLoading} />
-          <EndPlace value={end}>{failure ? <StartFailed error={failure} /> : <Outlet />}</EndPlace>
-        </main>
-        <div ref={setEnd} className={styles.end} />
-      </div>
-      {hasDrawer && (
-        <Drawer
-          isOpen={isMenuOpen}
-          onClose={() => setIsMenuOpen(false)}
-          onArrange={() => {
-            setIsMenuOpen(false);
-            setIsArranging(true);
-          }}
-        />
+      {hasDrawer && !isMenuOpen && typeof myself.settings.depaper_version === 'string' && (
+        <LaterPart load={loadVersion} waiting={null} checkOnly />
       )}
+      <ShowGuide value={showGuide}>
+        <div className={styles.frame}>
+          <a className={styles.skip} href={contentAddress}>
+            {text('skip-to-content')}
+          </a>
+          <TopBar
+            focusSearch={focusSearch}
+            onKeyboard={() => setIsKeyboardOpen(true)}
+            onMenu={hasDrawer ? () => setIsMenuOpen(true) : undefined}
+            actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}
+          />
+          <AwayNotice />
+          {!hasDrawer && <Sidebar onArrange={() => setIsArranging(true)} />}
+          <main id="content" ref={content} tabIndex={-1} className={styles.content}>
+            <div className={styles.progress} hidden={!isLoading} />
+            <EndPlace value={end}>
+              <InTour value={!!guide?.tour}>{failure ? <StartFailed error={failure} /> : <Outlet />}</InTour>
+            </EndPlace>
+          </main>
+          <div ref={setEnd} className={styles.end} />
+        </div>
+        {hasDrawer && (
+          <Drawer
+            isOpen={isMenuOpen}
+            onClose={() => setIsMenuOpen(false)}
+            onArrange={() => {
+              setIsMenuOpen(false);
+              setIsArranging(true);
+            }}
+          />
+        )}
+      </ShowGuide>
       <LaterDialog
         load={loadArrange}
         isOpen={isArranging}
         onClose={() => setIsArranging(false)}
         // The menu gives the focus to its button in the next frame. On a slow phone, the dialog is there before.
-        onFocusLost={hasDrawer ? () => document.getElementById('menu-button')?.focus() : undefined}
+        onFocusLost={backToMenu}
       />
+      {guide && (
+        <LaterDialog load={guide.load} isOpen onClose={() => setGuide(undefined)} onFocusLost={backToMenu} />
+      )}
       {/* A lost connection can interrupt the first upload. Its status must work offline. */}
       {hasUploads && isPanelOpen && <UploadPanel onClose={foldPanel} />}
       <LaterDialog load={loadKeyboard} isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
-      <DropArea />
+      <DropArea disabled={!!guide?.tour} />
       <Popups />
       <UnsavedQuestion />
       {needsHost && <LaterPart load={loadOpen} waiting={null} onSignOut={signOut} />}

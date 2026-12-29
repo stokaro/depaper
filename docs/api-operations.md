@@ -111,6 +111,8 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/profile/totp/` | DELETE | Yes | 200 |
 | `/api/profile/totp/` | GET | Yes | 200 |
 | `/api/profile/totp/` | POST | Yes | 200 |
+| `/api/release_notes/` | GET | Yes | 200 |
+| `/api/remote_version/` | GET | Yes | 200 |
 | `/api/saved_views/` | GET | Yes | 200 |
 | `/api/saved_views/` | POST | Yes | 201 |
 | `/api/saved_views/{id}/` | DELETE | Yes | 204 |
@@ -159,6 +161,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/trash/restore/{id}/` | GET | Yes | 200 |
 | `/api/ui_settings/` | GET | Yes | 200 |
 | `/api/ui_settings/` | POST | Yes | 200 |
+| `/api/ui_settings/first_visit/` | POST | Yes | 200 |
 | `/api/users/` | GET | Yes | 200 |
 | `/api/users/` | POST | Yes | 201 |
 | `/api/users/{id}/` | DELETE | Yes | 204 |

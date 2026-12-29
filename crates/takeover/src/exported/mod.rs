@@ -22,6 +22,7 @@ pub use files::{ExportedFile, ExportedVersion, Named};
 pub use fill::EXTRAS;
 pub use mistake::Mistake;
 pub use read::ExportedScan;
+pub use read::ProtectFields;
 
 use crate::check::OldDatabase;
 use crate::portion::Writer;
@@ -32,6 +33,8 @@ pub struct Records {
     snapshot: Snapshot,
     /// Whether Depaper has written them.
     is_own: bool,
+    /// The reader has already sealed every imported mail credential with the new key.
+    sealed_mail: bool,
     last_document_id: i64,
     pub scans: Vec<ExportedScan>,
 }
@@ -43,7 +46,17 @@ impl Records {
     ///
     /// Only files below the source directory can be part of the export.
     pub async fn read(source: ExportSource, scratch: PathBuf) -> Result<Self, Error> {
-        let exported = read::read(source, scratch).await?;
+        Self::read_with(source, scratch, None).await
+    }
+
+    /// Like [Self::read]. For protected backups the callback verifies every protected field
+    /// and puts the mail secrets in their final form before the first write to scratch.
+    pub async fn read_with(
+        source: ExportSource,
+        scratch: PathBuf,
+        protect: Option<&ProtectFields<'_>>,
+    ) -> Result<Self, Error> {
+        let exported = read::read(source, scratch, protect).await?;
         let mut snapshot = Snapshot::open(&exported.database).await?;
         let sql = "SELECT CAST(COALESCE(max(id), 0) AS INTEGER) FROM documents_document";
         let highest: Vec<(i64,)> = snapshot.all(sql.into()).await?;
@@ -70,6 +83,7 @@ impl Records {
             scans,
             snapshot,
             is_own,
+            sealed_mail: protect.is_some(),
             last_document_id: highest.max(given),
         })
     }
@@ -120,6 +134,7 @@ impl Records {
         copy::copy(
             OldDatabase::of_export(self.snapshot, self.is_own),
             &mut writer,
+            self.sealed_mail,
         )
         .await?;
         let mut transaction = writer.settle().await?;

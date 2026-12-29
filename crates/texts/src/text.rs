@@ -139,6 +139,7 @@ texts! {
     "impossible-method" => ImpossibleMethod { method: String },
     "answer-formats" => AnswerFormats { formats: String },
     "api-versions" => ApiVersions,
+    "release-version" => ReleaseVersion,
     "too-many-requests" => TooManyRequests { seconds: u64 },
     "server-overloaded" => ServerOverloaded,
     "database-away" => DatabaseAway,

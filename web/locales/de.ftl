@@ -37,6 +37,18 @@ tasks-need-attention =
        *[other] { $count } brauchen Aufmerksamkeit
     }
 version = Version { $version }
+release-about = Über Depaper
+release-new = Neu
+release-dismiss = Hinweis auf das Update schließen
+release-available = Update verfügbar · { $version }
+release-installed = Installiert
+release-compatibility = Entspricht der API von paperless-ngx { $version }.
+release-check = Nach Updates suchen?
+release-off = Die Suche nach Updates ist ausgeschaltet. Sie können dies in den Einstellungen ändern.
+release-empty = Die Versionshinweise sind nicht verfügbar. Sie finden die Veröffentlichungen auf GitHub.
+release-all = Alle Veröffentlichungen
+release-source = Quellcode
+release-support = Hilfe erhalten
 tab-title = { $page } – { $archive }
 to-dashboard = { $archive }, zur Übersicht
 loading = Wird geladen
@@ -300,6 +312,25 @@ dashboard-welcome = Erste Schritte
 dashboard-first-document = Fügen Sie ein Dokument hinzu. Dafür gibt es eine Schaltfläche auf dieser Seite, oder Sie ziehen eine Datei hierher.
 dashboard-first-view = Legen Sie eine gespeicherte Ansicht hierher, zum Beispiel mit allem, was auf Sie wartet.
 dashboard-welcome-end = Nicht mehr zeigen
+
+tour-title = Rundgang durch das Archiv
+tour-start = Rundgang starten
+tour-unsaved = Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie die Einstellungen verlassen.
+tour-step = Schritt { $step } von { $count }
+tour-back = Zurück
+tour-next = Weiter
+tour-end = Rundgang beenden
+tour-finish = Fertig
+tour-dashboard = Das ist Ihre Startseite. Mit gespeicherten Ansichten behalten Sie hier Dokumente im Blick, um die Sie sich noch kümmern möchten.
+tour-upload = Wählen Sie eine oder mehrere Dateien für das Archiv aus. Hier können Sie auch den Fortschritt verfolgen.
+tour-documents = Öffnen Sie ein Dokument, um es zu lesen. Hier können Sie die Liste sortieren oder die Darstellung ändern.
+tour-filters = Grenzen Sie die Liste nach Datum, Schlagwort oder anderen Angaben ein. Kombinieren Sie mehrere Filter, um die passenden Dokumente zu finden.
+tour-saved = Eine gespeicherte Ansicht führt Sie zurück zu einer gefilterten Liste. Wählen Sie, welche Ansichten auf der Startseite oder in der Navigation stehen.
+tour-attributes = Hier sehen Sie, wie Dokumente gruppiert und beschrieben werden. Die Reiter zeigen die Angaben, auf die Sie Zugriff haben.
+tour-mail = Ein E-Mail-Konto verbindet ein Postfach mit dem Archiv. Regeln bestimmen, welche Nachrichten und Anhänge ins Archiv kommen.
+tour-workflows = Arbeitsabläufe erledigen wiederkehrende Aufgaben und vergeben zum Beispiel ein Schlagwort, wenn ein Dokument eintrifft.
+tour-tasks = Sehen Sie nach, was noch läuft oder warum eine Aufgabe gescheitert ist. Hier wechseln Sie zwischen den Listen.
+tour-settings = Hier ändern Sie unter anderem Sprache und Aussehen. Unter Allgemein können Sie den Rundgang wiederholen.
 
 ## Object pages
 
@@ -2076,7 +2107,7 @@ settings-updates = Neue Versionen von Depaper
 updates-check = Nach neuen Versionen suchen
 updates-undecided = Nicht entschieden
 updates-server = Wie der Server: { $answer }
-updates-reason = Wenn Sie die Oberfläche öffnen, fragt Ihr Server dann die Seite der Veröffentlichungen von Depaper bei GitHub. GitHub sieht die Adresse Ihres Servers und nichts über Sie oder Ihre Dokumente.
+updates-reason = Wenn Sie Depaper öffnen, fragt Ihr Server bei GitHub nach der neuesten Version von Depaper. GitHub sieht die IP-Adresse Ihres Servers. Die Anfrage enthält keine Angaben zu Ihrem Konto oder Ihren Dokumenten.
 
 settings-list = Liste der Dokumente
 tags-with-path = Auch die Schlagwörter über einem Schlagwort zeigen

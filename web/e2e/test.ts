@@ -218,6 +218,16 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
     const url = new URL('/', test.info().project.use.baseURL).href;
     await context.addCookies([{ name: 'test_rights', value, url }]);
   }
+  await page.route('**/api/ui_settings/first_visit/', async (route) => {
+    const news = (stored.settings.whats_new ?? {}) as Record<string, unknown>;
+    if (!news.last_seen_version) {
+      stored.settings = {
+        ...stored.settings,
+        whats_new: { ...news, last_seen_version: ofServer?.depaper_version },
+      };
+    }
+    return route.fulfill({ json: { success: true } });
+  });
   await page.route('**/api/ui_settings/', async (route) => {
     if (route.request().method() === 'POST') {
       stored.settings = route.request().postDataJSON().settings;

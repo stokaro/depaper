@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
   type SyntheticEvent,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -11,6 +12,7 @@ import {
 import { useLocation, useNavigate } from 'react-router';
 import { RequestError } from '../api/client.ts';
 import { documentsQuery, matchingIds } from '../api/queries.ts';
+import { InTour } from '../frame/guide.ts';
 import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
@@ -291,7 +293,8 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
 
   const [openMenu, setOpenMenu] = useState<BulkMenuName>();
   const canChange = may(myself, 'change_document');
-  const isBulk = chosenCount > 0 || isHeld;
+  // The tour points at the filters. Leave the selection ready for the user's return.
+  const isBulk = !useContext(InTour) && (chosenCount > 0 || isHeld);
   // What had the focus above the list is not there any more, for example the filter before the key for "all".
   useLayoutEffect(() => {
     if (isBulk && document.activeElement?.closest('[inert]')) focusContent();
@@ -335,7 +338,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
     <div className={styles.page}>
       <PageTitle page={title} />
       <header {...stays} className={styles.top}>
-        <div className={styles.heading}>
+        <div className={styles.heading} data-tour="documents">
           <h1 dir="auto">{title}</h1>
           {shown?.isChanged && <span className={styles.changed}>{text('view-changed')}</span>}
           {/* A screen reader waits with the number until it is the right one. */}
@@ -371,7 +374,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
         </div>
         <div ref={bar} className={styles.actions} data-selected={isBulk || undefined}>
           {/* The filters keep their place. Without it, the rows would move under the pointer. */}
-          <div className={styles.filters} inert={isBulk}>
+          <div className={styles.filters} inert={isBulk} data-tour="filters">
             <FilterBar
               filters={filters}
               error={error}

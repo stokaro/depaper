@@ -30,14 +30,14 @@ const places = async (page: Page) =>
 const show = (page: Page, saved_views: object) =>
   page.request.post('api/ui_settings/', { data: { settings: { saved_views } } });
 
-/** The requests that change something, in their order. */
+/** The requests that can change the views or their places, in order. */
 function changes(page: Page): { method: string; path: string; body: unknown }[] {
   const sent: ReturnType<typeof changes> = [];
   page.on('request', (request) => {
     const method = request.method();
     const path = new URL(request.url()).pathname.split('/api/')[1] ?? '';
-    // The navigation asks for its numbers with a body too, and changes nothing.
-    if (method !== 'GET' && path !== 'documents/counts/')
+    // The navigation also posts counts and the first visit. Neither can change a view.
+    if (method !== 'GET' && path !== 'documents/counts/' && path !== 'ui_settings/first_visit/')
       sent.push({ method, path, body: request.postDataJSON() });
   });
   return sent;

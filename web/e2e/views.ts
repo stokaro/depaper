@@ -1489,6 +1489,16 @@ async function openWorkflowSearch(page: Page) {
 }
 
 export const views: View[] = [
+  {
+    name: 'a step of the archive tour',
+    prepare: async (page) => {
+      await asUser(page, {});
+      await page.goto('settings');
+      await page.getByRole('button', { name: 'Take a tour' }).click();
+      await expect(page.getByRole('dialog', { name: 'Archive tour' })).toBeVisible();
+      await expect(page.locator('[data-tour-marker]')).toBeVisible();
+    },
+  },
   ...documentViews,
   ...bulkViews,
   ...savedViews,
@@ -1511,6 +1521,7 @@ export const popovers: Record<string, string> = {
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
   'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',
+  'frame/tour.tsx': 'a step of the archive tour',
   'parts/date-field.tsx': 'a document with an open calendar',
   // It is the dialog that all others use.
   'parts/dialog.tsx': 'the common parts',
@@ -1692,6 +1703,22 @@ export const dialogs: Record<string, DialogView> = {
     open: async (page, opener) => {
       await opener.press('Enter');
       await expect(page.getByRole('dialog').getByRole('heading', { name: 'Health' })).toBeVisible();
+    },
+  },
+  'release-about': {
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('dialog', { name: 'About Depaper' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Main navigation' })).toBeHidden();
+    },
+    opener: async (page) => {
+      await asUser(page, { ofServer: { depaper_version: '0.1.0', version: '3.6.3' } });
+      await page.goto('dashboard');
+      const menu = page.getByRole('button', { name: 'Open the navigation' });
+      const opener = page.getByRole('button', { name: /^Version .*0\.1\.0/ });
+      await expect(menu.or(opener).first()).toBeVisible();
+      if (await menu.isVisible()) await menu.click();
+      return opener;
     },
   },
   arrange: {

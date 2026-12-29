@@ -25,7 +25,11 @@ use crate::portion::{Portion, Writer};
 /// The time between two messages about the progress.
 const PROGRESS: Duration = Duration::from_secs(30);
 
-pub async fn copy(old: OldDatabase, writer: &mut Writer<'_>) -> Result<(), Error> {
+pub async fn copy(
+    old: OldDatabase,
+    writer: &mut Writer<'_>,
+    sealed_mail: bool,
+) -> Result<(), Error> {
     let mut copy = Copy {
         old: old.snapshot,
         is_own: old.is_own,
@@ -38,7 +42,7 @@ pub async fn copy(old: OldDatabase, writer: &mut Writer<'_>) -> Result<(), Error
     copy.documents().await?;
     copy.saved_views().await?;
     copy.ocr_templates().await?;
-    copy.mail().await?;
+    copy.mail(sealed_mail).await?;
     copy.workflows().await?;
     copy.share_links().await?;
     copy.grants().await?;

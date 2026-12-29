@@ -49,6 +49,7 @@ export function UploadControls({ isOpen, onOpen }: { isOpen: boolean; onOpen: (i
           />
           <Button
             className={styles.add ?? ''}
+            data-tour="upload"
             aria-label={text('upload-files')}
             onPress={() => chooser.current?.click()}
           >
