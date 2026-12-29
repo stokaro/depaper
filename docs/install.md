@@ -92,6 +92,8 @@ host port. Put the port in `.env` as `DEPAPER_PORT=8001`.
 
 ## Keep the archive
 
+Practice [restoring the default volumes](restore.md) before you need to recover a document. The guide covers SQLite and PostgreSQL 18 and shows how to move between them with an export.
+
 Keep the installation directory and its `.env` file. The project name
 selects the volumes. The short-lived `keys` service creates the application
 key and any database passwords from random bytes in separate volumes.
