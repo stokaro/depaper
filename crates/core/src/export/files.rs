@@ -195,17 +195,22 @@ impl<'a> Copier<'a> {
         &mut self,
         list: Reader,
         show: &dyn Fn(u64, u64),
+        remember: &mut dyn FnMut(&str) -> std::io::Result<()>,
     ) -> Result<(), Error> {
         let count = list.count;
         for (number, file) in (1..).zip(list) {
             let file = file.map_err(|error| at_target(&self.folder, error))?;
-            self.copy_one(file).await?;
+            self.copy_one(file, remember).await?;
             show(number, count);
         }
         Ok(())
     }
 
-    async fn copy_one(&mut self, file: FileToCopy) -> Result<(), Error> {
+    async fn copy_one(
+        &mut self,
+        file: FileToCopy,
+        remember: &mut dyn FnMut(&str) -> std::io::Result<()>,
+    ) -> Result<(), Error> {
         let file = Arc::new(file);
         // The size and the time say nothing about a file that was damaged before.
         let was_damaged = file
@@ -229,11 +234,13 @@ impl<'a> Copier<'a> {
                 };
                 match found {
                     Found::Unchanged => {
+                        remember(&file.name).map_err(|error| at_target(&self.folder, error))?;
                         self.done.unchanged += 1;
                         return Ok(());
                     }
                     Found::Right(new) => {
                         self.place(new, &file, false).await?;
+                        remember(&file.name).map_err(|error| at_target(&self.folder, error))?;
                         self.done.copied += 1;
                         return Ok(());
                     }

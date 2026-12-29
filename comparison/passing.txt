@@ -1684,6 +1684,7 @@ email/mails that are refused: POST /api/documents/email/ {"addresses":"ada@examp
 email/mails that are refused: POST /api/documents/email/ {"addresses":"ada@example.org, bad","documents":["{document.contract}"],"message":"x","subject":"x"} (admin, v10)
 email/mails that are refused: POST /api/documents/email/ {} (admin, v10)
 email/mails that are refused: POST /api/documents/{document.contract}/email/ {"addresses":"bad","message":"x","subject":"x"} (admin, v10)
+exports/ZIP with the original files (admin, v10)
 exports/folder (admin, v10)
 exports/names and folders of the format (admin, v10)
 exports/one manifest for each document (admin, v10)

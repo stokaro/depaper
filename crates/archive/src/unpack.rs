@@ -19,11 +19,11 @@ pub fn unpack_export(
     let limits = Limits::default()
         .with_max_output_bytes(room)
         .with_max_memory_bytes(256 << 20)
-        .with_max_entries(2_000_000);
+        .with_max_entries(crate::MAX_EXPORT_ENTRIES);
     let job = job.with_limits(limits);
     let archive =
         Archive::open(source, &OpenOptions::default(), &job).map_err(|error| error.code())?;
-    if archive.format() != "zip" {
+    if !crate::is_zip(&archive) {
         return Err(ErrorCode::InvalidArchive);
     }
     let mut names = HashSet::new();

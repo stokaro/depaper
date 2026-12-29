@@ -6,8 +6,15 @@ mod unpack;
 mod verify;
 mod zip;
 
+/// Every ZIP we publish must fit the entry limit used during restore.
+const MAX_EXPORT_ENTRIES: u64 = 2_000_000;
+
+fn is_zip(archive: &arcforge_sdk::Archive) -> bool {
+    matches!(archive.format(), "zip" | "zip64")
+}
+
 pub use arcforge_sdk::{CancelHandle, ErrorCode, Job, ZipMethod};
 pub use names::portable;
 pub use unpack::unpack_export;
 pub use verify::member_checksums;
-pub use zip::{FileToPack, Zip};
+pub use zip::{FileToPack, Zip, pack_export};

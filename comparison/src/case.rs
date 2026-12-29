@@ -68,7 +68,7 @@ pub struct Step {
     pub listen: Option<String>,
     /// The messages that this user got since `listen`.
     pub heard: Option<String>,
-    /// The files below a folder of `media` or `export`, or in `consume`.
+    /// The files below a folder of `media` or `export`, in `consume`, or in a ZIP backup.
     pub files: Option<String>,
     /// The form of the records in an export below this folder: their types, their fields and
     /// the kinds of the values, and never a value.
@@ -161,8 +161,9 @@ impl Step {
         if let Some(folder) = &step.files {
             let start = folder.split('/').next().unwrap_or_default();
             ensure!(
-                ["media", "export", "consume"].contains(&start),
-                "files can only be in media, export and consume, because data has the logs of the \
+                ["media", "export", "consume"].contains(&start)
+                    || (start == "export-zip" && folder.ends_with(".zip")),
+                "files can only be in media, export, export-zip and consume, because data has the logs of the \
                  reference"
             );
         }

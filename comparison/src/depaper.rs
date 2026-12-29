@@ -97,7 +97,16 @@ struct Installation {
 
 /// Commands start in the empty folder `src`, so that `../export` is the same
 /// folder as in the container.
-const FOLDERS: [&str; 7] = ["data", "media", CONSUME, "export", SCRIPTS, "src", WEB];
+const FOLDERS: [&str; 8] = [
+    "data",
+    "media",
+    CONSUME,
+    "export",
+    "export-zip",
+    SCRIPTS,
+    "src",
+    WEB,
+];
 const CONSUME: &str = "consume";
 
 /// Depaper puts this file into the folders of the documents, so that no consumption

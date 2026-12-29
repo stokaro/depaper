@@ -828,6 +828,109 @@ async fn a_folder_that_cannot_change_keeps_the_last_export() {
 }
 
 #[tokio::test]
+async fn the_packer_gets_manifest_names_and_only_present_files() {
+    let backup = Backup::on_sqlite().await;
+    backup.document("First", "Receipts/one.pdf").await;
+    let second = backup.document("Second", "receipts/two.pdf").await;
+    let missing = backup
+        .files
+        .path(Folder::Thumbnails, &format!("{second:07}.webp"));
+    fs::remove_file(missing).unwrap();
+    let choices = ExportChoices {
+        use_filename_format: true,
+        split_manifest: true,
+        ..Default::default()
+    };
+    let mut members = Vec::new();
+    let prepared = backup
+        .test
+        .archive
+        .export_with_names(backup.export(choices), &|_, _| (), &mut |name| {
+            members.push(name.to_owned());
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let result = prepared.publish().await.unwrap();
+    assert_eq!(result.problems, 0);
+    members.sort();
+    assert_eq!(
+        members,
+        [
+            "Receipts/one-archive.pdf",
+            "Receipts/one-manifest.json",
+            "Receipts/one-thumbnail.webp",
+            "Receipts/one.pdf",
+            "manifest.json",
+            "metadata.json",
+            "receipts/two-archive.pdf",
+            "receipts/two-manifest.json",
+            "receipts/two.pdf"
+        ]
+    );
+    for member in members {
+        assert!(backup.path(&member).is_file(), "{member}");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_export_in_a_used_folder_cannot_authorize_deletion() {
+    let backup = Backup::on_sqlite().await;
+    write(&backup.path("other.txt"), "keep");
+    // At least one original must be present for the media volume check.
+    backup.document("Present", "present.pdf").await;
+    backup.document("Missing", "missing.pdf").await;
+    fs::remove_file(backup.files.path(Folder::Originals, "missing.pdf")).unwrap();
+    assert_eq!(
+        backup.run(ExportChoices::default()).await.unwrap().missing,
+        1
+    );
+    assert!(matches!(
+        backup.run(delete()).await,
+        Err(Error::NotAnExport { .. })
+    ));
+    assert_eq!(backup.read("other.txt"), "keep");
+}
+
+#[tokio::test]
+async fn stray_scratch_files_do_not_make_a_folder_an_export() {
+    let backup = Backup::on_sqlite().await;
+    write(&backup.path("other.txt"), "keep");
+    write(&backup.path("old.zip"), "old");
+    write(&backup.path(".depaper-export/0"), "unfinished");
+    assert!(matches!(
+        backup.run(delete()).await,
+        Err(Error::NotAnExport { .. })
+    ));
+    assert_eq!(backup.read("other.txt"), "keep");
+    assert_eq!(backup.read("old.zip"), "old");
+}
+
+#[tokio::test]
+async fn a_media_path_cannot_put_an_original_in_the_work_folder() {
+    let backup = Backup::on_sqlite().await;
+    let first = backup.document("First", ".depaper-export/one.pdf").await;
+    let second = backup.document("Second", ".Depaper-Export/two.pdf").await;
+    backup
+        .run_well(ExportChoices {
+            use_filename_format: true,
+            ..Default::default()
+        })
+        .await;
+    for (name, id) in [
+        ("_.depaper-export/one.pdf", first),
+        ("_.Depaper-Export/two.pdf", second),
+    ] {
+        assert!(backup.read("manifest.json").contains(name));
+        assert_eq!(
+            backup.read(name),
+            format!("{:?} of {id}", Folder::Originals)
+        );
+    }
+    assert!(!backup.path(".depaper-export").exists());
+}
+
+#[tokio::test]
 async fn an_empty_folder_and_a_broken_first_export_can_be_cleaned() {
     let backup = Backup::on_sqlite().await;
     backup.document("Rent", "Rent.pdf").await;
