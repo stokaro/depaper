@@ -1328,6 +1328,9 @@ tags-stay-hidden =
        *[other] These tags stay, because a tag that you cannot see belongs to them: { $tags }
     }
 document-gone = This document was deleted, or you may not see it anymore. Your entries are still on this page.
+document-file-gone = This file version is no longer available. You can still copy your changes.
+document-unbound = This draft does not say which file you edited. Copy your changes before closing the document.
+document-editing-earlier = A newer file is available. Your text changes apply to the earlier file shown here.
 document-missing = This document was deleted, or you may not see it anymore.
 read-only = You can read this document, but not change it.
 close-document = Back to the list

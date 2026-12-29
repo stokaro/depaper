@@ -1130,6 +1130,9 @@ tags-stay-hidden =
        *[other] Diese Schlagwörter bleiben, weil ein Schlagwort dazugehört, das Sie nicht sehen dürfen: { $tags }
     }
 document-gone = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen. Ihre Eingaben sind noch auf dieser Seite.
+document-file-gone = Diese Dateiversion ist nicht mehr verfügbar. Sie können Ihre Änderungen noch kopieren.
+document-unbound = In diesem Entwurf fehlt die Angabe, welche Datei Sie bearbeitet haben. Kopieren Sie Ihre Änderungen, bevor Sie das Dokument schließen.
+document-editing-earlier = Es gibt eine neuere Datei. Ihre Textänderungen gelten für die hier gezeigte ältere Datei.
 document-missing = Dieses Dokument wurde gelöscht, oder Sie dürfen es nicht mehr sehen.
 read-only = Sie können dieses Dokument lesen, aber nicht ändern.
 close-document = Zurück zur Liste

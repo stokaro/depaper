@@ -22,6 +22,7 @@ const changesIn = ({ edits, bases }: { edits: Pairs; bases: Pairs }, stored: Fie
 
 export interface FormEntries {
   draft: Draft<Fields>;
+  version: number;
   typed: AllTyped;
   lost: Draft<Fields> | undefined;
 }
@@ -35,10 +36,16 @@ function change(id: number, part: Partial<Entries>, modified: string): void {
 }
 
 /** `modified` is the state of the document that the user has seen. */
-export const keepForm = (id: number, { draft, typed, lost }: FormEntries, modified: string): void =>
+export const keepForm = (id: number, { draft, version, typed, lost }: FormEntries, modified: string): void =>
   change(
     id,
-    { ...changesOf(draft), typed: pairsOf(typed), lost: lost && changesOf(lost), modified },
+    {
+      ...changesOf(draft),
+      textVersion: 'content' in draft.edits || (lost && 'content' in lost.edits) ? version : undefined,
+      typed: pairsOf(typed),
+      lost: lost && changesOf(lost),
+      modified,
+    },
     modified,
   );
 
@@ -59,11 +66,16 @@ export function hasPosted(document: Document, user: number): boolean {
 export const keptNote = (id: number): string => openDocument(id)?.entries?.note ?? '';
 
 /** The entries over the present state of the document. Somebody can have changed it since. */
-export function keptForm(id: number, stored: Fields): (FormEntries & { modified: string }) | undefined {
+export function keptForm(
+  id: number,
+  stored: Fields,
+  version: number,
+): (FormEntries & { modified: string }) | undefined {
   const entries = openDocument(id)?.entries;
   if (!entries) return undefined;
   const lost = entries.lost && changesIn(entries.lost, stored);
   return {
+    version: entries.textVersion ?? version,
     draft: refreshAfter(changesIn(entries, stored), stored, lost),
     typed: fieldsIn<AllTyped>(entries.typed) as AllTyped,
     lost,
