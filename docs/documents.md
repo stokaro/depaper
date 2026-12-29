@@ -17,6 +17,20 @@ Many parts of the server read or change documents: the API, the import, workflow
 
 `DocumentDetails` says how much to read. The text of a document is large, so a reader names the part that it needs, and the default is no text. The same type has the version whose text and pages the caller wants.
 
+Lists, search results and the trash use `Text::Page` when the caller asks for
+complete texts. The query divides 8 MiB among the files it found, with at most
+128 KiB per file. A larger text leaves its file ID in `deferred_text`.
+`Archive::page_text` checks the account and access again before reading that
+file. The server releases the connection before sending the text and escapes
+at most 64 KiB at a time for JSON. The client still gets one page with the
+complete `content` of each result. A search can highlight a word anywhere
+in the text, subject to the usual time limit.
+
+After the response starts, a lost permission or a read error ends the stream.
+Discard an incomplete reply and request the page again. To skip the text,
+choose fields such as `fields=id,title`. To get only the first 550 characters,
+use `truncate_content=true`.
+
 A document names other objects. What the reader learns about them follows #32:
 
 - The IDs of a hidden tag, correspondent, type or storage path are there. The names are not. So `correspondent_name` is empty for a hidden correspondent, also in a file name.

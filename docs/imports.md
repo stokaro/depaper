@@ -480,9 +480,21 @@ One original is enough, because single files can be lost. If the newest five are
 
 ### Long texts in a database
 
-MariaDB takes no change that is larger than its setting `max_allowed_packet`, which is 16 MiB by default. The text of a document is there twice, as it is and folded for searches. So a text can have a little less than half of this limit. The import of a longer one fails with this reason, and the next one goes on. [settings.md](settings.md#database) says how to raise the limit. Depaper accepts at most 64 MiB of text for a document. The limits of PostgreSQL and SQLite are far above that.
+Depaper accepts up to 64 MiB of text for one document. The database stores both
+the original text and a form for searches. For texts larger than 1 MiB, Depaper
+writes the two forms separately in one transaction. Other readers always see
+them together. With SQLite, allow space in the [temporary folder](#the-folder-for-temporary-files)
+for one more copy of the extracted text during an import. Depaper uses it for
+the history and for retries, and releases it after the import.
 
-PostgreSQL ends an import when one statement needs more than 60 seconds to arrive, for example with 15 MB of text and a connection that carries 400 kB/s. Depaper keeps the file.
+On MariaDB, Depaper still checks that both forms together fit into
+`max_allowed_packet` with room for the rest of the statement. With the default
+of 16 MiB, this usually allows a little less than 8 MiB of text. Some letters
+take more bytes in the search form. If the limit is too low, the import fails
+with the reason and the queue moves on. See [settings.md](settings.md#database)
+for how to raise the limit.
+
+PostgreSQL ends an import when one statement needs more than 60 seconds to arrive, for example with 30 MB of text and a connection that carries 400 kB/s. Depaper keeps the file.
 
 ### The folder for temporary files
 

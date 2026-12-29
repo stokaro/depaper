@@ -16,6 +16,37 @@ The build works for `linux/amd64` and `linux/arm64`, each on a machine of its ki
 
 On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#339](https://github.com/stokaro/depaper/issues/339) is about a smaller program.
 
+## Identify a build
+
+Both CI image jobs build the commit they checked out. To try the same build locally, run these commands from the repository root. Set `context` to the Docker context for the build.
+
+```sh
+bash image/build.sh "$context" --load --tag depaper:test
+docker --context "$context" image inspect --format '{{json .Config.Labels}}' depaper:test
+sh image/test/labels.sh "$context" depaper:test > software.txt
+```
+
+The script uses the files committed at `HEAD`. Edits in the working directory stay out of the image. A direct `docker build` still lets you try local edits.
+
+| OCI label | What to check |
+| --- | --- |
+| `org.opencontainers.image.source` | The Depaper repository |
+| `org.opencontainers.image.revision` | The full commit ID. For a pull request, CI builds the test merge. |
+| `org.opencontainers.image.version` | The workspace version, also in `depaper --version` and the image inventory |
+| `org.opencontainers.image.licenses` | MIT for Depaper. Bundled software has its own licenses in `/usr/share/licenses/depaper/`. |
+
+Several development commits can have the same version. Use the revision to tell them apart. Labels describe a build. They do not authenticate its publisher.
+
+To check a build without running it, open the CI run in GitHub Actions. The
+image jobs keep `software-amd64` and `software-arm64` as artifacts for seven
+days. These are inventories of test builds. Check the job result separately.
+
+The first three lines give the revision, local image ID and platform. The
+first list gives the version and source of each part. In the second list,
+look up a path such as `usr/local/bin/tesseract` to see the components and
+licenses of that file. The check compares both entries for Tesseract with
+the program in the image. Full license texts stay in the image.
+
 ## What stays the same
 
 | | |
