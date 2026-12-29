@@ -7,7 +7,7 @@ A share link shows one file of a document to everybody who knows its address, wi
 | `POST /api/share_links/` with `{"document": 15}` | makes a link. `expiration` is the time of its end, and without it the link has no end. `file_version` is `archive` or `original`. |
 | `GET /api/share_links/` | lists your links, also those that have ended. A superuser sees the links of all users. |
 | `GET /api/documents/15/share_links/` | lists the links to a document that have not ended, the newest first, with the links of all users |
-| `POST /api/documents/15/share_links/` | makes a link to file 15, even if it is the first file. Accepts `expiration` and `file_version`. Only Depaper has this operation. |
+| `POST /api/documents/15/share_links/create/` | makes a link to file 15, even if it is the first file. Accepts `expiration` and `file_version`. Only Depaper has this operation. |
 | `DELETE /api/share_links/3/` | ends a link at once |
 | `GET /share/<slug>` | shows the file to a visitor |
 
@@ -19,7 +19,7 @@ The address is 50 random letters and digits, and the server chooses it. Whoever 
 
 - The document page creates a link to the [version](documents.md#versions) on screen when you press **Share links**. The file ID in the dialog stays the same if somebody uploads another file. The API returns that ID in `pinned_version` for a link to one version.
 - `POST /api/share_links/` still follows the newest file when given the document ID. v3.6.3 keeps sending the first file. When given the ID of a later version, this operation always sends that version.
-- A new client uses `POST /api/documents/{id}/share_links/` to share a particular file. If the server does not support this operation, creation fails. Retrying with a document ID on the other path could share another file.
+- A new client uses `POST /api/documents/{id}/share_links/create/` to share a particular file. If the server does not support this operation, creation fails. Retrying with a document ID on the other path could share another file.
 - `archive` sends the archive file, or the original if the version has no archive file. `original` always sends the original.
 - When documents [become versions of another one](documents.md#changes-of-the-pages), each link goes on sending the file that it sent before.
 

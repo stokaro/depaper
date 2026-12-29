@@ -17387,9 +17387,11 @@
         "tags": [
           "documents"
         ]
-      },
+      }
+    },
+    "/api/documents/{id}/share_links/create/": {
       "post": {
-        "operationId": "documents_share_links_create",
+        "operationId": "documents_share_links_create_create",
         "parameters": [
           {
             "in": "path",

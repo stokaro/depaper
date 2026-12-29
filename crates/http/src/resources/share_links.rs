@@ -137,21 +137,23 @@ fn details_parameter() -> Parameter {
     Parameter::boolean(DETAILS, text)
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 4] {
     let [list, one] = readable::<ShareLink>();
     let list = list.post("create", create).may_change(Box::new(|call| {
         Box::pin(async move { Ok(call.actor.may(Right::To(Action::Add, Kind::ShareLink))) })
     }));
     let one = one.delete("destroy", delete);
-    let permission = Permission::ByMethod(Kind::ShareLink);
+    let permission = Permission::Always(Right::To(Action::View, Kind::ShareLink));
     let of_document = Endpoint::new("documents/{id}/share_links/", permission)
         .get("list", of_document)
-        .parameters(vec![details_parameter()])
+        .parameters(vec![details_parameter()]);
+    let permission = Permission::ByMethod(Kind::ShareLink);
+    let version = Endpoint::new("documents/{id}/share_links/create/", permission)
         .post("create", pin)
         .may_change(Box::new(|call| {
             Box::pin(async move { Ok(call.actor.may(Right::To(Action::Add, Kind::ShareLink))) })
         }));
-    [list, one, of_document]
+    [list, one, of_document, version]
 }
 
 /// This path always names one file. Older servers refuse the request before
