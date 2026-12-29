@@ -91,7 +91,7 @@ impl Moves {
             outcome.failed.clear();
             outcome.can_pass = true;
         }
-        let written = inner.commit(&[(document, outcome)]).await;
+        let written = inner.commit(Some(lock), &[(document, outcome)]).await;
         let clean = Clean {
             known: Some(HashSet::new()),
             old_names: false,

@@ -249,7 +249,7 @@ impl Inner {
             }
         }
         if !done.is_empty() {
-            self.commit(&done).await?;
+            self.commit(None, &done).await?;
             self.report(turn, &done, wish, progress).await?;
         }
         let mut open = open.into_iter().peekable();

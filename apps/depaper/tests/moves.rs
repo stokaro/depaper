@@ -1137,6 +1137,68 @@ async fn a_change_without_the_folder_moves_the_files_later() {
     }
 }
 
+on_every_system! {
+    /// One server has read the file names. While its template runs, another
+    /// server starts a move and stops just after it makes a second name.
+    async fn a_check_that_keeps_the_names_cannot_end_another_move(database: TestDatabase) {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let template = "{{ title }}";
+        let world = World::without_worker(database, template, None).await;
+        let id = world.add("Rent", "scan.pdf").await;
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.right(id).await, both("Rent"));
+        world.test.sql(&format!(
+            "INSERT INTO depaper_unfinished_moves (document_id, mark, waits) VALUES ({id}, 7, FALSE)"
+        )).await;
+
+        let mut programs = programs();
+        let root = world.files.root();
+        symlink(&programs.own, root.join("server")).unwrap();
+        programs.own = root.join("template");
+        let script = r#"#!/bin/sh
+set -e
+cd "${0%/*}"
+: > planning
+steps=0
+while [ ! -f proceed ]; do
+    steps=$((steps + 1))
+    [ "$steps" -lt 2000 ] || exit 1
+    sleep 0.02
+done
+exec ./server "$@"
+"#;
+        fs::write(&programs.own, script).unwrap();
+        fs::set_permissions(&programs.own, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut settings = settings();
+        settings.names.template = Some(template.into());
+        let imports = importer::open(world.test.archive.clone(), root, &programs, &settings, Duration::from_secs(60));
+        let check = tokio::spawn(async move { Moves::new(imports).rename_all(|_, _| ()).await });
+        let start = Instant::now();
+        while !root.join("planning").exists() {
+            assert!(!check.is_finished() && start.elapsed() < Duration::from_secs(30));
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        let folder = Folder::ArchiveFiles;
+        let (identity, checksum) = world.files.media.read_identity(folder, "Rent.pdf").unwrap();
+        let note = json!({ "files": [{
+            "version": id, "part": "archive", "from": "Rent.pdf", "to": "New.pdf",
+            "identity": identity.as_str(), "checksum": checksum, "was_there": false,
+        }] });
+        world.test.sql(&format!("UPDATE depaper_unfinished_moves SET note = '{note}'")).await;
+        let extra = world.files.path(folder, "New.pdf");
+        fs::hard_link(world.files.path(folder, "Rent.pdf"), &extra).unwrap();
+        fs::write(root.join("proceed"), "").unwrap();
+        let result = check.await.unwrap().unwrap();
+        assert_eq!((result.failed, result.moved), (0, 0));
+        assert_eq!(world.open().await, 1, "the other move still needs its note");
+        world.moves.repair().await.unwrap();
+        assert!(!extra.exists(), "an archive copy has no note after repair");
+        assert_eq!(world.right(id).await, both("Rent"));
+    }
+}
+
 /// An administrator has given a file its new name by hand, or the old database
 /// has it under this one. Then a server stops before its own database knows it.
 #[tokio::test]
