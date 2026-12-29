@@ -133,12 +133,6 @@ async fn document(server: &Server, title: &str, owner: Option<i64>) -> i64 {
     document.insert(&server.test.database).await
 }
 
-/// A time so many days before now, in full seconds.
-fn ago(days: i64) -> i64 {
-    let now = Timestamp::now().as_second();
-    (now - now % 3600 - days * 24 * 3600) * SECOND
-}
-
 fn in_berlin(time: i64) -> String {
     let berlin = TimeZone::get("Europe/Berlin").unwrap();
     let time = Timestamp::from_microsecond(time).unwrap();
@@ -688,6 +682,9 @@ on_every_system! {
         let watcher = server.user("watcher", &["view_system_monitoring"]).await;
         let nobody = server.user("nobody", &["view_document"]).await;
         let owner = Some(ada.id);
+        // The hour can change between inserting the tasks and checking the summary.
+        let now = Timestamp::now().as_second();
+        let ago = |days: i64| (now - now % 3600 - days * 24 * 3600) * SECOND;
         let learn = |status, days: i64| Row {
             owner, status, kind: "train_classifier", created_at: ago(days), file: "",
             ..Default::default()
