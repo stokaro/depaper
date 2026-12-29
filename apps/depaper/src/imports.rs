@@ -269,10 +269,10 @@ fn open_media(root: &Path) -> anyhow::Result<MediaStore> {
     Ok(media)
 }
 
-/// One document at a time, until PAPERLESS_TASK_WORKERS works (#182).
+/// The queue counts ordinary jobs separately from jobs with dedicated places.
 pub fn limits(settings: &depaper_config::Settings) -> Limits {
     Limits {
-        at_once: 1,
+        at_once: settings.task_workers,
         time: settings.import.time.unwrap_or(processing::NO_LIMIT),
         patience: Patience::default(),
     }

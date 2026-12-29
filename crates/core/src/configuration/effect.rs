@@ -196,9 +196,16 @@ impl Saved {
         if let Some(rotate) = self.boolean("rotate_pages") {
             settings.rotate = rotate;
         }
+        // The global gate counts places across all workers. The jobs option
+        // for one document cannot borrow the places of the other workers.
+        let apply = |options: &UserArguments| {
+            let mut effect = options.apply(&settings);
+            effect.pages_at_once = effect.pages_at_once.min(settings.pages_at_once);
+            effect
+        };
         let Some(saved) = self.0.get("user_args") else {
             return Ok(Effect {
-                settings: arguments.apply(&settings),
+                settings: apply(arguments),
                 warnings,
                 pixels_from,
             });
@@ -212,7 +219,7 @@ impl Saved {
             )
         }));
         let before = settings.max_image_pixels;
-        let settings = saved.apply(&settings);
+        let settings = apply(&saved);
         if settings.max_image_pixels != before {
             pixels_from = Some("user_args");
         }
@@ -355,6 +362,22 @@ mod tests {
         let effect = saved.over(&base, &UserArguments::default()).unwrap();
         assert_eq!(effect.settings.max_image_pixels, Some(3e6));
         assert_eq!(effect.pixels_from, Some("user_args"));
+    }
+
+    #[test]
+    fn ocr_jobs_can_use_fewer_pages_but_cannot_take_another_workers_places() {
+        let mut settings = base();
+        settings.pages_at_once = 2;
+        for jobs in [1, 8] {
+            let args = json!({ "jobs": jobs });
+            let (environment, _) = UserArguments::read(&args.to_string());
+            let from_environment = Saved::default().over(&settings, &environment).unwrap();
+            let saved = saved(&[("user_args", args)]);
+            let from_form = saved.over(&settings, &UserArguments::default()).unwrap();
+            for effect in [from_environment, from_form] {
+                assert_eq!(effect.settings.pages_at_once, jobs.min(2));
+            }
+        }
     }
 
     #[test]

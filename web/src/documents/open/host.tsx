@@ -52,8 +52,11 @@ export function OpenDocumentsHost({ onSignOut }: { onSignOut: () => void }) {
   });
   const { pathname } = useLocation();
   const compare = useEffectEvent((ids: readonly number[], titles: ReadonlyMap<number, string>) => {
-    const isOnScreen = (id: number) => isBelow(pathname, `/documents/${id}`);
-    if (compareWith(ids, titles).some(isOnScreen)) notify({ kind: 'info', text: text('document-missing') });
+    // The open page checks its own access. Keep it even if the list refresh comes first.
+    compareWith(
+      ids.filter((id) => !isBelow(pathname, `/documents/${id}`)),
+      titles,
+    );
   });
   useEffect(() => {
     if (data) compare(data.ids, data.titles);
@@ -120,7 +123,7 @@ function CloseQuestion({ asked, onYes }: { asked: Closing | undefined; onYes: (c
           <ActionButton main isDisabled={isSaving} onPress={stay}>
             {text('unsaved-stay')}
           </ActionButton>
-          {only && (
+          {only && !only.isMissing && (
             <ActionButton isDisabled={isSaving} onPress={() => saveAndClose(only.id)}>
               {text(isSaving ? 'saving' : 'open-save')}
             </ActionButton>

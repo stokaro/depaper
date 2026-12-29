@@ -167,7 +167,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     not_needed("GRANIAN_WORKERS").checked::<i64>().or_empty(),
     used("USERMAP_UID"),
     used("USERMAP_GID"),
-    planned("PAPERLESS_ENABLE_COMPRESSION", 182).checked::<bool>(),
+    used("PAPERLESS_ENABLE_COMPRESSION"),
     not_needed("PAPERLESS_SRC_DIR"),
     not_needed("PAPERLESS_START_TIME_S"),
     not_needed("PAPERLESS_SUPERVISORD_WORKING_DIR"),
@@ -265,7 +265,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
         "use the tasks page or /api/tasks/ to see running and finished tasks",
     ),
     // Background work
-    planned("PAPERLESS_TASK_WORKERS", 182).checked::<i64>(),
+    used("PAPERLESS_TASK_WORKERS"),
     used("PAPERLESS_THREADS_PER_WORKER"),
     used("PAPERLESS_WORKER_TIMEOUT"),
     used("PAPERLESS_EMAIL_TASK_CRON"),

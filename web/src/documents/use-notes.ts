@@ -14,7 +14,7 @@ export type Note = Document['notes'][number];
  * The notes of a document and the one that the user writes. The page of the document keeps this, so that a text
  * stays while the user looks at another section.
  */
-export function useNotes(document: Document) {
+export function useNotes(document: Document, mayChange: boolean) {
   const { id, notes } = document;
   const myself = useMyself();
   const isOn = usePreference('notes_enabled');
@@ -75,7 +75,6 @@ export function useNotes(document: Document) {
     },
   });
 
-  const mayChange = document.user_access?.change === true;
   const mayAdd = mayChange && may(myself, 'add_note');
   const hasDraft = draft.trim() !== '';
   // Loading the page again would lose the text. So whoever waits for the right looks for it in each visit.
@@ -91,7 +90,7 @@ export function useNotes(document: Document) {
     /** A text that is no note yet. */
     hasDraft,
     add: () => {
-      if (!draft.trim() || isAdding || isSending.current) return;
+      if (!mayAdd || !draft.trim() || isAdding || isSending.current) return;
       isSending.current = true;
       add.mutate(draft);
     },

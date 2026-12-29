@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useLocation } from 'react-router';
 import { type Document, RequestError } from '../api/client.ts';
 import { customFieldsQuery, documentQuery, isStillSeen, tagsQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
@@ -57,6 +58,7 @@ interface Saved {
 }
 
 interface Moves {
+  mayChange: boolean;
   /** The own access is gone with a save. */
   onNoAccess: () => void;
   /** Shows the section of a field. The field then takes the focus. */
@@ -85,7 +87,7 @@ function isChangeOfOthers(before: Document, now: Document): boolean {
 const pauseOfTags = 30_000;
 
 /** The entries of the user over a document, and the way to the server. */
-export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, fields }: Moves) {
+export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, fields, mayChange }: Moves) {
   const { text } = useLanguage();
   const queries = useQueryClient();
   const removesInboxTags = usePreference('document_editing.remove_inbox_tags');
@@ -143,9 +145,12 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     if (newer !== undefined && !hasChanges) tellChange();
   }, [newer, hasChanges]);
   /** The field that a save has stopped at. It waits for the focus. */
-  const [sought, setSought] = useState<keyof Fields>();
+  const { key } = useLocation();
+  const [request, setRequest] = useState<{ field: keyof Fields; from: string }>();
   const seek = (field: keyof Fields) => {
-    setSought(field);
+    // The old section can still show the same field while the router changes sections.
+    // Let only a new location consume the focus request, even on a repeated save.
+    setRequest({ field, from: key });
     onSeek(field);
   };
 
@@ -255,7 +260,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   return {
     values: shown(draft),
     stored: draft.stored,
-    conflicts: waiting,
+    conflicts: mayChange ? waiting : [],
     /** Tags that are left below a tag that the user has removed, and the two ways out. */
     leftTags: leftTags &&
       tags && {
@@ -302,20 +307,20 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       ),
     keepOwn: <Name extends keyof Fields>(name: Name, seen: Fields[Name]) =>
       setDraft((present) => keepOwn(present, name, seen)),
-    sought,
+    sought: request?.from === key ? undefined : request?.field,
     seek,
-    onFound: () => setSought(undefined),
+    onFound: () => setRequest(undefined),
     isHere,
     /** The time of a change that did not come from this page, as long as the user has entries over it. */
     newer: hasChanges ? newer : undefined,
     save: (then?: AfterSave) => {
       // After a save without an answer, a try without entries finds out what the server has.
-      if (!(canSave || lost) || save.isPending) return;
-      setSought(undefined);
+      if (!mayChange || !(canSave || lost) || save.isPending) return;
+      setRequest(undefined);
       save.mutate({ entries: draft, open, lost, announced: inboxTags?.tags ?? [], ...(then && { then }) });
     },
     discard: () => {
-      setSought(undefined);
+      setRequest(undefined);
       save.reset();
       setTyped({});
       setLost(undefined);

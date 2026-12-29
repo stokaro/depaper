@@ -186,6 +186,12 @@ export async function saveDocument(
   { entries, open, lost, announced, tags, fields, removesInboxTags, onNewer, closing }: SaveOrder,
 ) {
   const { queryKey } = documentQuery(id);
+  // These reads and the write bypass the page query. A missing document
+  // should lock the page now, even when the outcome of an earlier save is unknown.
+  const checkAccess = (error: unknown) => {
+    if (error instanceof RequestError && error.kind === 'missing')
+      void queries.invalidateQueries({ queryKey });
+  };
   stopAt('open', open);
   let known = tags;
   let present = fields;
@@ -195,6 +201,7 @@ export async function saveDocument(
   for (let tries = 1; ; tries += 1) {
     // Somebody else may have saved a moment ago. If it is the same field, the user decides first.
     const now = await newestState(id).catch((error) => {
+      checkAccess(error);
       throw stillUnanswered(error, lost);
     });
     all = refreshAfter(all, fieldsOf(now), lost);
@@ -226,6 +233,7 @@ export async function saveDocument(
       const error = atCustomFields(saved.error, json.custom_fields);
       answer = body({ ...saved, error });
     } catch (error) {
+      checkAccess(error);
       if (!(error instanceof RequestError)) throw error;
       if (Object.keys(error.reasons).some(isCustomKey) && tries < mostTries) {
         // The reason can be that a field does not exist anymore. Then the rest can still be saved.
@@ -234,7 +242,10 @@ export async function saveDocument(
       }
       if (error.kind !== 'away') throw error;
       // The server can have the changes, although no answer came.
-      const after = await newestState(id).catch(() => undefined);
+      const after = await newestState(id).catch((error) => {
+        checkAccess(error);
+        return undefined;
+      });
       if (!after || !hasArrived(latest, fieldsOf(after))) throw new Unanswered(latest);
       answer = after;
     }

@@ -26,6 +26,14 @@ A document names other objects. What the reader learns about them follows #32:
 
 A count of documents, such as `document_count` of a tag, uses `reader.visible(Kind::Document)`. It never counts documents that the reader cannot see, or that are in the trash. A document with several versions counts once.
 
+### When access changes while a document is open
+
+The web page checks the document every 30 seconds while the tab is active. If the server returns 404, the document may have gone to the trash or the reader may have lost access. The page stays open and announces both possibilities. The reader can copy unsaved text, including a draft note, or move to another document. Saving, printing and downloading stop until the server confirms access again. A network failure alone does not mean access changed.
+
+The built-in PDF viewer keeps the visible pages and stops requesting more data. If the reader chose the browser's own PDF viewer, Depaper closes that frame because only the browser controls its requests. After access returns, the page loads the preview again and offers the actions the reader can use.
+
+[See the warning on a desktop and a phone](../screenshots/document-access/README.md).
+
 ### Filters
 
 `document/filter.rs` has the filters and says what they do. `crates/http/src/resources/documents/filters.rs` gives them the names of the contract. A filter follows three rules:

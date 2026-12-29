@@ -5,6 +5,7 @@ mod account_pages;
 mod address;
 mod api;
 mod authentication;
+mod compression;
 mod connections;
 mod cookies;
 mod forms;
@@ -83,6 +84,7 @@ pub struct Settings {
     /// The built web interface. Without it, the server has only the API and the
     /// sign-in page.
     pub web: Option<WebFiles>,
+    pub compression: bool,
     pub app_title: Option<String>,
     pub app_logo: Option<String>,
     pub update_check: Option<bool>,
@@ -175,6 +177,7 @@ impl Settings {
             sign_in: settings.sign_in.clone(),
             time_zone: settings.time_zone.clone(),
             web: None,
+            compression: settings.compression,
             app_title: settings.app_title.clone(),
             app_logo: settings.app_logo.clone(),
             update_check: settings.update_check,
@@ -210,6 +213,7 @@ pub(crate) struct State {
     addresses: Addresses,
     cookies: Cookies,
     web: Web,
+    compression_places: Arc<tokio::sync::Semaphore>,
     token_limit: Limit<Option<IpAddr>>,
     /// The failed attempts for each account on the sign-in page, with a wrong
     /// password or a wrong code.
@@ -348,6 +352,7 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
         addresses: Addresses::new(&settings.proxy),
         cookies: Cookies::new(&settings.proxy),
         web: Web::new(settings.web.take(), &settings),
+        compression_places: Arc::new(tokio::sync::Semaphore::new(2)),
         token_limit: Limit::new(settings.sign_in.token_rate),
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
         code_limit: Limit::new(sign_in::ATTEMPTS),
