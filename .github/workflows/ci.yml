@@ -110,7 +110,24 @@ jobs:
             docker compose -f dev/compose.yaml pull --quiet ${{ matrix.database.server }} && break
             sleep $((try * 5))
           done
-      - run: docker compose -f dev/compose.yaml up --wait ${{ matrix.database.server }}
+      # Fixed development ports can already be in use on the runner.
+      - name: Start the database on a free loopback port
+        env:
+          POSTGRES_PORT: "0"
+          MARIADB_PORT: "0"
+          server: ${{ matrix.database.server }}
+        shell: bash
+        run: |
+          context=$(docker context show)
+          database() { docker --context "$context" compose -f dev/compose.yaml "$@"; }
+          database up --wait "$server"
+          case "$server" in
+            postgres) name=DEPAPER_TEST_POSTGRES; address=$(database port postgres 5432) ;;
+            mariadb)  name=DEPAPER_TEST_MARIADB; address=$(database port mariadb 3306) ;;
+            *) exit 1 ;;
+          esac
+          [[ $address =~ ^127\.0\.0\.1:[1-9][0-9]{0,4}$ ]]
+          echo "$name=$address" >> "$GITHUB_ENV"
       - run: cargo xtask check --part ${{ matrix.database.server }} ${{ matrix.tests }}
 
   comparison:
