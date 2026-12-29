@@ -303,6 +303,11 @@ RUN mkdir /link && echo 'INPUT(-lgcc_eh -lgcc)' >/link/libgcc_s.so
 # The loader reads all addresses that it has to correct at the start. In the packed form,
 # these are 50 KB and not 4 MB, which would count as memory of the server.
 ENV RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-Wl,-z,pack-relative-relocs -L native=/link"
+# A SQLite worker can allocate a long text and another thread can free it.
+# With 4 MiB segments, mimalloc 2 lets the kernel reclaim buffers over 2 MiB
+# in that case, even before the allocating thread collects its pending frees.
+# The usual 32 MiB segments keep dozens of 15 MB texts resident during indexing.
+ENV CFLAGS="-DMI_SEGMENT_SHIFT=22"
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install
 COPY image/dependencies.sh /

@@ -338,6 +338,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Naming::of_stored",
     "Naming::of_version",
     "NewDocument::subject",
+    "NewFile::content",
     "Note::save",
     "Note::write",
     "OldFiles::new",
