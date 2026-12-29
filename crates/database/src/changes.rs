@@ -33,6 +33,12 @@ impl Changes {
         NOTES.scope(Arc::clone(&self.0), work)
     }
 
+    /// Requests and the work that waits like a request are watched. Imports
+    /// and scheduled jobs can wait longer for a row.
+    pub(crate) fn is_request() -> bool {
+        NOTES.try_with(|_| ()).is_ok()
+    }
+
     pub fn have_begun(&self) -> bool {
         self.0.have_changes_begun.load(Ordering::Relaxed)
     }

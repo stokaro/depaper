@@ -86,6 +86,12 @@ impl NewDocument {
     /// Like `insert`, in the transaction of the caller.
     pub async fn write(&self, connection: &mut Connection) -> i64 {
         let id = next_id(connection).await;
+        self.write_reserved(connection, id).await;
+        id
+    }
+
+    /// Like the last transaction of an import, after reserving the number.
+    pub async fn write_reserved(&self, connection: &mut Connection, id: i64) {
         let values = [
             ("id", id.into()),
             ("title", self.title.as_str().into()),
@@ -109,7 +115,6 @@ impl NewDocument {
             insert(connection, "depaper_document_tags", values).await;
         }
         mark(connection, id).await;
-        id
     }
 }
 
@@ -206,7 +211,7 @@ pub async fn mark(connection: &mut Connection, document: i64) {
 }
 
 /// Documents and versions share their numbers.
-async fn next_id(connection: &mut Connection) -> i64 {
+pub async fn next_id(connection: &mut Connection) -> i64 {
     let last = Alias::new("last_document_id");
     let table = Alias::new("depaper_installation");
     let update = Query::update()
