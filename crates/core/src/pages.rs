@@ -38,6 +38,9 @@ pub enum SourceMode {
     /// Exactly the file with this number. The number of a document is also the
     /// one of its first file.
     ExplicitSelection,
+    /// An explicit selection in the editor. Check the document and its
+    /// current file before accepting an edit of any version.
+    Displayed { document: i64, newest: i64 },
 }
 
 /// What becomes of the new files.

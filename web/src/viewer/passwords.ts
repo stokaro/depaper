@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 /**
  * The passwords of protected files that the user has typed. They stay in the memory of this page, only as long
- * as a part of it belongs to the document. Nothing sends or stores them.
+ * as a part of it belongs to the document. Only explicit confirmation of password removal sends one.
  */
 const kept = new Map<number, { users: number; password?: string }>();
 const listeners = new Set<() => void>();

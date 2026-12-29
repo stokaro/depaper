@@ -55,7 +55,7 @@ pub(crate) async fn choose(
         SourceMode::LatestVersion => {
             column(FILES, "id").equals((documents(), Alias::new("current_file_id")))
         }
-        SourceMode::ExplicitSelection => {
+        SourceMode::ExplicitSelection | SourceMode::Displayed { .. } => {
             column(FILES, "id").equals((selected.clone(), Alias::new("id")))
         }
     };
@@ -94,6 +94,11 @@ pub(crate) async fn choose(
     let chosen = numbers.iter().map(|number| rows.get(number).copied());
     let chosen: Option<Vec<_>> = chosen.collect();
     let chosen = chosen.ok_or_else(not_unique)?;
+    if let SourceMode::Displayed { document, newest } = mode
+        && !matches!(&chosen[..], [file] if file.document == document && file.newest == newest)
+    {
+        return Err(Error::NotFound);
+    }
     // Two numbers can lead to the same file.
     let files: BTreeSet<_> = chosen.iter().map(|chosen| chosen.file).collect();
     match files.len() == numbers.len() {

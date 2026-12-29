@@ -56,7 +56,7 @@ async function askForNotes(taskId: string): Promise<Notes | undefined> {
 
 /** What the notices about an operation need. */
 export interface Sent {
-  kind: 'change' | 'turn' | 'join' | 'versions' | 'delete' | 'read' | 'workflow' | 'zones';
+  kind: 'change' | 'turn' | 'join' | 'pdf' | 'versions' | 'delete' | 'read' | 'workflow' | 'zones';
   count: number;
   /** The documents, if the page knows them. */
   documents?: readonly number[] | undefined;
@@ -72,6 +72,7 @@ export const sentOf = (work: Work, count: number): Sent => {
   return {
     kind:
       kind === 'turn' ||
+      kind === 'pdf' ||
       kind === 'join' ||
       kind === 'delete' ||
       kind === 'read' ||
@@ -86,6 +87,7 @@ export const sentOf = (work: Work, count: number): Sent => {
 const waitingTexts = {
   change: 'bulk-waiting',
   turn: 'turn-waiting',
+  pdf: 'pdf-waiting',
   join: 'join-waiting',
   versions: 'combine-waiting',
   delete: 'delete-waiting',
@@ -96,6 +98,7 @@ const waitingTexts = {
 export const failedTexts = {
   change: 'bulk-failed',
   turn: 'turn-failed',
+  pdf: 'pdf-failed',
   join: 'join-failed',
   versions: 'combine-failed',
   delete: 'delete-failed',
@@ -106,6 +109,7 @@ export const failedTexts = {
 export const lostTexts = {
   change: 'bulk-unanswered',
   turn: 'turn-unanswered',
+  pdf: 'pdf-unanswered',
   join: 'join-unanswered',
   versions: 'combine-unanswered',
   delete: 'delete-unanswered',
@@ -113,10 +117,11 @@ export const lostTexts = {
   workflow: 'run-unanswered',
   zones: 'zones-unanswered',
 } as const;
-const unsureTexts = { turn: 'turn-ended', join: 'join-ended' } as const;
+const unsureTexts = { turn: 'turn-ended', join: 'join-ended', pdf: 'pdf-ended' } as const;
 const unknownTexts = {
   change: 'bulk-unknown',
   turn: 'turn-unknown',
+  pdf: 'pdf-unknown',
   join: 'join-unknown',
   versions: 'combine-unknown',
   delete: 'delete-unknown',
@@ -146,7 +151,7 @@ export function createOperations(app: App): Operations<Sent> {
       : {};
   /** The new files are ready. The list of the uploads shows how the archive takes them in. */
   const tellPages = async (
-    kind: PageChange['kind'],
+    kind: PageChange['kind'] | 'pdf',
     count: number,
     end: End,
     taskId: string,
@@ -185,7 +190,9 @@ export function createOperations(app: App): Operations<Sent> {
     if (!notes) return void notify({ kind: 'info', text: text(unsureTexts[kind]) }, { isKept: true });
     const done = count - leftOut.length;
     if (!done) return void notify({ kind: 'alarm', text: text('pages-nothing'), details });
-    const words = text(kind === 'turn' ? 'turn-done' : 'join-done', { count: done });
+    const words = text(kind === 'pdf' ? 'pdf-done' : kind === 'turn' ? 'turn-done' : 'join-done', {
+      count: done,
+    });
     notify({ kind: done < count ? 'info' : 'good', text: words, details }, { isKept: true });
   };
   const operations = new Operations<Sent>(() => ({
@@ -205,7 +212,7 @@ export function createOperations(app: App): Operations<Sent> {
       }
       // With the live connection, the lists load anyway.
       if (!live.isOpen || kind === 'versions') loadLists();
-      if (kind === 'turn' || kind === 'join') return tellPages(kind, count, end, taskId);
+      if (kind === 'turn' || kind === 'join' || kind === 'pdf') return tellPages(kind, count, end, taskId);
       if (!end.isDone) {
         notify({
           kind: 'alarm',
