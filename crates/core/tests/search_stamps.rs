@@ -127,6 +127,7 @@ const OTHER_TABLES: &[&str] = &[
 /// server program. So `imports.rs`, `moves.rs`, `read_again.rs`, `export_imports.rs`,
 /// `workflow_updates.rs` and `workflow_by_hand.rs` in `apps/depaper/tests` check
 /// their stamps, including manual and scheduled changes written through `StoredRuns`.
+/// The retagger also has a live index test in `apps/depaper/tests/search.rs`.
 const OTHER_FUNCTIONS: &[&str] = &[
     "Actor::require_all",
     "Archive::account_of_link",
@@ -251,6 +252,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::wait_for_client_code",
     "Archive::waiting_workflows",
     "AutomaticLabels::read",
+    "AutomaticLabels::selected",
     "ByHand::check",
     "ByHand::run",
     "Copies::find",
@@ -298,6 +300,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Journal::read",
     "Keeper::step",
     "LabelRules::read",
+    "LabelRules::selected",
     "Listener::lookup_imports",
     "Listener::next",
     "Looks::find",
@@ -313,6 +316,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "OcrTemplate::read_zones",
     "Moves::rename_all",
     "Moves::repair",
+    "Moves::retag",
     "Moves::run",
     "Naming::of_new",
     "Naming::of_stored",
@@ -347,6 +351,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Restore::finish",
     "Restore::has_documents",
     "Restore::store",
+    "Retag::preview",
     "Sanity::check",
     "ScheduledRuns::check",
     "ScheduledRuns::preview",
