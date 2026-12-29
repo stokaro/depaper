@@ -279,7 +279,7 @@ export function DocumentPage() {
             <bdi>{title}</bdi>
           </h1>
           {!isGone && !isMissing && <CopyId key={id} id={id} />}
-          <div className={styles.tools} ref={setTools} />
+          <div className={styles.toolSlot} ref={setTools} />
         </header>
         <div className={styles.moves}>
           <IconButton label={text('close-document')} icon={<CrossIcon />} onPress={() => close()} />

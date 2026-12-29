@@ -4,6 +4,7 @@ import { isAway } from '../../api/failure.ts';
 import { idsAtOnce, listState, matchingIds } from '../../api/queries.ts';
 import { answerLimit } from '../../api/server-state.ts';
 import { mostNamed } from '../../uploads/exceptions.ts';
+import { passwordOf } from '../../viewer/passwords.ts';
 import type { Filters } from '../list-address.ts';
 import type { Chosen } from '../selection/selection.ts';
 import { bodyOf, type Change } from './change.ts';
@@ -210,6 +211,16 @@ async function startJoin({
 export type Work =
   | Change
   | PageChange
+  | {
+      kind: 'pdf';
+      document: number;
+      file: number;
+      newest: number;
+      operations: { page: number; rotate: number; doc: number }[] | null;
+      version: boolean;
+      copy: boolean;
+      remove: boolean;
+    }
   | { kind: 'versions'; root: number; order: readonly number[]; label: string; selected: number | undefined }
   | { kind: 'delete' }
   | { kind: 'read' }
@@ -225,7 +236,7 @@ export type Started = { taskId: string; documents?: readonly number[] } | { skip
 /** Starts the work on exactly these documents, and returns the number of its task. */
 async function start(
   documents: number[],
-  work: Exclude<Work, { kind: 'join' | 'versions' }>,
+  work: Exclude<Work, { kind: 'join' | 'versions' | 'pdf' }>,
 ): Promise<string | undefined> {
   const all = { documents, from_webui: true };
   if (work.kind === 'zones') {
@@ -278,6 +289,31 @@ export async function startWork(
   onSend?: (documents: readonly number[]) => void,
 ): Promise<Started> {
   if (work.kind === 'join') return { taskId: await startJoin(work) };
+  if (work.kind === 'pdf') {
+    const params = { path: { id: work.document } };
+    const source = {
+      documents: [work.file],
+      source_mode: 'explicit_selection' as const,
+      current_version_id: work.newest,
+      from_webui: true,
+      update_document: work.version,
+      delete_original: work.remove,
+      include_metadata: work.copy,
+    };
+    if (work.operations) {
+      const request = { ...source, operations: work.operations };
+      return {
+        taskId: body(await api.POST('/api/documents/{id}/edit_pdf/', { params, body: request })).task_id,
+      };
+    }
+    // Keep the password out of the mutation cache, task records and notices.
+    const password = passwordOf(work.file);
+    if (!password) throw new RequestError(404);
+    const request = { ...source, password };
+    return {
+      taskId: body(await api.POST('/api/documents/{id}/remove_password/', { params, body: request })).task_id,
+    };
+  }
   if (work.kind === 'versions') {
     const documents = [work.root, ...work.order];
     const { task_id } = body(

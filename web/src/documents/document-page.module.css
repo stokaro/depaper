@@ -33,6 +33,10 @@
   -webkit-line-clamp: 3;
 }
 
+.toolSlot {
+  display: contents;
+}
+
 .tools {
   display: flex;
   gap: var(--space-1);
@@ -151,7 +155,7 @@
     display: contents;
   }
 
-  .heading > :not(.tools) {
+  .heading > :not(.toolSlot) {
     margin-inline-end: var(--space-3);
   }
 

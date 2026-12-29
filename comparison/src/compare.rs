@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::path::{Path, Pattern};
 use crate::rules::Answer;
+use crate::run::Variant;
 
 /// One field that is not the same.
 #[derive(Clone, Debug, PartialEq)]
@@ -106,7 +107,7 @@ pub(crate) fn compare(
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Deliberate {
-    /// The name of a case. `*` stands for any text.
+    /// A case pattern with optional `*`, or the exact name of a variant.
     pub case: String,
     /// The field, for example `status` or `body.results[].name`.
     pub field: String,
@@ -162,9 +163,10 @@ impl DeliberateList {
 
     /// The position of the entry that allows the difference. It must name both
     /// values, so that another change of the same field is still found.
-    pub fn find(&self, case: &str, difference: &Difference) -> Option<usize> {
+    pub fn find(&self, variant: &Variant, difference: &Difference) -> Option<usize> {
+        let exact = variant.to_string();
         self.0.iter().position(|(entry, field)| {
-            fits(&entry.case, case)
+            (entry.case == exact || fits(&entry.case, &variant.case))
                 && field.matches(&difference.field)
                 && entry.reference == difference.reference
                 && entry.depaper == difference.found
@@ -246,6 +248,14 @@ mod tests {
         );
     }
 
+    fn admin(case: &str) -> Variant {
+        Variant {
+            case: case.into(),
+            user: "admin".into(),
+            version: 10,
+        }
+    }
+
     #[test]
     fn a_deliberate_difference_is_for_one_pair_of_values() {
         let list = "- {case: auth/*, field: status, reference: 403, depaper: 401, issue: 24, reason: one rule}";
@@ -256,10 +266,31 @@ mod tests {
             reference: Some(403.into()),
             found: Some(401.into()),
         };
-        assert_eq!(list.find("auth/none", &difference), Some(0));
-        assert_eq!(list.find("tags/none", &difference), None);
+        assert_eq!(list.find(&admin("auth/none"), &difference), Some(0));
+        assert_eq!(list.find(&admin("tags/none"), &difference), None);
         difference.found = Some(500.into());
-        assert_eq!(list.find("auth/none", &difference), None);
+        assert_eq!(list.find(&admin("auth/none"), &difference), None);
+    }
+
+    #[test]
+    fn a_permission_difference_applies_to_one_user_and_version() {
+        let list = DeliberateList::read(
+            "- {case: 'tasks/list (admin, v10)', field: body, reference: null, depaper: 12, issue: 961, reason: counts}",
+        )
+        .unwrap();
+        let difference = Difference {
+            step: "GET /api/tasks/".into(),
+            field: Path::default().key("body"),
+            reference: Some(Value::Null),
+            found: Some(12.into()),
+        };
+        let mut variant = admin("tasks/list");
+        assert_eq!(list.find(&variant, &difference), Some(0));
+        variant.version = 9;
+        assert_eq!(list.find(&variant, &difference), None);
+        variant.version = 10;
+        variant.user = "viewer".into();
+        assert_eq!(list.find(&variant, &difference), None);
     }
 
     #[test]
@@ -273,9 +304,12 @@ mod tests {
             reference: Some(1.into()),
             found: None,
         };
-        assert!(missing.find("a", &difference).is_some() && null.find("a", &difference).is_none());
+        let case = admin("a");
+        assert!(missing.find(&case, &difference).is_some());
+        assert!(null.find(&case, &difference).is_none());
         difference.found = Some(Value::Null);
-        assert!(missing.find("a", &difference).is_none() && null.find("a", &difference).is_some());
+        assert!(missing.find(&case, &difference).is_none());
+        assert!(null.find(&case, &difference).is_some());
     }
 
     #[test]

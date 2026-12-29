@@ -46,6 +46,38 @@ remove it. If you have permission to change and delete the document,
 **Delete version** moves the selected file to the trash after you confirm.
 The original file always stays with the document.
 
+### Editing a PDF
+
+Choose a file in **File versions**, then choose **Edit PDF pages**. Save or
+discard changes to the form first. This action needs the right to change
+documents and ownership of the document. An administrator can also edit
+it. A document without an owner is open to anyone who can change it.
+
+The editor shows the original PDF of that version. Select pages to turn
+or remove them together. Drag a page or use its up and down buttons.
+**Split after page** starts a new part after that page. Page numbers
+always refer to the original. **Reset pages** restores the starting order
+and all the pages.
+
+Choose **Next** to review the result. A new document for each part is
+the default. Check whether to copy the fields and access rights. If you
+choose to move the source to the trash, all its versions go with it,
+and only after every part arrives. That choice needs permission to
+delete documents. Without a split you can also make a new version.
+People who can read the document can then read the result, including
+through a public link that follows the latest file.
+
+For a protected file, enter its password in the built-in preview.
+If you use the PDF viewer of your browser, switch it off in Settings
+first. Choose **Remove PDF password** to review who can read the new
+copy. This action defaults to a new version. Only **Confirm** sends
+the password to Depaper. The original stays protected.
+
+**Confirm** starts the work on the server. You can close the window
+and continue working. Follow the import in the upload panel. If the
+server cannot confirm the request, check the tasks and the document
+before trying again.
+
 ### Adding a version
 
 Choose **Upload a version** in **File versions**. Choose a file and
@@ -359,6 +391,16 @@ For `delete_pages`, give a list of page numbers starting at 1. For example, `"pa
 ### Changes of the pages
 
 `rotate/`, `edit_pdf/`, `remove_password/` and `merge/` make new PDF files of stored ones, and `merge_as_versions/` makes one document of several without a new file. All five are below `/api/documents/`, take only JSON, and answer like `bulk_edit/`: with the number of a task. `crates/core/src/pages.rs` has the operations, and `crates/processing/src/pages.rs` the calls of qpdf.
+
+The page editor uses `POST /api/documents/{id}/edit_pdf/` and
+`POST /api/documents/{id}/remove_password/`. Both take one file ID
+in `documents`, `source_mode: "explicit_selection"` and the latest
+file ID in `current_version_id`, even when the user chose an older
+file. The other fields are the same as on the corresponding paths
+above. If the file has moved to another document or a new file has
+arrived, Depaper returns 404 before it prepares a task. An older
+server cannot accept these paths. Retrying on a path without the
+document ID could change a different document.
 
 - **A new file is complete, or there is none.** Depaper looks at the end of each file that qpdf has written, and at its number of pages, because qpdf does not always notice a full disk. The operation fails then, and all documents stay as they are. [The record about the engines](decisions/document-engines.md) has the reason.
 - **No stored file changes.** The result is a new version or a new document. The operation reads the original and not the archive file, except for `merge/` with `archive_fallback`. If somebody deletes one of the versions meanwhile, also only into the trash, the operation fails and makes nothing.

@@ -1872,6 +1872,74 @@
         ],
         "type": "object"
       },
+      "DocumentEditPdfRequest": {
+        "properties": {
+          "current_version_id": {
+            "description": "The latest file when the editor opened, even when editing an older one. Use explicit_selection.",
+            "type": "integer"
+          },
+          "delete_original": {
+            "description": "Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "include_metadata": {
+            "description": "Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing.",
+            "type": "boolean"
+          },
+          "operations": {
+            "description": "The pages of the result in their new order. A page that is not here is left out.",
+            "items": {
+              "properties": {
+                "doc": {
+                  "description": "The new file that gets the page, from 0. Each number up to the highest one needs a page.",
+                  "type": "integer"
+                },
+                "page": {
+                  "description": "The number of the page, from 1",
+                  "type": "integer"
+                },
+                "rotate": {
+                  "description": "A multiple of 90. The page turns to the right by it, in addition to the turn that it has.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "page"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "source_mode": {
+            "description": "Use explicit_selection and give the ID of the file in documents.",
+            "enum": [
+              "explicit_selection"
+            ],
+            "type": "string"
+          },
+          "update_document": {
+            "description": "With `true`, the result is a new version of the document. Otherwise it is a new document.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documents",
+          "operations",
+          "source_mode",
+          "current_version_id"
+        ],
+        "type": "object"
+      },
       "DocumentNote": {
         "properties": {
           "created": {
@@ -1933,6 +2001,54 @@
         "required": [
           "id",
           "username"
+        ],
+        "type": "object"
+      },
+      "DocumentRemovePdfPasswordRequest": {
+        "properties": {
+          "current_version_id": {
+            "description": "The latest file when the editor opened, even when editing an older one. Use explicit_selection.",
+            "type": "integer"
+          },
+          "delete_original": {
+            "description": "Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "include_metadata": {
+            "description": "Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing.",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "The password that opens the files. Depaper keeps it nowhere.",
+            "type": "string"
+          },
+          "source_mode": {
+            "description": "Use explicit_selection and give the ID of the file in documents.",
+            "enum": [
+              "explicit_selection"
+            ],
+            "type": "string"
+          },
+          "update_document": {
+            "description": "With `true`, the result is a new version of the document. Otherwise it is a new document.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "password",
+          "documents",
+          "source_mode",
+          "current_version_id"
         ],
         "type": "object"
       },
@@ -16637,6 +16753,76 @@
         ]
       }
     },
+    "/api/documents/{id}/edit_pdf/": {
+      "post": {
+        "operationId": "documents_edit_pdf_edit_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentEditPdfRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/{id}/email/": {
       "post": {
         "operationId": "documents_email_email_document",
@@ -17130,6 +17316,76 @@
           },
           "304": {
             "description": "The copy of the client is still current"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/remove_password/": {
+      "post": {
+        "operationId": "documents_remove_password_unlock_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentRemovePdfPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
           },
           "4XX": {
             "content": {
