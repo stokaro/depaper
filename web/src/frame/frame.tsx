@@ -26,6 +26,9 @@ import { ArrangeButton, Navigation, Sidebar } from './navigation.tsx';
 import { AwayNotice, SignedOutDialog } from './server-notices.tsx';
 import { TopBar } from './top-bar.tsx';
 
+const loadCheck = async () => (await import('./version.tsx')).CheckVersion;
+const loadAbout = async () => (await import('./about.tsx')).About;
+
 const loadOpen = async () => (await import('../documents/open/host.tsx')).OpenDocumentsHost;
 const loadArrange = async () => (await import('./arrange-dialog.tsx')).ArrangeDialog;
 const loadKeyboard = async () => (await import('../keys/keyboard-dialog.tsx')).KeyboardDialog;
@@ -42,10 +45,12 @@ function Drawer({
   isOpen,
   onClose,
   onArrange,
+  onAbout,
 }: {
   isOpen: boolean;
   onClose: () => void;
   onArrange: () => void;
+  onAbout: () => void;
 }) {
   const { text } = useLanguage();
   return (
@@ -58,7 +63,7 @@ function Drawer({
       <Modal className={styles.drawer ?? ''}>
         <Dialog className={styles.drawerContent ?? ''} aria-label={text('navigation')}>
           <IconButton label={text('close-navigation')} icon={<CrossIcon />} onPress={onClose} />
-          <Navigation />
+          <Navigation onAbout={onAbout} />
           <ArrangeButton onPress={onArrange} />
         </Dialog>
       </Modal>
@@ -88,6 +93,12 @@ export function Frame() {
   };
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
+  const [isAboutOpen, setAboutOpen] = useState(false);
+  const showAbout = () => {
+    setIsMenuOpen(false);
+    setAboutOpen(true);
+  };
+  const backToMenu = hasDrawer ? () => document.getElementById('menu-button')?.focus() : undefined;
   const myself = useMyself();
   const list = useListAddress();
   const focusSearch = useRef<() => void>(null);
@@ -143,6 +154,9 @@ export function Frame() {
       }}
       useHref={useHref}
     >
+      {hasDrawer && !isMenuOpen && typeof myself.settings.depaper_version === 'string' && (
+        <LaterPart load={loadCheck} waiting={null} />
+      )}
       <div className={styles.frame}>
         <a className={styles.skip} href={contentAddress}>
           {text('skip-to-content')}
@@ -154,7 +168,7 @@ export function Frame() {
           actions={<UploadControls isOpen={isPanelOpen} onOpen={setIsPanelOpen} />}
         />
         <AwayNotice />
-        {!hasDrawer && <Sidebar onArrange={() => setIsArranging(true)} />}
+        {!hasDrawer && <Sidebar onArrange={() => setIsArranging(true)} onAbout={showAbout} />}
         <main id="content" ref={content} tabIndex={-1} className={styles.content}>
           <div className={styles.progress} hidden={!isLoading} />
           <EndPlace value={end}>{failure ? <StartFailed error={failure} /> : <Outlet />}</EndPlace>
@@ -164,6 +178,7 @@ export function Frame() {
       {hasDrawer && (
         <Drawer
           isOpen={isMenuOpen}
+          onAbout={showAbout}
           onClose={() => setIsMenuOpen(false)}
           onArrange={() => {
             setIsMenuOpen(false);
@@ -176,7 +191,13 @@ export function Frame() {
         isOpen={isArranging}
         onClose={() => setIsArranging(false)}
         // The menu gives the focus to its button in the next frame. On a slow phone, the dialog is there before.
-        onFocusLost={hasDrawer ? () => document.getElementById('menu-button')?.focus() : undefined}
+        onFocusLost={backToMenu}
+      />
+      <LaterDialog
+        load={loadAbout}
+        isOpen={isAboutOpen}
+        onClose={() => setAboutOpen(false)}
+        onFocusLost={backToMenu}
       />
       {/* A lost connection can interrupt the first upload. Its status must work offline. */}
       {hasUploads && isPanelOpen && <UploadPanel onClose={foldPanel} />}

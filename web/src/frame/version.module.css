@@ -1,0 +1,41 @@
+.version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline: var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.version a,
+.open,
+.badge {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.open {
+  color: var(--press);
+  background: var(--steel);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.badge {
+  color: var(--press-strong);
+  background: var(--sheet);
+  font-weight: var(--weight-strong);
+}
+
+.open[data-hovered],
+.badge[data-hovered] {
+  color: var(--ink);
+  background: var(--steel-deep);
+}

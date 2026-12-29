@@ -15,6 +15,7 @@ mod ocr_preview;
 mod ocr_templates;
 mod processed_mails;
 mod profile;
+pub(crate) mod releases;
 mod saved_views;
 mod search;
 mod second_factor;
@@ -51,6 +52,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .chain(trash::restore_endpoints())
         .chain(second_factor::endpoints())
         .chain(profile::endpoints())
+        .chain(releases::endpoints())
         .chain(configuration::endpoints())
         .chain(mail_accounts::endpoints())
         .chain(ocr_preview::endpoints())

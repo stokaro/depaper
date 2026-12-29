@@ -54,6 +54,18 @@ tasks-need-attention =
     }
 # Below the navigation. The name of the product is at the top of the page already.
 version = Version { $version }
+release-about = About Depaper
+release-new = New
+release-dismiss = Dismiss the update notice
+release-available = Update available · { $version }
+release-installed = Installed
+release-compatibility = Follows the paperless-ngx { $version } API.
+release-check = Check for updates?
+release-off = Update checks are off. You can change this in Settings.
+release-empty = Release notes are unavailable. You can check the releases page on GitHub.
+release-all = All releases
+release-source = Source code
+release-support = Get help
 # Title of the browser tab. $page is the name of the page, $archive the title of the installation.
 tab-title = { $page } – { $archive }
 # Link around the logo. $archive is the title of the installation.

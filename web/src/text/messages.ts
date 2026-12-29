@@ -31,6 +31,18 @@ export interface Messages {
   'arrange-views-help': undefined;
   'tasks-need-attention': { count: number };
   'version': { version: string | number };
+  'release-about': undefined;
+  'release-new': undefined;
+  'release-dismiss': undefined;
+  'release-available': { version: string | number };
+  'release-installed': undefined;
+  'release-compatibility': { version: string | number };
+  'release-check': undefined;
+  'release-off': undefined;
+  'release-empty': undefined;
+  'release-all': undefined;
+  'release-source': undefined;
+  'release-support': undefined;
   'tab-title': { page: string | number; archive: string | number };
   'to-dashboard': { archive: string | number };
   'loading': undefined;

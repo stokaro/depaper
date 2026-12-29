@@ -88,6 +88,8 @@ pub struct Settings {
     pub app_title: Option<String>,
     pub app_logo: Option<String>,
     pub update_check: Option<bool>,
+    /// The public release feed. Tests can use a local server or stay offline.
+    pub release_page: Option<String>,
     pub trash_delay: i64,
     /// Whether the regular job removes what is older than that.
     pub empties_trash: bool,
@@ -181,6 +183,7 @@ impl Settings {
             app_title: settings.app_title.clone(),
             app_logo: settings.app_logo.clone(),
             update_check: settings.update_check,
+            release_page: Some("https://api.github.com/repos/stokaro/depaper/releases".into()),
             trash_delay: settings.trash_delay,
             empties_trash: matches!(settings.trash_schedule, Schedule::At(_)),
             keeps_history: settings.keeps_history,
@@ -228,6 +231,7 @@ pub(crate) struct State {
     mailboxes: Mailboxes,
     mail_tests: MailTests,
     watch: SystemWatch,
+    releases: resources::releases::Releases,
     downloads: Downloads,
 }
 
@@ -346,6 +350,7 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
         account_mail,
         mailboxes: settings.mailboxes.clone(),
         mail_tests: MailTests::new(),
+        releases: resources::releases::Releases::new(settings.release_page.take()),
         downloads: Downloads::new(),
         trash: trash
             .unwrap_or_else(|| Trash::new(archive.clone(), imports.media().clone(), None, None)),

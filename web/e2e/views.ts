@@ -1645,6 +1645,22 @@ export const dialogs: Record<string, DialogView> = {
       await expect(page.getByRole('dialog').getByRole('heading', { name: 'Health' })).toBeVisible();
     },
   },
+  'release-about': {
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('dialog', { name: 'About Depaper' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Main navigation' })).toBeHidden();
+    },
+    opener: async (page) => {
+      await asUser(page, { ofServer: { depaper_version: '0.1.0', version: '3.6.3' } });
+      await page.goto('dashboard');
+      const menu = page.getByRole('button', { name: 'Open the navigation' });
+      const opener = page.getByRole('button', { name: /^Version .*0\.1\.0/ });
+      await expect(menu.or(opener).first()).toBeVisible();
+      if (await menu.isVisible()) await menu.click();
+      return opener;
+    },
+  },
   arrange: {
     opener: async (page) => {
       await ownArchive(page);

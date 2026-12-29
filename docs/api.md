@@ -38,6 +38,15 @@ GET /api/search/autocomplete/?term=invo
 
 The [search](search.md) returns an array of words, here `["invoice"]`. The words can come from more than titles.
 
+## Check for updates
+
+Only request these endpoints when the user or administrator has enabled update checks. Either request can cause the Depaper server to contact the GitHub API for public releases of `stokaro/depaper`. GitHub sees the server's outbound IP address and a generic Depaper user agent. The request carries no credential, archive address, installed version or user data. The server never polls on its own. Both endpoints require sign-in.
+
+- `GET /api/remote_version/` returns the latest tag and `update_available`. The server compares the tag with the installed Depaper version and keeps a successful answer for 15 minutes.
+- `GET /api/release_notes/` returns the notes for the installed version. Set `until` for another version. Add `since` to get releases after that version through `until`, newest first, at most 30. Use semantic versions, with or without a leading `v`. The server keeps the release list for 12 hours. It reads up to ten pages of 100 entries within a 4 MiB limit. It omits drafts and previews.
+
+The notes include the installed `depaper_version` and the [compatibility version](decisions/reported-version.md) in `version`. The `stars` field is null. Treat release text as external content. If no releases are available or the request fails, the check returns `0.0.0` and `false`, and the notes contain an empty list. A failed request does not fill the cache.
+
 ## When a request fails
 
 Check the path, the trailing slash and the HTTP method in the [index](api-operations.md). A 400 response can name the field to correct. For 401, check the sign-in or token. For 403, check the user's rights. A 404 can also mean the user cannot see this particular object. See the [migration guide for scripts](migration-api.md) before switching an existing client.

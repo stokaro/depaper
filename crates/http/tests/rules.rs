@@ -561,6 +561,8 @@ async fn the_description_is_open_and_complete() {
             "/api/profile/generate_auth_token/",
             "/api/profile/social_account_providers/",
             "/api/profile/totp/",
+            "/api/release_notes/",
+            "/api/remote_version/",
             "/api/saved_views/",
             "/api/saved_views/{id}/",
             "/api/search/",

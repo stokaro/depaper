@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
+import { serverChoice } from '../frame/version.tsx';
 import { hideable } from '../pages/table.ts';
 import { ColorField } from '../parts/color-field.tsx';
 import { SelectField } from '../parts/select-field.tsx';
@@ -139,9 +140,7 @@ function Updates() {
     group.current?.scrollIntoView();
     group.current?.focus({ preventScroll: true });
   }, [hash, key]);
-  const checking = settings.update_checking;
-  const ofServer = checking && typeof checking === 'object' && 'backend_setting' in checking;
-  const answer = ofServer ? checking.backend_setting : undefined;
+  const answer = serverChoice(settings.update_checking);
   const undecided =
     typeof answer === 'boolean'
       ? text('updates-server', { answer: text(answer ? 'yes' : 'no') })
@@ -149,7 +148,7 @@ function Updates() {
   const own = value('update_checking.enabled');
   const label = text('updates-check');
   return (
-    <Group title={text('settings-updates')} planned={[221]} id={updateHash} ref={group}>
+    <Group title={text('settings-updates')} id={updateHash} ref={group}>
       <SelectField
         label={label}
         hint={text('updates-reason')}

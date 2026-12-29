@@ -1009,6 +1009,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/release_notes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["release_notes_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote_version/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["remote_version_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/saved_views/": {
         parameters: {
             query?: never;
@@ -4115,6 +4147,29 @@ export interface components {
              */
             password_sign_in_enabled?: boolean | null;
             social_accounts: components["schemas"]["LinkedAccount"][];
+        };
+        Release: {
+            body_html: string;
+            html_url: string;
+            name: string;
+            published_at: string;
+            version: string;
+        };
+        ReleaseNotes: {
+            depaper_version: string;
+            releases: components["schemas"]["Release"][];
+            /**
+             * Format: uint64
+             * @description Depaper does not query the repository for a star count.
+             */
+            stars: number | null;
+            /** @description API compatibility version. */
+            version: string;
+        };
+        RemoteVersion: {
+            update_available: boolean;
+            /** @description Tag of the latest public release, or 0.0.0 when unavailable. */
+            version: string;
         };
         RemovePdfPasswordRequest: {
             /** @description Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`. */
@@ -10537,6 +10592,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": boolean;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    release_notes_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Through this release. Defaults to the installed version */
+                until?: string;
+                /** @description After this release. Omit for only the release at until */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseNotes"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remote_version_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteVersion"];
                 };
             };
             /** @description The request has no success */

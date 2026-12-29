@@ -37,6 +37,18 @@ tasks-need-attention =
        *[other] { $count } brauchen Aufmerksamkeit
     }
 version = Version { $version }
+release-about = Über Depaper
+release-new = Neu
+release-dismiss = Hinweis auf das Update schließen
+release-available = Update verfügbar · { $version }
+release-installed = Installiert
+release-compatibility = Entspricht der API von paperless-ngx { $version }.
+release-check = Nach Updates suchen?
+release-off = Die Suche nach Updates ist ausgeschaltet. Sie können dies in den Einstellungen ändern.
+release-empty = Die Versionshinweise sind nicht verfügbar. Sie finden die Veröffentlichungen auf GitHub.
+release-all = Alle Veröffentlichungen
+release-source = Quellcode
+release-support = Hilfe erhalten
 tab-title = { $page } – { $archive }
 to-dashboard = { $archive }, zur Übersicht
 loading = Wird geladen

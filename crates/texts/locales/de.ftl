@@ -149,6 +149,7 @@ interface-missing = Dieser Server hat keine Dateien der Weboberfläche. Die API 
 impossible-method = Die Methode { $method } ist hier nicht möglich.
 answer-formats = Der Server kann mit { $formats } antworten.
 api-versions = Der Server hat die Versionen 9 und 10 der API.
+release-version = Geben Sie eine Versionsnummer ein, zum Beispiel 0.1.0.
 too-many-requests =
     { $seconds ->
         [one] Zu viele Anfragen. Versuchen Sie es in { $seconds } Sekunde erneut.
