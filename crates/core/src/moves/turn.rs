@@ -215,7 +215,7 @@ impl Inner {
         }
 
         let outcomes: Vec<_> = outcomes.into_iter().collect();
-        let written = self.commit(&outcomes).await;
+        let written = self.commit(Some(lock), &outcomes).await;
         // If the database has the new names, the old ones go now. Otherwise the
         // new ones do.
         let documents: Vec<_> = noted.into_iter().collect();
@@ -336,11 +336,15 @@ impl Inner {
     }
 
     /// Makes the result final: the paths, the time of the change, and the marks.
-    pub(super) async fn commit(&self, outcomes: &[(i64, Outcome)]) -> Result<(), Error> {
+    pub(super) async fn commit(
+        &self,
+        lock: Option<&MediaLock>,
+        outcomes: &[(i64, Outcome)],
+    ) -> Result<(), Error> {
         let archive = self.imports.archive();
         repeated(|| async {
             let mut transaction = archive.database().begin().await?;
-            commit(&mut transaction, outcomes).await?;
+            commit(&mut transaction, lock, outcomes).await?;
             Ok::<_, Error>(transaction.commit().await?)
         })
         .await?;
@@ -482,7 +486,11 @@ fn loses_its_number(file: &NotedMove) -> bool {
 
 /// Writes the results of a turn. A document that somebody has removed in the
 /// meantime has no row, and its files are in the note about the removal.
-async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Result<(), Error> {
+async fn commit(
+    connection: &mut Connection,
+    lock: Option<&MediaLock>,
+    outcomes: &[(i64, Outcome)],
+) -> Result<(), Error> {
     let documents: Vec<_> = outcomes.iter().map(|(document, _)| *document).collect();
     let there = lock_documents(connection, &documents).await?;
     let mut rows = notes::read(connection, &documents).await?;
@@ -492,6 +500,13 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
         let Some(&(modified, moved, before)) = there.get(document) else {
             continue;
         };
+        // A plan that needs no move runs without the media lock. Another
+        // worker can have started a move even with the same mark. Its note
+        // can be the only way to find the file after a restart.
+        let mut row = rows.remove(document).unwrap_or_default();
+        if lock.is_none() && (row.stops_moves() || row.mark != outcome.mark) {
+            continue;
+        }
         let (mut is_moved, mut is_changed) = (false, false);
         for version in versions.get(document).into_iter().flatten() {
             let files = outcome.moved.iter();
@@ -536,7 +551,6 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
             changed.push(*document);
         }
         has_news |= is_moved && !outcome.is_return;
-        let mut row = rows.remove(document).unwrap_or_default();
         let old = row.clone();
         if row.mark == outcome.mark && outcome.can_pass {
             row.waits = false;
