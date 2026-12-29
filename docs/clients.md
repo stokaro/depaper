@@ -1,4 +1,4 @@
-# Clients tested with an upload
+# Clients and tools tested with Depaper
 
 On December 28, 2026, we ran the following releases against paperless-ngx v3.6.3, then against a development build of Depaper. For the first three clients we used API version 10 and a fresh archive for each run. The [version trial](../trials/client-versions/README.md) checks what the programs do with different server version numbers.
 
@@ -46,6 +46,31 @@ python trials/clients/check_command.py http://127.0.0.1:8000 admin target/client
 ```
 
 The [Python](../trials/clients/check_python.py), [MCP](../trials/clients/check_tools.mjs) and [command line](../trials/clients/check_command.py) trials print `All checks passed` at the end. Discard the test archive and unset `TEST_PASSWORD`. The [comparison suite](comparison.md) replays [representative requests](../comparison/cases/clients.yaml) in the shared test archive without installing the clients.
+
+## Failed sign-ins
+
+On December 29, 2026, we checked the [application log](logs.md) on paperless-ngx v3.6.3 and then on Depaper at `ea9df5ae0`. Both ran on a private network. The tools below ran offline on Linux arm64.
+
+| Tool | Reference | Depaper |
+| --- | --- | --- |
+| Fail2ban 1.1.0 with the [published filter for 1.16.6 and later](https://github.com/paperless-ngx/paperless-ngx/wiki/Using-Security-Tools-with-Paperless-ngx) | One match with the client address | Same |
+| CrowdSec 1.4.6 with [the Paperless parser](https://hub.crowdsec.net/author/andreasbrett/collections/paperless-ngx) | One `paperless_ngx_failed_auth` event with the client address | Same |
+
+**Recognition and blocking are separate.** CrowdSec recognized the failed sign-in and then excluded the private client address under its usual rules. No firewall or ban was part of this test. Behind a reverse proxy, [check which address Depaper records](reverse-proxy.md#which-headers-count) before enabling a ban.
+
+### Repeat the log check
+
+1. Start a disposable archive and a separate test client. Sign in as a test administrator with the staff flag at `POST /api/token/`. Check `GET /api/logs/paperless/` with that token. The successful sign-in should give no failure.
+2. On the same client, submit one incorrect password for an invented name such as `trial.reader`. Expect HTTP 400. Fetch the log again. Check for one new failure with the address of the client. Neither the password nor the token should appear.
+3. Put just that line and one unrelated informational line in a private test file. Keep the date, level and source. Install the published Fail2ban filter and the CrowdSec parser `andreasbrett/paperless-ngx-logs` on the test machine.
+4. Give both tools the absolute paths of the test files. The example uses a private directory. The Debian build of CrowdSec used its local API. We ran that API with `crowdsec -no-cs -no-capi` in a container disconnected from the network.
+
+```sh
+fail2ban-regex -o ip "$PWD/events.log" "$PWD/paperless.conf"
+cscli explain --file "$PWD/events.log" --type paperless-ngx -v
+```
+
+The first command should print only the client address. In the second, check `evt.Meta.log_type` and `evt.Meta.source_ip`. The unrelated line should produce neither value. Keep the output private because it includes sign-in details.
 
 ## A scanner that writes to a folder
 
