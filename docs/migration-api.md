@@ -74,6 +74,7 @@ These notes group the decisions in the [API comparison](../comparison/difference
 - A split import keeps a private original. A stack without any letters or with a failed part reports failure. The parent result can include `parts`, `imported` and `scan_original`. Offer `GET /api/tasks/{id}/original/` only when `scan_original` is true. The child task shows the input name or relative folder path in `source_path` to permitted readers. [#193](https://github.com/stokaro/depaper/issues/193), [#194](https://github.com/stokaro/depaper/issues/194), [#195](https://github.com/stokaro/depaper/issues/195)
 - Check `settings.zone_ocr` before offering to read fields from a saved document. Earlier builds could store templates without running them. [#739](https://github.com/stokaro/depaper/issues/739)
 - Check `settings.workflow_parts` in the UI settings response before relying on an imported rule. It lists the triggers and actions the server runs. The editor also shows stored rules that can run only in part. [#168](https://github.com/stokaro/depaper/issues/168)
+- A superuser must review [mail actions](workflows.md#send-mail) on this installation. A workflow with `mail_needs_review: true` sends no mail. Submit each action's complete `email` object only after checking its recipients and whether it attaches an original. Editing a workflow with mail requires a superuser even through the trigger and action endpoints.
 
 ## Administration
 

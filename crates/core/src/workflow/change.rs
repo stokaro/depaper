@@ -40,6 +40,33 @@ impl Parts {
         }
     }
 
+    pub(super) async fn check_mail(
+        connection: &mut Connection,
+        actor: &Actor,
+        workflow: Option<i64>,
+    ) -> Result<(), Error> {
+        if let Some(id) = workflow {
+            let parts = Self::read(connection, id).await?;
+            if parts.actions.iter().any(WorkflowAction::sends_mail) {
+                if !actor.is_superuser() {
+                    return Err(Error::Forbidden(Text::WorkflowMailAdmin));
+                }
+                // A direct edit of a trigger or action also holds the workflow lock.
+                // Do not approve other mail actions the administrator has not seen.
+                let revision = Alias::new("mail_revision");
+                let update = Query::update()
+                    .table(Alias::new(Kind::Workflow.place().table))
+                    .value(revision.clone(), uuid::Uuid::new_v4().to_string())
+                    .and_where(Expr::col(Alias::new("id")).eq(id))
+                    .and_where(Expr::col(revision).is_not_null())
+                    .take();
+                connection.execute(&update).await?;
+                cancel_mail(connection, id).await?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn replace_trigger(&mut self, new: &WorkflowTrigger) {
         for trigger in self.triggers.iter_mut().filter(|old| old.id == new.id) {
             trigger.clone_from(new);
@@ -187,6 +214,27 @@ async fn save_all<T: Part>(
     Ok(())
 }
 
+/// Keep completed receipts. They count toward the hourly limit across edits.
+async fn cancel_mail(connection: &mut Connection, workflow: i64) -> Result<(), Error> {
+    let delete = Query::delete()
+        .from_table(Alias::new("depaper_workflow_deliveries"))
+        .and_where(Expr::col(Alias::new("workflow_id")).eq(workflow))
+        .and_where(Expr::col(Alias::new("claim")).is_null())
+        .and_where(Expr::col(Alias::new("payload")).is_not_null())
+        .take();
+    connection.execute(&delete).await?;
+    // SMTP may already have the message. Keep its reservation for accounting
+    // but clear its contents, so a failed attempt can never be retried.
+    let cancel = Query::update()
+        .table(Alias::new("depaper_workflow_deliveries"))
+        .value(Alias::new("payload"), Option::<String>::None)
+        .and_where(Expr::col(Alias::new("workflow_id")).eq(workflow))
+        .and_where(Expr::col(Alias::new("claim")).is_not_null())
+        .take();
+    connection.execute(&cancel).await?;
+    Ok(())
+}
+
 impl Editable for Workflow {
     const TAKEN: (&'static str, Text) = ("name", Text::WorkflowNameTaken);
     type Input = WorkflowInput;
@@ -199,6 +247,7 @@ impl Editable for Workflow {
             position: 0,
             is_enabled: true,
             schedule_needs_review: false,
+            mail_revision: None,
             triggers: Vec::new(),
             actions: Vec::new(),
         });
@@ -221,9 +270,28 @@ impl Editable for Workflow {
         {
             new.schedule_needs_review = false;
         }
+        let mut approved = new.mail_revision.is_some();
         if let Some(actions) = input.actions {
+            let explicit: Vec<_> = actions
+                .iter()
+                .map(|action| action.email.is_some())
+                .collect();
             new.actions = merged(&new.actions, actions, &mut problems);
             number_all(&mut new.actions);
+            approved = new.actions.iter().zip(explicit).all(|(action, supplied)| {
+                !action.sends_mail()
+                    || supplied
+                    || (approved
+                        && old.is_some_and(|old| {
+                            old.actions
+                                .iter()
+                                .any(|before| before.id == action.id && before.sends_mail())
+                        }))
+            });
+        }
+        if old != Some(&new) || new.mail_revision.is_none() {
+            new.mail_revision = (approved && new.actions.iter().any(WorkflowAction::sends_mail))
+                .then(|| uuid::Uuid::new_v4().to_string());
         }
         if problems.is_empty() {
             let before = old.map(|old| Parts::of(old).problems()).unwrap_or_default();
@@ -238,6 +306,7 @@ impl Editable for Workflow {
             ("position", self.position.into()),
             ("is_enabled", self.is_enabled.into()),
             ("schedule_needs_review", self.schedule_needs_review.into()),
+            ("mail_revision", self.mail_revision.as_deref().into()),
         ]
     }
 
@@ -284,6 +353,15 @@ impl Editable for Workflow {
         old: Option<&Self>,
         new: Option<&Self>,
     ) -> Result<(), Error> {
+        if !actor.is_superuser()
+            && old
+                .into_iter()
+                .chain(new)
+                .flat_map(|workflow| &workflow.actions)
+                .any(WorkflowAction::sends_mail)
+        {
+            return Err(Error::Forbidden(Text::WorkflowMailAdmin));
+        }
         let Some(new) = new else {
             return Ok(());
         };
@@ -310,6 +388,11 @@ impl Editable for Workflow {
         let (triggers, actions) = old.map_or((&[][..], &[][..]), |old| {
             (&old.triggers[..], &old.actions[..])
         });
+        if let Some(old) = old
+            && (!self.is_enabled || self.mail_revision != old.mail_revision)
+        {
+            cancel_mail(change.connection, id).await?;
+        }
         save_all(change, id, triggers, &self.triggers).await?;
         save_all(change, id, actions, &self.actions).await
     }

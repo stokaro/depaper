@@ -2,9 +2,7 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper runs workflows on import, after changes, on a schedule and on request.** Planned work includes the following actions.
-
-- to send [mail](https://github.com/stokaro/depaper/issues/131) and [webhooks](https://github.com/stokaro/depaper/issues/551), and to remove passwords, read a text with a service and use suggestions of a language model ([#207](https://github.com/stokaro/depaper/issues/207))
+**Depaper runs workflows on import, after changes, on a schedule and on request.** A workflow can [send mail](#send-mail). [Webhooks](https://github.com/stokaro/depaper/issues/551), password removal, remote text recognition and [suggestions](https://github.com/stokaro/depaper/issues/207) are planned.
 
 At startup the server logs how many workflows have a trigger or action it cannot run yet. The **Workflows** page names the missing parts. You can edit and save them.
 
@@ -106,7 +104,8 @@ The workflows run soon after the change, in the background. The answer to the re
 | 1 | assign | built |
 | 2 | remove | built |
 | 6 | move to trash | built, except for "consumption started" |
-| 3, 4 | send a mail, send a webhook | planned |
+| 3 | send a mail | built, requires local approval and SMTP |
+| 4 | send a webhook | planned |
 | 5, 7, 8 | remove passwords, read a text with a service, use suggestions | planned |
 
 - **Assign:** the title, the correspondent, the type, the storage path and the owner replace the old value. Tags come with their parent tags. Tags, rights and custom fields are added to the ones that are there. A custom field keeps its value if the action has none for it.
@@ -117,6 +116,20 @@ The workflows run soon after the change, in the background. The answer to the re
 - **"Move to trash" is always the last step** of its workflow, wherever it is in the list. No later workflow runs for the document.
 
 **If a workflow has an action that Depaper does not have yet, the other ones run.** There is one exception: "move to trash" does not run then. Somebody who sends a document away and then removes it would only lose it. The log names each such action once after a start of the server. At the start of an import, "move to trash" would delete the only copy of a file, so Depaper leaves it out too and imports the file ([#207](https://github.com/stokaro/depaper/issues/207)).
+
+### Send mail
+
+Only a superuser can create, edit or delete a workflow that sends mail. This includes changes to a trigger or action through its own API path. The rule can apply to other people's documents. Check the recipients, the filters and whether the action attaches the original.
+
+1. Configure outgoing mail with `PAPERLESS_EMAIL_HOST`. Set `PAPERLESS_URL` for links to documents. Depaper includes the configured path prefix in `{{ doc_url }}`.
+2. Choose **Send a mail**. Separate addresses with commas. Everyone receives the same message and can see the other addresses. The subject and plain text body can use [placeholders](#placeholders). The addresses are fixed.
+3. If the editor says mail is paused, review every mail action, check the approval box and save. This applies to rules from older installations and to rules restored from an export. An API client can check `mail_needs_review` and submit each mail action with its full `email` object. Changing only the name or turning on the workflow leaves approval pending.
+
+At the start of an import, mail without an attachment can leave before the import finishes. The title defaults to the uploaded title or the file name without its extension. An attachment waits until the document is stored. If the import fails, the log says that the attachment did not leave. For a stored document, the worker checks the original file against the saved checksum and uses its original name. A mail can carry up to 100 MiB of files. A server handles at most two document messages at once, including mail sent by users.
+
+Depaper saves each message encrypted with `PAPERLESS_SECRET_KEY` in the same transaction as the change. A separate worker sends it. A missing mail server or a broken template leaves the other actions available. Depaper skips a move to the trash if it cannot prepare the mail. A document already in the trash can still be sent. Turning off, changing or deleting a rule cancels waiting messages. An SMTP transfer already in progress may finish. Document history records accepted deliveries and their recipients when history is on.
+
+Each workflow can send to 200 recipients in a rolling hour. The log reports a backlog, and the worker waits for space for the whole recipient list. A temporary failure or a failed login leads to retries after 1, 5, 15 and 60 minutes, then every 4 hours for up to 2 days. A permanent refusal of a recipient or message stops that delivery. The log identifies the workflow and the document. If a server stops after SMTP accepts a message but before it records the answer, a retry can deliver a duplicate.
 
 ### Who learns of it
 

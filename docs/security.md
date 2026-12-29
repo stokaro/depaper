@@ -45,7 +45,8 @@ Access can change during work. [Bulk edits](../crates/http/tests/bulk_documents.
 ### Someone who can change rules or settings
 
 - Workflows run with the authority of the server. A manual run also checks the user's rights for each document. See [manual runs](../apps/depaper/tests/workflow_by_hand.rs), [storage paths](../apps/depaper/tests/storage_paths.rs) and [configuration](../crates/http/tests/configuration.rs).
-- A stored mail password belongs to its server, port and security mode. Changing the destination requires the password again. To exclude local and internal destinations for mail accounts, see [connection settings](mail.md#the-connection) and [mail tests](../crates/http/tests/mail_connection.rs). Review outbound access separately for each service. Workflow mail and webhooks are tracked in [#131](https://github.com/stokaro/depaper/issues/131) and [#551](https://github.com/stokaro/depaper/issues/551).
+- A stored mail password belongs to its server, port and security mode. Changing the destination requires the password again. To exclude local and internal destinations for mail accounts, see [connection settings](mail.md#the-connection) and [mail tests](../crates/http/tests/mail_connection.rs). Review outbound access separately for each service.
+- Only a superuser can configure [workflow mail](workflows.md#send-mail). A rule can send original files to its fixed recipients. Restored actions need local approval. A database copy can contain live rules and encrypted messages waiting for delivery. Disable outgoing mail before starting a trial copy. [Webhooks](https://github.com/stokaro/depaper/issues/551) are planned.
 - Templates see a limited set of values and have [resource limits](../crates/file-names/tests/limits.rs). When a [regular expression](matching.md#regular-expressions) reaches its time limit, the rule does not match that document. See [matching tests](../crates/matching/tests/rules.rs).
 
 ### A file from an unknown sender

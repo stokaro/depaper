@@ -238,6 +238,22 @@ describe('trash notices', () => {
   });
 });
 
+it('sends each restored mail for approval only after review', () => {
+  const action = stored.actions[0];
+  if (!action) throw new Error('missing action');
+  const email = { to: 'a@example.test', subject: 'Title', body: 'Letter', include_document: true };
+  const restored = {
+    ...stored,
+    mail_needs_review: true,
+    actions: [{ ...action, type: actions.mail, email: { id: 1, ...email } }],
+  };
+  const current = workflowFieldsOf(restored);
+  expect(sentOf({ name: 'Renamed' }, restored)).toEqual({ name: 'Renamed' });
+  expect(sentOf({ actions: current.actions }, restored).actions).toEqual([{ id: 21, type: actions.mail }]);
+  const approved = { ...current.actions, approveMail: true };
+  expect(sentOf({ actions: approved }, restored).actions).toEqual([{ id: 21, type: actions.mail, email }]);
+});
+
 describe('workflowsWith', () => {
   it('finds the enabled ones with the object in a filter, also in one that leaves it out', () => {
     const [first] = stored.triggers;

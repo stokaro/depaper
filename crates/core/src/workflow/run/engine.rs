@@ -33,7 +33,7 @@ pub(crate) const EVENTS: [i32; 5] = [
     Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
-pub(crate) const ACTIONS: [i32; 3] = [1, 2, 6];
+pub(crate) const ACTIONS: [i32; 4] = [1, 2, 3, 6];
 
 /// The enabled workflows with a trigger for one event, and what their actions need to know.
 pub(crate) struct Workflows {
@@ -44,6 +44,7 @@ pub(crate) struct Workflows {
     fields: BTreeMap<i64, Definition>,
     /// Whether they run for every document, whatever their triggers say.
     ignores_filters: bool,
+    mail_configured: bool,
 }
 
 /// What the workflows of an event have done.
@@ -54,6 +55,7 @@ pub(crate) struct Outcome {
     /// The templates for a title, with the document as it was after their action. The last
     /// one that gives a text counts.
     pub titles: Vec<(String, Subject)>,
+    pub messages: Vec<super::delivery::Request>,
     /// Whether the document goes to the trash after everything else.
     pub goes_to_trash: bool,
     /// The actions that Depaper cannot do yet.
@@ -106,7 +108,10 @@ impl Workflows {
         let mut transaction = archive.database().begin().await?;
         let workflows = Self::read_these(&mut transaction, event, None).await?;
         transaction.commit().await?;
-        Ok(workflows)
+        Ok(Self {
+            mail_configured: archive.workflow_mail.is_some(),
+            ..workflows
+        })
     }
 
     /// Only this one, if somebody can start it by hand. Without the filters, its triggers do
@@ -121,6 +126,7 @@ impl Workflows {
         transaction.commit().await?;
         Ok(Self {
             ignores_filters: !uses_filters,
+            mail_configured: archive.workflow_mail.is_some(),
             ..these
         })
     }
@@ -161,6 +167,7 @@ impl Workflows {
                     "position",
                     "is_enabled",
                     "schedule_needs_review",
+                    "mail_revision",
                 ]
                 .map(Alias::new),
             )
@@ -203,7 +210,11 @@ impl Workflows {
         let mut one = workflow.clone();
         one.triggers = vec![trigger.clone()];
         let mut connection = archive.database().connection().await?;
-        Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await
+        let these = Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await?;
+        Ok(Self {
+            mail_configured: archive.workflow_mail.is_some(),
+            ..these
+        })
     }
 
     async fn with_actions(
@@ -227,6 +238,7 @@ impl Workflows {
             tags,
             workflows,
             ignores_filters: false,
+            mail_configured: false,
         })
     }
 
@@ -341,6 +353,26 @@ impl Workflows {
                     }
                 }
                 Work::Remove => subject.remove(action, &self.tags),
+                Work::Mail => {
+                    if let (true, Some(revision), Some(mail)) =
+                        (self.mail_configured, &workflow.mail_revision, &action.email)
+                    {
+                        outcome.messages.push(super::delivery::Request {
+                            workflow: workflow.id,
+                            action: action.id,
+                            titles_before: outcome.titles.len(),
+                            revision: revision.clone(),
+                            mail: mail.clone(),
+                            subject: subject.clone(),
+                        });
+                    } else {
+                        missing.push("send a mail");
+                        tracing::error!(
+                            workflow = workflow.id,
+                            "a workflow mail needs PAPERLESS_EMAIL_HOST and an action saved by a local administrator"
+                        );
+                    }
+                }
                 Work::Trash => goes_to_trash = true,
                 Work::Missing(action) => missing.push(action),
             }
@@ -369,6 +401,7 @@ impl Workflows {
 enum Work {
     Assign,
     Remove,
+    Mail,
     Trash,
     Missing(&'static str),
 }
@@ -378,7 +411,7 @@ impl WorkflowAction {
         match self.kind {
             1 => Work::Assign,
             2 => Work::Remove,
-            3 => Work::Missing("send a mail"),
+            3 => Work::Mail,
             4 => Work::Missing("send a web request"),
             5 => Work::Missing("remove the password of the file"),
             6 => Work::Trash,

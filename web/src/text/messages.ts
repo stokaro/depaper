@@ -2160,6 +2160,10 @@ export interface Messages {
   'workflow-trashes-all': undefined;
   'workflow-turn-on-ask': undefined;
   'workflow-restored-schedule': undefined;
+  'workflow-mail-paused': undefined;
+  'workflow-mail-original': undefined;
+  'workflow-mail-text': undefined;
+  'workflow-mail-approve': undefined;
   'workflow-due': { count: string | number };
   'workflow-due-visible': undefined;
   'workflow-due-unknown': undefined;

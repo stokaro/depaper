@@ -28,6 +28,9 @@ pub(crate) struct WorkflowJson {
     /// Only after restoring a schedule from an export without run history.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     schedule_needs_review: bool,
+    /// A local administrator must save the mail actions before they can send.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    mail_needs_review: bool,
     triggers: Vec<Shown<WorkflowTrigger>>,
     /// In the order in which they run
     actions: Vec<Shown<WorkflowAction>>,
@@ -292,6 +295,7 @@ impl Resource for Workflow {
 
     fn json(self, call: &Call) -> Result<WorkflowJson, Failure> {
         Ok(WorkflowJson {
+            mail_needs_review: self.mail_needs_review(),
             id: self.id,
             name: self.name,
             order: self.position,

@@ -43,6 +43,13 @@ pub struct Mailer {
     patience: Duration,
 }
 
+/// A permanent refusal is final only after the sender has been accepted.
+#[derive(Clone, Copy)]
+enum Stage {
+    Setup,
+    Delivery,
+}
+
 /// A connection to the server, and its name for messages.
 struct Conversation<'a> {
     settings: &'a MailSettings,
@@ -72,22 +79,27 @@ impl Mailer {
     /// Waits until the server has taken the mail. A failure is in the log
     /// already when the caller gets it.
     pub async fn send(&self, mail: &Mail) -> Result<(), Error> {
+        let result = self.send_without_logging(mail).await;
+        if let Err(error) = &result {
+            tracing::error!("a mail was not sent: {error}");
+        }
+        result
+    }
+
+    /// For callers that log only an identifier. A server may echo addresses or text.
+    pub async fn send_without_logging(&self, mail: &Mail) -> Result<(), Error> {
         let _connection = self.connections.acquire().await.expect("it stays open");
         let conversation = Conversation {
             settings: &self.settings,
             patience: self.patience,
         };
-        let result = match timeout(LIMIT, conversation.deliver(mail)).await {
+        match timeout(LIMIT, conversation.deliver(mail)).await {
             Ok(result) => result,
             Err(_) => Err(Error::Slow {
                 server: conversation.server(),
                 limit: LIMIT,
             }),
-        };
-        if let Err(error) = &result {
-            tracing::error!("a mail was not sent: {error}");
         }
-        result
     }
 }
 
@@ -124,9 +136,11 @@ impl Conversation<'_> {
         let patience = Some(PATIENCE_FOR_ADDRESS);
         let connecting =
             AsyncSmtpConnection::connect_tokio1(server, patience, &name, from_start, None);
-        let mut connection = self.step("the connection", connecting).await?;
+        let mut connection = self
+            .step(Stage::Setup, "the connection", connecting)
+            .await?;
         if let Some(tls) = later {
-            self.step("STARTTLS", connection.starttls(tls, &name))
+            self.step(Stage::Setup, "STARTTLS", connection.starttls(tls, &name))
                 .await?;
         }
         if settings.encryption != Encryption::Off && !connection.is_encrypted() {
@@ -136,7 +150,7 @@ impl Conversation<'_> {
             let password = settings.password.expose().to_owned();
             let login = Credentials::new(settings.user.clone(), password);
             let login = connection.auth(DEFAULT_MECHANISMS, &login);
-            self.step("the login", login).await?;
+            self.step(Stage::Setup, "the login", login).await?;
         }
         Ok(connection)
     }
@@ -173,13 +187,17 @@ impl Conversation<'_> {
         }
         let command = MailFrom::new(Some(sender.email.clone()), parameters);
         let step = format!("the sender {}", sender.email);
-        self.step(&step, connection.command(command)).await?;
+        self.step(Stage::Setup, &step, connection.command(command))
+            .await?;
         for recipient in recipients {
             let command = Rcpt::new(recipient.clone(), Vec::new());
             let step = format!("the recipient {recipient}");
-            self.step(&step, connection.command(command)).await?;
+            self.step(Stage::Delivery, &step, connection.command(command))
+                .await?;
         }
-        let answer = self.step("DATA", connection.command(Data)).await?;
+        let answer = self
+            .step(Stage::Delivery, "DATA", connection.command(Data))
+            .await?;
         self.expect(&answer, 354, "DATA")?;
 
         let last = Mutex::new(Instant::now());
@@ -200,19 +218,20 @@ impl Conversation<'_> {
             answer = connection.message_iter(text.chunks(PART).inspect(progress)) => answer,
             () = silence => return Err(self.silent(step)),
         };
-        let answer = answer.map_err(|error| self.failed(step, &reason(&error)))?;
+        let answer = answer.map_err(|error| self.failure(Stage::Delivery, step, &error))?;
         self.expect(&answer, 250, step)
     }
 
     /// Waits for one answer of the server.
     async fn step<T>(
         &self,
+        stage: Stage,
         name: &str,
         answer: impl Future<Output = Result<T, lettre::transport::smtp::Error>>,
     ) -> Result<T, Error> {
         match timeout(self.patience, answer).await {
             Ok(Err(error)) if error.is_timeout() => Err(self.silent(name)),
-            Ok(answer) => answer.map_err(|error| self.failed(name, &reason(&error))),
+            Ok(answer) => answer.map_err(|error| self.failure(stage, name, &error)),
             Err(_) => Err(self.silent(name)),
         }
     }
@@ -237,6 +256,17 @@ impl Conversation<'_> {
             step: step.into(),
             patience: self.patience,
         }
+    }
+
+    fn failure(&self, stage: Stage, step: &str, error: &lettre::transport::smtp::Error) -> Error {
+        if matches!(stage, Stage::Delivery) && error.is_permanent() {
+            return Error::Refused {
+                server: self.server(),
+                step: step.into(),
+                reason: self.for_log(&reason(error)),
+            };
+        }
+        self.failed(step, &reason(error))
     }
 
     fn failed(&self, step: &str, reason: &str) -> Error {

@@ -133,6 +133,7 @@ struct Opened {
 #[derive(Default)]
 struct Traces {
     files: StoredFiles,
+    attachments: usize,
     /// The answer to a commit was lost, so perhaps there is a document.
     is_commit_unclear: bool,
 }
@@ -275,6 +276,13 @@ impl Imports {
                 Ok(outcome)
             }
             Err(End::Failed(failure, ..)) => {
+                if traces.attachments > 0 {
+                    tracing::error!(
+                        task = task.task_id,
+                        count = traces.attachments,
+                        "workflow attachments were not sent because the import failed"
+                    );
+                }
                 self.tidy_up(stop).await;
                 Err(failure.into())
             }
@@ -316,6 +324,7 @@ impl Imports {
             // A new version starts none of these.
             ImportTarget::Version { .. } => Started::default(),
         };
+        traces.attachments = started.deliveries.len();
         self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
@@ -465,6 +474,7 @@ impl Imports {
                 file: new_file,
                 owner: started.owner,
                 runs: started.runs,
+                deliveries: started.deliveries,
                 has_inbox_tags: false,
                 goes_to_trash: false,
                 unanswered: 0,

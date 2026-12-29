@@ -41,6 +41,8 @@ pub struct Workflow {
     pub is_enabled: bool,
     /// An export restore could not recover the history of scheduled runs.
     pub schedule_needs_review: bool,
+    /// Only a local administrator can approve mail. A restore carries no approval.
+    pub(crate) mail_revision: Option<String>,
     #[sqlx(skip)]
     pub triggers: Vec<WorkflowTrigger>,
     /// In the order in which they run.
@@ -51,6 +53,11 @@ pub struct Workflow {
 impl Workflow {
     pub const LONGEST_NAME: usize = 256;
     pub const BY_POSITION: Order<Self> = Order::by("position");
+
+    /// Old and imported actions need an explicit save before they can send anything.
+    pub fn mail_needs_review(&self) -> bool {
+        self.mail_revision.is_none() && self.actions.iter().any(WorkflowAction::sends_mail)
+    }
 
     pub fn enabled(is_enabled: bool) -> Filter<Self> {
         Filter::new(move |_, _| {
@@ -84,6 +91,7 @@ impl Object for Workflow {
             "position",
             "is_enabled",
             "schedule_needs_review",
+            "mail_revision",
         ]
         .map(|name| Column::stored(Self::KIND, name))
         .into()
@@ -135,6 +143,25 @@ fn may_change_workflows(actor: &Actor) -> bool {
 }
 
 impl Archive {
+    /// Enabled workflows with mail actions, and how many still need review.
+    pub async fn mail_workflows(&self) -> Result<(i64, i64), Error> {
+        let actions = Query::select()
+            .column(Alias::new("workflow_id"))
+            .from(Alias::new(Kind::WorkflowAction.place().table))
+            .and_where(Expr::col(Alias::new("kind")).eq(3))
+            .take();
+        let count = Query::select()
+            .expr(Expr::col(Alias::new("id")).count())
+            .expr(Expr::col(Alias::new("mail_revision")).count())
+            .from(Alias::new(Kind::Workflow.place().table))
+            .and_where(Expr::col(Alias::new("is_enabled")).eq(true))
+            .and_where(Expr::col(Alias::new("id")).in_subquery(actions))
+            .take();
+        let mut connection = self.database().connection().await?;
+        let (all, approved): (i64, i64) = connection.fetch_one(&count).await?;
+        Ok((all, all - approved))
+    }
+
     /// How many of the workflows that are turned on have an event or an action that Depaper
     /// does not have yet.
     pub async fn waiting_workflows(&self) -> Result<i64, Error> {

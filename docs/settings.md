@@ -483,10 +483,10 @@ Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is 
 
 - With one of the two settings for encryption, nothing leaves without it, also not if the server does not offer it. With both, Depaper sends nothing, because they exclude each other.
 - The certificate of the server must be valid for the name in `PAPERLESS_EMAIL_HOST`. No setting turns this off. `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` adds certificates and replaces none. A certificate that a server signed itself works if it is not also one for an authority. `openssl req -x509` makes one for both, so add `-addext basicConstraints=critical,CA:FALSE`. paperless-ngx documents this setting only for reading mailboxes.
-- After 30 seconds without a word from the server, Depaper gives up. It does not send the mail again later. The log has the reason, and never the password.
+- After 30 seconds without a word from the server, Depaper ends the attempt. Only [workflow mail](workflows.md#send-mail) retries temporary failures. The log omits passwords.
 - Account messages leave after the visitor receives an answer. When a user [sends documents](documents.md#send-documents-by-mail), the request waits for the mail server.
 
-A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host name of the request, but only if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are not enough, because a stranger could choose the name then. Without such a name, no mail with a link leaves, and the log says why.
+Set `PAPERLESS_URL` for links in mail. Without it, a workflow has no public address and `{{ doc_url }}` is empty. For account mail, Depaper can use the host name of the request if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are insufficient because a stranger could choose the name. Without such a name, no account mail with a link leaves, and the log says why.
 
 ## Imports
 

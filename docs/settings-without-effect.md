@@ -61,7 +61,7 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_SUPERVISORD_WORKING_DIR` | The image starts Depaper without Supervisord. |
 | `PAPERLESS_TIKA_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` | Depaper reads office files itself. |
-| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
-| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
-| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Planned in [#551](https://github.com/stokaro/depaper/issues/551). |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | Planned in [#551](https://github.com/stokaro/depaper/issues/551). |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | Planned in [#551](https://github.com/stokaro/depaper/issues/551). |
 | `PAPERLESS_WEBSERVER_WORKERS` | Depaper serves requests in one process with a thread for each processor. |

@@ -10642,6 +10642,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "mail_needs_review": {
+            "description": "A local administrator must save the mail actions before they can send.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },

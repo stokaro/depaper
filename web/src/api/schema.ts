@@ -5305,6 +5305,8 @@ export interface components {
             enabled: boolean;
             /** Format: int64 */
             id: number;
+            /** @description A local administrator must save the mail actions before they can send. */
+            mail_needs_review?: boolean;
             name: string;
             /**
              * Format: int32
