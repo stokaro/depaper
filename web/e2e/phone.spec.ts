@@ -935,7 +935,7 @@ test.describe('the content begins high', () => {
     const sheet = page.locator('.page').first();
     await expect(sheet.locator('canvas')).toBeVisible();
     expect(await top(sheet)).toBeLessThanOrEqual(330);
-    const tools = page.getByRole('toolbar');
+    const tools = page.getByRole('toolbar', { name: 'Preview tools' });
     await expect(tools.getByRole('searchbox')).toHaveCount(0);
     await tools.getByRole('button', { name: 'Find in the document' }).tap();
     await expect(tools.getByRole('searchbox')).toBeFocused();
@@ -984,7 +984,7 @@ test.describe('the content begins high', () => {
     try {
       await page.goto('documents/12/preview');
       await expect(page.locator('.page canvas').first()).toBeVisible();
-      const tools = page.getByRole('toolbar');
+      const tools = page.getByRole('toolbar', { name: 'Werkzeuge der Vorschau' });
       const open = tools.getByRole('button', { name: 'Im Dokument suchen' });
       await open.tap();
       const search = tools.getByRole('searchbox');

@@ -12,6 +12,18 @@
   border-radius: var(--radius-control);
 }
 
+.choice h3,
+.choice p {
+  margin: 0;
+}
+
+.compatibility {
+  display: block;
+  margin-block-start: var(--space-1);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
 .links,
 .release h3 {
   display: flex;

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
+import { TourButton } from '../frame/tour-start.tsx';
 import { serverChoice } from '../frame/version.tsx';
 import { hideable } from '../pages/table.ts';
 import { ColorField } from '../parts/color-field.tsx';
@@ -13,12 +14,17 @@ import styles from './settings-page.module.css';
 import { useForm } from './use-settings-form.ts';
 
 export function GeneralSettings() {
+  const { isChanged, isSaving } = useForm();
+  const { text } = useLanguage();
   return (
     <div className={styles.columns}>
       <div>
         <Language />
         <Navigation />
         <Keys />
+        <Group title={text('tour-title')}>
+          <TourButton hasChanges={isChanged || isSaving} />
+        </Group>
       </div>
       <div>
         <Appearance />

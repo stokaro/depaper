@@ -14,10 +14,10 @@ const silence = 1000;
  * Takes files that are dropped anywhere in the window. Things that move inside
  * of the page have no files, so they do not count.
  */
-export function DropArea() {
+export function DropArea({ disabled }: { disabled: boolean }) {
   const language = useLanguage();
   const { uploads } = useApp();
-  const mayAdd = may(useMyself(), 'add_document');
+  const mayAdd = may(useMyself(), 'add_document') && !disabled;
   const [isReady, setIsReady] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 

@@ -65,28 +65,40 @@ function Note({ html }: { html: string }) {
 function Notes({ build, until, enabled }: { build: string; until: string | undefined; enabled: boolean }) {
   const { text } = useLanguage();
   const notes = useQuery({
-    queryKey: ['release-notes', until ?? build],
-    queryFn: async () =>
-      body(
+    queryKey: ['release-notes', build, until],
+    queryFn: async () => {
+      const { releases } = body(
         await api.GET('/api/release_notes/', {
           params: { query: { since: '0.0.0', ...(until && { until }) } },
         }),
-      ),
+      );
+      return releases;
+    },
     enabled,
-    staleTime: 12 * 60 * 60 * 1000,
+    staleTime: (query) => (query.state.data?.length ? 12 * 60 * 60 * 1000 : 0),
+    retry: false,
+  });
+  const releases = notes.data ?? [];
+  const installed = (version: string) => version.replace(/^v/, '') === build.replace(/^v/, '');
+  // The range stops after 30 releases. An older installation can still ask for its own notes.
+  const needsOwn = releases.length === 30 && !releases.some((item) => installed(item.version));
+  const own = useQuery({
+    queryKey: ['installed-release', build],
+    queryFn: async () => body(await api.GET('/api/release_notes/')).releases,
+    enabled: enabled && needsOwn,
+    staleTime: (query) => (query.state.data?.length ? 12 * 60 * 60 * 1000 : 0),
     retry: false,
   });
   if (!enabled || notes.isPending) return <p role="status">{text('loading')}</p>;
-  if (!notes.data?.releases.length) return <p role="status">{text('release-empty')}</p>;
-  return notes.data.releases.map((release) => (
+  if (!releases.length) return <p role="status">{text('release-empty')}</p>;
+  const older = needsOwn && own.data?.find((item) => installed(item.version));
+  return (older ? [...releases, older] : releases).map((release) => (
     <section key={release.version} className={styles.release}>
       <h3>
         <a href={releasePage(release.version)} {...outside}>
           {release.version}
         </a>
-        {release.version.replace(/^v/, '') === build.replace(/^v/, '') && (
-          <span className={styles.current}>{text('release-installed')}</span>
-        )}
+        {installed(release.version) && <span className={styles.current}>{text('release-installed')}</span>}
       </h3>
       {release.name && release.name !== release.version && (
         <p>
@@ -123,9 +135,12 @@ export function About({
     >
       <div className={styles.about}>
         <p>
-          <strong>{text('version', { version: build })}</strong>{' '}
-          {typeof settings.version === 'string' &&
-            text('release-compatibility', { version: settings.version })}
+          <strong>{text('version', { version: build })}</strong>
+          {typeof settings.version === 'string' && (
+            <span className={styles.compatibility}>
+              {text('release-compatibility', { version: settings.version })}
+            </span>
+          )}
         </p>
         {choice === null && preferences.canSave ? (
           <div className={styles.choice}>
@@ -139,7 +154,7 @@ export function About({
         ) : choice ? (
           <Notes build={build} until={update} enabled={isOpen && !checking} />
         ) : (
-          <p>{text('release-off')}</p>
+          <p>{text(preferences.canSave ? 'release-off' : 'view-shelf-not-saved')}</p>
         )}
         <div className={styles.links}>
           <a href={allReleases} {...outside}>

@@ -364,6 +364,25 @@ dashboard-first-document = Add a document. You can use the button on this page, 
 dashboard-first-view = Put a saved view here, for example with everything that waits for you.
 dashboard-welcome-end = Do not show this again
 
+tour-title = Archive tour
+tour-start = Take a tour
+tour-unsaved = Save or cancel your changes before leaving Settings.
+tour-step = Step { $step } of { $count }
+tour-back = Back
+tour-next = Next
+tour-end = End tour
+tour-finish = Finish
+tour-dashboard = This is your starting page. You can put saved views here to keep an eye on documents that need attention.
+tour-upload = Choose one or more files to add to the archive. You can follow their progress here as well.
+tour-documents = Open a document to read it. Use these controls to sort the list or change how it looks.
+tour-filters = Narrow the list by date, tag or other details. Combine filters to find just the documents you need.
+tour-saved = A saved view brings you back to a filtered list. Choose which views appear on your dashboard or in the navigation.
+tour-attributes = See how documents are grouped and described. These tabs show the types of information you have access to.
+tour-mail = Mail accounts connect an inbox to the archive. Rules decide which messages and attachments to import.
+tour-workflows = Workflows automate repeated tasks, such as adding a tag when a document arrives.
+tour-tasks = Check what is still running or find out why a task failed. Switch between lists here.
+tour-settings = Change your language, appearance and other preferences here. You can start this tour again under General.
+
 ## Object pages
 
 # $id is the number of the document. The visible text of the button that copies it.
@@ -2368,7 +2387,7 @@ updates-check = Look for new versions
 updates-undecided = Not decided
 # The administrator has decided for everybody without an own choice. $answer is "Yes" or "No".
 updates-server = Like the server: { $answer }
-updates-reason = When you open the interface, your server then asks the release page of Depaper on GitHub. GitHub sees the address of your server, and nothing about you or your documents.
+updates-reason = When you open Depaper, your server asks GitHub for the latest Depaper release. GitHub sees your server's IP address. The request contains no account or document data.
 
 settings-list = List of documents
 # A tag can lie below another one, for example "Kitchen" below "Flat".

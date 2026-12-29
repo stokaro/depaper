@@ -1,21 +1,27 @@
-import { Button } from 'react-aria-components';
+import { useContext } from 'react';
+import { Button, Focusable } from 'react-aria-components';
 import { Hint } from '../parts/hint.tsx';
-import { CrossIcon, InfoIcon } from '../parts/start-icons.tsx';
+import { CrossIcon, InfoIcon, LinkIcon } from '../parts/start-icons.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { ShowGuide } from './guide.ts';
 import styles from './version.module.css';
 import { releasePage, useVersion } from './version.tsx';
 
-export function VersionButton({ narrow, onAbout }: { narrow: boolean; onAbout: () => void }) {
+const load = async () => (await import('./about.tsx')).About;
+
+export function VersionButton({ narrow }: { narrow: boolean }) {
+  const guide = useContext(ShowGuide);
   const { text } = useLanguage();
   const { build, update, dismiss } = useVersion();
   if (!build) return null;
   const show = () => {
     dismiss?.();
-    onAbout();
+    guide({ load });
   };
   const name = text('version', { version: build });
+  const available = update && text('release-available', { version: update });
   return (
-    <div className={styles.version}>
+    <div className={styles.version} data-narrow={narrow || undefined}>
       <Hint text={name} placement="end" isOff={!narrow}>
         <Button className={styles.open} aria-label={name} onPress={show}>
           {narrow ? <InfoIcon /> : name}
@@ -27,10 +33,14 @@ export function VersionButton({ narrow, onAbout }: { narrow: boolean; onAbout: (
           <CrossIcon />
         </Button>
       )}
-      {update && (
-        <a href={releasePage(update)} target="_blank" rel="noopener noreferrer">
-          {text('release-available', { version: update })}
-        </a>
+      {update && available && (
+        <Hint text={available} placement="end" isOff={!narrow}>
+          <Focusable>
+            <a href={releasePage(update)} aria-label={available} target="_blank" rel="noopener noreferrer">
+              {narrow ? <LinkIcon /> : available}
+            </a>
+          </Focusable>
+        </Hint>
       )}
     </div>
   );

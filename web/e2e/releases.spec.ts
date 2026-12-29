@@ -135,3 +135,67 @@ test('a phone checks at startup even before opening the navigation', async ({ pa
   await expect(notes(page)).toContainText('Page editor');
   expect(calls.checks).toBe(1);
 });
+
+test('the running release stays visible beyond thirty newer releases', async ({ page }) => {
+  await asUser(page, { ofServer: current, settings: { update_checking: { enabled: true } } });
+  const calls = await releases(page);
+  const requests: string[] = [];
+  await page.route('**/api/release_notes/**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const latest = query.has('since');
+    requests.push(latest ? 'range' : 'running');
+    const items = Array.from({ length: latest ? 30 : 1 }, (_, n) => ({
+      version: latest ? 'v0.2.' + (30 - n) : 'v0.2.0',
+      name: 'A release',
+      body_html: '<p>New notes</p>',
+      html_url: 'https://example.org',
+      published_at: '2026-03-01T00:00:00Z',
+    }));
+    return route.fulfill({ json: { ...current, stars: null, releases: items } });
+  });
+  await page.goto('dashboard');
+  await button(page).click();
+  await expect(notes(page).getByText('New notes').first()).toBeVisible();
+  await expect(notes(page).getByText('Installed', { exact: true })).toBeVisible({ timeout: 2000 });
+  expect(requests).toEqual(['range', 'running']);
+  expect(calls.checks).toBe(1);
+});
+
+test('the next visit can recover from an empty notes response', async ({ page }) => {
+  await asUser(page, { ofServer: current, settings: { update_checking: { enabled: true } } });
+  const calls = await releases(page);
+  await page.route(
+    '**/api/release_notes/**',
+    (route) => route.fulfill({ json: { ...current, stars: null, releases: [] } }),
+    { times: 1 },
+  );
+  await page.goto('dashboard');
+  await button(page).click();
+  await expect(notes(page)).toContainText('Release notes are unavailable');
+  await page.keyboard.press('Escape');
+  await button(page).click();
+  await expect(notes(page)).toContainText('Page editor', { timeout: 2000 });
+  expect(calls.checks).toBe(1);
+});
+
+test('an available update fits the folded navigation', async ({ page }) => {
+  await asUser(page, {
+    ofServer: current,
+    settings: { slim_sidebar: true, update_checking: { enabled: true } },
+  });
+  await releases(page);
+  await page.goto('dashboard');
+  const link = page.getByRole('link', { name: /Update available/ });
+  await expect(link).toBeVisible();
+  expect(await link.evaluate((element) => element.clientHeight)).toBeLessThan(56);
+  await expect(link).toHaveAttribute('rel', /noreferrer/);
+});
+
+test('without a right to save, the update dialog explains the restriction', async ({ page }) => {
+  await asUser(page, { ofServer: current, permissions: ['view_uisettings', 'view_document'] });
+  const calls = await releases(page);
+  await page.goto('dashboard');
+  await button(page).click();
+  await expect(notes(page)).toContainText('You do not have the right to save settings.', { timeout: 2000 });
+  expect(calls.checks).toBe(0);
+});

@@ -186,7 +186,7 @@ function Views({ narrow }: { narrow: boolean }) {
 const loadOpenList = async () => (await import('../documents/open/list-part.tsx')).OpenDocumentsList;
 
 /** The links to all pages that the user may open. `narrow` shows only their signs. */
-export function Navigation({ narrow = false, onAbout }: { narrow?: boolean; onAbout: () => void }) {
+export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const { text } = useLanguage();
   const myself = useMyself();
   const hidden = usePreference('sidebar.hidden_items');
@@ -244,7 +244,7 @@ export function Navigation({ narrow = false, onAbout }: { narrow?: boolean; onAb
         );
       })}
       {typeof myself.settings.depaper_version === 'string' && (
-        <LaterPart load={loadVersion} waiting={null} narrow={narrow} onAbout={onAbout} />
+        <LaterPart load={loadVersion} waiting={null} narrow={narrow} />
       )}
     </nav>
   );
@@ -267,14 +267,14 @@ export function ArrangeButton({ narrow = false, onPress }: { narrow?: boolean; o
 }
 
 /** The navigation at the side of a wide window, with the control that makes it narrow. */
-export function Sidebar({ onArrange, onAbout }: { onArrange: () => void; onAbout: () => void }) {
+export function Sidebar({ onArrange }: { onArrange: () => void }) {
   const { text } = useLanguage();
   const narrow = usePreference('slim_sidebar');
   const save = useSaveOnTheSide();
   const label = text(narrow ? 'navigation-wide' : 'navigation-narrow');
   return (
     <div className={`${styles.sidebar} ${narrow ? styles.narrow : ''}`}>
-      <Navigation narrow={narrow} onAbout={onAbout} />
+      <Navigation narrow={narrow} />
       <div className={styles.controls}>
         <ArrangeButton narrow={narrow} onPress={onArrange} />
         <Hint text={label} placement="end" isOff={!narrow}>

@@ -1489,6 +1489,16 @@ async function openWorkflowSearch(page: Page) {
 }
 
 export const views: View[] = [
+  {
+    name: 'a step of the archive tour',
+    prepare: async (page) => {
+      await asUser(page, {});
+      await page.goto('settings');
+      await page.getByRole('button', { name: 'Take a tour' }).click();
+      await expect(page.getByRole('dialog', { name: 'Archive tour' })).toBeVisible();
+      await expect(page.locator('[data-tour-marker]')).toBeVisible();
+    },
+  },
   ...documentViews,
   ...bulkViews,
   ...savedViews,
@@ -1511,6 +1521,7 @@ export const popovers: Record<string, string> = {
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
   'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',
+  'frame/tour.tsx': 'a step of the archive tour',
   'parts/date-field.tsx': 'a document with an open calendar',
   // It is the dialog that all others use.
   'parts/dialog.tsx': 'the common parts',
