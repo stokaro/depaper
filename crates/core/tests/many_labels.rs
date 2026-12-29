@@ -55,6 +55,66 @@ impl Types {
     }
 }
 
+/// The task first locks the selected documents, then updates them twice
+/// (the type and the modification time). Neither update needs the middle row.
+async fn unrelated_locks_during_a_bulk_change(count: usize) {
+    let test = Test::new(TestDatabase::create(System::MariaDb).await).await;
+    let admin = many::administrator(&test).await;
+    let kind = test.document_type("Invoices", owned_by(None)).await;
+    let mut transaction = test.database.begin().await.unwrap();
+    let mut ids = Vec::new();
+    for i in 0..=count {
+        ids.push(
+            NewDocument::titled(&format!("Invoice {i}"))
+                .write(&mut transaction)
+                .await,
+        );
+    }
+    let reserved = common::documents::next_id(&mut transaction).await;
+    transaction.commit().await.unwrap();
+    let middle = ids.remove(count / 2);
+    let mut held = test.database.begin().await.unwrap();
+    let lock = row("depaper_documents", middle)
+        .lock(LockType::Update)
+        .take();
+    held.fetch_one::<(i64,)>(&lock).await.unwrap();
+    // The last transaction of another import has also added a new document.
+    // Nobody else can see it yet.
+    NewDocument::titled("Being imported")
+        .write_reserved(&mut held, reserved)
+        .await;
+    let input = depaper_core::BulkInput {
+        document_type_id: Some(Some(kind)),
+        ..Default::default()
+    };
+    let edit = many::change_documents(&test, &admin, &ids, &input);
+    tokio::time::timeout(Duration::from_secs(10), edit)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let changed = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new("depaper_documents"))
+        .and_where(Expr::col(Alias::new("document_type_id")).eq(kind))
+        .order_by(Alias::new("id"), depaper_database::sea_query::Order::Asc)
+        .take();
+    let found = held.fetch_all::<(i64,)>(&changed).await.unwrap();
+    assert_eq!(found, ids.into_iter().map(|id| (id,)).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn unrelated_locks_during_a_small_change_on_mariadb() {
+    unrelated_locks_during_a_bulk_change(8).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn unrelated_locks_during_a_large_change_on_mariadb() {
+    unrelated_locks_during_a_bulk_change(501).await;
+}
+
 /// The ID of one row.
 fn row(table: &str, id: i64) -> SelectStatement {
     Query::select()

@@ -877,6 +877,57 @@ on_every_system! {
     }
 }
 
+/// The same physical connection goes from a request to an import. Neither a
+/// stand-alone write nor a transaction may leave its limit behind.
+async fn request_limit(system: System) {
+    let test = TestDatabase::create(system).await;
+    let settings = test.with_server(|server| server.connections = Connections { min: 0, max: 1 });
+    let database = Database::connect(&settings).await.unwrap();
+    let (query, short) = match system {
+        System::MariaDb => (
+            "CAST(CONNECTION_ID() AS SIGNED), CAST(@@innodb_lock_wait_timeout AS CHAR)",
+            "5",
+        ),
+        System::Postgres => (
+            "pg_backend_pid()::bigint, current_setting('lock_timeout')",
+            "5s",
+        ),
+        System::Sqlite => unreachable!(),
+    };
+    let query = Query::select().expr(Expr::cust(query)).take();
+    let read = async |connection: &mut depaper_database::Connection| {
+        connection.fetch_one::<(i64, String)>(&query).await.unwrap()
+    };
+    let original = read(&mut database.writer().await.unwrap()).await;
+    for in_transaction in [false, true] {
+        let request = async {
+            if in_transaction {
+                let mut transaction = database.begin().await.unwrap();
+                read(&mut transaction).await
+            } else {
+                read(&mut database.writer().await.unwrap()).await
+            }
+        };
+        assert_eq!(
+            Changes::default().watch(request).await,
+            (original.0, short.to_owned())
+        );
+        assert_eq!(read(&mut database.writer().await.unwrap()).await, original);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn request_limit_ends_on_postgres() {
+    request_limit(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn request_limit_ends_on_mariadb() {
+    request_limit(System::MariaDb).await;
+}
+
 /// PostgreSQL would keep the plan for the small table, and read all of the large
 /// one with each statement.
 #[tokio::test]
