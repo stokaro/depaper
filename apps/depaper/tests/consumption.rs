@@ -187,6 +187,28 @@ on_every_system! {
         assert_eq!(ada.json("/api/documents/", &[])["count"], 5);
     }
 
+    async fn a_scanner_folder_never_becomes_a_tag(database: TestDatabase) {
+        let (mut installation, folder) = installation(&database);
+        installation.command
+            .env("PAPERLESS_CONSUMER_RECURSIVE", "true")
+            .env("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS", "true")
+            .env("PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED", "true")
+            .env("PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME", "Pair");
+        let server = installation.start();
+        let ada = installation.client(&server);
+        for (index, name) in ["Pair/Bills/a.txt", "Bills/Pair/b.txt"].iter().enumerate() {
+            let path = put(&folder, name, "These pages cannot be paired.");
+            let tasks = ended(&ada, index + 1);
+            assert_eq!(tasks[index]["status"], "failure");
+            assert!(path.exists());
+        }
+        let tags = ada.json("/api/tags/", &[]);
+        assert_eq!(tags["count"], 1, "{tags:#?}");
+        assert_eq!(tags["results"][0]["name"], "Bills");
+        put(&folder, "Pairing/other.txt", "This is an ordinary document.");
+        assert_eq!(ended(&ada, 3)[2]["status"], "success");
+    }
+
     async fn folders_become_tags(database: TestDatabase) {
         let (mut installation, folder) = installation(&database);
         installation

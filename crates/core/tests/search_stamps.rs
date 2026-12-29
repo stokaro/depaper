@@ -89,6 +89,7 @@ const OTHER_TABLES: &[&str] = &[
     "depaper_saved_view_rules",
     "depaper_saved_views",
     "depaper_scan_parts",
+    "depaper_scan_sides",
     "depaper_scan_sources",
     // Both belong to Ptah.
     "depaper_schema_migrations",

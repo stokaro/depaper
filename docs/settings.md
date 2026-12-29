@@ -525,6 +525,9 @@ Increasing the number of workers can use more memory and temporary storage. The 
 | `PAPERLESS_CONSUMER_STABILITY_DELAY` | Seconds without a change until a file counts as complete, 5 by default. `0.5` is possible. A file [without an end](imports.md#a-file-without-an-end) waits longer. |
 | `PAPERLESS_CONSUMER_POLLING_INTERVAL` | Seconds between two looks at the whole folder. By default, and with 0, the system tells Depaper about changes. Use it for a share where the usual 45 seconds are too long or too short. An SMB share with less than 45 seconds needs [a mount option](imports.md#how-depaper-finds-the-files). |
 | `PAPERLESS_CONSUMER_RECURSIVE` | `true` takes files from all folders below it too. |
+| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | With recursive watching, `true` joins [fronts and backs](imports.md#scan-both-sides-in-two-passes) in a scanner folder. Off by default. |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | Name of the folder component that marks a two-pass scan, by default `double-sided`. |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | With pairing on, `true` also accepts TIFF stacks. Off by default. |
 | `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | `true` gives each document the names of its folders as tags. It needs the setting before. |
 | `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | A JSON array of [regular expressions](migration.md#the-consumption-folder), for example `["^draft-", "\\.part\\.pdf$"]`. Depaper leaves a file alone if one of them fits a part of its name. Folders are not in the name. |
 | `PAPERLESS_CONSUMER_IGNORE_DIRS` | A JSON array of names, for example `["private"]`. Depaper does not look into a folder below the consumption folder that has exactly one of these names. |

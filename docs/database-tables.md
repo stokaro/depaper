@@ -69,6 +69,7 @@ The last column has the main issues that build on the table.
 | `depaper_workflow_events` | Changed documents whose workflows have not run yet. A change writes the row in its own transaction, and a workflow never does | #128 |
 | `depaper_workflow_runs` | Runs of workflows: the workflow, the document, the event and the time. A schedule acts once because of them | #128, #206 |
 | **Server** | | |
+| `depaper_scan_sides` | Arrival order by scanner folder, options and time left for a matching stack of backs | #197 |
 | `depaper_scan_sources` | Task, sender, storage name, checksum and number of parts of an original scan | #862 |
 | `depaper_scan_parts` | The current import task of each part and the source it belongs to | #862 |
 | `depaper_tasks` | Records of work in the background | #40, #110, #111 |

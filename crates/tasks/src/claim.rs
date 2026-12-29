@@ -115,9 +115,26 @@ fn pending(kinds: &[Kind], waiting: &Waiting) -> SelectStatement {
         let waiting = Query::select()
             .column(Alias::new("source_id"))
             .from(Alias::new("depaper_scan_parts"))
-            .and_where(column("task_id").in_subquery(unfinished))
+            .and_where(column("task_id").in_subquery(unfinished.clone()))
             .take();
         pending.and_where(column("id").not_in_subquery(waiting));
+
+        // A scanner can finish its second pass before the first worker
+        // has saved the front pages. Process one side per folder at a time.
+        // A retry gets a new task number but keeps its original arrival.
+        let sides = Alias::new("depaper_scan_sides");
+        let first = Query::select()
+            .expr(column("arrival").min())
+            .from(sides.clone())
+            .and_where(column("task_id").in_subquery(unfinished))
+            .add_group_by([column("folder_key")])
+            .take();
+        let later = Query::select()
+            .column(Alias::new("task_id"))
+            .from(sides)
+            .and_where(column("arrival").not_in_subquery(first))
+            .take();
+        pending.and_where(column("id").not_in_subquery(later));
     }
     if !waiting.last.is_empty() {
         let is_last = column("id").is_in(waiting.last.iter().copied());

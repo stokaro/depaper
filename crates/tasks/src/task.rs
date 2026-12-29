@@ -259,12 +259,14 @@ impl Task {
         let next = row.write(connection).await?;
         key::move_to(connection, self.id, &next).await?;
         if self.kind == Kind::ConsumeFile {
-            let follow = Query::update()
-                .table(Alias::new("depaper_scan_parts"))
-                .value(Alias::new("task_id"), next.id)
-                .and_where(Expr::col(Alias::new("task_id")).eq(self.id))
-                .take();
-            connection.execute(&follow).await?;
+            for table in ["depaper_scan_parts", "depaper_scan_sides"] {
+                let follow = Query::update()
+                    .table(Alias::new(table))
+                    .value(Alias::new("task_id"), next.id)
+                    .and_where(Expr::col(Alias::new("task_id")).eq(self.id))
+                    .take();
+                connection.execute(&follow).await?;
+            }
         }
         Ok(next)
     }

@@ -382,6 +382,11 @@ impl Table {
             true => format!("middle {id}"),
             false => format!("{word} {id}"),
         };
+        // A scanner pass has a stable arrival number and a unique task.
+        // They are equal until the task is retried.
+        if self.name == "depaper_scan_sides" && matches!(name, "arrival" | "task_id") {
+            return id.to_string();
+        }
         if self.name == "depaper_tasks" {
             match name {
                 "input" => return format!("'{{\"filename\": \"{text}\"}}'"),

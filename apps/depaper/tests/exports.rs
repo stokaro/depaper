@@ -404,7 +404,7 @@ async fn the_records_are_those_of_the_old_database() {
 
 /// Tables that are not in an export. `docs/export.md` names the ones that a user can miss, and
 /// the others are for the work of the server.
-const OTHER_TABLES: [&str; 22] = [
+const OTHER_TABLES: [&str; 23] = [
     "depaper_api_tokens",
     "depaper_file_identities",
     "depaper_folder_files",
@@ -415,6 +415,8 @@ const OTHER_TABLES: [&str; 22] = [
     "depaper_provider_sign_ins",
     // The restored scan is a finished task and never starts its parts again.
     "depaper_scan_parts",
+    // Keep both original files, but do not pair new pages with scans from another server.
+    "depaper_scan_sides",
     "depaper_schema_migrations",
     "depaper_schema_migrations_log",
     "depaper_search_stamps",
