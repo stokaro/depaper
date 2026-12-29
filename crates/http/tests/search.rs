@@ -135,7 +135,7 @@ async fn similar_documents_refuse_an_invisible_source_and_ignore_invisible_match
     let path = "/api/documents/?more_like_id=";
     for id in ["", "abc", "999999", &secret.to_string()] {
         let answer = reader.get(&format!("{path}{id}")).await;
-        assert_eq!(answer.status, 403, "{id}");
+        assert_eq!(answer.status, 403);
         assert_eq!(answer.text, "Invalid more_like_id");
     }
     for conflict in ["text=a", "title_search=b", "query=", "query=apple"] {
