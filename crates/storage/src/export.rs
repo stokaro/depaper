@@ -764,6 +764,82 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_files_staged_by_this_run_can_enter_the_export() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let scratch = folder.scratch.path.clone();
+        let (new, _) = folder.write(b"report").unwrap();
+        folder.place(new, "report.txt", true).unwrap();
+        fs::create_dir_all(scratch.join("waiting")).unwrap();
+        let notes = scratch.join("waiting/notes.txt");
+        fs::write(&notes, b"private").unwrap();
+        folder.publish(Vec::new()).unwrap();
+        drop(folder);
+        assert_eq!(
+            fs::read(target.path().join("report.txt")).unwrap(),
+            b"report"
+        );
+        assert!(!target.path().join("notes.txt").exists());
+        assert_eq!(fs::read(notes).unwrap(), b"private");
+    }
+
+    #[test]
+    fn the_export_never_installs_a_replacement_for_a_draft() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let (new, _) = folder.write(b"report").unwrap();
+        let path = new.path.clone();
+        fs::rename(&path, target.path().join("earlier")).unwrap();
+        fs::write(&path, b"private").unwrap();
+        assert!(folder.place(new, "report.txt", false).is_err());
+        drop(folder);
+        assert_eq!(fs::read(&path).unwrap(), b"private");
+        assert!(!target.path().join("report.txt").exists());
+    }
+
+    #[test]
+    fn a_replacement_work_area_cannot_supply_or_lose_files() {
+        for linked in [false, true] {
+            let target = tempfile::tempdir().unwrap();
+            let folder = ExportFolder::open(target.path()).unwrap();
+            let (new, _) = folder.write(b"draft").unwrap();
+            let scratch = folder.scratch.path.clone();
+            let old = target.path().join("moved");
+            fs::rename(&scratch, &old).unwrap();
+            let other = tempfile::tempdir().unwrap();
+            if linked {
+                std::os::unix::fs::symlink(other.path(), &scratch).unwrap();
+            } else {
+                fs::create_dir(&scratch).unwrap();
+            }
+            fs::write(scratch.join("0"), b"keep").unwrap();
+            fs::create_dir(scratch.join("waiting")).unwrap();
+            let notes = scratch.join("waiting/notes.txt");
+            fs::write(&notes, b"private").unwrap();
+            drop(new);
+            let result = folder.publish(Vec::new());
+            drop(folder);
+            assert!(!target.path().join("notes.txt").exists());
+            assert_eq!(fs::read(notes).unwrap(), b"private");
+            assert_eq!(fs::read(scratch.join("0")).unwrap(), b"keep");
+            assert!(result.is_err());
+        }
+    }
+
+    #[test]
+    fn a_missing_recovery_marker_stops_publication() {
+        let target = tempfile::tempdir().unwrap();
+        let work = target.path().join(EXPORT_WORK);
+        fs::create_dir(&work).unwrap();
+        fs::write(work.join(MIXED), b"").unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let (new, _) = folder.write(b"draft").unwrap();
+        fs::remove_file(work.join(MIXED)).unwrap();
+        assert!(folder.publish(vec![(new, "manifest.json")]).is_err());
+        assert!(!target.path().join("manifest.json").exists());
+    }
+
+    #[test]
     fn a_zip_that_changed_after_verification_cannot_replace_the_only_backup() {
         let target = tempfile::tempdir().unwrap();
         let folder = ExportFolder::open(target.path()).unwrap();
