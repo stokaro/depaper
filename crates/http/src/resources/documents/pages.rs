@@ -93,11 +93,48 @@ impl Input for RotateRequest {
     }
 }
 
-struct EditRequest {
+/// Older servers ignore unknown fields. Give the editor its own paths so
+/// they cannot accept an edit without checking the displayed document.
+fn newest(fields: &mut Fields<'_>, guarded: bool) -> Option<i64> {
+    if !guarded {
+        return None;
+    }
+    fields
+        .field("current_version_id")
+        .required()
+        .about("The latest file when the editor opened, even when editing an older one. Use explicit_selection.")
+        .id()
+}
+
+fn file_mode(fields: &mut Fields<'_>, guarded: bool) -> SourceMode {
+    if !guarded {
+        return source_mode(fields);
+    }
+    let exact = SourceMode::ExplicitSelection;
+    fields
+        .field("source_mode")
+        .required()
+        .about("Use explicit_selection and give the ID of the file in documents.")
+        .word(&[("explicit_selection", exact)])
+        .unwrap_or(exact)
+}
+
+fn editor_mode(call: &Call, mode: SourceMode, newest: Option<i64>) -> Result<SourceMode, Failure> {
+    let Some(newest) = newest else {
+        return Ok(mode);
+    };
+    Ok(SourceMode::Displayed {
+        document: call.request.id()?,
+        newest,
+    })
+}
+
+struct EditRequest<const GUARDED: bool> {
     documents: Vec<i64>,
     pages: Vec<PageOperation>,
     output: PageOutput,
     mode: SourceMode,
+    newest: Option<i64>,
     trigger: Trigger,
 }
 
@@ -106,11 +143,15 @@ struct PageOperation {
     result: i64,
 }
 
-impl Input for EditRequest {
+impl<const GUARDED: bool> Input for EditRequest<GUARDED> {
     const IS_JSON_ONLY: bool = true;
 
     fn name() -> String {
-        "EditPdf".into()
+        if GUARDED {
+            "DocumentEditPdf".into()
+        } else {
+            "EditPdf".into()
+        }
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
@@ -118,7 +159,8 @@ impl Input for EditRequest {
             documents: documents(fields),
             pages: operations(fields, true).unwrap_or_default(),
             output: output(fields),
-            mode: source_mode(fields),
+            mode: file_mode(fields, GUARDED),
+            newest: newest(fields, GUARDED),
             trigger: trigger(fields),
         }
     }
@@ -177,19 +219,24 @@ fn results(pages: &[PageOperation]) -> Result<Vec<Vec<PageChoice>>, Failure> {
     }
 }
 
-struct PasswordRequest {
+struct PasswordRequest<const GUARDED: bool> {
     documents: Vec<i64>,
     password: String,
     output: PageOutput,
     mode: SourceMode,
+    newest: Option<i64>,
     trigger: Trigger,
 }
 
-impl Input for PasswordRequest {
+impl<const GUARDED: bool> Input for PasswordRequest<GUARDED> {
     const IS_JSON_ONLY: bool = true;
 
     fn name() -> String {
-        "RemovePdfPassword".into()
+        if GUARDED {
+            "DocumentRemovePdfPassword".into()
+        } else {
+            "RemovePdfPassword".into()
+        }
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
@@ -199,7 +246,8 @@ impl Input for PasswordRequest {
             password: password.unwrap_or_default(),
             documents: documents(fields),
             output: output(fields),
-            mode: source_mode(fields),
+            mode: file_mode(fields, GUARDED),
+            newest: newest(fields, GUARDED),
             trigger: trigger(fields),
         }
     }
@@ -275,14 +323,16 @@ impl Input for VersionsRequest {
     }
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 5] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
     // An operation can need more rights. The answer depends on the request.
     let permission = Permission::Always(Right::To(Action::Change, Kind::Document));
     let new = |path| Endpoint::new(path, permission);
     [
         new("documents/rotate/").post("rotate", rotate),
-        new("documents/edit_pdf/").post("edit_pdf", edit),
-        new("documents/remove_password/").post("remove_password", remove_password),
+        new("documents/edit_pdf/").post("edit_pdf", edit::<false>),
+        new("documents/remove_password/").post("remove_password", remove_password::<false>),
+        new("documents/{id}/edit_pdf/").post("edit_file", edit::<true>),
+        new("documents/{id}/remove_password/").post("unlock_file", remove_password::<true>),
         new("documents/merge/").post("merge", merge),
         new("documents/merge_as_versions/").post("merge_as_versions", merge_as_versions),
     ]
@@ -297,19 +347,23 @@ async fn rotate(call: Call, body: Body<RotateRequest>) -> Result<Json<StartedJso
     start(&call, &selection, edit, request.mode, request.trigger).await
 }
 
-async fn edit(call: Call, body: Body<EditRequest>) -> Result<Json<StartedJson>, Failure> {
+async fn edit<const GUARDED: bool>(
+    call: Call,
+    body: Body<EditRequest<GUARDED>>,
+) -> Result<Json<StartedJson>, Failure> {
     let request = body.read(&call.request).await?;
     let edit = PageEdit::Choose {
         results: results(&request.pages)?,
         output: request.output,
     };
     let selection = DocumentSelection::Ids(request.documents);
-    start(&call, &selection, edit, request.mode, request.trigger).await
+    let mode = editor_mode(&call, request.mode, request.newest)?;
+    start(&call, &selection, edit, mode, request.trigger).await
 }
 
-async fn remove_password(
+async fn remove_password<const GUARDED: bool>(
     call: Call,
-    body: Body<PasswordRequest>,
+    body: Body<PasswordRequest<GUARDED>>,
 ) -> Result<Json<StartedJson>, Failure> {
     let request = body.read(&call.request).await?;
     // Spaces are a part of a password, but nobody has one of spaces only.
@@ -321,7 +375,8 @@ async fn remove_password(
         output: request.output,
     };
     let selection = DocumentSelection::Ids(request.documents);
-    start(&call, &selection, edit, request.mode, request.trigger).await
+    let mode = editor_mode(&call, request.mode, request.newest)?;
+    start(&call, &selection, edit, mode, request.trigger).await
 }
 
 async fn merge(call: Call, body: Body<MergeRequest>) -> Result<Json<StartedJson>, Failure> {

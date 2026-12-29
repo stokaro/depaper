@@ -180,7 +180,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 27] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 29] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -212,7 +212,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 27] {
     let [bulk, delete, reprocess] = bulk::endpoints();
     let [ocr, ocr_bulk] = ocr::endpoints();
     let files = bulk_download::endpoint();
-    let [rotate, edit, unlock, merge, join] = pages::endpoints();
+    let [rotate, edit, unlock, edit_one, unlock_one, merge, join] = pages::endpoints();
     let [send, send_one] = email::endpoints();
     [
         list,
@@ -237,6 +237,8 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 27] {
         rotate,
         edit,
         unlock,
+        edit_one,
+        unlock_one,
         merge,
         join,
         send,

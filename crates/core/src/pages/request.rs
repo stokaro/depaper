@@ -294,7 +294,7 @@ fn documents(chosen: &[Chosen]) -> Vec<i64> {
 
 fn selected(chosen: &[Chosen], mode: super::SourceMode) -> Vec<Selected> {
     let selected = chosen.iter().map(|chosen| match mode {
-        super::SourceMode::ExplicitSelection => fixed(chosen),
+        super::SourceMode::ExplicitSelection | super::SourceMode::Displayed { .. } => fixed(chosen),
         super::SourceMode::LatestVersion => Selected {
             file: None,
             newest: None,
