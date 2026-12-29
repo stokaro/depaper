@@ -10,6 +10,7 @@ mod client;
 mod provider;
 
 pub use client::{LoginClient, LoginMethods};
+pub use provider::PendingProviderStep;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -207,6 +208,7 @@ impl Archive {
     }
 
     pub async fn end_client_code(&self, client: LoginClient, key: &str) -> Result<(), Error> {
+        self.cancel_provider_signup(client, key).await?;
         self.end(key, client.step()).await?;
         if key.starts_with(PROVIDER_CODE) {
             let mut connection = self.database().writer().await?;

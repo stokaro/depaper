@@ -93,10 +93,19 @@ impl TaskRecord {
     pub const BY_WAIT: Order<Self> = Order::by("wait_seconds");
 
     pub fn with_task_id(task_id: String) -> Filter<Self> {
+        Self::task_number("task_id", task_id)
+    }
+
+    /// The current attempt of each reading started by this request.
+    pub fn with_parent_task_id(task_id: String) -> Filter<Self> {
+        Self::task_number("parent_task_id", task_id)
+    }
+
+    fn task_number(column: &'static str, task_id: String) -> Filter<Self> {
         // PostgreSQL refuses the character 0 in a query.
         let task_id = Some(task_id).filter(|id| !id.contains('\0'));
         Self::filter(move |_| match &task_id {
-            Some(task_id) => Self::KIND.column("task_id").eq(task_id.as_str()),
+            Some(task_id) => Self::KIND.column(column).eq(task_id.as_str()),
             None => never(),
         })
     }
@@ -213,6 +222,7 @@ impl TaskRecord {
             self.input.remove("source_path");
             if let Some(result) = &mut self.result {
                 result.remove("scan_original");
+                result.remove("failed");
             }
         }
         if self.shows_duplicate {

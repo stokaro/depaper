@@ -42,6 +42,9 @@ const ABANDONED: Duration = Duration::from_secs(30);
 /// How often the worker looks for such files.
 const LOOK: Duration = Duration::from_mins(5);
 
+/// A scanner may never send the other half. Check even in a quiet folder.
+const CHECK_SCANS: Duration = Duration::from_secs(30);
+
 /// How long a file waits after an error. The next time is longer, up to
 /// [`LOOK`].
 const TURN: Duration = Duration::from_secs(10);
@@ -111,7 +114,14 @@ impl Removals {
         let mut workers: HashMap<PathBuf, Vec<Worker>> = HashMap::new();
         let (report, mut reports) = unbounded_channel();
         let mut next_look = Instant::now();
+        let mut next_scan = next_look + CHECK_SCANS;
         loop {
+            if next_scan <= Instant::now() {
+                if let Err(error) = super::work::check_fronts(&self.archive, false).await {
+                    tracing::warn!("cannot check for overdue scans: {}", crate::reasons(&error));
+                }
+                next_scan = Instant::now() + CHECK_SCANS;
+            }
             if next_look <= Instant::now() {
                 next_look = self.look(&mut files).await;
             }
@@ -158,7 +168,7 @@ impl Removals {
                     }
                     files.insert(file, Wait::again(turn));
                 }
-                () = sleep_until(next) => {}
+                () = sleep_until(next.min(next_scan)) => {}
             }
         }
     }

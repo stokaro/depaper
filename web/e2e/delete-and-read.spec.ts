@@ -1,6 +1,16 @@
 import type { Locator, Page } from '@playwright/test';
 import type { components } from '../src/api/schema.ts';
-import { asUser, comeBack, documentCount, expect, ownArchive, shownDocuments, test } from './test.ts';
+import {
+  asUser,
+  comeBack,
+  documentCount,
+  expect,
+  messages,
+  ownArchive,
+  shownDocuments,
+  test,
+  withoutLiveConnection,
+} from './test.ts';
 
 type Schemas = components['schemas'];
 type Document = Schemas['Document'];
@@ -69,6 +79,27 @@ async function choose(
 
 test.beforeEach(({ page }) => ownArchive(page));
 
+async function failedItem(page: Page, task: string, reason: string) {
+  await patch(page, second, { title: 'Broken invoice' });
+  await page.route(`**/api/tasks/?task_id=${task}`, (route) =>
+    route.fulfill({
+      json: {
+        count: 1,
+        results: [
+          {
+            task_id: task,
+            status: 'failure',
+            result_data: {
+              error_message: 'One item failed.',
+              failed: [{ document_id: second, reason }],
+            },
+          },
+        ],
+      },
+    }),
+  );
+}
+
 test.describe('reading form zones', () => {
   const name = 'Read form fields …';
   const ask = (page: Page) => page.getByRole('alertdialog', { name: /^Read form fields/ });
@@ -91,6 +122,18 @@ test.describe('reading form zones', () => {
     });
     return sent;
   };
+
+  test('names the unreadable document in the task response', async ({ page }) => {
+    await withoutLiveConnection(page);
+    await enable(page);
+    await failedItem(page, 'form-test', 'ocr_failed');
+    await select(page, three);
+    await choose(page, name);
+    await press(ask(page), 'Read fields');
+    const failed = notice(page, /could not finish reading form fields/);
+    await failed.getByText('Details').click();
+    await expect(failed).toContainText('Could not read the form fields: \u2068Broken invoice\u2069');
+  });
 
   test('sends matching forms for the filtered list with one exclusion', async ({ page }) => {
     const sent = await enable(page);
@@ -233,6 +276,29 @@ test.describe('running a workflow', () => {
     await expect(inMenu(page, 'Read again …')).toBeVisible();
     await expect(inMenu(page, name)).toHaveCount(0);
     expect(asked).toEqual([]);
+  });
+
+  test('uses the task details after a live workflow failure', async ({ page }) => {
+    const tell = await messages(page);
+    await enable(page);
+    const sent = await capture(page);
+    await failedItem(page, 'workflow-test', 'workflow_failed');
+    await select(page, three);
+    await choose(page, name);
+    await press(ask(page), 'Run workflow');
+    await expect.poll(() => sent.length).toBe(1);
+    tell({
+      type: 'bulk_operation_status',
+      data: {
+        task_id: 'workflow-test',
+        status: 'failure',
+        operation: 'run_workflow',
+        error: 'One item failed.',
+      },
+    });
+    const failed = notice(page, /workflow could not finish/);
+    await failed.getByText('Details').click();
+    await expect(failed).toContainText('The workflow failed for: \u2068Broken invoice\u2069');
   });
 
   test('uses the filters on the list and names each document', async ({ page }) => {

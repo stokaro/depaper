@@ -39,7 +39,7 @@ pub struct Exporter {
     /// Leave a JSON file as it is if nothing in it is new (also `-cj`)
     #[arg(long)]
     compare_json: bool,
-    /// Delete everything in the folder that is not a part of the export
+    /// Delete other files after a folder export. With --zip, delete only verified older ZIP exports
     #[arg(short, long)]
     delete: bool,
     /// Use the names and folders of the filename format
@@ -97,12 +97,6 @@ impl Exporter {
         if self.zip && (self.compare_checksums || self.compare_json) {
             bail!("--zip works neither with --compare-checksums nor with --compare-json");
         }
-        if self.zip && self.delete {
-            bail!(
-                "--delete with --zip is unavailable. Use --zip alone to keep earlier backups. See {}",
-                issue(534)
-            );
-        }
         let has_compression =
             self.zip_compression.is_some() || self.zip_compression_level.is_some();
         if has_compression && !self.zip {
@@ -115,7 +109,7 @@ impl Exporter {
         ExportChoices {
             compare_checksums: self.compare_checksums,
             compare_json: self.compare_json,
-            delete: self.delete,
+            delete: self.delete && !self.zip,
             use_filename_format: self.use_filename_format,
             no_archive: self.no_archive,
             no_thumbnail: self.no_thumbnail,

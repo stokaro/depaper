@@ -39,13 +39,21 @@ document_exporter ../export -z -zn letters.2026
 
 By default the name is `export-YYYY-MM-DD.zip`, with the date in the time zone of the archive. A name can contain dots. Give only a file name, without a path. Depaper keeps every part of it and adds `.zip` if needed. In v3.6.3 the last part could disappear, so check the name in a script before switching.
 
-The command writes a fresh copy in a private folder, then packs it with ArcForge. It replaces a file of the same name only after the new ZIP is complete. If an original is missing or damaged, the previous ZIP stays. A ZIP can contain readable passwords. Keep it as private as the archive.
+The command writes a fresh copy in a private folder, then packs it with ArcForge. Before publishing, it reads back the temporary ZIP, checks each checksum and compares names and sizes with the folder export. If an original is missing or damaged, the previous ZIP stays. A ZIP can contain readable passwords. Keep it as private as the archive.
+
+An existing file can be replaced only if Depaper recognizes it as a previous export. This also applies without `-d`. Replacement is atomic. If the file system lacks atomic exchange, use a new name. After a sudden stop or an error writing to disk, look for a previous copy in a private `.depaper-previous-…` directory. Check both copies before choosing which one to keep. Later runs leave that directory alone.
 
 Use a different directory for folder exports. A document in a folder export can itself be a ZIP file with the name you chose. Depaper refuses to write a ZIP beside a manifest or an unfinished folder export. After a sudden stop, the next export reclaims the private work space under the export lock.
 
 Large backups use ZIP64. The writer and the importer both allow up to two million files, including thumbnails, shared ZIPs and manifests. If you reach that limit, try a single manifest and omit thumbnails with `-nt`.
 
-Choose a different name to keep a previous ZIP. `-z -d` stops before the command opens the export folder. Automatic removal of older ZIP backups remains open in [#534](https://github.com/stokaro/depaper/issues/534).
+### Remove older ZIP backups
+
+To keep previous backups, choose a different name and omit `-d`. With `-z -d`, Depaper removes other recognized ZIP exports in the same directory only after it has published and synced the new one. Use a separate directory for each installation. The export format does not identify which installation made the backup.
+
+- Depaper checks the ZIP, the metadata, the records, the list of files and the document checksums. It recognizes Depaper formats 1 and 2 and compatible paperless-ngx 3.6.0 through 3.6.3 exports. It leaves files with unknown contents, extra members, damage, links and files in subdirectories alone. The reference command in v3.6.3 could remove unrelated files.
+- A records-only ZIP (`--data-only`) can replace or remove other records-only Depaper exports. It keeps backups with documents. With `-na` or `-nt`, make sure you can do without the older copies of the archive files or thumbnails.
+- Recognition can take time and temporary space. If the check cannot finish, the file stays. For example, Depaper skips a ZIP with more than 512 MiB of manifest and metadata files, metadata larger than 1 MiB or a document larger than the 64 GiB verification cache. Choose another name if the file you wanted to replace cannot be verified.
 
 ## If something is wrong
 
@@ -135,7 +143,7 @@ It never follows a link: only the link itself goes. It deletes nothing on anothe
 | --- | --- |
 | `-c`, `--compare-checksums` | Compare the copies by their content |
 | `-cj`, `--compare-json` | Leave a JSON file as it is if nothing in it is new. This helps programs that copy only new files. |
-| `-d`, `--delete` | For a folder export, [delete](#delete-old-files) files outside the export |
+| `-d`, `--delete` | [Delete files outside a folder export](#delete-old-files) or [remove older ZIP backups](#remove-older-zip-backups) |
 | `-f`, `--use-filename-format` | Use the names and folders of the media folder, see [file-names.md](file-names.md) |
 | `-na`, `--no-archive` | Leave out the archive files |
 | `-nt`, `--no-thumbnail` | Leave out the thumbnails |
@@ -144,7 +152,7 @@ It never follows a link: only the link itself goes. It deletes nothing on anothe
 | `--data-only` | Write only the JSON files |
 | `--batch-size <number>` | How many documents are read at once, 500 by default |
 | `--no-progress-bar` | Do not say how many files are done |
-| `-z`, `--zip` | Write one [ZIP file](#write-one-zip-file). Omit `-c`, `-cj` and `-d`. |
+| `-z`, `--zip` | Write one [ZIP file](#write-one-zip-file). Omit `-c` and `-cj`. |
 | `-zn`, `--zip-name <name>` | Name for the ZIP |
 | `--zip-compression <method>` | With `-z`, use `deflated` (default), `stored`, `bzip2` or `lzma` |
 | `--zip-compression-level <number>` | With `-z`, 0 to 9 for `deflated` or 1 to 9 for `bzip2`. Leave it out for the other methods. |

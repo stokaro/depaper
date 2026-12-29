@@ -319,6 +319,11 @@ pub(crate) async fn close(
         outcome = outcome.with("next_task_id", next.task_id);
     }
     let mut end = end(&task, process, Status::Failure, &outcome);
+    if starts_again {
+        // Count only the new attempt for this request. The old one still
+        // names both the request and its replacement in the task list.
+        end.value(Alias::new("parent_task_id"), None::<String>);
+    }
     // Only an import leaves something behind: its file, and the record knows
     // where it is.
     if task.kind != Kind::ConsumeFile {

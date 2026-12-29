@@ -5,6 +5,7 @@ use depaper_processing::Mode;
 use depaper_test_documents::barcodes::samples;
 use serde_json::json;
 
+use crate::TestDatabase;
 use crate::barcodes::save;
 use crate::importer;
 use crate::importer::{Importer, STILL, Working, folder_file};
@@ -153,14 +154,23 @@ async fn side(
     bytes: &[u8],
     tiff: bool,
 ) -> String {
+    offer_side(importer, &working.imports, name, bytes, tiff).await
+}
+
+async fn offer_side(
+    importer: &Importer,
+    imports: &depaper_core::Imports,
+    name: &str,
+    bytes: &[u8],
+    tiff: bool,
+) -> String {
     let path = importer.path("consume").join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let path = importer.file(name, bytes);
     let mut file = folder_file(&path);
     file.folder = importer.path("consume");
     file.name = name.into();
-    let files = working
-        .imports
+    let files = imports
         .folder_files()
         .with_two_sided(Some("double-sided".into()), tiff);
     let values = || async { Ok(ImportValues::default()) };
@@ -319,6 +329,7 @@ async fn two_sided_scans_leave_unsupported_files_and_keep_expired_fronts() {
     assert_eq!(importer.end_of(&second).await.status, "success");
     assert!(importer.document_ids().await.is_empty());
     let expired = importer.end_of(&first).await;
+    assert_eq!(expired.status, "failure", "{expired:?}");
     assert!(
         expired.result["reason"]
             .as_str()
@@ -331,6 +342,246 @@ async fn two_sided_scans_leave_unsupported_files_and_keep_expired_fronts() {
         front.content
     );
     working.stop().await;
+}
+
+#[tokio::test]
+async fn two_sided_scans_expire_even_when_the_late_file_is_invalid() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    let [_, _, front, ..] = samples();
+    let first = side(
+        &importer,
+        &working,
+        "double-sided/a.pdf",
+        &front.content,
+        false,
+    )
+    .await;
+    assert_eq!(importer.end_of(&first).await.status, "success");
+    importer
+        .test
+        .sql("UPDATE depaper_scan_sides SET waits_until=1")
+        .await;
+    let late = side(&importer, &working, "double-sided/b.txt", b"Willow", false).await;
+    assert_eq!(importer.end_of(&late).await.status, "failure");
+    let expired = importer.record(&first).await;
+    assert_eq!(expired.status, "failure", "{expired:?}");
+    assert!(expired.message().contains("No back pages"), "{expired:?}");
+    working.stop().await;
+}
+
+#[tokio::test]
+async fn two_sided_scans_do_not_join_a_new_document_after_a_missing_pass() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    let [_, _, front, _, back, ..] = samples();
+    let first = side(
+        &importer,
+        &working,
+        "double-sided/a.pdf",
+        &front.content,
+        false,
+    )
+    .await;
+    assert_eq!(importer.end_of(&first).await.status, "success");
+    working.stop().await;
+    let name = "double-sided/b.pdf";
+    let lost = offer_side(&importer, &importer.imports(), name, &back.content, false).await;
+    std::fs::remove_file(importer.path("consume").join(name)).unwrap();
+    let working = importer.start().await;
+    assert_eq!(importer.end_of(&lost).await.status, "failure");
+    let next = side(
+        &importer,
+        &working,
+        "double-sided/c.pdf",
+        &back.content,
+        false,
+    )
+    .await;
+    assert_eq!(importer.end_of(&next).await.status, "success");
+    assert!(
+        importer.document_ids().await.is_empty(),
+        "joined a different document"
+    );
+    assert_eq!(
+        std::fs::read(importer.path("media/documents/depaper-scans").join(&first)).unwrap(),
+        front.content
+    );
+    working.stop().await;
+}
+
+#[tokio::test]
+async fn two_sided_scans_start_over_even_if_an_old_failure_is_recent() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    let [_, _, front, _, back, ..] = samples();
+    let first = side(
+        &importer,
+        &working,
+        "double-sided/a.pdf",
+        &front.content,
+        false,
+    )
+    .await;
+    assert_eq!(importer.end_of(&first).await.status, "success");
+    working.stop().await;
+    offer_side(
+        &importer,
+        &importer.imports(),
+        "double-sided/b.pdf",
+        &back.content,
+        false,
+    )
+    .await;
+    importer
+        .test
+        .sql("UPDATE depaper_tasks SET status='failure' WHERE status='pending'")
+        .await;
+    let working = importer.start().await;
+    let next = side(
+        &importer,
+        &working,
+        "double-sided/c.pdf",
+        &back.content,
+        false,
+    )
+    .await;
+    assert_eq!(importer.end_of(&next).await.status, "success");
+    assert!(
+        importer.document_ids().await.is_empty(),
+        "joined a different document after an upgrade"
+    );
+    working.stop().await;
+}
+
+#[tokio::test]
+async fn two_sided_scans_expire_despite_a_failed_pass_left_by_an_older_server() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    let [_, _, front, _, back, ..] = samples();
+    let first = side(
+        &importer,
+        &working,
+        "double-sided/a.pdf",
+        &front.content,
+        false,
+    )
+    .await;
+    assert_eq!(importer.end_of(&first).await.status, "success");
+    working.stop().await;
+    offer_side(
+        &importer,
+        &importer.imports(),
+        "double-sided/b.pdf",
+        &back.content,
+        false,
+    )
+    .await;
+    importer
+        .test
+        .sql("UPDATE depaper_tasks SET status='failure' WHERE status='pending'")
+        .await;
+    importer
+        .test
+        .sql("UPDATE depaper_scan_sides SET arrived_at=1")
+        .await;
+    importer
+        .test
+        .sql("UPDATE depaper_scan_sides SET waits_until=1 WHERE waits_until IS NOT NULL")
+        .await;
+    let working = importer.start().await;
+    let expired = importer.record(&first).await;
+    assert_eq!(expired.status, "failure", "{expired:?}");
+    assert!(expired.message().contains("No back pages"), "{expired:?}");
+    working.stop().await;
+}
+
+#[tokio::test]
+async fn two_sided_scans_expire_without_a_new_arrival_or_restart() {
+    use std::time::Duration;
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    let [_, _, front, ..] = samples();
+    let task = side(
+        &importer,
+        &working,
+        "double-sided/a.pdf",
+        &front.content,
+        false,
+    )
+    .await;
+    assert_eq!(importer.end_of(&task).await.status, "success");
+    importer
+        .test
+        .sql("UPDATE depaper_scan_sides SET waits_until=1")
+        .await;
+    // Let the maintenance timer run without waiting half an hour in the test.
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(61)).await;
+    tokio::time::resume();
+    for _ in 0..100 {
+        if importer.record(&task).await.status == "failure" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let expired = importer.record(&task).await;
+    assert_eq!(expired.status, "failure", "{expired:?}");
+    assert!(expired.message().contains("No back pages"), "{expired:?}");
+    assert!(importer.document_ids().await.is_empty());
+    assert_eq!(importer.records().await.len(), 1);
+    working.stop().await;
+}
+
+crate::on_every_system! {
+    async fn two_sided_scans_expire_on_restart_unless_the_backs_were_in_time(database: TestDatabase) {
+        use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+
+        let mut importer = crate::with_engines(Importer::new(database).await);
+        importer.settings.processing.mode = Mode::Off;
+        let [_, _, front, _, back, single, _] = samples();
+        let working = importer.start().await;
+        // A previous pair must not hide the current front from the deadline check.
+        for file in ["B/double-sided/first.pdf", "B/double-sided/second.pdf"] {
+            let task = side(&importer, &working, file, &single.content, false).await;
+            assert_eq!(importer.end_of(&task).await.status, "success");
+        }
+        let lost = side(&importer, &working, "A/double-sided/lost.pdf", &front.content, false).await;
+        let saved = side(&importer, &working, "B/double-sided/front.pdf", &front.content, false).await;
+        for task in [&lost, &saved] {
+            assert_eq!(importer.end_of(task).await.status, "success");
+        }
+        working.stop().await;
+        // The second scanner finished on time. No worker was free to join the pages yet.
+        let last = offer_side(&importer, &importer.imports(), "B/double-sided/back.pdf", &back.content, false).await;
+        importer.test.sql("UPDATE depaper_tasks SET is_acknowledged=TRUE WHERE status='success'").await;
+        importer.test.sql("UPDATE depaper_scan_sides SET arrived_at=1").await;
+        importer.test.sql("UPDATE depaper_scan_sides SET waits_until=1 WHERE waits_until IS NOT NULL").await;
+        let working = importer.start().await;
+        let expired = importer.record(&lost).await;
+        assert_eq!(expired.status, "failure", "{expired:?}");
+        assert_eq!(expired.result["error_type"], "ScanIncomplete");
+        assert_eq!(expired.result["scan_original"], true);
+        assert!(expired.message().contains("No back pages"), "{expired:?}");
+        let read = Query::select()
+            .column(Alias::new("is_acknowledged"))
+            .from(Alias::new("depaper_tasks"))
+            .and_where(Expr::col(Alias::new("task_id")).eq(&lost))
+            .take();
+        let mut db = importer.test.database.connection().await.unwrap();
+        assert_eq!(db.fetch_one::<(bool,)>(&read).await.unwrap(), (false,));
+        drop(db);
+        assert_eq!(std::fs::read(importer.path("media/documents/depaper-scans").join(&lost)).unwrap(), front.content);
+        assert_eq!(importer.end_of(&last).await.status, "success");
+        assert_eq!(importer.record(&saved).await.status, "success");
+        assert_eq!(importer.document_ids().await.len(), 2);
+        working.stop().await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

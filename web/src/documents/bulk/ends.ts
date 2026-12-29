@@ -10,15 +10,7 @@ import { currentMyself } from '../../start/myself.ts';
 import { restore } from '../../trash/undo.ts';
 import { chooseVersion, closeGone, openDocument } from '../open/list.ts';
 import { type End, Operations } from './operations.ts';
-import {
-  failuresIn,
-  linesOfNotes,
-  listOf,
-  type Notes,
-  namedIn,
-  notesFrom,
-  type PageChange,
-} from './pages.ts';
+import { linesOfNotes, listOf, type Notes, namedIn, notesFrom, type PageChange } from './pages.ts';
 import { followReadings } from './readings.ts';
 import { titlesOf, type Work } from './request.ts';
 
@@ -157,20 +149,21 @@ export function createOperations(app: App): Operations<Sent> {
     taskId: string,
   ): Promise<void> => {
     const notes = end.notes ?? (asks() ? await askForNotes(taskId) : undefined);
-    const failures = failuresIn(end.error);
-    const leftOut = [...(failures?.failed ?? []), ...(notes?.leftOut ?? [])];
+    const failed = notes?.failed.length ? notes.failed : (end.failures?.failed ?? []);
+    const leftOut = [...failed, ...(notes?.leftOut ?? [])];
     const all = { leftOut, withoutBookmarks: notes?.withoutBookmarks ?? [] };
     const titles = await titlesOf(namedIn(all)).catch(() => new Map<number, string>());
     const { text } = language.current();
-    const lines = [...(failures ? [] : [end.error]), ...linesOfNotes(all, titles, text)];
-    if (failures && !notes) lines.push(text('pages-unsure'));
+    const lines = [...(failed.length ? [] : [end.error]), ...linesOfNotes(all, titles, text)];
+    if (failed.length && !notes) lines.push(text('pages-unsure'));
     const details = lines.filter(Boolean).join('\n') || undefined;
-    if (failures?.isPart) {
+    const partial = notes?.failed.length ? leftOut.length < count : end.failures?.isPart;
+    if (kind === 'turn' && partial) {
       const names = listOf(
         leftOut.map(({ id }) => id),
         titles,
         text,
-        failures.more,
+        notes?.failed.length ? 0 : end.failures?.more,
       );
       return void notify({
         kind: 'alarm',
@@ -195,6 +188,20 @@ export function createOperations(app: App): Operations<Sent> {
     });
     notify({ kind: done < count ? 'info' : 'good', text: words, details }, { isKept: true });
   };
+  const tellRunFailure = async (kind: 'zones' | 'workflow', end: End, taskId: string) => {
+    const notes = end.notes ?? (asks() ? await askForNotes(taskId) : undefined);
+    const all = { leftOut: notes?.failed ?? [], withoutBookmarks: [] };
+    const titles = await titlesOf(namedIn(all)).catch(() => new Map<number, string>());
+    const { text } = language.current();
+    // Keep instructions about an interruption or an uncertain change.
+    const lines = [...linesOfNotes(all, titles, text), end.error].filter(Boolean);
+    notify({
+      kind: 'alarm',
+      text: text(failedTexts[kind]),
+      details: lines.join('\n') || undefined,
+      ...taskLink(taskId),
+    });
+  };
   const operations = new Operations<Sent>(() => ({
     isLive: () => live.isOpen,
     ask: asks() ? askForEnd : undefined,
@@ -213,6 +220,7 @@ export function createOperations(app: App): Operations<Sent> {
       // With the live connection, the lists load anyway.
       if (!live.isOpen || kind === 'versions') loadLists();
       if (kind === 'turn' || kind === 'join' || kind === 'pdf') return tellPages(kind, count, end, taskId);
+      if (!end.isDone && (kind === 'workflow' || kind === 'zones')) return tellRunFailure(kind, end, taskId);
       if (!end.isDone) {
         notify({
           kind: 'alarm',

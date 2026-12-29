@@ -1046,6 +1046,8 @@ tables:
       # A random number of the process that does the work.
       claimed_by: { type: VARCHAR(36) }
       # Copies for the filters of the task list.
+      # On the current attempt only. All attempts keep the request in input.
+      parent_task_id: { type: VARCHAR(72) }
       file_name_fold: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
       message_fold: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
       # The new document and the existing one. They can be gone.
@@ -1056,6 +1058,7 @@ tables:
       owner_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
     indexes:
       depaper_tasks_task: { fields: [task_id], unique: true }
+      depaper_tasks_parent: { fields: [parent_task_id] }
       depaper_tasks_status: { fields: [status, created_at] }
       depaper_tasks_created: { fields: [created_at, id] }
       depaper_tasks_kind: { fields: [kind, created_at] }

@@ -78,6 +78,18 @@ impl Failure {
         self.with("error_message", complete)
     }
 
+    /// A worker can have a smaller packet limit than the request that
+    /// started it. Keep the type and the message if it cannot save the list.
+    pub(crate) fn omit_failure_list(&mut self) -> bool {
+        if self.0.fields.remove("failed").is_none() {
+            return false;
+        }
+        self.0
+            .fields
+            .insert("failed_list_omitted".into(), true.into());
+        true
+    }
+
     /// The name for programs.
     pub fn error_type(&self) -> &str {
         let name = self.0.fields.get("error_type").and_then(Value::as_str);

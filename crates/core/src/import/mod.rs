@@ -255,6 +255,7 @@ impl Imports {
         let bell = self.0.archive.task_bell().clone();
         let queue = Queue::open(database, Works::new(self.clone()), jobs, limits, bell).await?;
         self.clean_area().await?;
+        work::check_fronts(&self.0.archive, true).await?;
         let news = self.0.news.lock().ok().and_then(|mut news| news.take());
         if let Some(news) = news {
             let removals = Removals {

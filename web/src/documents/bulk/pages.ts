@@ -27,25 +27,23 @@ export const turnOf = (degrees: number): 0 | QuarterTurns =>
   (((degrees % 360) + 360) % 360) as 0 | QuarterTurns;
 
 /** What the end of an operation says about single documents. */
-export interface Notes {
+interface Listed {
   leftOut: readonly Exception[];
   /** The bookmarks of these documents are not in the joined file. */
   withoutBookmarks: readonly number[];
 }
 
+export interface Notes extends Listed {
+  failed: readonly Exception[];
+}
+
 export const notesFrom = (result: Record<string, unknown> | null | undefined): Notes => ({
+  failed: exceptionsFrom(result?.failed),
   leftOut: exceptionsFrom(result?.left_out),
   withoutBookmarks: Array.isArray(result?.without_bookmarks)
     ? result.without_bookmarks.filter((id) => typeof id === 'number')
     : [],
 });
-
-/** The words of the server for a reason. */
-const reasonsInWords: Readonly<Record<string, string>> = {
-  'it needs a password': 'needs_password',
-  'the file is damaged': 'damaged',
-  'its file is missing on the server': 'file_missing',
-};
 
 /** What a turn could not do. */
 export interface Failures {
@@ -56,33 +54,36 @@ export interface Failures {
   more: number;
 }
 
-/**
- * The documents that failed are only in the sentence of the server about the end, also for a user who may not see
- * tasks. From any other sentence comes nothing, and the user reads it as it is.
- */
-export function failuresIn(error: string): Failures | undefined {
-  const sentence =
-    /^(Nothing|Only a part of the documents) was changed\. Depaper could not do this for: (.+?)(?: and (\d+) more)?\.$/;
-  const [, start, list = '', more = 0] = sentence.exec(error) ?? [];
-  const failed = [...list.matchAll(/(\d+) \(([^)]*)\)/g)].map(([, id, words = '']) => ({
-    id: Number(id),
-    reason: reasonsInWords[words] ?? '',
-  }));
-  if (!failed.length || failed.some(({ reason }) => !reason)) return undefined;
-  return { isPart: start !== 'Nothing', failed, more: Number(more) };
+/** Only a few failures fit in the message to the sender. */
+export function liveFailures(value: Record<string, unknown>): Failures | undefined {
+  const failed = exceptionsFrom(value.failed);
+  const { partial, more } = value;
+  if (
+    !failed.length ||
+    typeof partial !== 'boolean' ||
+    typeof more !== 'number' ||
+    !Number.isSafeInteger(more) ||
+    more < 0
+  )
+    return undefined;
+  return { isPart: partial, failed, more };
 }
 
 export type Titles = ReadonlyMap<number, string>;
 
 /** The documents of a message that have their names there. */
-export const namedIn = ({ leftOut, withoutBookmarks }: Notes): number[] => [
+export const namedIn = ({ leftOut, withoutBookmarks }: Listed): number[] => [
   ...new Set([...groupsOf(leftOut).values(), withoutBookmarks].flatMap((ids) => ids.slice(0, mostNamed))),
 ];
 
 /** The documents with the same reason stand together. */
 export function groupsOf(exceptions: readonly Exception[]): Map<string, number[]> {
   const groups = new Map<string, number[]>();
-  for (const { id, reason } of exceptions) groups.set(reason, [...(groups.get(reason) ?? []), id]);
+  for (const { id, reason } of exceptions) {
+    const ids = groups.get(reason);
+    if (ids) ids.push(id);
+    else groups.set(reason, [id]);
+  }
   return groups;
 }
 
@@ -97,6 +98,14 @@ export function listOf(ids: readonly number[], titles: Titles, text: Translate, 
 }
 
 const reasons = {
+  workflow_failed: 'run-failed-for',
+  uncertain: 'run-uncertain-for',
+  ocr_failed: 'zones-failed-for',
+  damaged: 'pages-damaged',
+  wrong_password: 'pages-wrong-password',
+  no_password: 'pages-no-password',
+  no_such_page: 'pages-no-such-page',
+  no_pages_left: 'pages-no-pages-left',
   not_a_pdf: 'pages-not-a-pdf',
   needs_password: 'pages-needs-password',
   file_missing: 'pages-file-missing',
@@ -104,12 +113,12 @@ const reasons = {
 
 /** One sentence for each reason. */
 export function linesOfNotes(
-  { leftOut, withoutBookmarks }: Notes,
+  { leftOut, withoutBookmarks }: Listed,
   titles: Titles,
   text: Translate,
 ): string[] {
   const lines = [...groupsOf(leftOut)].map(([reason, ids]) =>
-    text(Object.hasOwn(reasons, reason) ? reasons[reason as keyof typeof reasons] : 'pages-damaged', {
+    text(Object.hasOwn(reasons, reason) ? reasons[reason as keyof typeof reasons] : 'pages-unknown-reason', {
       names: listOf(ids, titles, text),
     }),
   );

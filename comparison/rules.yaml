@@ -390,6 +390,7 @@ fields:
   - {on: POST /api/documents/post_document/, field: $, is: uuid}
   - {on: "POST /api/documents/{id}/update_version/", field: $, is: uuid}
   - {field: "**.task_id", is: uuid}
+  - {on: GET /api/tasks/, field: "**.input_data.parent_task_id", known: task}
   - {field: "**.version_added", is: time in UTC}
   - {field: "**.versions[].added", is: time in UTC}
   - {on: "PATCH /api/documents/{id}/versions/", field: added, is: time in UTC}

@@ -122,6 +122,16 @@ pub struct BulkOperation {
     pub task_id: String,
     pub method: String,
     pub end: BulkEnd,
+    /// Only the failures already named in the message to the sender.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_failures: Option<PageFailures>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageFailures {
+    pub failed: Vec<serde_json::Value>,
+    pub more: usize,
+    pub partial: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

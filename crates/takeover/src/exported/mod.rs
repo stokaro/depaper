@@ -3,6 +3,7 @@
 //! Its records become an old database again, in a temporary file, and the takeover reads that. So
 //! there is one place that knows what each old value means.
 
+mod backup;
 mod files;
 mod fill;
 mod layout;
@@ -16,6 +17,7 @@ use std::path::PathBuf;
 
 use depaper_database::{Database, Snapshot, Transaction};
 
+pub use backup::can_replace_backup;
 pub use files::{ExportedFile, ExportedVersion, Named};
 pub use fill::EXTRAS;
 pub use mistake::Mistake;

@@ -639,8 +639,8 @@ impl<W: Work> Supervisor<W> {
                 if cause == time_limit {
                     // The record comes first, so that the work cannot succeed
                     // anymore.
-                    let end = Err(self.work.explain(&self.running, cause));
-                    let (is_written, own_end) = tokio::join!(self.write(&end), run);
+                    let mut end = Err(self.work.explain(&self.running, cause));
+                    let (is_written, own_end) = tokio::join!(self.write(&mut end), run);
                     self.work.clean_up();
                     // The work can have written its end just before.
                     let end = match own_end {
@@ -675,7 +675,7 @@ impl<W: Work> Supervisor<W> {
     }
 
     async fn finish(&self, start: Instant, end: Result<Result<Outcome, Failure>, JoinError>) {
-        let end = match end {
+        let mut end = match end {
             Ok(end) => end,
             Err(error) => {
                 tracing::error!(
@@ -686,7 +686,7 @@ impl<W: Work> Supervisor<W> {
                 Err(self.work.explain(&self.running, Cause::Defect))
             }
         };
-        let is_written = self.write(&end).await;
+        let is_written = self.write(&mut end).await;
         if is_written && end.is_err() {
             self.work.clean_up();
         }
@@ -696,19 +696,19 @@ impl<W: Work> Supervisor<W> {
     /// Changes nothing when the record has its end already, and then the result is
     /// `false`. Without a database it waits, because a record must not stay in the
     /// status `started`.
-    async fn write(&self, end: &Result<Outcome, Failure>) -> bool {
-        let (status, outcome) = match end {
-            Ok(outcome) => (Status::Success, outcome),
-            Err(Failure(outcome)) => (Status::Failure, outcome),
-        };
+    async fn write(&self, end: &mut Result<Outcome, Failure>) -> bool {
         let mut is_failing = false;
         loop {
+            let (status, outcome) = match &*end {
+                Ok(outcome) => (Status::Success, outcome),
+                Err(Failure(outcome)) => (Status::Failure, outcome),
+            };
             let written = async {
                 let mut transaction = self.database.begin().await?;
                 // The end clears it, and the work can have changed it since it began.
                 let private_input = private_input(&mut transaction, self.running.id).await?;
                 let is_written = self.running.end(&mut transaction, status, outcome).await?;
-                if let Err(failure) = end
+                if let Err(failure) = &*end
                     && is_written
                 {
                     let task = Task {
@@ -726,6 +726,16 @@ impl<W: Work> Supervisor<W> {
                 Ok(is_written) => return is_written,
                 Err(error) => error,
             };
+            if matches!(error, depaper_database::Error::StatementTooLarge { .. })
+                && let Err(failure) = end
+                && failure.omit_failure_list()
+            {
+                tracing::warn!(
+                    task = self.running.task_id,
+                    "the list of failed documents is too long for the database"
+                );
+                continue;
+            }
             if !std::mem::replace(&mut is_failing, true) {
                 tracing::error!(
                     task = self.running.task_id,

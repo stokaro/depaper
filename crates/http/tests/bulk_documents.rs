@@ -643,9 +643,18 @@ async fn each_document_gets_a_task_that_reads_it() {
     );
 
     let kind = "/api/tasks/?task_type=reprocess_document";
+    let parent = &record["task_id"];
+    let group = format!("{kind}&parent_task_id={}", parent.as_str().unwrap());
+    assert!(
+        admin
+            .get(&format!("{kind}&parent_task_id=unknown"))
+            .await
+            .results()
+            .is_empty()
+    );
     let mut records = Vec::new();
     for _ in 0..300 {
-        records = admin.get(kind).await.results().to_vec();
+        records = admin.get(&group).await.results().to_vec();
         if records.iter().all(|record| record["status"] == "failure") {
             break;
         }
@@ -658,7 +667,7 @@ async fn each_document_gets_a_task_that_reads_it() {
         assert_eq!(record["trigger_source"], "manual");
         assert_eq!(
             (&record["owner"], &record["input_data"]),
-            (&json!(admin.id), &json!({}))
+            (&json!(admin.id), &json!({ "parent_task_id": parent }))
         );
         assert_eq!(record["related_document_ids"], json!([id]));
         let message = record["result_data"]["error_message"].as_str().unwrap();
@@ -668,6 +677,17 @@ async fn each_document_gets_a_task_that_reads_it() {
         );
         assert_eq!(document(&admin, id).await["content"], "Text of the letter");
     }
+    let other = run_at(&admin, READ_AGAIN, json!({ "documents": [ids[0]] })).await;
+    assert_ne!(&other["task_id"], parent);
+    assert_eq!(admin.get(kind).await.results().len(), 3);
+    assert_eq!(
+        admin
+            .get(&format!("{group}&status=failure"))
+            .await
+            .results()
+            .len(),
+        2
+    );
 }
 
 #[tokio::test]

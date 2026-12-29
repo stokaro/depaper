@@ -275,6 +275,8 @@ impl FolderFiles {
             && let Some(parent) = file.name.parent()
             && parent.iter().any(|name| self.marks_two_sided(name))
         {
+            let folder = key(&file.folder.join(parent));
+            super::work::hold_scanner(&mut transaction, &folder).await?;
             let side = Query::insert()
                 .into_table(Alias::new("depaper_scan_sides"))
                 .columns(
@@ -292,7 +294,7 @@ impl FolderFiles {
                     added.id.into(),
                     crate::now().into(),
                     added.id.into(),
-                    key(&file.folder.join(parent)).into(),
+                    folder.into(),
                     marker.as_str().into(),
                     (*tiff).into(),
                 ])

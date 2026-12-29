@@ -318,6 +318,7 @@ on_every_system! {
             task_id: "9b".into(),
             method: "delete".into(),
             end: BulkEnd::Failure("Two documents are gone.".into()),
+            page_failures: None,
         };
         assert_eq!(anna.heard(&test).await, [LiveMessage::BulkOperation(expected)]);
         assert_eq!(ben.heard(&test).await, []);

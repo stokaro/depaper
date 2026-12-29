@@ -106,7 +106,7 @@ pub use import::{
 pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, ImportTask, Listener,
-    ListenerEnd, LiveMessage,
+    ListenerEnd, LiveMessage, PageFailures,
 };
 pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};
@@ -138,7 +138,7 @@ pub use search::{
     SearchText, name_for_search,
 };
 pub use secret::Secret;
-pub use session::{CodeCheck, LoginClient, LoginMethods, SECOND_STEP};
+pub use session::{CodeCheck, LoginClient, LoginMethods, PendingProviderStep, SECOND_STEP};
 pub use share_link::{
     LinkDetails, LinkState, LinkTime, LinkedFile, ShareLink, ShareLinkInput, SharedFile, Visited,
 };

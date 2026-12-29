@@ -7,6 +7,9 @@
 //!
 //! Below the target, no link is followed.
 
+mod zip;
+pub use zip::{ZipDraft, ZipPlan};
+
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -321,13 +324,6 @@ impl ExportFolder {
         create_own(&waiting)?;
         let place = Place::new(&waiting, name)?;
         new.rename(&place, &place.create_folder_with(FOLDER_MODE)?)
-    }
-
-    /// A ZIP replaces just one file. It cannot mix the files of two backups.
-    /// Leave any repair marker from a folder export alone.
-    pub fn publish_zip(&self, file: ExportFile, name: &str) -> Result<(), Error> {
-        self.look(name)?;
-        self.replace(&[], vec![(file, name)])
     }
 
     /// Ends the export: the waiting files replace the old ones, and then the files of `last`
@@ -724,6 +720,54 @@ fn tells_apart(work: &Path) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_zip_that_changed_after_verification_cannot_replace_the_only_backup() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        folder.mark_as_export();
+        let destination = target.path().join("current.zip");
+        fs::write(&destination, b"old").unwrap();
+        let (path, mut file) = folder.create().unwrap();
+        std::io::Write::write_all(&mut file, b"new").unwrap();
+        let sealed = folder.stage_zip(path.clone(), file).unwrap();
+        let plan = folder.plan_zip("current.zip", true, |_| true).unwrap();
+        fs::write(&path, b"truncated!").unwrap();
+        assert!(folder.publish_zip(sealed, plan).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"old");
+    }
+
+    #[test]
+    fn a_zip_never_replaces_a_new_arrival_or_deletes_a_changed_neighbor() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        folder.mark_as_export();
+        let destination = target.path().join("current.zip");
+        let neighbor = target.path().join("other.zip");
+        let prepare = || folder.plan_zip("current.zip", true, |_| true).unwrap();
+        let publish = |plan| {
+            let (path, mut file) = folder.create().unwrap();
+            std::io::Write::write_all(&mut file, b"new").unwrap();
+            folder.publish_zip(folder.stage_zip(path, file).unwrap(), plan)
+        };
+        let empty = prepare();
+        fs::write(&destination, b"arrived").unwrap();
+        assert!(publish(empty).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"arrived");
+        let replacing = prepare();
+        fs::write(&destination, b"changed after the check").unwrap();
+        assert!(publish(replacing).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"changed after the check");
+        fs::write(&neighbor, b"old").unwrap();
+        let plan = prepare();
+        let other = target.path().join("other");
+        fs::write(&other, b"personal").unwrap();
+        fs::rename(&other, &neighbor).unwrap();
+        assert_eq!(publish(plan).unwrap().files, 0);
+        assert_eq!(fs::read(&destination).unwrap(), b"new");
+        assert_eq!(fs::read(&neighbor).unwrap(), b"personal");
+        assert_eq!(fs::read_dir(target.path()).unwrap().count(), 3);
+    }
 
     #[test]
     fn a_time_can_lose_its_end_on_a_disk() {

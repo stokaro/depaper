@@ -611,6 +611,11 @@ fn filters_without_status(filters: &mut Filters<'_, TaskRecord>) {
         "The number from an upload",
         TaskRecord::with_task_id,
     );
+    filters.text(
+        "parent_task_id",
+        "The request that started the readings, one current attempt per document",
+        TaskRecord::with_parent_task_id,
+    );
     let kinds = named(TaskKind::ALL, TaskKind::name);
     filters.choices(
         "task_type",

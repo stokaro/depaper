@@ -12437,6 +12437,8 @@ export interface operations {
                 ordering?: string;
                 /** @description The number from an upload */
                 task_id?: string;
+                /** @description The request that started the readings, one current attempt per document */
+                parent_task_id?: string;
                 /** @description What the task does */
                 task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_restore" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
                 /** @description What started the task */
@@ -12674,6 +12676,8 @@ export interface operations {
             query?: {
                 /** @description The number from an upload */
                 task_id?: string;
+                /** @description The request that started the readings, one current attempt per document */
+                parent_task_id?: string;
                 /** @description What the task does */
                 task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_restore" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
                 /** @description What started the task */

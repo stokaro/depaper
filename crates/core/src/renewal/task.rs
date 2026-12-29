@@ -35,7 +35,7 @@ fn assignment(task: &Task) -> Option<Assignment> {
 }
 
 /// A reading that the user who requested it can take back while it waits.
-pub(crate) fn new_task(document: i64, user: i64) -> NewTask {
+pub(crate) fn new_task(document: i64, user: i64, parent: &str) -> NewTask {
     let assignment = Assignment {
         document,
         read_by: None,
@@ -44,7 +44,7 @@ pub(crate) fn new_task(document: i64, user: i64) -> NewTask {
         kind: Kind::ReprocessDocument,
         trigger: Trigger::Manual,
         owner: Some(user),
-        input: Map::new(),
+        input: Map::from_iter([("parent_task_id".to_owned(), parent.into())]),
         private_input: Some(assignment.to_json()),
     }
 }

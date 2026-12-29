@@ -2692,6 +2692,41 @@
   reference: {deleted_at: "<time in UTC of this case>", id: "{document.second}", title: shared-again}
   issue: 160
   reason: A document in the trash is only there for its owner. v3.6.3 still shows its title to everybody with whom the owner had shared it, although they get 404 for it.
+- case: documents-again/the text of the file replaces the one of a person
+  field: 'body["results[].input_data"][0].parent_task_id'
+  depaper: "'{task.again}'"
+  issue: 407
+  reason: Each reading identifies the request that started it.
+- case: documents-pages/a document becomes two
+  field: 'body["results[].result_data"][0].failed'
+  depaper: []
+  issue: 407
+  reason: A completed page operation lists individual failures even when there are none.
+- case: documents-pages/a file without a password
+  field: 'body["results[].result_data"][0].failed'
+  depaper: []
+  issue: 407
+  reason: A completed page operation lists individual failures even when there are none.
+- case: documents-pages/merge
+  field: 'body["results[].result_data"][0].failed'
+  depaper: []
+  issue: 407
+  reason: A completed page operation lists individual failures even when there are none.
+- case: documents-pages/one new document in place of the old one
+  field: 'body["results[].result_data"][0].failed'
+  depaper: []
+  issue: 407
+  reason: A completed page operation lists individual failures even when there are none.
+- case: documents-pages/pages in another order
+  field: 'body["results[].result_data"][0].failed'
+  depaper: []
+  issue: 407
+  reason: A completed page operation lists individual failures even when there are none.
+- case: documents-pages/rotate
+  field: 'body["results[].result_data"][0].failed'
+  depaper: []
+  issue: 407
+  reason: A completed page operation lists individual failures even when there are none.
 - case: documents-pages/rotate
   field: 'body["results[].result_data"][0].left_out'
   depaper: [{document_id: "{document.two}", reason: not_a_pdf}]

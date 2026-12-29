@@ -560,6 +560,41 @@ on_every_system! {
         working.stop().await;
     }
 
+    async fn only_the_last_attempt_counts_for_a_request(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        let id = add(&importer, &working, "a text", ImportValues::default()).await;
+        working.stop().await;
+        let task = NewTask {
+            kind: TaskKind::ReprocessDocument,
+            trigger: Trigger::Manual,
+            owner: None,
+            input: Map::from_iter([("parent_task_id".to_owned(), json!("request"))]),
+            private_input: Some(json!({"document": id, "read_by": 1}).to_string()),
+        };
+        let mut transaction = importer.test.database.begin().await.unwrap();
+        let first = depaper_tasks::add(&mut transaction, &task).await.unwrap();
+        transaction.commit().await.unwrap();
+        importer.test.sql(&format!(
+            "UPDATE depaper_tasks SET status = 'started', \
+             claimed_by = '0b0f7f2e-5a0e-4a52-9d0c-6f1f6a0f3c11' WHERE id = {}", first.id
+        )).await;
+        let working = importer.start().await;
+        let record = importer.end_of(&first.task_id).await;
+        let next = record.result["next_task_id"].as_str().unwrap();
+        assert_eq!(importer.end_of(next).await.status, "success");
+        let query = Query::select()
+            .columns(["task_id", "parent_task_id"].map(Alias::new))
+            .from(Alias::new("depaper_tasks"))
+            .take();
+        let mut connection = importer.test.database.connection().await.unwrap();
+        let rows: Vec<(String, Option<String>)> = connection.fetch_all(&query).await.unwrap();
+        drop(connection);
+        let readings: Vec<_> = rows.into_iter().filter(|(_, parent)| parent.is_some()).collect();
+        assert_eq!(readings, [(next.to_owned(), Some("request".to_owned()))]);
+        working.stop().await;
+    }
+
     /// The disk with the originals hangs, and somebody starts the server again and
     /// again. The document is not the reason.
     async fn an_attempt_without_the_original_does_not_count(database: TestDatabase) {

@@ -287,9 +287,11 @@ Set `PAPERLESS_CONSUMER_RECURSIVE=true` and `PAPERLESS_CONSUMER_ENABLE_COLLATE_D
 
 The [scanner settings](settings.md) let you change the folder name and allow TIFF input. The combined document is always a PDF. A file in another format stays in the folder.
 
-Each saved input has its own task. A superuser can choose **Download original scan** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the next valid file starts a new pair. When it arrives, the earlier task explains that the time ran out. The original stays available.
+Each saved input has its own task. A superuser can choose **Download original scan** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the task changes to a failure and appears again among the unacknowledged tasks. The original stays available. Start the next pair with the fronts.
 
-If there are more backs than fronts, the second task fails and names both tasks. An unreadable second file also ends the wait. Move any remaining files out of the consumption folder, check the page counts and start again with the front pages. A restart alone will not process the same rejected file again.
+Depaper checks for expired scans when it starts and every 30 seconds while it runs. The arrival time in the queue decides whether a pair is in time. A delay in processing the backs does not break up a pair.
+
+If there are more backs than fronts, the second task fails and names both tasks. The wait also ends if the second file is unreadable, disappears or changes before Depaper can read it. Move any remaining files out of the consumption folder, check the page counts and start again with the front pages. A restart alone will not process the same rejected file again.
 
 ### Where the folder can be
 
