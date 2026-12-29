@@ -841,6 +841,7 @@ zones-version-name = Version { $number }
 pdf-continues = Closing this window will not stop the request.
 pdf-native = In Settings, turn off “{ $setting }”. Enter the password in the document preview, then choose Remove PDF password.
 pdf-too-long = The editor can open PDFs with 1 to 100,000 pages.
+document-actions = Document actions
 pdf-edit = Edit PDF pages
 pdf-unlock = Remove PDF password
 pdf-enter = Enter the password in the preview first. Then remove the password to edit the pages.

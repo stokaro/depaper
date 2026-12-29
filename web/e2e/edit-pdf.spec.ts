@@ -21,6 +21,31 @@ async function show(page: Page, count = 3) {
   await expect(page.getByRole('img', { name: /^Page \W*1\W*$/ })).toBeVisible();
 }
 
+test('the file toolbar takes one tab stop and returns focus after the PDF dialog', async ({
+  page,
+  browserName,
+}) => {
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await page.goto('documents/101/details');
+  const bar = page.getByRole('toolbar', { name: 'Document actions' });
+  await expect(bar).toBeVisible();
+  const download = bar.getByRole('button', { name: 'Download', exact: true });
+  await bar.getByRole('button', { name: 'Print', exact: true }).press('ArrowRight');
+  await expect(download).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(download).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(edit(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(edit(page)).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(page.getByRole('button', { name: 'Back to the list', exact: true })).toBeFocused();
+});
+
 test('split and turn the original PDF with the keyboard', async ({ page }) => {
   await show(page);
   await button(page, /Split after page \W*1/).press('Enter');

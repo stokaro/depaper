@@ -550,6 +550,7 @@ export interface Messages {
   'pdf-continues': undefined;
   'pdf-native': { setting: string | number };
   'pdf-too-long': undefined;
+  'document-actions': undefined;
   'pdf-edit': undefined;
   'pdf-unlock': undefined;
   'pdf-enter': undefined;

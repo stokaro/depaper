@@ -710,6 +710,7 @@ zones-version-name = Version { $number }
 pdf-continues = Die Anfrage läuft auch nach dem Schließen des Fensters weiter.
 pdf-native = Schalten Sie „{ $setting }“ in den Einstellungen aus. Geben Sie das Passwort in der Dokumentvorschau ein und wählen Sie dann „PDF-Passwort entfernen“.
 pdf-too-long = Der Editor kann PDF-Dateien mit 1 bis 100.000 Seiten öffnen.
+document-actions = Dokumentaktionen
 pdf-edit = PDF-Seiten bearbeiten
 pdf-unlock = PDF-Passwort entfernen
 pdf-enter = Geben Sie das Passwort zuerst in der Vorschau ein. Entfernen Sie dann das Passwort, um die Seiten zu bearbeiten.

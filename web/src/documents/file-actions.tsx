@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId, useState, useSyncExternalStore } from 'react';
+import { Toolbar } from 'react-aria-components';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery, trash } from '../api/start-queries.ts';
 import { notify } from '../notices/store.ts';
@@ -63,8 +64,9 @@ export function FileActions({
 }) {
   const myself = useMyself();
   const access = document.user_access;
+  const { text } = useLanguage();
   return (
-    <>
+    <Toolbar aria-label={text('document-actions')} className={styles.tools ?? ''}>
       <PrintButton document={document} />
       <DownloadMenu document={document} />
       <PdfButton document={document} busy={hasDraft || form.isSaving} />
@@ -93,7 +95,7 @@ export function FileActions({
         hasEntries={hasDraft}
         onDeleted={onDeleted}
       />
-    </>
+    </Toolbar>
   );
 }
 
