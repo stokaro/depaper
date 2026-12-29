@@ -81,7 +81,6 @@ async fn a_command_that_is_missing_says_so_and_does_nothing() {
         &["document_llmindex"][..],
         &["document_llmindex", "../export", "--data-only", "-x"],
         &["document_llmindex", "/does/not/exist", "--no-progress-bar"],
-        &["document_retagger"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
         assert_eq!(code, Some(1), "{arguments:?} {text}");
@@ -133,6 +132,9 @@ async fn other_names_and_wrong_options_change_nothing() {
         &["createsuperuser", "--bogus"],
         &["manage_superuser", "--bogus"],
         &["document_index", "reindex", "--bogus"],
+        &["document_retagger", "--id-range", "5"],
+        &["document_retagger", "--id-range", "a", "b"],
+        &["document_retagger", "--id-range", "1", "3", "7"],
         &["prune_audit_logs", "--bogus"],
         &["document_archiver", "-d", "x"],
         &["document_archiver", "--processes", "x"],
@@ -154,6 +156,18 @@ async fn a_command_without_a_terminal_writes_plain_lines() {
         &["migrate", "--no-input"],
         &["manage_superuser"],
         &["document_index", "reindex"],
+        &["document_retagger"],
+        &[
+            "document_retagger",
+            "-c",
+            "-T",
+            "-t",
+            "-s",
+            "--suggest",
+            "--no-progress-bar",
+            "--base-url",
+            "https://archive.example.test",
+        ],
         &["prune_audit_logs"],
         &["prune_audit_logs", "--no-progress-bar"],
         &["document_archiver", "--no-progress-bar"],

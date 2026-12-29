@@ -52,7 +52,14 @@ pub(super) async fn known(connection: &mut Connection, eyes: &Eyes) -> Result<Ve
 
 /// Whether anybody uses the automatic matching.
 pub(super) async fn is_used(connection: &mut Connection) -> Result<bool, Error> {
-    for kind in kinds() {
+    used_for(connection, Kind::ALL).await
+}
+
+pub(super) async fn used_for(
+    connection: &mut Connection,
+    selected: &[Kind],
+) -> Result<bool, Error> {
+    for kind in kinds().filter(|kind| selected.contains(kind)) {
         let is_automatic = kind.column("match_algorithm").eq(AUTOMATIC);
         if is_there(connection, kind, Condition::all().add(is_automatic)).await? {
             return Ok(true);

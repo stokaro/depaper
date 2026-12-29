@@ -102,6 +102,65 @@ impl Archive {
 }
 
 #[tokio::test]
+async fn retagging_previews_without_opening_the_media() {
+    let archive = Archive::with_documents(1).await;
+    let media = archive.test.directory.path().join("media");
+    fs::rename(&media, archive.test.directory.path().join("offline")).unwrap();
+    // The global settings check still needs the configured directory.
+    fs::create_dir(&media).unwrap();
+    let (code, log) = archive.run(&["document_retagger", "-T", "--suggest"]);
+    assert_eq!(code, Some(0), "{log}");
+    assert!(!media.join("documents").exists());
+}
+
+#[tokio::test]
+async fn retagging_reaches_a_running_search_without_another_edit() {
+    let archive = Archive::with_documents(1).await;
+    archive
+        .test
+        .run_sql(
+            "INSERT INTO depaper_tags (id, name, name_sort, name_fold, color, is_inbox_tag, \
+         match_text, match_algorithm, match_ignores_case) \
+         VALUES (1, 'Shore', 'shore', 'shore', '', FALSE, 'pelican', 1, TRUE)",
+        )
+        .await;
+    let server = Server::run(&mut archive.program(&["serve"]));
+    let (_, address) = server.read_until("listening on ");
+    let query = "query=tag%3Ashore";
+    assert_eq!(archive.count(&address, query), 0);
+    let command = |options: &[&str]| {
+        let output = archive
+            .program(&["document_retagger", "-T", "--no-progress-bar"])
+            .args(options)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let preview = command(&["--suggest", "--base-url", "https://archive.example.test/"]);
+    assert!(
+        preview.contains("https://archive.example.test/documents/1"),
+        "{preview}"
+    );
+    assert!(preview.contains("Shore"), "{preview}");
+    assert_eq!(archive.count(&address, "tags__id__all=1"), 0);
+    let summary = command(&["--id-range", "1", "1"]);
+    assert!(summary.contains("Tags | add 1 | remove 0"), "{summary}");
+    assert_eq!(archive.count(&address, "tags__id__all=1"), 1);
+    let start = Instant::now();
+    while archive.count(&address, query) == 0 {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let unchanged = command(&["--suggest", "--overwrite"]);
+    assert!(unchanged.contains("Nothing would change."), "{unchanged}");
+}
+
+#[tokio::test]
 async fn the_first_start_builds_the_index_and_the_next_ones_use_it() {
     let archive = Archive::with_documents(100).await;
     // What v3.6.3 left behind.

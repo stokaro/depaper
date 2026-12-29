@@ -14,6 +14,8 @@ The files get their names after that. So a template can use a label that a rule 
 
 The rule "Automatic" has no text and learns from other documents, see [automatic-matching.md](automatic-matching.md). It fills only what the other rules leave empty.
 
+To try changed rules on stored documents, use [`document_retagger --suggest`](commands.md#apply-matching-rules-again). When several names fit a single field, the command needs `--use-first` to pick one.
+
 ## The rules
 
 | Rule | In the API | A document fits if |
