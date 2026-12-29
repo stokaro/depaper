@@ -1583,7 +1583,7 @@ const fromActions = (
     await ownArchive(page);
     await prepare?.(page);
     await page.goto(plainDocuments);
-    for (const id of [101, 102].slice(0, documents))
+    for (const id of [101, 102, 103].slice(0, documents))
       await page.locator(`[data-document="${id}"]`).click({ position: { x: 3, y: 12 } });
     const bar = page.getByRole('region', { name: 'Change the selected documents' });
     const button = bar.getByRole('button', { name: /^(Change|Actions)$/ });
@@ -1608,6 +1608,11 @@ async function fileMenu(page: Page) {
 
 /** Each dialog of the interface, under the name of its title in the catalog. */
 export const dialogs: Record<string, DialogView> = {
+  'file-upload': { opener: fileMenu, open: fromMenu('Upload a version') },
+  'combine-attach': { opener: fileMenu, open: fromMenu('Add another document') },
+  'combine-versions': fromActions(3, 'Combine as versions', (page) =>
+    expect(page.getByRole('dialog').getByRole('row')).toHaveCount(2),
+  ),
   'file-rename': { opener: fileMenu, open: fromMenu('Rename version') },
   'file-delete': { opener: fileMenu, open: fromMenu('Delete version') },
   'file-discard-question': {

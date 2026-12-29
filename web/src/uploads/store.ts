@@ -19,7 +19,13 @@ export type Step =
   | 'done'
   | 'failed';
 
+export interface VersionTarget {
+  document: number;
+  label: string;
+}
+
 export interface Upload {
+  readonly version?: VersionTarget | undefined;
   readonly id: number;
   readonly name: string;
   readonly step: Step;
@@ -42,7 +48,7 @@ export interface UploadServer {
    * the same key only once. `onSent` tells how much has left the browser. A
    * failure is a RequestError.
    */
-  send: (file: File, key: string, onSent: (part: number) => void) => Promise<string>;
+  send: (file: File, key: string, onSent: (part: number) => void, version?: VersionTarget) => Promise<string>;
   /** The newest imports of this user, the newest first. */
   readTasks: (count: number) => Promise<Task[]>;
   readTask: (taskId: string) => Promise<Task | undefined>;
@@ -54,6 +60,7 @@ export interface UploadServer {
 
 interface Entry {
   upload: Upload;
+  onAdded?: (() => void) | undefined;
   /** It is missing for a document that arrived in another way. */
   file?: File;
   /** Every attempt to send the file has this key. */
@@ -183,8 +190,8 @@ export class UploadStore {
     );
   }
 
-  add(files: readonly File[]): void {
-    const added = files.map((file) => this.entry(file.name, 'queued', { file }));
+  add(files: readonly File[], version?: VersionTarget, onAdded?: () => void): void {
+    const added = files.map((file) => this.entry(file.name, 'queued', { file, onAdded }, version));
     this.put([...added.reverse(), ...this.entries]);
     this.sendNext();
   }
@@ -194,7 +201,9 @@ export class UploadStore {
     const entry = this.entries.find(({ upload }) => upload.id === id);
     if (!entry?.file || !entry.upload.canRepeat) return;
     entry.attempts = 0;
-    entry.upload = { id, name: entry.upload.name, step: 'queued', sent: 0, canRepeat: false };
+    const { name, version } = entry.upload;
+    entry.upload = { id, name, version, step: 'queued', sent: 0, canRepeat: false };
+    if (version) this.put([entry, ...this.entries.filter((one) => one !== entry)]);
     this.sendNext();
   }
 
@@ -387,7 +396,12 @@ export class UploadStore {
       return this.sendNext();
     }
     try {
-      const taskId = await this.server.send(file, entry.key, (part) => this.change(entry, { sent: part }));
+      const taskId = await this.server.send(
+        file,
+        entry.key,
+        (part) => this.change(entry, { sent: part }),
+        entry.upload.version,
+      );
       this.accept(entry, taskId);
     } catch (error) {
       this.stop(entry, error);
@@ -441,19 +455,30 @@ export class UploadStore {
     this.onFinished(entry.upload, error);
   }
 
-  private entry(name: string, step: Step, rest: { file?: File }): Entry {
+  private entry(
+    name: string,
+    step: Step,
+    rest: Pick<Entry, 'file' | 'onAdded'>,
+    version?: VersionTarget,
+  ): Entry {
     this.lastId += 1;
     return {
       ...rest,
       key: newKey(),
       attempts: 0,
-      upload: { id: this.lastId, name, step, sent: rest.file ? 0 : 1, canRepeat: false },
+      upload: { id: this.lastId, name, version, step, sent: rest.file ? 0 : 1, canRepeat: false },
     };
   }
 
   private change(entry: Entry, changes: Partial<Upload>): void {
     entry.upload = { ...entry.upload, ...changes };
     this.put(this.entries);
+    // The task can finish before the reply. A user who cannot read tasks
+    // follows the document itself as soon as the server takes the file.
+    if (changes.step === 'done' || changes.step === 'handed-over') {
+      entry.onAdded?.();
+      delete entry.onAdded;
+    }
   }
 
   private put(entries: readonly Entry[]): void {

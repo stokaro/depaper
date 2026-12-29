@@ -210,6 +210,7 @@ async function startJoin({
 export type Work =
   | Change
   | PageChange
+  | { kind: 'versions'; root: number; order: readonly number[]; label: string; selected: number | undefined }
   | { kind: 'delete' }
   | { kind: 'read' }
   | { kind: 'zones'; template: number | null; single?: { id: number; version: number | null } }
@@ -224,7 +225,7 @@ export type Started = { taskId: string; documents?: readonly number[] } | { skip
 /** Starts the work on exactly these documents, and returns the number of its task. */
 async function start(
   documents: number[],
-  work: Exclude<Work, { kind: 'join' }>,
+  work: Exclude<Work, { kind: 'join' | 'versions' }>,
 ): Promise<string | undefined> {
   const all = { documents, from_webui: true };
   if (work.kind === 'zones') {
@@ -277,6 +278,20 @@ export async function startWork(
   onSend?: (documents: readonly number[]) => void,
 ): Promise<Started> {
   if (work.kind === 'join') return { taskId: await startJoin(work) };
+  if (work.kind === 'versions') {
+    const documents = [work.root, ...work.order];
+    const { task_id } = body(
+      await api.POST('/api/documents/merge_as_versions/', {
+        body: {
+          documents,
+          root_document_id: work.root,
+          ...(work.label && { version_label: work.label }),
+          from_webui: true,
+        },
+      }),
+    );
+    return { taskId: task_id, documents };
+  }
   const { isAll } = target.chosen;
   const hasCounts = !['turn', 'delete', 'read', 'access', 'workflow', 'zones'].includes(work.kind);
   const askAgain = async (again: Again): Promise<Again> =>

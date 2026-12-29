@@ -7,31 +7,23 @@ import { useFocusStays } from '../parts/focus.ts';
 import { AlarmIcon, CheckIcon, CrossIcon, DownIcon } from '../parts/start-icons.tsx';
 import { UserText } from '../parts/user-text.tsx';
 import { useApp } from '../start/app.tsx';
-import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './panel.module.css';
-import { isFinished, type Step, type Upload } from './store.ts';
-import { keptLines, outcomeText, workText } from './text.ts';
-
-const stepTexts = {
-  queued: 'upload-step-queued',
-  sending: 'upload-step-sending',
-  interrupted: 'upload-step-interrupted',
-  waiting: 'upload-step-waiting',
-  'handed-over': 'upload-step-handed-over',
-  done: 'upload-step-done',
-  failed: 'upload-step-failed',
-} as const satisfies Record<Exclude<Step, 'working'>, MessageId>;
-
-/** The transfer is the first fifth of the way, and the work of the server is the rest. */
-const progressOf = ({ sent, progress }: Upload) => sent * 20 + (progress?.part ?? 0) * 80;
+import { progressOf, stepTexts, workText } from './status.ts';
+import { isFinished, type Upload } from './store.ts';
+import { keptLines, outcomeText } from './text.ts';
 
 /** One of a thousand files changes at a time. Without `memo`, the page would draw all of them again. */
 const Entry = memo(function Entry({ upload }: { upload: Upload }) {
   const language = useLanguage();
   const { text } = language;
   const { uploads } = useApp();
-  const { id, name, step, outcome, canRepeat } = upload;
+  const { id, step, outcome, canRepeat, version } = upload;
+  const name = version
+    ? [upload.name, text('document-number', { id: String(version.document) }), version.label]
+        .filter(Boolean)
+        .join(' · ')
+    : upload.name;
   const hasFailed = step === 'failed';
   const isUnclear = step === 'working' && !upload.progress;
   const document = outcome?.document;

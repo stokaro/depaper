@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import type { Language } from '../text/catalog.ts';
+import { workText } from './status.ts';
 import type { Upload } from './store.ts';
-import { keptLines, workText } from './text.ts';
+import { keptLines } from './text.ts';
 
 const textOf = (code?: string, isEnd = false) => {
   const upload = { id: 1, name: 'a', step: 'working', sent: 1, canRepeat: false } as const;

@@ -9,6 +9,7 @@ const file = (name: string) => new File([name], name);
 /** A transfer that the test ends itself. */
 interface Transfer {
   name: string;
+  version?: { document: number; label: string } | undefined;
   key: string;
   sent: (part: number) => void;
   accept: (taskId: string) => void;
@@ -64,9 +65,9 @@ beforeEach(() => {
     if (failures.delete(question)) throw new RequestError(500);
   };
   const server: UploadServer = {
-    send: ({ name }, key, sent) =>
+    send: ({ name }, key, sent, version) =>
       new Promise((accept, fail) => {
-        transfers.push({ name, key, sent, accept, fail });
+        transfers.push({ name, key, sent, accept, fail, version });
       }),
     readTasks: async (count) => {
       failOnce('tasks');
@@ -142,6 +143,53 @@ describe('a lost connection', () => {
   const lost = new RequestError(undefined);
 
   beforeEach(() => store.ask());
+
+  test('retrying a version shows the attempt ahead of a newer completed upload', async () => {
+    const version = { document: 101, label: 'Signed' };
+    store.add([file('draft.pdf')], version);
+    (await transfer('draft.pdf')).fail(new RequestError(502));
+    await settle();
+    store.resume();
+    await vi.waitFor(() => expect(transfers).toHaveLength(2));
+    transfers[1]?.fail(new RequestError(502));
+    await settle();
+    const id = store.current()[0]?.id ?? 0;
+    store.add([file('other.pdf')], version);
+    (await transfer('other.pdf')).accept('task-2');
+    await settle();
+    tasks.push(task(2, 'other.pdf', imported(101)));
+    await store.ask();
+    expect(steps()).toEqual(['other.pdf: done', 'draft.pdf: failed']);
+    store.repeat(id);
+    await settle();
+    expect(steps()).toEqual(['draft.pdf: sending', 'other.pdf: done']);
+  });
+
+  test('a version keeps the document, name and key through both kinds of retry', async () => {
+    const version = { document: 101, label: 'Signed' };
+    const added = vi.fn();
+    store.add([file('letter.pdf')], version, added);
+    (await transfer('letter.pdf')).fail(lost);
+    await settle();
+    store.resume();
+    await vi.waitFor(() => expect(transfers).toHaveLength(2));
+    transfers[1]?.fail(new RequestError(502));
+    await settle();
+    const id = store.current()[0]?.id ?? 0;
+    store.repeat(id);
+    await vi.waitFor(() => expect(transfers).toHaveLength(3));
+    expect(new Set(transfers.map(({ key }) => key)).size).toBe(1);
+    expect(transfers.map((send) => send.version)).toEqual([version, version, version]);
+    transfers[2]?.accept('task-1');
+    await settle();
+    tasks.push(task(1, 'letter.pdf', imported(101)));
+    await store.ask();
+    expect(finished).toMatchObject([
+      { version, step: 'failed' },
+      { version, step: 'done' },
+    ]);
+    expect(added).toHaveBeenCalledTimes(1);
+  });
 
   test('sends the file again with the same key, but not for ever', async () => {
     store.add([file('a')]);

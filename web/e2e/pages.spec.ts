@@ -4,6 +4,7 @@ import {
   asUser,
   documentCount,
   expect,
+  messages,
   ownArchive,
   shownDocuments,
   test,
@@ -495,6 +496,119 @@ test('a file that is no PDF takes part only with its archive version', async ({ 
 });
 
 const shared = { view: { users: [1], groups: [] }, change: { users: [1], groups: [] } };
+
+test('combine as versions keeps the chosen fields and puts the files in the requested order', async ({
+  page,
+}) => {
+  for (const [id, title] of [
+    [first, 'Invoice final'],
+    [second, 'Invoice original'],
+    [third, 'Invoice draft'],
+  ] as const) {
+    await patch(page, id, { title });
+  }
+  await select(page, [first, second, third]);
+  await choose(page, 'Combine as versions');
+  const dialog = page.getByRole('dialog', { name: /Combine as versions/ });
+  await expect(dialog).toContainText('cannot undo');
+  await dialog.getByRole('button', { name: /Keep the fields of/ }).click();
+  await page.getByRole('option', { name: /Invoice original/ }).click();
+  await expect(dialog.getByRole('row')).toHaveText([/Invoice final/, /Invoice draft/]);
+  await dialog.getByRole('button', { name: /^Move .*Invoice draft.* up$/ }).click();
+  await expect(dialog.getByRole('row')).toHaveText([/Invoice draft/, /Invoice final/]);
+  const sent = page.waitForRequest(/\/api\/documents\/merge_as_versions\/$/);
+  await press(dialog, 'Combine');
+  expect((await sent).postDataJSON()).toEqual({
+    documents: [second, third, first],
+    root_document_id: second,
+    from_webui: true,
+  });
+  await expect(notice(page, /combined as versions/)).toBeVisible();
+  await expect(page.locator('[data-document]')).toHaveCount(1);
+  const root = await stored(page, second);
+  expect(root.title).toBe('Invoice original');
+  // The API returns the current file first.
+  expect(root.versions.map((file) => file.id)).toEqual([first, third, second]);
+});
+
+test('combine as versions distinguishes documents with the same title and date', async ({ page }) => {
+  for (const id of [first, second, third]) await patch(page, id, { title: 'Invoice', created: '2025-03-14' });
+  await select(page, [first, second, third]);
+  await choose(page, 'Combine as versions');
+  const dialog = page.getByRole('dialog', { name: /Combine as versions/ });
+  await dialog.getByRole('button', { name: /Keep the fields of/ }).click();
+  await page.getByRole('option', { name: /102.*Invoice/ }).click({ timeout: 2700 });
+  await expect(dialog.getByRole('row')).toHaveText([/101.*Invoice/, /103.*Invoice/]);
+  await dialog.getByRole('button', { name: /Move .*103.*Invoice.* up/ }).click();
+  const sent = page.waitForRequest(/\/api\/documents\/merge_as_versions\/$/);
+  await press(dialog, 'Combine');
+  expect((await sent).postDataJSON()).toEqual({
+    documents: [second, third, first],
+    root_document_id: second,
+    from_webui: true,
+  });
+});
+
+test('combine as versions reports a failed task and leaves both documents in the list', async ({ page }) => {
+  const tell = await messages(page);
+  const task_id = 'e7d4be6c-3e94-4f79-8bcc-5ae264306475';
+  await page.route('**/api/documents/merge_as_versions/', (route) =>
+    route.fulfill({ json: { task_id, result: 'OK' } }),
+  );
+  await select(page, [first, second]);
+  await choose(page, 'Combine as versions');
+  const dialog = page.getByRole('dialog', { name: /Combine as versions/ });
+  await press(dialog, 'Combine');
+  await expect(dialog).toHaveCount(0);
+  tell({
+    type: 'bulk_operation_status',
+    data: {
+      task_id,
+      status: 'failure',
+      operation: 'merge_as_versions',
+      error: 'The document has another version.',
+    },
+  });
+  await expect(notice(page, /could not combine/)).toBeVisible();
+  await expect(page.locator('[data-document]')).toHaveCount(2);
+});
+
+test.describe('combine as versions and return to an old address', () => {
+  test.use({ expectedMessages: [/Failed to load resource.*404.*documents\/102\//] });
+  test('Back follows a recently opened document to the remaining one', async ({ page }) => {
+    await page.goto(listOf([first, second]));
+    await page.locator('[data-document="102"]').getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/documents\/102\//);
+    await expect(page.getByRole('button', { name: /File versions/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    for (const id of [first, second]) await page.locator(`[data-document="${id}"]`).click(free);
+    await choose(page, 'Combine as versions');
+    await press(page.getByRole('dialog', { name: /Combine as versions/ }), 'Combine');
+    await expect(notice(page, /combined as versions/)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/documents\/101\//);
+  });
+});
+
+test('combine as versions refuses a whole filter, a shared document and a reader without delete rights', async ({
+  page,
+}) => {
+  await patch(page, second, { owner: 2, set_permissions: shared });
+  await asUser(page, { permissions: all });
+  await select(page, [first, second]);
+  const item = inMenu(page, 'Combine as versions');
+  await actions(page).click();
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^The whole list/ }).click();
+  await actions(page).click();
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await asUser(page, { permissions: all.filter((right) => right !== 'delete_document') });
+  await select(page, [first, third]);
+  await actions(page).click();
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+});
 
 test.describe('for documents of somebody else', () => {
   test.use({ expectedMessages: [/status of 403/] });

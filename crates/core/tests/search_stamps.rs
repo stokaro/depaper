@@ -285,6 +285,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "ImportedRow::follow",
     "FieldQuery::fits",
     "Imports::add",
+    "Imports::add_for_document",
     "Imports::change_configuration",
     "Imports::configuration_in_use",
     "Imports::file_facts",

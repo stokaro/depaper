@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useState, useSyncExternalStore } from 'react';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery, trash } from '../api/start-queries.ts';
 import { notify } from '../notices/store.ts';
@@ -13,19 +13,25 @@ import { LaterPart } from '../parts/later-part.tsx';
 import { Action, ActionLine, MenuOf, MenuPart } from '../parts/menu.tsx';
 import { Failure } from '../parts/message.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
+import { UploadIcon } from '../parts/start-icons.tsx';
 import type { ShareDialogProps } from '../shares/share-dialog.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { restore } from '../trash/undo.ts';
+import { progressOf, stepTexts, workText } from '../uploads/status.ts';
+import { isFinished, type Upload } from '../uploads/store.ts';
+import { outcomeText } from '../uploads/text.ts';
 import { fileOf, type ShownFile } from '../viewer/file.ts';
 import { PrintButton } from '../viewer/print.tsx';
 import styles from './document-page.module.css';
 import { chooseVersion, openDocument } from './open/list.ts';
 import { shownVersion } from './shown-version.ts';
+import { UploadVersion } from './upload-version.tsx';
 import type { DocumentFormState } from './use-document-form.ts';
 
 const loadMore = async () => (await import('./more-menu.tsx')).MoreMenu;
+const loadVersions = async () => (await import('./bulk/versions-dialog.tsx')).VersionsDialog;
 
 /** File controls and actions that always apply to the whole document. */
 export function FileActions({
@@ -84,6 +90,17 @@ type Version = Document['versions'][number];
 type Change = { kind: 'rename' | 'delete'; file: Version };
 const path = '/api/documents/{id}/versions/{version_id}/';
 
+function useUploadStatus(upload: Upload | undefined) {
+  const language = useLanguage();
+  if (!upload || upload.step === 'done') return;
+  const { step, name, outcome } = upload;
+  const state = step === 'working' ? workText(language, upload) : language.text(stepTexts[step]);
+  const detail = outcome && outcomeText(language, outcome);
+  const percent = step === 'sending' || upload.progress?.part !== undefined;
+  const amount = !isFinished(upload) && percent ? `${Math.floor(progressOf(upload))}%` : undefined;
+  return [name, state, amount, detail].filter(Boolean).join(' · ');
+}
+
 function VersionMenu({
   document,
   isSaving,
@@ -99,6 +116,21 @@ function VersionMenu({
   const { dayOf } = useFormats();
   const queries = useQueryClient();
   const { id, versions, user_access: access } = document;
+  const { uploads } = useApp();
+  const myself = useMyself();
+  const canUpload = may(myself, 'add_document') && access?.change;
+  const canAttach =
+    access?.change &&
+    access.delete &&
+    (myself.user.is_superuser || document.owner === null || document.owner === myself.user.id);
+  const [attaching, setAttaching] = useState(false);
+  const upload = useSyncExternalStore(uploads.subscribe, () => {
+    const here = uploads.current().filter((one) => one.version?.document === id);
+    return here.find((one) => !isFinished(one)) ?? here[0];
+  });
+  const status = useUploadStatus(upload);
+  const running = !!upload && !isFinished(upload);
+  const [adding, setAdding] = useState(false);
   const shown = shownVersion(document);
   const current = versions.find((file) => file.id === shown);
   const [next, setNext] = useState<number>();
@@ -161,6 +193,8 @@ function VersionMenu({
             </ActionButton>
           }
           onAction={(key) => {
+            if (key === 'upload' && canUpload && !running) setAdding(true);
+            if (key === 'attach' && canAttach && !running && !isSaving) setAttaching(true);
             if (key === 'rename' || key === 'delete') {
               action.reset();
               setName(current.version_label ?? '');
@@ -188,9 +222,24 @@ function VersionMenu({
             ))}
           </MenuPart>
           {access?.change && <ActionLine />}
+          {status && (
+            <Action id="status" isDisabled isName>
+              {status}
+            </Action>
+          )}
+          {canUpload && (
+            <Action id="upload" icon={<UploadIcon />} isDisabled={running}>
+              {text('file-upload')}
+            </Action>
+          )}
           {access?.change && (
             <Action id="rename" icon={<EditIcon />}>
               {text('file-rename')}
+            </Action>
+          )}
+          {canAttach && (
+            <Action id="attach" isDisabled={running || isSaving}>
+              {text('combine-attach')}
             </Action>
           )}
           {access?.change && access.delete && !current.is_root && (
@@ -200,6 +249,8 @@ function VersionMenu({
           )}
         </MenuOf>
       )}
+      {adding && <UploadVersion id={id} onClose={() => setAdding(false)} />}
+      {attaching && <LaterDialog load={loadVersions} ids={[id]} isOpen onClose={() => setAttaching(false)} />}
       {next !== undefined && (
         <RemovalQuestion
           isOpen

@@ -396,6 +396,25 @@ on_every_system! {
         }
     }
 
+    async fn an_upload_can_require_the_document_it_started_with(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let rights = ["add_document", "change_document", "view_document"];
+        let ada = server.user("ada", &rights).await;
+        let root = NewDocument::default().insert(&server.test.database).await;
+        // A document joined into another one keeps its number as a file.
+        let moved = NewFile::default().insert_version(&server.test.database, root).await;
+        let upload = async |document: i64| {
+            let path = format!("/api/documents/{document}/versions/add/");
+            ada.request("POST", &path).parts(&[file("a.txt", TEXT)]).send().await
+        };
+        upload(moved).await.refused(404);
+        assert!(tasks(&server).await.is_empty());
+        assert!(server.waiting_files().is_empty());
+        upload(root).await.ok();
+        assert_eq!(tasks(&server).await.len(), 1);
+        assert_eq!(server.waiting_files(), [TEXT]);
+    }
+
     async fn a_file_becomes_a_version_of_a_document(database: TestDatabase) {
         let server = Server::new(database).await;
         let rights = ["add_document", "change_document", "view_document"];
