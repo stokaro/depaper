@@ -19,6 +19,99 @@ use depaper_storage::{Folder, MediaStore};
 use program::{Server, basic, exchange, failure, get, get_with, post, program, send_headers};
 use serde_json::{Value, json};
 
+#[cfg(target_os = "linux")]
+mod activation {
+    use std::net::{TcpListener, TcpStream, UdpSocket};
+    use std::os::fd::OwnedFd;
+    use std::process::{Command, Stdio};
+
+    use super::{Server, System, TestDatabase, failure, get, program};
+
+    // Pass the socket as descriptor 3 and name the process that will own it.
+    // The test runner keeps its own descriptors and environment.
+    fn start(test: &TestDatabase, socket: impl Into<OwnedFd>) -> Command {
+        let serve = program("serve", &test.settings);
+        let mut start = Command::new("/bin/sh");
+        start
+            .arg("-c")
+            .arg(r#"exec 3<&0 0</dev/null; export LISTEN_PID=$$; exec "$@""#)
+            .arg("activate")
+            .arg(serve.get_program())
+            .args(serve.get_args())
+            .env_clear()
+            .envs(
+                serve
+                    .get_envs()
+                    .filter_map(|(name, value)| value.map(|value| (name, value))),
+            )
+            .env("LISTEN_FDS", "1")
+            .stdin(Stdio::from(socket.into()));
+        start
+    }
+
+    #[tokio::test]
+    async fn the_server_uses_the_port_that_systemd_opened() {
+        let test = TestDatabase::create(System::Sqlite).await;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut command = start(&test, listener);
+        command.env(
+            "PAPERLESS_PORT",
+            other.local_addr().unwrap().port().to_string(),
+        );
+        let mut server = Server::run(&mut command);
+        assert_eq!(server.wait_for("listening on "), address);
+        // A converter started by the server must not keep the port open.
+        let info = format!("/proc/{}/fdinfo/3", server.process.id());
+        let details = std::fs::read_to_string(info).unwrap();
+        let flags = details
+            .lines()
+            .find_map(|line| line.strip_prefix("flags:"))
+            .unwrap();
+        let bits = u32::from_str_radix(flags.trim(), 8).unwrap();
+        assert_ne!(bits & rustix::fs::OFlags::CLOEXEC.bits(), 0);
+        assert!(get(&address, "/healthz").starts_with("HTTP/1.1 200 OK"));
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+
+    #[tokio::test]
+    async fn a_socket_for_another_process_does_not_change_the_address() {
+        let test = TestDatabase::create(System::Sqlite).await;
+        let mut command = program("serve", &test.settings);
+        command
+            .env("LISTEN_PID", std::process::id().to_string())
+            .env("LISTEN_FDS", "2");
+        let mut server = Server::run(&mut command);
+        let address = server.wait_for("listening on ");
+        assert!(get(&address, "/healthz").starts_with("HTTP/1.1 200 OK"));
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+
+    #[tokio::test]
+    async fn a_bad_socket_does_not_start_a_server_on_another_port() {
+        let test = TestDatabase::create(System::Sqlite).await;
+        let port = TcpListener::bind("127.0.0.1:0").unwrap();
+        let stream = TcpStream::connect(port.local_addr().unwrap()).unwrap();
+        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut many = start(&test, port.try_clone().unwrap());
+        many.env("LISTEN_FDS", "2");
+        let mut offset = start(&test, port.try_clone().unwrap());
+        offset.env("LISTEN_FDS_FIRST_FD", "9");
+        for mut command in [start(&test, stream), start(&test, udp), many, offset] {
+            command.env(
+                "PAPERLESS_PORT",
+                port.local_addr().unwrap().port().to_string(),
+            );
+            let log = failure(&mut command);
+            assert!(log.contains("systemd"), "{log}");
+            assert!(!log.contains("cannot listen on"), "{log}");
+        }
+    }
+}
+
 on_every_system! {
     async fn the_server_becomes_healthy_and_stops_cleanly(test: TestDatabase) {
         for signal in ["-TERM", "-INT"] {
