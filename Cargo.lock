@@ -2197,8 +2197,10 @@ dependencies = [
 name = "depaper-core"
 version = "0.0.0"
 dependencies = [
+ "aes",
  "argon2",
  "base64 0.22.1",
+ "cbc",
  "depaper-archive",
  "depaper-database",
  "depaper-dates",

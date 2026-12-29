@@ -39,6 +39,7 @@ mod pattern;
 mod persistence;
 mod preferences;
 mod profile;
+mod protected;
 mod queue;
 mod random;
 mod renewal;
@@ -123,6 +124,7 @@ pub use pages::{
 pub use password::problem as password_problem;
 pub use preferences::Appearance;
 pub use profile::{LinkedAccount, Profile, ProfileInput};
+pub use protected::{ExportKey, ProtectedFieldError};
 pub use renewal::{ReadCounts, Renewals, Unread, WhatAgain};
 pub use restore::{
     InterruptedRestores, Restore, RestoreError, Restored, RestoredFile, RestoredFiles,

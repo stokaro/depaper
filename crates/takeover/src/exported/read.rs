@@ -75,15 +75,34 @@ pub struct Exported {
     pub installation: Option<Installation>,
 }
 
+/// Checks a record by model and primary key and replaces the mail credentials in memory.
+pub type ProtectFields<'a> = dyn Fn(
+        &str,
+        i64,
+        &mut std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>,
+    ) -> Result<(), Mistake>
+    + Sync
+    + 'a;
+
 /// `open` opens a file of the export by its name, and refuses one that is outside. `file` is the
 /// place for the temporary database.
-pub async fn read(source: ExportSource, file: PathBuf) -> Result<Exported, Error> {
+pub async fn read(
+    source: ExportSource,
+    file: PathBuf,
+    protect: Option<&ProtectFields<'_>>,
+) -> Result<Exported, Error> {
     let mut tables = Tables::create(file).await?;
     let (sender, mut records) = mpsc::channel(WAITING);
     let reader = tokio::task::spawn_blocking(move || read_all(&source, &sender));
     let mut mistake = None;
     let mut has_first_file = false;
-    while let Some(record) = records.recv().await {
+    while let Some(mut record) = records.recv().await {
+        if let Some(protect) = protect
+            && let Err(error) = protect(&record.model, record.pk, &mut record.fields)
+        {
+            mistake = Some(error);
+            break;
+        }
         has_first_file |=
             record.model == "documents.sharelink" && record.depaper.contains_key("first_file");
         if let Err(error) = tables.add(record) {
