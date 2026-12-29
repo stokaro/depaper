@@ -229,8 +229,8 @@ export function DocumentPage() {
     if (entries.note) texts.push(entries.note);
     return (
       <Page title={text('title-documents')}>
-        {unbound ? (
-          <Message kind="alarm">{text('document-unbound')}</Message>
+        {unbound || version !== undefined ? (
+          <Message kind="alarm">{text(unbound ? 'document-unbound' : 'document-file-gone')}</Message>
         ) : (
           <Missing list={listAddress} />
         )}
@@ -368,6 +368,7 @@ function DocumentView({
     onSeek: (field) => navigate(`/documents/${id}/${sectionOf(field)}`, { state, replace: true }),
   });
 
+  const isEarlier = document.versions.length > 1 && shownVersion(document) !== document.versions[0]?.id;
   const suggestions = useSuggestions(document, names.tag, mayChange);
   const notes = useNotes(document, mayChange);
   const duplicates = document.duplicate_documents;
@@ -456,10 +457,7 @@ function DocumentView({
             {text(openDocument(id)?.entries?.textVersion ? 'document-file-gone' : 'document-gone')}
           </Message>
         )}
-        {!isGone && shownVersion(document) !== document.versions[0]?.id && document.versions.length > 1 && (
-          <Message kind="info">{text('document-editing-earlier')}</Message>
-        )}
-        {!isGone && form.newer && (
+        {!isGone && (isEarlier || form.newer) && (
           <Message
             kind="info"
             actions={
@@ -468,7 +466,9 @@ function DocumentView({
               </ActionButton>
             }
           >
-            {text('document-newer', { time: time(form.newer) })}
+            {isEarlier || !form.newer
+              ? text('document-editing-earlier')
+              : text('document-newer', { time: time(form.newer) })}
           </Message>
         )}
         {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}

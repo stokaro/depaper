@@ -181,6 +181,7 @@ test.describe('while disconnected from the live server', () => {
     await page.request.patch('api/documents/101/', { data: { content: 'The signed version' } });
     await comeBack(page);
     await expect(page.getByText(/A newer file is available/)).toBeVisible();
+    await expect(page.getByText(/This document changed on/)).toHaveCount(0);
     await content(page).fill(before);
     await expect(content(page)).toHaveValue('The signed version', { timeout: 3500 });
   });
