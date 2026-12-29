@@ -26,7 +26,7 @@
 
 ## Threats and checks
 
-The [security baseline](https://github.com/stokaro/depaper/issues/64) still calls for automatic checks across all API operations and a response time for private reports.
+The [security baseline](https://github.com/stokaro/depaper/issues/64) covers permissions at three levels. The tests below check visitors and accounts without grants across the API. Checking the rights on an individual object also requires a fixture for that resource. A response time for private reports remains open.
 
 ### Someone without an account
 
