@@ -49,3 +49,11 @@
     - run: document_exporter ../export --no-such-option
     - run: document_exporter
     - files: export
+
+# ZIP and folder backups use separate targets. Compare the files in the ZIP
+# with the same rules as in a folder, including the contents of shared bundles.
+- case: ZIP with the original files
+  version: 10
+  steps:
+    - run: document_exporter ../export-zip -z -zn backup -nt
+    - files: export-zip/backup.zip

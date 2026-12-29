@@ -24,9 +24,7 @@ pub fn member_checksums(path: &Path, members: usize) -> Option<Vec<String>> {
             .with_timeout(Duration::from_secs(600)),
     );
     let archive = Archive::open(path, &OpenOptions::default(), &job).ok()?;
-    if archive.format() != "zip"
-        || archive.entries().is_empty()
-        || archive.entries().len() > members
+    if !crate::is_zip(&archive) || archive.entries().is_empty() || archive.entries().len() > members
     {
         return None;
     }

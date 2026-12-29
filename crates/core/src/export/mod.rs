@@ -30,9 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use depaper_database::{DatabaseSettings, Record as FromDatabase, Snapshot};
-use depaper_storage::{
-    Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore,
-};
+use depaper_storage::{Cleaned, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore};
 use futures_util::TryStreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -150,6 +148,7 @@ struct Records<'a> {
 /// Where the records go, and what is known while they are written.
 struct Out<'a> {
     folder: &'a ExportFolder,
+    remember: &'a mut dyn FnMut(&str) -> io::Result<()>,
     media: &'a MediaStore,
     manifest: Manifest<BufWriter<File>>,
     list: List,
@@ -266,6 +265,7 @@ impl Out<'_> {
             self.folder.place(new, name, false)?;
         }
         self.names.keep(name);
+        (self.remember)(name).map_err(|error| at_target(self.folder, error))?;
         let fields = fields! { "file": name, "sha256": stored.sha256 };
         self.add(&Record::new("depaper.documentmanifest", record.id, fields))
     }
@@ -316,6 +316,18 @@ impl Archive {
         export: Export,
         show: &dyn Fn(u64, u64),
     ) -> Result<PreparedExport, Error> {
+        self.export_with_names(export, show, &mut |_| Ok(())).await
+    }
+
+    /// Like [Self::export], but also report the exact spelling of each file
+    /// written to a fresh folder. Only use the list after successful publication.
+    /// Reading the directory back can change case and Unicode normalization.
+    pub async fn export_with_names(
+        &self,
+        export: Export,
+        show: &dyn Fn(u64, u64),
+        remember: &mut dyn FnMut(&str) -> io::Result<()>,
+    ) -> Result<PreparedExport, Error> {
         let Export {
             database,
             media,
@@ -346,6 +358,7 @@ impl Archive {
             snapshot,
             out: Out {
                 folder: &folder,
+                remember,
                 media: &media,
                 manifest: started.map_err(|error| at_target(&folder, error))?,
                 list: List::new(list),
@@ -394,7 +407,10 @@ impl Archive {
             blocking(move || Ok::<_, Error>(Last::read(&folder))).await?
         };
         let mut copier = Copier::new(self, &media, Arc::clone(&folder), &choices, last);
-        copier.copy(list, show).await?;
+        copier.copy(list, show, out.remember).await?;
+        for name in [MAIN_MANIFEST, METADATA] {
+            (out.remember)(name).map_err(|error| at_target(&folder, error))?;
+        }
         let (done, damaged, foreign) = (copier.done, copier.damaged, copier.foreign);
         drop(mark);
         Ok(PreparedExport {
@@ -518,24 +534,31 @@ fn prepare(target: &Path, deletes: bool) -> Result<ExportFolder, Error> {
         // An old release has another name for the metadata.
         (has(METADATA) || has("version.json")) && is_manifest(&folder.join(MAIN_MANIFEST))
     };
-    // This folder stays there after an export that was not complete.
-    let had_work = target.join(EXPORT_WORK).is_dir();
     let folder = ExportFolder::open(target)?;
-    if has_export(folder.path()) {
+    let first = if has_export(folder.path()) {
         folder.mark_as_export();
-    } else if deletes
-        && !had_work
-        && let Some(other) = folder.others()?
-    {
-        // Nothing of this one may look like an export.
-        folder.mark_as_export();
-        return Err(Error::NotAnExport {
-            target: folder.path().into(),
-            other,
-        });
-    }
+        None
+    } else {
+        let other = folder.others()?;
+        if deletes
+            && !folder.began_empty()
+            && let Some(other) = other
+        {
+            if !folder.unfinished_folder() {
+                folder.mark_as_export();
+            }
+            return Err(Error::NotAnExport {
+                target: folder.path().into(),
+                other,
+            });
+        }
+        Some(other.is_none())
+    };
     if deletes {
         folder.refuse_archive()?;
+    }
+    if let Some(empty) = first {
+        folder.begin_folder(empty)?;
     }
     Ok(folder)
 }
