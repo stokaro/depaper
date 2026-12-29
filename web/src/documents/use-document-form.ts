@@ -145,7 +145,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   }, [id, draft, version, typed, lost, newer, modified, document, queries]);
   const tellChange = useEffectEvent(() => {
     setNewer(undefined);
-    notify({ kind: 'info', text: text('document-changed') });
+    if (version === (document.versions[0]?.id ?? id))
+      notify({ kind: 'info', text: text('document-changed') });
   });
   // Without entries, the page shows the new state already, and only has to say so.
   useEffect(() => {
@@ -334,6 +335,15 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         announced: inboxTags?.tags ?? [],
         ...(then && { then }),
       });
+    },
+    hasTextChanges: 'content' in draft.edits || !!(lost && 'content' in lost.edits),
+    discardText: () => {
+      save.reset();
+      setDraft((present) => leaveOut(present, ['content']));
+      if (lost) {
+        const rest = leaveOut(lost, ['content']);
+        setLost(isChanged(rest) ? rest : undefined);
+      }
     },
     discard: () => {
       setRequest(undefined);

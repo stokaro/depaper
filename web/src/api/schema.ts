@@ -554,7 +554,7 @@ export interface paths {
         };
         get: operations["documents_share_links_list"];
         put?: never;
-        post?: never;
+        post: operations["documents_share_links_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4401,6 +4401,11 @@ export interface components {
             id: number;
             /** @description Only with the parameter `link_details`. Only Depaper has it. */
             link_details?: components["schemas"]["ShareLinkDetails"];
+            /**
+             * Format: int64
+             * @description Only Depaper returns this field. Absent when the link follows uploads.
+             */
+            pinned_version?: number;
             /** @description The last part of the public address, which is `/share/<slug>` */
             slug: string;
         };
@@ -5105,6 +5110,12 @@ export interface components {
             password?: string;
             user_permissions?: string[];
             username: string;
+        };
+        VersionShareLinkCreateRequest: {
+            /** Format: date-time */
+            expiration?: string | null;
+            /** @enum {string} */
+            file_version?: "archive" | "original";
         };
         Workflow: {
             /** @description In the order in which they run */
@@ -8322,6 +8333,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareLink"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_share_links_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VersionShareLinkCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VersionShareLinkCreateRequest"];
+                "multipart/form-data": components["schemas"]["VersionShareLinkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
                 };
             };
             /** @description The request has no success */

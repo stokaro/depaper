@@ -30,6 +30,8 @@ export interface Entries {
 export interface OpenDocument {
   id: number;
   title: string;
+  /** A file chosen in the menu. Without a choice the page follows the newest file. */
+  version?: number | undefined;
   /** The last lookup found that access was lost. Keep the entries for a later visit. */
   isMissing?: boolean | undefined;
   /** The query of the list that the user came from. */
@@ -53,6 +55,13 @@ const tell = () => listeners.forEach((listener) => void listener());
 
 /** The newest document is the first one. */
 export const openDocuments = (): readonly OpenDocument[] => documents;
+
+/** An edit stays on the file it came from even when the page usually follows new uploads. */
+export function selectedVersion(id: number) {
+  const open = documents.find((one) => one.id === id);
+  return open?.entries?.textVersion ?? open?.version;
+}
+
 export const hasOpen = (): boolean => documents.length > 0;
 export const askedToClose = (): Closing | undefined => asked;
 
@@ -141,6 +150,7 @@ const pairs = (value: unknown) =>
 
 function readable(one: OpenDocument): boolean {
   if (!one || !Number.isSafeInteger(one.id) || one.id <= 0 || typeof one.title !== 'string') return false;
+  if (one.version !== undefined && (!Number.isSafeInteger(one.version) || one.version <= 0)) return false;
   if (one.list !== undefined && typeof one.list !== 'string') return false;
   const entry = one.entries;
   if (entry === undefined) return true;

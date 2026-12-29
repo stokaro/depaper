@@ -192,7 +192,7 @@ function createOne(archive: Archive): Api {
   };
   const answer = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
-    const [, , resource, id, action] = url.pathname.split('/');
+    const [, , resource, id, action, child] = url.pathname.split('/');
     if (isLabelKind(resource))
       return answerLabels(archive, resource, id || undefined, request, rightsOf(request), listAnswer);
     if (resource === 'bulk_edit_objects') return changeMany(archive, request, rightsOf(request));
@@ -208,6 +208,8 @@ function createOne(archive: Archive): Api {
       return answerWorkflows(archive, id || undefined, request, rightsOf(request), listAnswer);
     if (resource && isMailResource(resource))
       return answerMail(archive, resource, id, action, request, rightsOf(request), listAnswer);
+    if (resource === 'documents' && id && action === 'share_links' && request.method === 'POST')
+      return shares.create(request, rightsOf(request), Number(id));
     if (resource === 'share_links' || resource === 'share_link_bundles') {
       const [one, reader] = [id || undefined, rightsOf(request)];
       const answer =
@@ -355,6 +357,24 @@ function createOne(archive: Archive): Api {
     const may = accessOf(document, reader, rights);
     if (action === 'suggestions') {
       return may.change ? json(suggestionsFor(document, archive)) : forbidden();
+    }
+    if (action === 'versions') {
+      if (!may.change) return forbidden();
+      const file = document.versions.find((file) => file.id === Number(child));
+      if (!file) return missing();
+      if (request.method === 'PATCH') {
+        const { version_label } = (await request.json()) as { version_label: string | null };
+        file.version_label = version_label?.trim() || null;
+        return json(file);
+      }
+      if (!may.delete || file.is_root || request.method !== 'DELETE') return forbidden();
+      const newest = document.versions[0] === file;
+      document.versions = document.versions.filter((one) => one !== file);
+      const current = document.versions[0]?.id ?? document.id;
+      if (newest) document.content = earlierTexts.get(current) ?? document.content;
+      earlierTexts.delete(file.id);
+      document.modified = new Date().toISOString();
+      return json({ current_version_id: current });
     }
     if (action === 'update_version') {
       const sent = (await request.formData()).get('document');

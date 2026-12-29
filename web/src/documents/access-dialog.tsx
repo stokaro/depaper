@@ -139,6 +139,8 @@ export function AccessDialog({
       if (answer) {
         await queries.cancelQueries({ queryKey });
         queries.setQueryData(queryKey, answer);
+        // The reply includes only the newest text. Refresh the rights on the selected file separately.
+        await queries.invalidateQueries({ queryKey: [...queryKey, 'file'] });
       } else queries.invalidateQueries({ queryKey });
       const next = current.current && refresh(current.current, sharing, sent);
       // The user can go on while the request runs.

@@ -1,5 +1,14 @@
 import type { Page } from '@playwright/test';
-import { comeBack, expect, messages, ownArchive, requestsOf, test, withoutLiveConnection } from './test.ts';
+import {
+  asUser,
+  comeBack,
+  expect,
+  messages,
+  ownArchive,
+  requestsOf,
+  test,
+  withoutLiveConnection,
+} from './test.ts';
 
 const edit = 'A correction for the original file';
 const content = (page: Page) => page.getByRole('textbox', { name: 'Content' });
@@ -203,4 +212,179 @@ test('a later live event survives the reply to a save of the previous file', asy
   await save(page).click();
   await expect(content(page)).toHaveValue('Added later', { timeout: 4500 });
   expect(await stored(page, 101)).toBe(edit);
+});
+
+const versions = (page: Page) => page.getByRole('button', { name: /File versions/ });
+const original = (page: Page) => page.getByRole('menuitemradio', { name: /Original/ });
+const numbered = (page: Page, index: number) =>
+  page.getByRole('menuitemradio', { name: `Version \u2068${index}\u2069` });
+async function signed(page: Page) {
+  const id = await upload(page);
+  await page.request.patch('api/documents/101/', { data: { content: 'Signed by Morgan' } });
+  return id;
+}
+
+test.describe('file menu', () => {
+  test('changes the file by keyboard, keeps the title and remembers the file', async ({ page }) => {
+    const first = await stored(page);
+    const id = await signed(page);
+    await page.goto('documents/101/details');
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Both copies');
+    await expect(versions(page)).toContainText('2');
+    await versions(page).press('Enter');
+    await expect(numbered(page, 1)).toBeFocused();
+    await expect(numbered(page, 1)).toBeChecked();
+    await expect(original(page)).toContainText('00000000');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+    await expect(title).toHaveValue('Both copies');
+    await versions(page).click();
+    await expect(original(page)).toBeChecked();
+    await expect(page.getByRole('menuitem', { name: 'Delete version' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Download', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Original file' })).toHaveAttribute(
+      'href',
+      /version=101&original=true/,
+    );
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    await expect(content(page)).toHaveValue(first);
+    await page.reload();
+    await expect(content(page)).toHaveValue(first);
+    await content(page).fill(edit);
+    await versions(page).click();
+    await numbered(page, 1).click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(content(page)).toHaveValue(edit);
+    await versions(page).click();
+    await numbered(page, 1).click();
+    await page.getByRole('button', { name: 'Discard text changes' }).click();
+    await expect(content(page)).toHaveValue('Signed by Morgan');
+    await expect(page.getByText(/You are viewing an earlier file/)).toHaveCount(0);
+    await page.getByRole('link', { name: 'Details', exact: true }).click();
+    await expect(title).toHaveValue('Both copies');
+    expect(await stored(page, 101)).toBe(first);
+    expect(await stored(page, id)).toBe('Signed by Morgan');
+  });
+
+  test('renames and clears a name without saving the form, then deletes only the selected version', async ({
+    page,
+  }) => {
+    const first = await stored(page);
+    await signed(page);
+    await page.goto('documents/101/details');
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('My unsaved title');
+    for (const name of ['Approved', '']) {
+      await versions(page).click();
+      await page.getByRole('menuitem', { name: 'Rename version' }).click();
+      const ask = page.getByRole('dialog');
+      await ask.getByRole('textbox', { name: 'Version name' }).fill(name);
+      await ask.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(ask).toHaveCount(0);
+      await versions(page).click();
+      await expect(page.getByRole('menuitemradio').first()).toContainText(name || 'Version \u20681\u2069');
+      await page.keyboard.press('Escape');
+      await expect(title).toHaveValue('My unsaved title');
+      expect((await (await page.request.get('api/documents/101/')).json()).title).not.toBe(
+        'My unsaved title',
+      );
+    }
+    await versions(page).click();
+    await page.getByRole('menuitem', { name: 'Delete version' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+    expect(await stored(page)).toBe('Signed by Morgan');
+    await versions(page).click();
+    await page.getByRole('menuitem', { name: 'Delete version' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Move to the trash' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(title).toHaveValue('My unsaved title');
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    await expect(content(page)).toHaveValue(first);
+    expect(await stored(page)).toBe(first);
+  });
+
+  test('a reader can choose a version without a change action', async ({ page }) => {
+    await signed(page);
+    await asUser(page, { permissions: ['view_uisettings', 'view_document'] });
+    await page.goto('documents/101/content');
+    await versions(page).click();
+    await expect(page.getByRole('menuitem', { name: /Rename version|Delete version/ })).toHaveCount(0);
+    await original(page).click();
+    await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+  });
+
+  test('the original does not offer actions that would use the newest file', async ({ page }) => {
+    await signed(page);
+    await page.goto('documents/101/details');
+    await versions(page).click();
+    await original(page).click();
+    await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Share links' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Look for suggestions' })).toHaveCount(0);
+    await upload(page);
+    await comeBack(page);
+    await expect(versions(page)).toContainText('3');
+    await expect(page.getByText('This document changed. The latest version is now open.')).toHaveCount(0);
+  });
+
+  test('an editor without delete rights can name a version and cannot delete it', async ({ page }) => {
+    await signed(page);
+    await asUser(page, { permissions: ['view_uisettings', 'view_document', 'change_document'] });
+    await page.goto('documents/101/content');
+    await versions(page).click();
+    await expect(page.getByRole('menuitem', { name: 'Rename version' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Delete version' })).toHaveCount(0);
+  });
+
+  test.describe('missing earlier file', () => {
+    test.use({ expectedMessages: [/Failed to load resource.*404.*documents\/101\//] });
+
+    test('an earlier file stays open and paused when the whole document becomes unavailable', async ({
+      page,
+    }) => {
+      const first = await stored(page);
+      await signed(page);
+      await page.goto('documents/101/content');
+      await versions(page).click();
+      await original(page).click();
+      await expect(content(page)).toHaveValue(first);
+      await page.route(requestsOf(101), (route) => route.fulfill({ status: 404, json: {} }));
+      const checked = page.waitForResponse(
+        (response) =>
+          requestsOf(101).test(response.url()) &&
+          !new URL(response.url()).searchParams.has('version') &&
+          response.status() === 404,
+      );
+      await comeBack(page);
+      await checked;
+      await expect(page.getByText(/This document was deleted/)).toBeVisible({ timeout: 3000 });
+      await expect(content(page)).toHaveValue(first);
+      await expect(save(page)).toHaveCount(0);
+      await page.unroute(requestsOf(101));
+      await comeBack(page);
+      await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+      await expect(content(page)).toHaveValue(first);
+    });
+    test('a clean selection goes back to the latest file after removal, with numbers intact', async ({
+      page,
+    }) => {
+      const middle = await signed(page);
+      await upload(page);
+      await page.request.patch('api/documents/101/', { data: { content: 'The last copy' } });
+      await page.goto('documents/101/content');
+      await versions(page).click();
+      await numbered(page, 1).click();
+      await expect(content(page)).toHaveValue('Signed by Morgan');
+      await page.request.delete(`api/documents/101/versions/${middle}/`);
+      await comeBack(page);
+      await expect(content(page)).toHaveValue('The last copy');
+      await versions(page).click();
+      await expect(numbered(page, 2)).toBeChecked();
+      await expect(numbered(page, 1)).toHaveCount(0);
+    });
+  });
 });

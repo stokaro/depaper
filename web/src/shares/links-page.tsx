@@ -85,6 +85,9 @@ function Links() {
           <bdi>{titleOf(link)}</bdi>
         </RowLink>
         <CopyId id={link.document} />
+        {link.pinned_version !== undefined && (
+          <span className={styles.more}>{text('share-of-version', { id: String(link.pinned_version) })}</span>
+        )}
         <Creator details={link.link_details} />
         {isPhone && (
           <>

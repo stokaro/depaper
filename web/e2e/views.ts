@@ -1596,8 +1596,28 @@ const fromActions = (
   },
 });
 
+/** A second file on a private copy lets these dialogs open on a desktop or a phone. */
+async function fileMenu(page: Page) {
+  await ownArchive(page);
+  const document = { name: 'revised.pdf', mimeType: 'application/pdf', buffer: Buffer.from('new') };
+  const upload = await page.request.post('api/documents/101/update_version/', { multipart: { document } });
+  expect(upload.ok()).toBe(true);
+  await page.goto('documents/101/content');
+  return page.getByRole('button', { name: /^File versions/ });
+}
+
 /** Each dialog of the interface, under the name of its title in the catalog. */
 export const dialogs: Record<string, DialogView> = {
+  'file-rename': { opener: fileMenu, open: fromMenu('Rename version') },
+  'file-delete': { opener: fileMenu, open: fromMenu('Delete version') },
+  'file-discard-question': {
+    opener: fileMenu,
+    open: async (page, opener) => {
+      await page.getByRole('textbox', { name: 'Content' }).fill('Another word');
+      await opener.press('Enter');
+      await page.getByRole('menuitemradio', { name: /Original/ }).press('Enter');
+    },
+  },
   account: { opener: userMenu, open: fromMenu('Your account') },
   'language-and-dates': { opener: userMenu, open: fromMenu('Language and dates') },
   keyboard: { opener: userMenu, open: fromMenu('Keyboard') },

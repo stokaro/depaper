@@ -98,8 +98,11 @@ const fileVersion = (isArchive: boolean): 'archive' | 'original' => (isArchive ?
 
 export async function createLink(file: number, isArchive: boolean, days: number | null): Promise<ShareLink> {
   const expiration = days === null ? null : new Date(Date.now() + days * day).toISOString();
-  const link = { document: file, file_version: fileVersion(isArchive), expiration };
-  return body(await api.POST('/api/share_links/', { body: link }));
+  const link = { file_version: fileVersion(isArchive), expiration };
+  // The ID of a document can also mean its first file. Never fall back to a
+  // document link when the request to share one particular file fails.
+  const params = { path: { id: file } };
+  return body(await api.POST('/api/documents/{id}/share_links/', { params, body: link }));
 }
 
 export async function createBundle(

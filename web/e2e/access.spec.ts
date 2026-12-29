@@ -429,6 +429,27 @@ test.describe('entries of the page', () => {
     return changes;
   };
 
+  test('a change of owner refreshes permissions while an earlier file is open', async ({ page }) => {
+    await ownArchive(page);
+    const view = { users: [1], groups: [] };
+    await change(page.request, 101, { owner: 1, set_permissions: { view } });
+    const document = { name: 'signed.pdf', mimeType: 'application/pdf', buffer: Buffer.from('new') };
+    await page.request.post('api/documents/101/update_version/', { multipart: { document } });
+    await asUser(page, { permissions: [...lists, ...everything] });
+    await page.goto('documents/101/details');
+    await page.getByRole('button', { name: /File versions/ }).click();
+    await page.getByRole('menuitemradio', { name: /Original/ }).click();
+    await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+    await button(page).click();
+    await choose(page, 'bert');
+    await save(page).click();
+    await isSaved(page);
+    await expect(page.getByText('You can read this document, but not change it.')).toBeVisible({
+      timeout: 3000,
+    });
+    await expect(page.getByText(/You are viewing an earlier file/)).toBeVisible();
+  });
+
   test('are saved first when the document goes to somebody else', async ({ page, request }) => {
     const id = ownDocument(259);
     const changes = await begin(page, request, id);

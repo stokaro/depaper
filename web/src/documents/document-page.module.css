@@ -40,6 +40,13 @@
   margin-inline-start: auto;
 }
 
+.versionCount {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .moves {
   display: flex;
   flex-wrap: wrap;
@@ -164,6 +171,14 @@
     min-width: 1.5rem;
     max-width: var(--control);
     padding-inline: 0;
+  }
+
+  .tools > button:has(.versionCount) {
+    order: 1;
+    flex: none;
+    max-width: none;
+    padding-inline: var(--space-1);
+    margin-inline-start: auto;
   }
 
   .moves > span {
