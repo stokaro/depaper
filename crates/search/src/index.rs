@@ -33,7 +33,7 @@ const CLEANED: &str = "cleaned";
 /// The least memory for each thread that writes. The engine refuses less.
 const LEAST_MEMORY: usize = 16 << 20;
 
-/// How much text can wait for the threads that write.
+/// How many bytes of the title and content fields can wait for the writers.
 const MOST_WAITING: usize = 32 << 20;
 
 /// How many parts of an index become one at a time. A search looks into each
@@ -308,10 +308,14 @@ impl Writer {
     pub fn put(&mut self, entry: &Entry) -> Result<(), Error> {
         let fields = &self.index.fields;
         self.remove(entry.id);
-        let size = entry.content.len() + entry.title.len();
+        // The title and text each go into whole words, search words and
+        // chunks. Reserve their space before building those copies. Otherwise
+        // a document waiting for room already occupies it.
+        let size = 3 * (entry.content.len() + entry.title.len());
+        let space = Amount::take(&self.waiting, size);
         let document = Waiting {
             document: fields.document(entry),
-            _size: Amount::take(&self.waiting, size),
+            _size: space,
         };
         if let Err(error) = self.writer.add_document(document) {
             // A thread stopped, and only the end of its work has the reason.

@@ -7,6 +7,7 @@ mod email;
 pub(crate) mod files;
 mod filters;
 mod history;
+pub(crate) mod long;
 mod metadata;
 mod notes;
 mod ocr;
@@ -417,6 +418,7 @@ impl Resource for Document {
             text: match query.is_on("truncate_content") {
                 _ if !is_wanted(query, "content") => Text::None,
                 true => Text::Beginning(BEGINNING),
+                false if !is_one => Text::Page,
                 false => Text::All,
             },
             version: version.transpose()?,
