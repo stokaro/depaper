@@ -70,6 +70,7 @@ pub struct ExportFolder {
     /// had it open at that time.
     open_root: File,
     work: PathBuf,
+    scratch: Scratch,
     is_remote: bool,
     tells_apart: bool,
     /// The number of the next unfinished file.
@@ -114,7 +115,7 @@ impl Drop for ExportFile {
 }
 
 impl ExportFolder {
-    /// Takes the target for one export, and removes what a killed one has left.
+    /// Takes the target for one export. Leave other runs' scratch files alone.
     pub fn open(root: &Path) -> Result<Self, Error> {
         let missing = || Error::NoExportFolder { path: root.into() };
         let root = std::path::absolute(root).map_err(|_| missing())?;
@@ -127,10 +128,15 @@ impl ExportFolder {
         }
         let work = root.join(EXPORT_WORK);
         let turn = take_turn(&root, &work)?;
-        remove_leftovers(&work)?;
+        // Only the lock and empty markers are shared between invocations.
+        for marker in [TURN, MIXED, EMPTY_START, OTHER_START] {
+            check_marker(&work.join(marker))?;
+        }
+        let scratch = Scratch::create(&work)?;
         let open_root = File::open(&root).map_err(|error| Error::at(&root, error))?;
         Ok(Self {
-            tells_apart: tells_apart(&work)?,
+            tells_apart: tells_apart(&scratch.path)?,
+            scratch,
             is_remote: is_remote(&open_root),
             next: AtomicU64::new(0),
             has_export: AtomicBool::new(false),
@@ -200,7 +206,7 @@ impl ExportFolder {
     /// A new file for text. The caller gives it to [`Self::seal`].
     pub fn create(&self) -> Result<(PathBuf, File), Error> {
         let number = self.next.fetch_add(1, Ordering::Relaxed);
-        let path = self.work.join(number.to_string());
+        let path = self.scratch.path.join(number.to_string());
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -320,7 +326,7 @@ impl ExportFolder {
                 return new.rename(&place, &folder);
             }
         }
-        let waiting = self.work.join(WAITING);
+        let waiting = self.scratch.path.join(WAITING);
         create_own(&waiting)?;
         let place = Place::new(&waiting, name)?;
         new.rename(&place, &place.create_folder_with(FOLDER_MODE)?)
@@ -344,7 +350,11 @@ impl ExportFolder {
             folders.map(|name| name.rsplit_once('/').map_or("", |(folder, _)| folder)),
         )?;
         let mark = self.work.join(MIXED);
-        File::create(&mark).map_err(|error| Error::at(&mark, error))?;
+        if self.is_mixed() {
+            check_marker(&mark)?;
+        } else {
+            File::create_new(&mark).map_err(|error| Error::at(&mark, error))?;
+        }
         self.sync()?;
         self.is_mixed.store(true, Ordering::Relaxed);
         let replaced = self.replace(&waiting, last);
@@ -353,7 +363,7 @@ impl ExportFolder {
             source: Box::new(source),
         })?;
         // Without the mark, the next export believes the manifest. With it, it reads more.
-        if fs::remove_file(&mark).is_ok() {
+        if check_marker(&mark).is_ok() && fs::remove_file(&mark).is_ok() {
             self.is_mixed.store(false, Ordering::Relaxed);
         }
         self.mark_as_export();
@@ -384,7 +394,7 @@ impl ExportFolder {
     /// The files that wait for the end, and their names in the target.
     fn waiting(&self) -> Result<Vec<(PathBuf, String)>, Error> {
         let mut waiting = Vec::new();
-        let mut open = vec![(self.work.join(WAITING), String::new())];
+        let mut open = vec![(self.scratch.path.join(WAITING), String::new())];
         while let Some((path, below)) = open.pop() {
             let failed = |error| Error::at(&path, error);
             let entries = match fs::read_dir(&path) {
@@ -407,11 +417,16 @@ impl ExportFolder {
     /// Looks whether files in these folders can get other names. An error is no harm yet.
     fn try_folders<'a>(&self, folders: impl Iterator<Item = &'a str>) -> Result<(), Error> {
         for folder in folders.collect::<BTreeSet<_>>() {
-            let name = Path::new(folder).join(TRIAL);
-            let place = Place::new(&self.root, name.to_str().unwrap_or(TRIAL))?;
+            let name = Path::new(folder).join(format!("{TRIAL}-{}", uuid::Uuid::new_v4()));
+            let place = Place::new(
+                &self.root,
+                name.to_str()
+                    .ok_or_else(|| Error::NotAFile { path: name.clone() })?,
+            )?;
             let open = place.create_folder_with(FOLDER_MODE)?;
             let failed = |errno: Errno| Error::at(self.root.join(folder), errno);
-            let flags = OFlags::CREATE | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+            let flags =
+                OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
             openat(&open, place.file, flags, Mode::RUSR | Mode::WUSR).map_err(failed)?;
             unlinkat(&open, place.file, AtFlags::empty()).map_err(failed)?;
         }
@@ -482,14 +497,20 @@ impl ExportFile {
 }
 
 impl Drop for ExportFolder {
-    /// What cannot go now is removed by the next export.
+    /// Drop only this run's private files. Earlier runs may need manual review.
     fn drop(&mut self) {
-        let _ = remove_leftovers(&self.work);
+        self.scratch.clear();
         if *self.has_export.get_mut() && !*self.is_mixed.get_mut() {
             for name in [EMPTY_START, OTHER_START] {
-                let _ = fs::remove_file(self.work.join(name));
+                let path = self.work.join(name);
+                if check_marker(&path).is_ok() {
+                    let _ = fs::remove_file(path);
+                }
             }
-            let _ = fs::remove_file(self.work.join(TURN));
+            let lock = self.work.join(TURN);
+            if check_marker(&lock).is_ok() {
+                let _ = fs::remove_file(lock);
+            }
             let _ = fs::remove_dir(&self.work);
         }
         let _ = self.turn.unlock();
@@ -676,6 +697,7 @@ fn take_turn(root: &Path, work: &Path) -> Result<File, Error> {
         if !fs::symlink_metadata(work).is_ok_and(|metadata| metadata.is_dir()) {
             return Err(Error::NotAFolder { path: work.into() });
         }
+        check_marker(&place)?;
         match try_lock(&place) {
             Ok(Some(turn)) => return Ok(turn),
             // The other export has ended, and has removed the folder.
@@ -686,31 +708,51 @@ fn take_turn(root: &Path, work: &Path) -> Result<File, Error> {
     Err(Error::ExportRuns { path: root.into() })
 }
 
-/// Removes the unfinished files of an export.
-fn remove_leftovers(work: &Path) -> Result<(), Error> {
-    let failed = |error| Error::at(work, error);
-    for entry in fs::read_dir(work).map_err(failed)? {
-        let entry = entry.map_err(failed)?;
-        let path = entry.path();
-        if [TURN, MIXED, EMPTY_START, OTHER_START]
-            .iter()
-            .any(|name| entry.file_name() == *name)
-        {
-            continue;
-        }
-        let removed = match entry.file_type().map_err(failed)?.is_dir() {
-            true => fs::remove_dir_all(&path),
-            false => fs::remove_file(&path),
-        };
-        removed.map_err(|error| Error::at(path, error))?;
+/// An earlier run may leave an empty lock or marker. A link or a file
+/// with data could belong to somebody else.
+fn check_marker(path: &Path) -> Result<(), Error> {
+    match fs::symlink_metadata(path) {
+        Ok(info) if info.is_file() && info.nlink() == 1 && info.len() == 0 => Ok(()),
+        Ok(_) => Err(Error::AlreadyExists { path: path.into() }),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Error::at(path, error)),
     }
-    Ok(())
+}
+
+/// Keep pending files private to this process. A directory left by an
+/// interrupted run cannot become input to a later publication.
+#[derive(Debug)]
+struct Scratch {
+    path: PathBuf,
+    directory: File,
+}
+
+impl Scratch {
+    fn create(work: &Path) -> Result<Self, Error> {
+        let path = work.join(uuid::Uuid::new_v4().to_string());
+        DirBuilder::new()
+            .mode(FOLDER_MODE)
+            .create(&path)
+            .map_err(|error| Error::at(&path, error))?;
+        let directory = File::open(&path).map_err(|error| Error::at(&path, error))?;
+        Ok(Self { path, directory })
+    }
+
+    fn clear(&self) {
+        if let (Ok(own), Ok(here)) = (self.directory.metadata(), fs::symlink_metadata(&self.path))
+            && here.is_dir()
+            && own.dev() == here.dev()
+            && own.ino() == here.ino()
+        {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
 }
 
 /// Looks whether the disk takes other forms of a name for the same one.
 fn tells_apart(work: &Path) -> Result<bool, Error> {
     let name = work.join("name-\u{c4}");
-    File::create(&name).map_err(|error| Error::at(&name, error))?;
+    File::create_new(&name).map_err(|error| Error::at(&name, error))?;
     let mut others = ["NAME-\u{c4}", "name-\u{e4}", "name-A\u{308}"].into_iter();
     let is_one = others.any(|other| work.join(other).symlink_metadata().is_ok());
     fs::remove_file(&name).map_err(|error| Error::at(&name, error))?;
