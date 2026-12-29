@@ -50,6 +50,7 @@ Messages go to the standard error output, line by line and without control chara
 | `document_importer <source>` | Restores an [export](export.md#import-an-export) of Depaper or paperless-ngx v3.6.3 from a directory or ZIP file into an empty archive. |
 | `document_index reindex` | Builds the [search index](search.md) again. |
 | `document_renamer` | Gives the files of all documents the names that they should have, see [file-names.md](file-names.md#all-documents-at-once). |
+| `document_retagger` | [Apply matching rules again](#apply-matching-rules-again) to documents already in the archive. |
 | `document_sanity_checker` | Compares the files of all documents with the database, and prints a table with what is missing, damaged or belongs to nothing, see [the check of the files](file-check.md). It changes nothing. The exit code is 0 also if there are problems. With `--fail-on-errors`, it is 1 if a document has an error. |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
 | `mail_fetcher` | [Fetches the mails](mail.md#when-the-mails-come) of all accounts, and ends when their files wait for the import. With `PAPERLESS_EMAIL_TASK_CRON=disable`, it first does the [actions](mail.md#what-happens-to-the-mail) that are still open from earlier. A running server does the imports, and the actions for the new mails. If another fetch is running, it does nothing. The exit code is 0 also when an account has a problem, as in v3.6.3. The last line names these accounts. |
@@ -73,6 +74,29 @@ Run `depaper document_fuzzy_match --ratio 85` to list pairs, closest first. The 
 
 Review the table before using `--delete`. Answer `yes` or `y` to move each higher ID in column B to the trash once. In pairs A–B and B–C, both B and C go, even when A and C differ. Restore mistakes before the trash is emptied. Without a terminal, deletion requires `--yes`, which skips the question.
 
+## Apply matching rules again
+
+After you change a [matching rule](matching.md), try it on a few existing documents. This example previews the inbox documents with IDs from 12 to 30, including both ends. The links use the address you supply.
+
+```sh
+depaper document_retagger -c -T -t -s --inbox-only --id-range 12 30 --suggest --base-url https://dms.example.test
+```
+
+Choose at least one field. With none, the command explains the choices and exits successfully.
+
+| Option | Field |
+| --- | --- |
+| `-c`, `--correspondent` | Correspondent |
+| `-T`, `--tags` | Tags and their parents |
+| `-t`, `--document_type` | Document type |
+| `-s`, `--storage_path` | Storage path |
+
+Without `-i` (`--inbox-only`) or `--id-range`, the command checks all documents outside the trash. It uses the newest text and the labels the owner can see. By default it adds tags and fills empty fields. If several choices fit a single field, it leaves the field alone. Add `--use-first` to take the first by name.
+
+**Preview with `--suggest` before using `-f` (`--overwrite`).** Overwrite can replace a value or clear it if nothing matches. It removes tags whose rules no longer match, but keeps inbox tags, tags without an active rule and parents of tags that stay. A rule that cannot run does not justify removing its tag. If the classifier is unavailable, existing automatic assignments stay.
+
+Review the additions and removals, then repeat the command without `--suggest` to save them. The command checks the documents again. Each document is saved separately, so earlier changes remain if you stop it. A change updates search and can [move the files](file-names.md). Use `--no-progress-bar` to silence progress messages. The totals count actual differences. Up to 100 matching messages follow the totals.
+
 ## Commands that do not work yet
 
 Each of them prints the issue that brings it, does nothing else, and ends with the exit code 1, also without a terminal. A backup script notices that.
@@ -80,7 +104,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 | Command | Issue |
 | --- | --- |
 | `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
-| `document_retagger` | [#192](https://github.com/stokaro/depaper/issues/192) |
 
 Commands that belong to the framework of paperless-ngx, such as `shell` or `dbshell`, do not exist in Depaper. They end with the exit code 2.
 

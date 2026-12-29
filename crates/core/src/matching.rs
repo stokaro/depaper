@@ -93,8 +93,26 @@ impl LabelRules {
     /// Reads the rules of all objects that this user may see. Only the rights for the single
     /// objects count here, as for the inbox tags.
     pub async fn read(connection: &mut Connection, viewer: &Actor) -> Result<Self, Error> {
+        Self::selected(connection, viewer, &KINDS).await
+    }
+
+    pub fn results<'a>(
+        &'a self,
+        found: &'a Answers,
+    ) -> impl Iterator<Item = (Kind, &'a Label, &'a Answer)> {
+        self.labels
+            .iter()
+            .zip(&found.answers)
+            .map(|((kind, label), answer)| (*kind, label, answer))
+    }
+
+    pub async fn selected(
+        connection: &mut Connection,
+        viewer: &Actor,
+        kinds: &[Kind],
+    ) -> Result<Self, Error> {
         let mut labels = Vec::new();
-        for kind in KINDS {
+        for kind in KINDS.into_iter().filter(|kind| kinds.contains(kind)) {
             let with_rules = Query::select()
                 .exprs(Label::COLUMNS.map(|name| kind.column(name)))
                 .from(Alias::new(kind.place().table))

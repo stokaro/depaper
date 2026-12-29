@@ -55,7 +55,7 @@ const COMMANDS: [Entry; 18] = [
     here::<crate::fuzzy::Fuzzy>(),
     here::<Importer>(),
     missing("document_llmindex", 211),
-    missing("document_retagger", 192),
+    here::<crate::retagger::Retagger>(),
     here::<SanityChecker>(),
     here::<Thumbnails>(),
     here::<MailFetcher>(),

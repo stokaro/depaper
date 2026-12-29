@@ -10,6 +10,8 @@ mod importer;
 mod log;
 #[path = "../../../crates/core/tests/common/many.rs"]
 mod many;
+#[path = "moves/retag.rs"]
+mod retag;
 
 use std::fs;
 use std::io::Read;

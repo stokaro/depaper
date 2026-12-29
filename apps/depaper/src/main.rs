@@ -21,6 +21,7 @@ mod own_folders;
 mod processing;
 mod reader;
 mod renamer;
+mod retagger;
 mod sanity;
 mod search;
 mod share;

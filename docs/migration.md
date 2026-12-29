@@ -315,6 +315,8 @@ A takeover brings all rules along, and they find the same documents, with a few 
 
 [matching.md](matching.md) explains the rules. For the rule "Automatic", Depaper cannot use what paperless-ngx has learned. It learns from your documents itself, soon after the first start, see [automatic-matching.md](automatic-matching.md).
 
+Before running an existing `document_retagger --overwrite` job, [preview its changes](commands.md#apply-matching-rules-again). In a trial with paperless-ngx v3.6.3, the preview counted tags that stayed, a disabled rule with old text lost its tag, and a new tag was missing from search. Depaper reports the difference, keeps tags with disabled rules and parents of retained tags, and updates search after each change.
+
 ## The history of documents
 
 Depaper takes the history over and goes on with it. `PAPERLESS_AUDIT_LOG_ENABLED` and the command [`prune_audit_logs`](commands.md) work as before. Some answers are different, also for old entries:

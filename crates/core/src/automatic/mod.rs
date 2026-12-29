@@ -100,7 +100,7 @@ impl AutomaticMatching {
     /// The last model of a view.
     async fn last(&self, key: &hmac::Key, view: View) -> Option<Arc<Learned>> {
         let (automatic, key) = (self.clone(), key.clone());
-        blocking(move || automatic.learned(&key, view)).await
+        blocking(move || automatic.learned(&key, view, true)).await
     }
 
     /// The same, if the view may still know everything that is in it.
@@ -109,8 +109,10 @@ impl AutomaticMatching {
         key: &hmac::Key,
         connection: &mut Connection,
         eyes: &Eyes,
+        touch: bool,
     ) -> Result<Option<Arc<Learned>>, Error> {
-        let Some(learned) = self.last(key, eyes.view).await else {
+        let (automatic, key, view) = (self.clone(), key.clone(), eyes.view);
+        let Some(learned) = blocking(move || automatic.learned(&key, view, touch)).await else {
             return Ok(None);
         };
         let may_use = eyes.may_use(connection, &learned.about).await?;
@@ -119,7 +121,7 @@ impl AutomaticMatching {
 
     /// The current model of a view. The log says once why a file cannot be used. This blocks
     /// the thread when there is another file than the last time.
-    fn learned(&self, key: &hmac::Key, view: View) -> Option<Arc<Learned>> {
+    fn learned(&self, key: &hmac::Key, view: View, touch: bool) -> Option<Arc<Learned>> {
         let path = file::path(&self.0.folder, key, view);
         let state = file::state(&path);
         let used = now();
@@ -128,7 +130,7 @@ impl AutomaticMatching {
             && loaded.state == state
         {
             loaded.used = used;
-            if let Some(state) = state.and_then(|state| file::touch(&path, state)) {
+            if touch && let Some(state) = state.and_then(|state| file::touch(&path, state)) {
                 loaded.state = Some(state);
             }
             return loaded.learned.clone();
@@ -204,10 +206,22 @@ impl AutomaticLabels {
         connection: &mut Connection,
         reader: Reader<'_>,
     ) -> Result<Option<Self>, Error> {
+        Self::selected(archive, connection, reader, Kind::ALL, true).await
+    }
+
+    /// Validate the training view again for each use. A preview must not
+    /// refresh a classifier file, and unrequested fields need no model.
+    pub async fn selected(
+        archive: &Archive,
+        connection: &mut Connection,
+        reader: Reader<'_>,
+        kinds: &[Kind],
+        touch: bool,
+    ) -> Result<Option<Self>, Error> {
         let Some((automatic, key)) = archive.automatic() else {
             return Ok(None);
         };
-        if !labels::is_used(connection).await? {
+        if !labels::used_for(connection, kinds).await? {
             return Ok(None);
         }
         let eyes = match reader {
@@ -215,14 +229,16 @@ impl AutomaticLabels {
             Reader::Everybody => Eyes::of_everybody(connection).await?,
         };
         automatic.need(eyes.view);
-        let learned = automatic.usable(key, connection, &eyes).await?;
+        let learned = automatic.usable(key, connection, &eyes, touch).await?;
         if learned.is_none() {
             automatic.0.is_missing.notify_one();
         }
         // Everybody may know what the common model knows.
         let learned = match learned {
             None if eyes.view != View::WithoutOwner => {
-                let common = automatic.usable(key, connection, &Eyes::common()).await?;
+                let common = automatic
+                    .usable(key, connection, &Eyes::common(), touch)
+                    .await?;
                 tracing::debug!(
                     has_common = common.is_some(),
                     "the server has not learned yet from all that this user can see, so only \

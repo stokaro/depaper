@@ -76,6 +76,40 @@ async fn two_documents(test: &TestDatabase, database: &Database) {
 }
 
 on_every_system! {
+    async fn retagging_previews_a_learned_tag_without_refreshing_the_model(test: TestDatabase) {
+        let database = prepare(&test.settings, &ptah().await, env!("CARGO_PKG_VERSION")).await.unwrap();
+        two_documents(&test, &database).await;
+        let key = random_password();
+        let (code, log) = learn(&test, &key);
+        assert_eq!(code, Some(0), "{log}");
+        let mut files = vec![];
+        for entry in fs::read_dir(model(&test)).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() {
+                let old = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(10);
+                fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+                files.push((path, old));
+            }
+        }
+        assert!(!files.is_empty());
+        for _ in 0..2 {
+            let file = NewFile {
+                text: "Invoice for the electricity in May".into(),
+                ..Default::default()
+            };
+            NewDocument { file, tags: vec![2], ..Default::default() }.insert(&database).await;
+        }
+        let output = command(&test, &key, "document_retagger")
+            .args(["-T", "-i", "--suggest"]).output().unwrap();
+        let log = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+        assert!(output.status.success(), "{log}");
+        assert!(log.contains("Tags | add 2 | remove 0"), "{log}");
+        assert!(log.contains("power"), "{log}");
+        for (path, old) in files {
+            assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), old);
+        }
+    }
+
     async fn the_command_learns_and_says_what_it_did(test: TestDatabase) {
         let database = prepare(&test.settings, &ptah().await, env!("CARGO_PKG_VERSION")).await.unwrap();
         let key = random_password();
