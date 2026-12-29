@@ -61,6 +61,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/{id}/root/` | GET | Yes | 200 |
 | `/api/documents/{id}/run-zone-ocr/` | POST | Yes | 200 |
 | `/api/documents/{id}/share_links/` | GET | Yes | 200 |
+| `/api/documents/{id}/share_links/create/` | POST | Yes | 201 |
 | `/api/documents/{id}/suggestions/` | GET | Yes | 200, 304 |
 | `/api/documents/{id}/thumb/` | GET | Yes | 200, 206, 304 |
 | `/api/documents/{id}/update_version/` | POST | Yes | 200 |

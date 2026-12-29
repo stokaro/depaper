@@ -10,6 +10,10 @@ const most = 5;
 export const openDocument = (id: number): OpenDocument | undefined =>
   openDocuments().find((document) => document.id === id);
 
+export function chooseVersion(id: number, version: number | undefined): void {
+  setOpen(openDocuments().map((one) => (one.id === id ? { ...one, version } : one)));
+}
+
 /** Closes these documents. Their entries go too, so the user has said yes to that, or has saved them. */
 export function closeDocuments(ids: readonly number[]): void {
   setOpen(openDocuments().filter(({ id }) => !ids.includes(id)));

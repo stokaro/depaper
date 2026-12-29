@@ -224,6 +224,7 @@ The records have the types and fields of paperless-ngx v3.6.3. IDs are those of 
 | --- | --- |
 | `auth.user` | `is_internal`: nobody can sign in with this account. It is there because objects can belong to it. |
 | `documents.document` | `last_version_number`, `mail_layout` for the pages of a mail, `deleted_alone_at` for a version that was in the trash before its document |
+| `documents.sharelink` | `first_file` is true when the link always sends the first file. That file and the document have the same ID. Later versions have their own IDs in `fields.document`. |
 | `auditlog.logentry` | `document`, `field` and `object_kind` for an entry about a version or a field value |
 | `mfa.authenticator` | `last_used_step`: the code of this time must not count twice |
 

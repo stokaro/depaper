@@ -547,6 +547,16 @@ export interface Messages {
   'zones-version': undefined;
   'zones-original': undefined;
   'zones-version-name': { number: string | number };
+  'file-versions': undefined;
+  'file-viewing': undefined;
+  'file-rename': undefined;
+  'file-version-name': undefined;
+  'file-name-help': undefined;
+  'file-delete': undefined;
+  'file-delete-ask': { name: string | number };
+  'file-discard-question': undefined;
+  'file-discard': undefined;
+  'file-discard-help': undefined;
   'zones-replace': undefined;
   'zones-replace-one': undefined;
   'zones-force': undefined;
@@ -1936,6 +1946,7 @@ export interface Messages {
   'share-links': undefined;
   'share-none': undefined;
   'share-new': undefined;
+  'share-pinned': { id: string | number };
   'share-period': undefined;
   'share-after': { count: number };
   'share-never': undefined;

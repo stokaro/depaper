@@ -13,7 +13,7 @@ import { ignoreSecondClick } from '../parts/second-click.ts';
 import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
-import { type FileOf, fileOf, numberOf } from '../viewer/file.ts';
+import { type FileOf, numberOf, type ShownFile } from '../viewer/file.ts';
 import { AddressField, LinkLine } from './link-actions.tsx';
 import { NewLinkFields } from './new-link-fields.tsx';
 import { whyStopped } from './reasons.ts';
@@ -32,6 +32,7 @@ import styles from './shares.module.css';
 
 export interface ShareDialogProps {
   document: FileOf & Pick<Document, 'user_can_change'>;
+  file: ShownFile;
   title: string;
   isOpen: boolean;
   onClose: () => void;
@@ -43,7 +44,7 @@ export function ShareDialog(props: ShareDialogProps) {
   return props.isOpen ? <OpenDialog {...props} /> : null;
 }
 
-function OpenDialog({ document, title, onClose }: ShareDialogProps) {
+function OpenDialog({ document, file, title, onClose }: ShareDialogProps) {
   const { text } = useLanguage();
   const myself = useMyself();
   const seesAll = document.user_can_change === true;
@@ -51,7 +52,6 @@ function OpenDialog({ document, title, onClose }: ShareDialogProps) {
   const links = isForbidden(error) ? undefined : cached;
   const stays = useFocusStays('button');
   const canCreate = may(myself, 'add_sharelink') && !isForbidden(error);
-  const [file] = useState(() => fileOf(document));
   const { hasArchive } = file;
   const [period, setPeriod] = useState<Period>('7');
   const [isArchive, setArchive] = useState(true);
@@ -107,6 +107,7 @@ function OpenDialog({ document, title, onClose }: ShareDialogProps) {
       {canCreate && (
         <section className={styles.part} aria-label={text('share-new')}>
           <h3>{text('share-new')}</h3>
+          <p>{text('share-pinned', { id: String(numberOf(file)) })}</p>
           <NewLinkFields
             period={period}
             onPeriod={setPeriod}
@@ -169,7 +170,8 @@ function OneLink({
   const facts = [
     text(link.file_version === 'original' ? 'share-of-original' : 'share-of-archive'),
     expiration !== null && text('share-until', { time: formats.time(expiration) }),
-    link.document !== document && text('share-of-version', { id: String(link.document) }),
+    (link.pinned_version !== undefined || link.document !== document) &&
+      text('share-of-version', { id: String(link.pinned_version ?? link.document) }),
     text('share-made', { time: formats.time(link.created) }),
     creator && !isOwn && text('share-by', { name: creator.username }),
   ];

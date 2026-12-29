@@ -35,13 +35,17 @@ const slow = 'Slow';
 
 const newestOf = ({ versions, id }: Document) => versions[0]?.id ?? id;
 
+const lastIndex = new WeakMap<Document, number>();
+
 /** The document gets another file. The old one stays a version. */
 export function addVersion(document: Document, type: string, hasArchive: boolean): void {
   const added = new Date().toISOString();
+  const index = Math.max(lastIndex.get(document) ?? 0, document.versions[0]?.version_index ?? 0) + 1;
+  lastIndex.set(document, index);
   const version = {
-    id: 40_001 + document.id * 100 + document.versions.length,
+    id: 40_001 + document.id * 100 + index,
     is_root: false,
-    version_index: document.versions.length,
+    version_index: index,
     version_label: null,
     added,
     checksum: randomUUID().replaceAll('-', '').repeat(2),

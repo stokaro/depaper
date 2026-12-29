@@ -21,7 +21,7 @@ pub const FILES: &str = "exported_files";
 
 /// The values that Depaper adds to a record.
 #[rustfmt::skip]
-const OWN: [(&str, &str, Kind); 8] = [
+const OWN: [(&str, &str, Kind); 9] = [
     ("auditlog.logentry", "document", Kind::Int),
     ("auditlog.logentry", "field", Kind::Int),
     ("auditlog.logentry", "object_kind", Kind::Text),
@@ -29,6 +29,7 @@ const OWN: [(&str, &str, Kind); 8] = [
     ("documents.document", "deleted_alone_at", Kind::Time),
     ("documents.document", "last_version_number", Kind::Int),
     ("documents.document", "mail_layout", Kind::Int),
+    ("documents.sharelink", "first_file", Kind::Bool),
     ("mfa.authenticator", "last_used_step", Kind::Int),
 ];
 
@@ -139,7 +140,12 @@ impl Tables {
                 let (record, field) = field(key);
                 return Err(Mistake::Field { record, field });
             };
-            let column = Column::new(own, *kind).or_empty();
+            let column = Column::new(own, *kind);
+            let column = if key == "first_file" {
+                column
+            } else {
+                column.or_empty()
+            };
             let Some(value) = value::value(&column, json) else {
                 let (record, field) = field(key);
                 let wanted = value::name(*kind);

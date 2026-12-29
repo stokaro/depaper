@@ -291,7 +291,12 @@ impl Records<'_> {
                 "file_version": link.file_version,
                 "owner": link.owner_id,
             });
-            out.add(&Record::new("documents.sharelink", link.id, fields))
+            let mut record = Record::new("documents.sharelink", link.id, fields);
+            // A later file already has a distinct ID in the document field.
+            if link.file_id == Some(link.document_id) {
+                record = record.with_own(fields! { "first_file": true });
+            }
+            out.add(&record)
         })
         .await
     }

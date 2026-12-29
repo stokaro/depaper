@@ -7,6 +7,7 @@ import { shownVersion } from './shown-version.ts';
 import type { Replaced } from './suggestions.ts';
 
 export interface SuggestionsState {
+  canAsk: boolean;
   /** Undefined until the server has answered once. */
   answer: Suggestions | undefined;
   isAsking: boolean;
@@ -47,10 +48,12 @@ export function useSuggestions(document: Document, tags: Names['tag'], mayChange
     refetchOnWindowFocus: false,
   });
   return {
-    answer: data,
+    canAsk: mayChange,
+    answer: mayChange ? data : undefined,
     isAsking: isFetching,
     hasFailed: isError && !isFetching,
     ask: () => {
+      if (!mayChange) return;
       if (!isWanted) setWanted(true);
       else if (!isFetching) refetch();
     },

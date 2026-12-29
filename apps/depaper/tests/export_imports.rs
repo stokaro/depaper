@@ -324,6 +324,37 @@ async fn a_damaged_zip_is_refused_before_any_document_is_written() {
     assert_eq!(fs::read_dir(scratch).unwrap().count(), 0);
 }
 
+#[tokio::test]
+async fn a_link_to_the_first_file_needs_the_installation_record() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    let sql = "UPDATE depaper_share_links SET document_id = 1, file_id = 1 WHERE id = 1";
+    backup.old.test.run_sql(sql).await;
+    backup.run_well(&[]);
+    let mut records = backup.records();
+    let folder = backup.target.path();
+    let manifest = folder.join("manifest.json");
+    let mut incomplete = records.clone();
+    incomplete.retain(|record| record["model"] != "depaper.installation");
+    fs::write(&manifest, serde_json::to_vec(&incomplete).unwrap()).unwrap();
+    let new = Empty::new(System::Sqlite).await;
+    let (code, log) = new.import(folder, &[]);
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("depaper.installation"), "{log}");
+    assert!(new.folder(Folder::Originals).is_empty());
+    assert!(new.0.rows("id", "depaper_share_links").await.is_empty());
+
+    let pinned = records
+        .iter_mut()
+        .find(|r| r["depaper"]["first_file"] == true)
+        .unwrap();
+    pinned["depaper"]["first_file"] = Value::Null;
+    fs::write(&manifest, serde_json::to_vec(&records).unwrap()).unwrap();
+    let (code, log) = new.import(folder, &[]);
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("first_file"), "{log}");
+    assert!(new.0.rows("id", "depaper_share_links").await.is_empty());
+}
+
 /// Changing a late record or one of its file names must leave no earlier record behind.
 #[tokio::test]
 async fn bad_records_and_missing_files_leave_the_archive_empty() {
@@ -535,6 +566,25 @@ on_every_old_system! {
 }
 
 on_every_old_system! {
+    async fn a_public_link_keeps_the_first_file_after_a_restore(old: Installation) {
+        let system = old.places.database.system();
+        let backup = Backup::new(old).await;
+        // A join keeps a link to the first file by storing the ID even for the root.
+        let sql = "UPDATE depaper_share_links SET document_id = 1, file_id = 1 WHERE id = 1";
+        backup.old.test.run_sql(sql).await;
+        let links = "depaper_share_links ORDER BY id";
+        let before = backup.old.rows("id, document_id, file_id", links).await;
+        assert_eq!(before[0], "1|1|1");
+        for options in [&[][..], &["-sm", "-p", "-f"]] {
+            backup.run_well(options);
+            let new = Empty::new(system).await;
+            let (code, log) = new.import(backup.target.path(), &[]);
+            assert_eq!(code, Some(0), "{log}");
+            let actual = new.0.rows("id, document_id, file_id", links).await;
+            assert_eq!(actual, before);
+        }
+    }
+
     async fn an_export_gives_the_same_archive_again(old: Installation) {
         let system = old.places.database.system();
         let backup = Backup::new(old).await;

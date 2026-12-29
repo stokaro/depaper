@@ -228,7 +228,7 @@ export function DetailsSection({
       <Line
         {...line('title')}
         offers={
-          mayChange && (
+          suggestions.canAsk && (
             <AskSuggestions label={text('field-title')} suggestions={suggestions} count={offersLeft} />
           )
         }

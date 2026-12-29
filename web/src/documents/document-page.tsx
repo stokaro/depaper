@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
   useEffect,
@@ -19,43 +19,27 @@ import {
   useNavigationType,
   useParams,
 } from 'react-router';
-import { api, body, type Document, RequestError } from '../api/client.ts';
+import { type Document, RequestError } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
 import { useKeys } from '../keys/use-keys.ts';
-import { notify } from '../notices/store.ts';
 import { type Gone, type SectionName, sections } from '../pages/documents.ts';
 import { isOpen, may, pages } from '../pages/table.ts';
 import { AtEnd } from '../parts/at-end.tsx';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { useIsLeaving } from '../parts/here.ts';
-import {
-  BackIcon,
-  CrossIcon,
-  DownIcon,
-  DownloadIcon,
-  ForwardIcon,
-  LinkIcon,
-  PeopleIcon,
-  TrashIcon,
-} from '../parts/icons.tsx';
+import { BackIcon, CrossIcon, ForwardIcon, PeopleIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
 import { LaterPart } from '../parts/later-part.tsx';
 import { Loading } from '../parts/loading.tsx';
 import { useNarrow } from '../parts/media.ts';
-import { Action, MenuOf } from '../parts/menu.tsx';
 import { Failure, Message } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
-import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { Tabs } from '../parts/tabs.tsx';
-import type { ShareDialogProps } from '../shares/share-dialog.tsx';
-import { useApp, useMyself } from '../start/app.tsx';
+import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
-import { restore } from '../trash/undo.ts';
-import { fileOf } from '../viewer/file.ts';
-import { PrintButton } from '../viewer/print.tsx';
 import { addressOfList } from '../views/address.ts';
 import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
@@ -67,8 +51,8 @@ import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { TagsUnknown } from './newest-tags.ts';
-import { askToClose, hasUnboundText, subscribeToOpen } from './open/kept.ts';
-import { closeDocuments, needsRoom, noteOpen, openDocument } from './open/list.ts';
+import { askToClose, hasUnboundText, selectedVersion, subscribeToOpen } from './open/kept.ts';
+import { chooseVersion, closeDocuments, needsRoom, noteOpen, openDocument } from './open/list.ts';
 import { noteOpened } from './place.ts';
 import { sectionOf } from './save-document.ts';
 import type { DuplicatesSectionProps } from './sections/duplicates.tsx';
@@ -82,7 +66,7 @@ import { useNotes } from './use-notes.ts';
 import { useSuggestions } from './use-suggestions.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
-const loadMore = async () => (await import('./more-menu.tsx')).MoreMenu;
+const loadFileActions = async () => (await import('./file-actions.tsx')).FileActions;
 const loadPreview = async () => (await import('../viewer/file-preview.tsx')).FilePreview;
 const loadNotes = async () => (await import('./sections/notes.tsx')).NotesSection;
 const loadHistory = async () => (await import('./sections/history.tsx')).HistorySection;
@@ -122,7 +106,9 @@ export function DocumentPage() {
   const navigate = useNavigate();
   const lastList = useListAddress();
   const loaded = useLoaderData() as Gone | null;
-  const version = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.entries?.textVersion);
+  const queries = useQueryClient();
+  const version = useSyncExternalStore(subscribeToOpen, () => selectedVersion(id));
+  const editing = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.entries?.textVersion);
   const unbound = useSyncExternalStore(subscribeToOpen, () => hasUnboundText(openDocument(id)?.entries));
   const {
     data: source,
@@ -142,6 +128,33 @@ export function DocumentPage() {
   // An outage says nothing about access. After a 404, wait for a successful lookup.
   const wasMissing = useSyncExternalStore(subscribeToOpen, () => openDocument(id)?.isMissing);
   const isMissing = !!error && (wasMissing || (error instanceof RequestError && error.kind === 'missing'));
+  // A missing file may mean the whole document disappeared. Ask for the latest file with the same
+  // access checks. An edit must stay available for recovery, even when its file has gone.
+  const fallback =
+    version !== undefined &&
+    editing === undefined &&
+    error instanceof RequestError &&
+    error.kind === 'missing' &&
+    error;
+  useEffect(() => {
+    if (!fallback) return;
+    let active = true;
+    const latest = documentQuery(id);
+    const follow = () => {
+      if (active && openDocument(id)?.entries?.textVersion === undefined && selectedVersion(id) === version)
+        chooseVersion(id, undefined);
+    };
+    void queries.fetchQuery({ ...latest, staleTime: 0 }).then(follow, () => {
+      // A first visit has no paused view. Let the usual document lookup explain the failure.
+      if (!source) {
+        queries.removeQueries({ queryKey: latest.queryKey, exact: true, type: 'inactive' });
+        follow();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fallback, id, queries, version, source]);
   // Two steps right after each other can cancel the question of the first one. Then only the page itself asks.
   const isGone = unbound || loaded?.isGone || (isLoadingError && isMissing);
   useEffect(() => {
@@ -208,6 +221,7 @@ export function DocumentPage() {
   ]);
 
   // A page that is already there stays when loading it again fails. It can have entries that are not saved.
+  if (fallback && !data) return <Loading />;
   if (isLoadingError && !isGone) {
     return (
       <Page title={text('title-documents')}>
@@ -369,7 +383,7 @@ function DocumentView({
   });
 
   const isEarlier = document.versions.length > 1 && shownVersion(document) !== document.versions[0]?.id;
-  const suggestions = useSuggestions(document, names.tag, mayChange);
+  const suggestions = useSuggestions(document, names.tag, mayChange && !isEarlier);
   const notes = useNotes(document, mayChange);
   const duplicates = document.duplicate_documents;
   /** The sections of this document that this user can see. */
@@ -419,9 +433,16 @@ function DocumentView({
       {section !== requested && <Navigate to={`/documents/${id}/details`} state={state} replace />}
       <In place={places.tools}>
         {!isGone && (
-          <>
-            <PrintButton document={document} />
-            <DownloadMenu document={document} />
+          <LaterPart
+            load={loadFileActions}
+            waiting={null}
+            document={document}
+            title={title}
+            form={form}
+            hasDraft={form.isChanged || notes.hasDraft}
+            isEarlier={isEarlier}
+            onDeleted={leave}
+          >
             <AccessButton
               document={document}
               title={title}
@@ -431,23 +452,7 @@ function DocumentView({
               isAsked={section === 'permissions'}
               onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
             />
-            {may(myself, 'view_sharelink') && <ShareButton document={document} title={title} />}
-            <LaterPart
-              load={loadMore}
-              waiting={null}
-              document={document}
-              mayChange={mayChange}
-              hasDraft={form.isChanged || notes.hasDraft}
-              isSaving={form.isSaving}
-            />
-            <DeleteButton
-              document={document}
-              title={title}
-              isAllowed={access?.delete === true}
-              hasEntries={form.isChanged || notes.hasDraft}
-              onDeleted={leave}
-            />
-          </>
+          </LaterPart>
         )}
       </In>
       <In place={places.buttons}>{!isPhone && !isAtEnd && buttons}</In>
@@ -457,7 +462,12 @@ function DocumentView({
             {text(openDocument(id)?.entries?.textVersion ? 'document-file-gone' : 'document-gone')}
           </Message>
         )}
-        {!isGone && (isEarlier || form.newer) && (
+        {!isGone && isEarlier && (
+          <Message kind="info">
+            {text(form.hasTextChanges ? 'document-editing-earlier' : 'file-viewing')}
+          </Message>
+        )}
+        {!isGone && form.newer && (!isEarlier || !form.hasTextChanges) && (
           <Message
             kind="info"
             actions={
@@ -466,9 +476,7 @@ function DocumentView({
               </ActionButton>
             }
           >
-            {isEarlier || !form.newer
-              ? text('document-editing-earlier')
-              : text('document-newer', { time: time(form.newer) })}
+            {text('document-newer', { time: time(form.newer) })}
           </Message>
         )}
         {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}
@@ -567,57 +575,6 @@ function wayOf(state: unknown): Way {
   };
 }
 
-function DownloadMenu({ document }: { document: Document }) {
-  const { text } = useLanguage();
-  const file = fileOf(document);
-  const address = `/api/documents/${document.id}/download/?version=${file.version ?? file.id}`;
-  return (
-    <MenuOf
-      aria-label={text('download')}
-      button={
-        <ActionButton aria-label={text('download')}>
-          <DownloadIcon />
-          <span className={styles.word}>{text('download')}</span>
-          <span className={styles.arrow}>
-            <DownIcon />
-          </span>
-        </ActionButton>
-      }
-    >
-      {file.hasArchive && (
-        <Action href={address} download>
-          {text('download-archive')}
-        </Action>
-      )}
-      <Action href={`${address}&original=true`} download>
-        {text('download-original')}
-      </Action>
-      <Action href={`${address}&follow_formatting=true`} download>
-        {text('download-named')}
-      </Action>
-    </MenuOf>
-  );
-}
-
-const loadShares = async () => (await import('../shares/share-dialog.tsx')).ShareDialog;
-
-/** Opens the dialog with the links for people without an account. */
-function ShareButton(props: Pick<ShareDialogProps, 'document' | 'title'>) {
-  const { text } = useLanguage();
-  const [isOpen, setOpen] = useState(false);
-  return (
-    <>
-      <IconButton label={text('share-title')} icon={<LinkIcon />} onPress={() => setOpen(true)} />
-      <LaterDialog<ShareDialogProps>
-        {...props}
-        load={loadShares}
-        isOpen={isOpen}
-        onClose={() => setOpen(false)}
-      />
-    </>
-  );
-}
-
 const loadAccess = async () => (await import('./access-dialog.tsx')).AccessDialog;
 
 /** Opens the dialog with the owner and the shared access. */
@@ -650,70 +607,6 @@ function AccessButton({
           if (isAsked) onAnswered();
         }}
       />
-    </>
-  );
-}
-
-/** Moves the document to the trash, after a question. */
-function DeleteButton({
-  document,
-  title,
-  isAllowed,
-  hasEntries,
-  onDeleted,
-}: {
-  document: Document;
-  title: string;
-  /** What the server says about this user and this document. */
-  isAllowed: boolean;
-  /** The page has entries that are not saved. They get lost with the document. */
-  hasEntries: boolean;
-  /** The user can have left the page before this comes. */
-  onDeleted: () => void;
-}) {
-  const { text } = useLanguage();
-  const app = useApp();
-  const queries = useQueryClient();
-  const [asks, setAsks] = useState(false);
-  const deletion = useMutation({
-    mutationKey: ['delete-document', document.id],
-    mutationFn: async () =>
-      body(await api.DELETE('/api/documents/{id}/', { params: { path: { id: document.id } } })),
-    onSuccess: () => {
-      queries.invalidateQueries({ queryKey: ['documents'] });
-      notify(
-        {
-          kind: 'good',
-          text: text('document-deleted', { title }),
-          link: { to: '/trash', text: text('open-trash') },
-          undo: { text: text('undo'), run: () => void restore(app, { ids: [document.id], title }) },
-        },
-        { isKept: true },
-      );
-      onDeleted();
-    },
-  });
-  // An open question stays when the right goes away, so that the user can read what the server says.
-  if (!isAllowed && !asks) return null;
-  const close = () => {
-    setAsks(false);
-    deletion.reset();
-  };
-  return (
-    <>
-      <IconButton label={text('delete-document')} icon={<TrashIcon />} onPress={() => setAsks(true)} />
-      <RemovalQuestion
-        title={text('delete-title')}
-        confirm={text('delete-confirm')}
-        isOpen={asks}
-        isBusy={deletion.isPending}
-        error={deletion.error}
-        onConfirm={() => deletion.mutate()}
-        onClose={close}
-      >
-        <p>{text('delete-reason', { title })}</p>
-        {hasEntries && <p>{text('delete-entries')}</p>}
-      </RemovalQuestion>
     </>
   );
 }

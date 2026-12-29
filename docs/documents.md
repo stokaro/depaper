@@ -26,6 +26,26 @@ A document names other objects. What the reader learns about them follows #32:
 
 A count of documents, such as `document_count` of a tag, uses `reader.visible(Kind::Document)`. It never counts documents that the reader cannot see, or that are in the trash. A document with several versions counts once.
 
+### Choosing a file
+
+Open **File versions** on the document page. The newest file comes first.
+Use the name, date and first eight characters of the checksum to tell the
+files apart. The check mark shows which file is open. The page marks an
+earlier file and remembers it while the document stays open.
+
+The preview, text, file data, download and print controls all use that
+file. **Share links** makes a [link to the file](share-links.md#which-file-a-visitor-gets)
+you chose. To use an action that requires the latest file, select the
+first entry in the menu. If somebody removes the selected file, the
+page returns to the newest one unless you have text to recover.
+
+Before you switch files, the page asks whether to discard unsaved text.
+Your changes to the title, tags and other document fields stay.
+**Rename version** saves the name separately. Leave the name empty to
+remove it. If you have permission to change and delete the document,
+**Delete version** moves the selected file to the trash after you confirm.
+The original file always stays with the document.
+
 ### When a new file arrives during a correction
 
 The Content tab keeps a correction with the file you were reading. If

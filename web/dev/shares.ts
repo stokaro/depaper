@@ -116,15 +116,31 @@ export function createShares(archive: Archive) {
       return json(working.map((one) => shown(one, reader)).reverse());
     },
 
+    async create(request: Request, reader: Reader, pinned?: number) {
+      if (!has(reader, 'add_sharelink')) return forbidden();
+      const {
+        document: sent,
+        expiration = null,
+        file_version = 'archive',
+      } = (await request.json()) as LinkInput;
+      const document = pinned ?? sent;
+      const root = byId(document);
+      // The tests also seed older links whose creator has lost access since then.
+      if (pinned !== undefined && (!root || !accessOf(root, reader.id, reader.rights).view)) return missing();
+      const link = {
+        ...next(),
+        document,
+        document_title: root?.title ?? '',
+        expiration,
+        file_version,
+        ...(pinned !== undefined && { pinned_version: pinned }),
+      };
+      links.push({ link, creator: reader });
+      return json(link, 201);
+    },
+
     async links(id: string | undefined, request: Request, reader: Reader) {
-      if (request.method === 'POST') {
-        if (!has(reader, 'add_sharelink')) return forbidden();
-        const { document, expiration = null, file_version = 'archive' } = (await request.json()) as LinkInput;
-        const { title: document_title = '' } = byId(document) ?? {};
-        const link = { ...next(), document, document_title, expiration, file_version };
-        links.push({ link, creator: reader });
-        return json(link, 201);
-      }
+      if (request.method === 'POST') return this.create(request, reader);
       if (!has(reader, 'view_sharelink')) return forbidden();
       if (!id) {
         const own = links.filter(({ creator }) => !reader.rights || creator.id === reader.id);

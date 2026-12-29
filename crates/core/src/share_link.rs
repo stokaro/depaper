@@ -54,9 +54,11 @@ impl LinkedFile {
 /// A new link.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareLinkInput {
-    /// The ID of a document, or of a version. A link to a document sends its
-    /// newest version.
+    /// The ID of a document, or of a version.
     pub file: i64,
+    /// The document and its first file have the same ID. Only a link to the
+    /// document itself follows uploads. Other versions always keep their file.
+    pub pin_version: bool,
     pub linked: LinkedFile,
     pub expires_at: Option<i64>,
 }
@@ -168,6 +170,11 @@ impl ShareLink {
     /// The document, or the version if the link always sends the same one.
     pub fn file(&self) -> i64 {
         self.link.file_id.unwrap_or(self.link.document_id)
+    }
+
+    /// The version a visitor gets, if uploads cannot change that choice.
+    pub fn pinned_version(&self) -> Option<i64> {
+        self.link.file_id
     }
 
     /// `archive` or `original`.
@@ -462,9 +469,10 @@ impl Archive {
                 }
                 error => error,
             })?;
+            let pinned = input.pin_version || file != document;
             let values = [
                 ("document_id", document.into()),
-                ("file_id", (file != document).then_some(file).into()),
+                ("file_id", pinned.then_some(file).into()),
                 ("slug", random_word(SLUG_LENGTH)?.into()),
                 ("file_version", input.linked.name().into()),
                 ("created_at", now().into()),
