@@ -245,6 +245,7 @@ jobs:
           rustup toolchain install
           tools/fetch-dependencies.sh
           cargo run --locked -p depaper-test-documents -- target/test-documents
+      - run: sh install/test.sh "$(docker context show)"
       - run: image/test/run.sh depaper:test
 
   dependencies:

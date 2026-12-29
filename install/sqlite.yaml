@@ -1,0 +1,4 @@
+include:
+  - path:
+      - parts/server.yaml
+    project_directory: .

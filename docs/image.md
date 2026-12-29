@@ -8,6 +8,8 @@ The first start takes over the data of an installation with SQLite, PostgreSQL o
 
 ## Build and start
 
+For a new archive, the [Compose installer](install.md) offers a guided setup and six ready configurations.
+
 Follow [the first scan](first-steps.md#start-with-an-empty-archive) to build the image from a checkout, keep the secret key and start a local test with two fresh volumes. To work with an existing archive, follow the [migration guide](migration.md) instead.
 
 The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.

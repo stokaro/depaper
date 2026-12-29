@@ -1,0 +1,61 @@
+services:
+  keys:
+    image: alpine:3.25
+    network_mode: none
+    volumes:
+      - key:/new/key
+    # A separate volume for each secret. Each reader gets only its own volumes.
+    # Publish a full file once, including when two starts overlap.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        for folder in /new/*; do
+          file=$$folder/value
+          if [ ! -e "$$file" ]; then
+            umask 077
+            tmp=$$(mktemp "$$folder/.new.XXXXXXXX")
+            od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$$tmp"
+            test "$$(wc -c < "$$tmp")" -eq 64
+            if [ "$$folder" = /new/key ]; then
+              chmod 0400 "$$tmp"
+            else
+              # The database image also reads the password after dropping root.
+              chmod 0444 "$$tmp"
+            fi
+            ln "$$tmp" "$$file" || test -f "$$file"
+            rm "$$tmp"
+          fi
+          test "$$(wc -c < "$$file")" -eq 64
+        done
+
+  webserver:
+    image: ${DEPAPER_IMAGE:-depaper:local}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    ports:
+      - "${DEPAPER_ADDRESS:-127.0.0.1}:${DEPAPER_PORT:-8000}:8000"
+    environment:
+      PAPERLESS_SECRET_KEY_FILE: /credentials/key/value
+      PAPERLESS_TIME_ZONE: ${DEPAPER_ZONE:-UTC}
+      PAPERLESS_TIKA_ENABLED: "false"
+      PAPERLESS_OCR_LANGUAGE: ${DEPAPER_OCR:-eng}
+      PAPERLESS_OCR_LANGUAGES: ${DEPAPER_DOWNLOAD:-}
+      USERMAP_UID: ${DEPAPER_UID:-1000}
+      USERMAP_GID: ${DEPAPER_GID:-1000}
+    volumes:
+      - key:/credentials/key:ro
+      - ${DEPAPER_DATA:-data}:/usr/src/paperless/data
+      - ${DEPAPER_MEDIA:-media}:/usr/src/paperless/media
+      - ${DEPAPER_CONSUME:-consume}:/usr/src/paperless/consume
+      - ${DEPAPER_EXPORT:-export}:/usr/src/paperless/export
+
+volumes:
+  key:
+  data:
+  media:
+  consume:
+  export:

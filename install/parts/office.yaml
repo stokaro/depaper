@@ -1,0 +1,4 @@
+services:
+  webserver:
+    environment:
+      PAPERLESS_TIKA_ENABLED: "true"
