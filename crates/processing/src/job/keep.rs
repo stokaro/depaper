@@ -602,7 +602,15 @@ impl<'a> Keeper<'a> {
                 copy.set("DescendantFonts", vec![child]);
                 copy
             }
-            None => self.with_descriptor(font, contents, target)?,
+            None => {
+                let mut copy = self.with_descriptor(font, contents, target)?;
+                if let Some(text) = super::named_fonts::symbol_table(source, font) {
+                    let map = compressed(Dictionary::new(), text.as_bytes())
+                        .map_err(|e| e.to_string())?;
+                    copy.set("ToUnicode", Object::Reference(self.add_stream(target, map)));
+                }
+                copy
+            }
         };
         let copy = self.add(target, copy);
         self.remember(Key::Object(id), copy);

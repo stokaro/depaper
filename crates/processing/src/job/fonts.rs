@@ -335,6 +335,50 @@ pub fn differences(file: &PdfFile, encoding: &Dictionary) -> Option<BTreeMap<u8,
     Some(result)
 }
 
+/// Return the byte codes that have actual glyphs in the Windows symbol
+/// subtable. Normal Unicode tables also use the private area for other
+/// purposes, so they cannot identify a symbol encoding.
+pub(super) fn symbol_bytes(data: &[u8]) -> Option<Vec<u8>> {
+    guarded(|| {
+        let face = FontRef::new(data).ok()?;
+        let count = u32::from(face.maxp().ok()?.num_glyphs());
+        let cmap = face.cmap().ok()?;
+        let mut records = cmap.encoding_records().iter();
+        let symbol =
+            records.find(|r| r.platform_id() == PlatformId::Windows && r.encoding_id() == 0)?;
+        let table = symbol.subtable(cmap.offset_data()).ok()?;
+        let mut codes = Vec::new();
+        for byte in 0..=u8::MAX {
+            let point = 0xf000 + u32::from(byte);
+            if let Some(id) = table.map_codepoint(point)
+                && (1..count).contains(&id.to_u32())
+            {
+                codes.push(byte);
+            }
+        }
+        (!codes.is_empty()).then_some(codes)
+    })
+}
+
+#[test]
+fn a_symbol_table_is_distinct_from_an_ordinary_character_map() {
+    let data = include_bytes!("../../../test-documents/fonts/LiberationSans-Regular.ttf");
+    assert_eq!(symbol_bytes(data), None);
+    assert_eq!(symbol_bytes(&data[..80]), None);
+    let mut font = data.to_vec();
+    let mut records = font[12..].as_chunks::<16>().0.iter();
+    let cmap = records.find(|row| row.starts_with(b"cmap")).unwrap();
+    let at = u32::from_be_bytes(cmap[8..12].try_into().unwrap()) as usize;
+    // A format 6 subtable at U+F06C. Glyph zero and a glyph beyond
+    // the end of the font are absent.
+    let words = [0_u16, 1, 3, 0, 0, 12, 6, 16, 0, 0xf06c, 3, 0, 119, 65535];
+    let bytes: Vec<_> = words.into_iter().flat_map(u16::to_be_bytes).collect();
+    font[at..at + bytes.len()].copy_from_slice(&bytes);
+    assert_eq!(symbol_bytes(&font), Some(vec![b'm']));
+    font[at + 7] = 1;
+    assert_eq!(symbol_bytes(&font), None);
+}
+
 /// The tables of a TrueType font from letters to glyphs.
 struct Maps {
     count: usize,
