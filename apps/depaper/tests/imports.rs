@@ -206,6 +206,39 @@ on_every_system! {
 }
 
 on_every_system! {
+    async fn a_long_text_keeps_its_original_spelling_and_history(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let working = importer.start().await;
+        // The accents can span any boundary in the write. Folding can make
+        // a string longer as well as shorter.
+        let line = "Marlowe Street \"Boiler\" Service\tI\u{307} Mu\u{308}ller İ Σς\r\n";
+        let text = format!("{}Inspection 🧾", line.repeat(24_000));
+        let path = importer.file("inspection.txt", text.as_bytes());
+        let task = working.consume(&path).await;
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&test.system, id).await;
+        assert!(document.content == text);
+        assert!(importer.original(id).await.1 == text.as_bytes());
+        let entries = test.history(id).await;
+        assert_eq!(entries[0].action, "create");
+        let changes = entries[0].changes();
+        assert_eq!(changes["content"][0], "None");
+        assert!(changes["content"][1] == text);
+        let query = Query::select()
+            .column(Alias::new("content_fold"))
+            .from(Alias::new("depaper_document_texts"))
+            .and_where(Expr::col(Alias::new("file_id")).eq(id))
+            .take();
+        let mut connection = test.database.connection().await.unwrap();
+        let (stored,): (String,) = connection.fetch_one(&query).await.unwrap();
+        assert!(stored == depaper_database::folded(&text));
+        drop(connection);
+        working.stop().await;
+    }
+
     async fn a_file_becomes_a_complete_document(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;

@@ -133,6 +133,8 @@ const OTHER_TABLES: &[&str] = &[
 /// their stamps, including manual and scheduled changes written through `StoredRuns`.
 /// The retagger also has a live index test in `apps/depaper/tests/search.rs`.
 const OTHER_FUNCTIONS: &[&str] = &[
+    "AccountNotice::collect",
+    "AccountNotice::language",
     "Actor::require_all",
     "Archive::account_of_link",
     "Archive::acknowledge_tasks",
@@ -155,6 +157,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::configuration",
     "Archive::confirm_address",
     "Archive::confirmation",
+    "Archive::connect_mail",
     "Archive::count_characters",
     "Archive::count_documents",
     "Archive::count_mailboxes",
@@ -208,6 +211,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::original_scan",
     "Archive::own_account",
     "Archive::pack_share_link_bundle",
+    "Archive::page_text",
     "Archive::pending_provider_signup",
     "Archive::ping",
     "Archive::plan_training",
@@ -337,6 +341,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Naming::of_stored",
     "Naming::of_version",
     "NewDocument::subject",
+    "NewFile::content",
     "Note::save",
     "Note::write",
     "OldFiles::new",

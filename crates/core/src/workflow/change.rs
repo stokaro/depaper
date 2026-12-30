@@ -40,20 +40,28 @@ impl Parts {
         }
     }
 
-    pub(super) async fn check_mail(
+    pub(super) async fn check_deliveries(
         connection: &mut Connection,
         actor: &Actor,
         workflow: Option<i64>,
     ) -> Result<(), Error> {
         if let Some(id) = workflow {
             let parts = Self::read(connection, id).await?;
-            if parts.actions.iter().any(WorkflowAction::sends_mail) {
+            let mail = parts.actions.iter().any(WorkflowAction::sends_mail);
+            let hooks = parts.actions.iter().any(WorkflowAction::sends_webhook);
+            for (present, field, error) in [
+                (mail, "mail_revision", Text::WorkflowMailAdmin),
+                (hooks, "webhook_revision", Text::WorkflowWebhookAdmin),
+            ] {
+                if !present {
+                    continue;
+                }
                 if !actor.is_superuser() {
-                    return Err(Error::Forbidden(Text::WorkflowMailAdmin));
+                    return Err(Error::Forbidden(error));
                 }
                 // A direct edit of a trigger or action also holds the workflow lock.
-                // Do not approve other mail actions the administrator has not seen.
-                let revision = Alias::new("mail_revision");
+                // Never grant approval on an edit of just one part.
+                let revision = Alias::new(field);
                 let update = Query::update()
                     .table(Alias::new(Kind::Workflow.place().table))
                     .value(revision.clone(), uuid::Uuid::new_v4().to_string())
@@ -61,7 +69,9 @@ impl Parts {
                     .and_where(Expr::col(revision).is_not_null())
                     .take();
                 connection.execute(&update).await?;
-                cancel_mail(connection, id).await?;
+            }
+            if mail || hooks {
+                cancel_deliveries(connection, id).await?;
             }
         }
         Ok(())
@@ -215,7 +225,7 @@ async fn save_all<T: Part>(
 }
 
 /// Keep completed receipts. They count toward the hourly limit across edits.
-async fn cancel_mail(connection: &mut Connection, workflow: i64) -> Result<(), Error> {
+async fn cancel_deliveries(connection: &mut Connection, workflow: i64) -> Result<(), Error> {
     let delete = Query::delete()
         .from_table(Alias::new("depaper_workflow_deliveries"))
         .and_where(Expr::col(Alias::new("workflow_id")).eq(workflow))
@@ -223,7 +233,7 @@ async fn cancel_mail(connection: &mut Connection, workflow: i64) -> Result<(), E
         .and_where(Expr::col(Alias::new("payload")).is_not_null())
         .take();
     connection.execute(&delete).await?;
-    // SMTP may already have the message. Keep its reservation for accounting
+    // The receiver may already have the message. Keep its reservation for accounting
     // but clear its contents, so a failed attempt can never be retried.
     let cancel = Query::update()
         .table(Alias::new("depaper_workflow_deliveries"))
@@ -248,6 +258,7 @@ impl Editable for Workflow {
             is_enabled: true,
             schedule_needs_review: false,
             mail_revision: None,
+            webhook_revision: None,
             triggers: Vec::new(),
             actions: Vec::new(),
         });
@@ -271,13 +282,32 @@ impl Editable for Workflow {
             new.schedule_needs_review = false;
         }
         let mut approved = new.mail_revision.is_some();
+        let mut hooks_approved = new.webhook_revision.is_some();
         if let Some(actions) = input.actions {
+            let hooks: Vec<_> = actions
+                .iter()
+                .map(|action| action.webhook.is_some())
+                .collect();
             let explicit: Vec<_> = actions
                 .iter()
                 .map(|action| action.email.is_some())
                 .collect();
             new.actions = merged(&new.actions, actions, &mut problems);
             number_all(&mut new.actions);
+            // A client may save a whole old workflow unchanged. Even a full
+            // copy of the requests is not consent to start sending them.
+            hooks_approved = (input.approve_webhooks
+                || !old.is_some_and(Self::webhook_needs_review))
+                && new.actions.iter().zip(hooks).all(|(action, supplied)| {
+                    !action.sends_webhook()
+                        || supplied
+                        || (hooks_approved
+                            && old.is_some_and(|old| {
+                                old.actions
+                                    .iter()
+                                    .any(|before| before.id == action.id && before.sends_webhook())
+                            }))
+                });
             approved = new.actions.iter().zip(explicit).all(|(action, supplied)| {
                 !action.sends_mail()
                     || supplied
@@ -289,7 +319,13 @@ impl Editable for Workflow {
                         }))
             });
         }
-        if old != Some(&new) || new.mail_revision.is_none() {
+        let changed = old != Some(&new);
+        if changed || new.webhook_revision.is_none() {
+            new.webhook_revision = (hooks_approved
+                && new.actions.iter().any(WorkflowAction::sends_webhook))
+            .then(|| uuid::Uuid::new_v4().to_string());
+        }
+        if changed || new.mail_revision.is_none() {
             new.mail_revision = (approved && new.actions.iter().any(WorkflowAction::sends_mail))
                 .then(|| uuid::Uuid::new_v4().to_string());
         }
@@ -307,6 +343,7 @@ impl Editable for Workflow {
             ("is_enabled", self.is_enabled.into()),
             ("schedule_needs_review", self.schedule_needs_review.into()),
             ("mail_revision", self.mail_revision.as_deref().into()),
+            ("webhook_revision", self.webhook_revision.as_deref().into()),
         ]
     }
 
@@ -326,6 +363,9 @@ impl Editable for Workflow {
             }
         }
         for (place, action) in input.actions.iter_mut().flatten().enumerate() {
+            if !action.allowed_by(archive) {
+                problems.add_in_list(ACTIONS, place, "webhook", Text::WrongWebAddress);
+            }
             let is_wrong = !find_action(archive, &mut connection, actor, old, action).await?;
             if let Some(id) = action.id.filter(|_| is_wrong) {
                 problems.add_in_list(ACTIONS, place, "id", unknown(Kind::WorkflowAction, id));
@@ -362,6 +402,15 @@ impl Editable for Workflow {
         {
             return Err(Error::Forbidden(Text::WorkflowMailAdmin));
         }
+        if !actor.is_superuser()
+            && old
+                .into_iter()
+                .chain(new)
+                .flat_map(|workflow| &workflow.actions)
+                .any(WorkflowAction::sends_webhook)
+        {
+            return Err(Error::Forbidden(Text::WorkflowWebhookAdmin));
+        }
         let Some(new) = new else {
             return Ok(());
         };
@@ -389,9 +438,12 @@ impl Editable for Workflow {
             (&old.triggers[..], &old.actions[..])
         });
         if let Some(old) = old
-            && (!self.is_enabled || self.mail_revision != old.mail_revision)
+            && (!self.is_enabled
+                || (old.mail_revision.is_some() && self.mail_revision != old.mail_revision)
+                || (old.webhook_revision.is_some()
+                    && self.webhook_revision != old.webhook_revision))
         {
-            cancel_mail(change.connection, id).await?;
+            cancel_deliveries(change.connection, id).await?;
         }
         save_all(change, id, triggers, &self.triggers).await?;
         save_all(change, id, actions, &self.actions).await

@@ -114,6 +114,18 @@ mail-no-account =
     Jemand hat in { $title } diese E-Mail-Adresse eingegeben, um ein neues Passwort zu bekommen. Kein aktives Konto dort hat diese Adresse.
 
     Wenn Sie das waren, versuchen Sie eine andere Adresse oder fragen Sie Ihren Administrator. Wenn nicht, können Sie diese E-Mail ignorieren.
+mail-address-changed = Ihre E-Mail-Adresse wurde geändert
+mail-password-changed = Ihr Passwort wurde geändert
+mail-token-created = Für Ihr Konto wurde ein neues API-Token erstellt
+mail-second-factor-off = Der zweite Faktor für Ihr Konto wurde deaktiviert
+mail-unknown-address = unbekannt
+mail-account-change =
+    { $event }.
+    Zeitpunkt: { $time }
+    IP-Adresse: { $address }
+
+    Wenn Sie diese Änderung nicht vorgenommen haben, setzen Sie Ihr Passwort über den Link für vergessene Passwörter auf der Anmeldeseite zurück oder bitten Sie Ihren Administrator um Hilfe. Erstellen Sie ein neues API-Token, um andere Apps zu trennen.
+
 mail-confirm-subject = E-Mail-Adresse bestätigen
 mail-confirm =
     Jemand hat diese E-Mail-Adresse bei einem Konto in { $title } eingetragen.
@@ -654,6 +666,7 @@ filters-without-all = `filters` funktioniert nur zusammen mit `all`.
 tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen keine Aufgabe mit ihr.
 job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
 workflow-mail-admin = Nur ein Superuser kann einen Arbeitsablauf einrichten, der E-Mails sendet.
+workflow-webhook-admin = Nur ein Superuser kann einen Arbeitsablauf einrichten, der Webhooks sendet.
 job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.
 job-planned = Diese Version von Depaper kann diese Aufgabe noch nicht ausführen.
 

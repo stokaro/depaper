@@ -82,7 +82,8 @@ async fn initialize(call: Call, _: Body<Nothing>) -> Result<Json<Saved>, Failure
 async fn save(call: Call, body: Body<Preferences>) -> Result<WithCookie<Json<Saved>>, Failure> {
     let mut cookie = None;
     // A wrong content does not get here, so the stored object stays.
-    if let Preferences(Some(preferences)) = body.read(&call.request).await? {
+    if let Preferences(Some(mut preferences)) = body.read(&call.request).await? {
+        crate::mail_oauth::remove_links(&mut preferences);
         let state = &call.request.state;
         let language = preferences.get("language").and_then(Value::as_str);
         cookie = language.and_then(|code| state.cookies.new_language(code, state.base()));
@@ -105,6 +106,7 @@ async fn read(call: Call) -> Result<WithCookie<Json<UiSettings>>, Failure> {
         cookies.missing_language(code, state.base(), call.headers())
     });
     add_own_values(&call, &mut settings).await?;
+    crate::mail_oauth::offers(&call, &mut settings).await?;
     let content = Json(UiSettings {
         user: Myself {
             id: user.id,

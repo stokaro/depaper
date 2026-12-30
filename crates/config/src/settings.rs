@@ -101,9 +101,13 @@ pub struct Settings {
     pub without_effect: Vec<String>,
     /// The server for outgoing mail.
     pub mail: MailSettings,
+    pub mail_providers: MailProviders,
     /// Whether the mail server of a mail account can be in a home network or on
     /// this computer.
     pub allows_internal_mail_servers: bool,
+    pub webhook_schemes: Vec<String>,
+    pub webhook_ports: Vec<u16>,
+    pub webhook_internal: bool,
 }
 
 /// Where the server accepts connections.
@@ -388,6 +392,7 @@ impl Settings {
                     .into(),
             );
         }
+        let proxy = Proxy::read(values);
         Self {
             secret_key: values.secret_key(),
             debug,
@@ -400,7 +405,8 @@ impl Settings {
             automatic: Automatic::read(values, &directories.data),
             log_files: LogSettings::read(values, &directories.data),
             directories,
-            proxy: Proxy::read(values),
+            mail_providers: MailProviders::read(values, &proxy),
+            proxy,
             sign_in: SignIn::read(values),
             accounts: Accounts::read(values),
             administrator: Administrator::read(values),
@@ -450,6 +456,18 @@ impl Settings {
             allows_internal_mail_servers: values
                 .get("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS")
                 .unwrap_or(true),
+            webhook_schemes: values
+                .get::<Vec<String>>("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES")
+                .unwrap_or_else(|| vec!["http".into(), "https".into()])
+                .into_iter()
+                .map(|scheme| scheme.to_ascii_lowercase())
+                .collect(),
+            webhook_ports: values
+                .get("PAPERLESS_WEBHOOKS_ALLOWED_PORTS")
+                .unwrap_or_default(),
+            webhook_internal: values
+                .get("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS")
+                .unwrap_or(false),
         }
     }
 
@@ -594,6 +612,62 @@ impl ContainerFolder {
     }
 }
 
+/// The two applications an administrator can register for fetching mail.
+/// A callback always uses the configured public address, never the Host header.
+#[derive(Clone, Debug)]
+pub struct MailProviders {
+    pub callback: Option<String>,
+    pub gmail: Option<MailClient>,
+    pub outlook: Option<MailClient>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MailClient {
+    pub client_id: String,
+    pub secret: Password,
+}
+
+impl MailProviders {
+    fn read(values: &mut Values, proxy: &Proxy) -> Self {
+        const BASE: &str = "PAPERLESS_OAUTH_CALLBACK_BASE_URL";
+        let base = values.get_filled::<Url>(BASE);
+        let callback = base.as_ref().or(proxy.url.as_ref()).and_then(|url| {
+            if !matches!(url.scheme(), "http" | "https")
+                || !url.username().is_empty() || url.password().is_some()
+                || url.query().is_some() || url.fragment().is_some()
+            {
+                if base.is_some() {
+                    values.problems.push(format!("{BASE} needs an HTTP or HTTPS address without credentials, query or fragment"));
+                }
+                return None;
+            }
+            let prefix = proxy.base_path.as_str();
+            let root = url.as_str().trim_end_matches('/');
+            let root = root.strip_suffix(prefix).unwrap_or(root);
+            Some(format!("{root}{prefix}/api/oauth/callback/"))
+        });
+        let mut client = |id, key| {
+            let client_id = values.get_filled::<String>(id);
+            let secret = values.get_filled::<String>(key);
+            Some(MailClient {
+                client_id: client_id?,
+                secret: Password::new(secret?),
+            })
+        };
+        Self {
+            callback,
+            gmail: client(
+                "PAPERLESS_GMAIL_OAUTH_CLIENT_ID",
+                "PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET",
+            ),
+            outlook: client(
+                "PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID",
+                "PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET",
+            ),
+        }
+    }
+}
+
 impl Proxy {
     fn read(values: &mut Values) -> Self {
         Self {
@@ -705,6 +779,13 @@ fn remote_header(values: &mut Values, enabled: bool) -> String {
     String::new()
 }
 
+pub(crate) const PROTOCOLS: &[(&str, bool)] = &[("https", true), ("http", false)];
+pub(crate) const CONFIRMATIONS: &[(&str, Confirmation)] = &[
+    ("optional", Confirmation::Optional),
+    ("mandatory", Confirmation::Required),
+    ("none", Confirmation::Off),
+];
+
 impl Accounts {
     fn read(values: &mut Values) -> Self {
         Self {
@@ -714,19 +795,11 @@ impl Accounts {
             default_groups: values
                 .get("PAPERLESS_ACCOUNT_DEFAULT_GROUPS")
                 .unwrap_or_default(),
-            https_links: choice(
-                values,
-                "PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL",
-                &[("https", true), ("http", false)],
-            ),
+            https_links: choice(values, "PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL", PROTOCOLS),
             confirmation: choice(
                 values,
                 "PAPERLESS_ACCOUNT_EMAIL_VERIFICATION",
-                &[
-                    ("optional", Confirmation::Optional),
-                    ("mandatory", Confirmation::Required),
-                    ("none", Confirmation::Off),
-                ],
+                CONFIRMATIONS,
             ),
             answers_unknown_addresses: values
                 .get("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS")

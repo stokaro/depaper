@@ -249,6 +249,10 @@ impl Runner {
                 // It did not have its whole time, so this says nothing about it.
                 Err(_) if until(end).is_zero() => break,
                 Err(ProcessError::Answer { reason, .. }) => match reason.strip_prefix(TOO_LONG) {
+                    // A shared CPU budget or the wall clock shortened the
+                    // search. The child can use that time before the parent
+                    // sees the deadline. The rule never got its own limit.
+                    Some(_) if time < self.limit.for_each => break,
                     Some(used) => {
                         let used = used.parse().map_or(time, Duration::from_micros);
                         (Finding::TooLong, used)

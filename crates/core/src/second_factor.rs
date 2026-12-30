@@ -111,17 +111,21 @@ impl Archive {
         if actor.user_id() == Some(user) {
             lock_own_account(&mut transaction, actor).await?;
         }
-        let had_app = is_required(&mut transaction, user).await?;
-        remove(&mut transaction, user).await?;
+        // An administrator can turn off somebody else's second factor. Lock
+        // that account too so a concurrent edit cannot redirect its notice.
         let name = Query::select()
-            .column(Alias::new("username"))
+            .columns(["username", "email"].map(Alias::new))
             .from(Alias::new("depaper_users"))
             .and_where(Expr::col(Alias::new("id")).eq(user))
+            .lock(LockType::Update)
             .take();
-        let name: Option<(String,)> = transaction.fetch_optional(&name).await?;
+        let name: Option<(String, String)> = transaction.fetch_optional(&name).await?;
+        let had_app = is_required(&mut transaction, user).await?;
+        remove(&mut transaction, user).await?;
         transaction.commit().await?;
-        let (name,) = name.filter(|_| had_app).ok_or(Error::NotFound)?;
+        let (name, email) = name.filter(|_| had_app).ok_or(Error::NotFound)?;
         account_log::tell(actor, &name, Did::TurnOffSecondFactor);
+        crate::AccountChange::SecondFactorOff.record(user, &email);
         Ok(())
     }
 }

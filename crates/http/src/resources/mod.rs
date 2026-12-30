@@ -70,6 +70,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .endpoint(trash::endpoint())
         .endpoint(ui_settings::endpoint())
         .endpoint(ui_settings::first_visit())
+        .endpoint(crate::mail_oauth::endpoint())
         .endpoint(workflows::preview_endpoint())
         .resource::<Correspondent>()
         .resource::<DocumentType>()

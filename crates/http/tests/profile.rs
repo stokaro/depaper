@@ -375,6 +375,246 @@ on_every_system! {
     }
 }
 
+#[tokio::test]
+async fn account_notices_follow_the_owner_and_omit_credentials() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(
+        &catcher,
+        &[("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", "none")],
+    )
+    .await;
+    let anna = server.user("anna", &[]).await;
+    let send = async |method: &str, path: &str, data: Value| {
+        anna.request(method, path)
+            .from("203.0.113.7")
+            .json(&data)
+            .send()
+            .await
+            .ok()
+            .clone()
+    };
+    // No previous address to notify. An invalid edit and an unchanged
+    // profile do not count as changes.
+    let old = "first@example.org";
+    let current = "second@example.org";
+    anna.change(json!({"email":old})).await.ok();
+    anna.change(json!({"email":"invalid"}))
+        .await
+        .wrong(&["email"]);
+    anna.change(json!({"email":old,"password":"**********"}))
+        .await
+        .ok();
+    letters(&catcher, 0).await;
+    send("PATCH", PROFILE, json!({"email":current})).await;
+    let password = random_password();
+    send("PATCH", PROFILE, json!({"password":password})).await;
+    let secret = anna.get(APP).await.ok()["secret"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let code = App::with_secret(&secret).code(0);
+    let enabled = send("POST", APP, json!({"secret":secret,"code":code})).await;
+    send("DELETE", APP, json!({})).await;
+    let token = send("POST", TOKEN, json!({})).await;
+    let messages = letters(&catcher, 4).await;
+    let mut sensitive = vec![
+        &*password,
+        &*anna.password,
+        &*anna.token,
+        token.as_str().unwrap(),
+        &secret,
+        &code,
+    ];
+    sensitive.extend(
+        enabled["recovery_codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap()),
+    );
+    for (topic, address) in [
+        ("email address", old),
+        ("password", current),
+        ("second factor", current),
+        ("API token", current),
+    ] {
+        let message = messages.iter().find(|m| m.subject.contains(topic)).unwrap();
+        assert_eq!(message.to, address);
+        assert!(message.text.contains("203.0.113.7"));
+        assert!(message.text.contains("UTC"));
+        assert!(message.text.contains("administrator"));
+        assert!(!message.text.contains("://"));
+        for value in &sensitive {
+            assert!(!message.text.contains(value) && !message.subject.contains(value));
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_administrator_causes_notices_in_the_users_saved_language() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(
+        &catcher,
+        &[("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", "none")],
+    )
+    .await;
+    let admin = server.superuser("alex").await;
+    let owner = server
+        .user("anna", &["add_uisettings", "view_uisettings"])
+        .await;
+    owner
+        .send(
+            "POST",
+            "/api/ui_settings/",
+            json!({"settings":{"language":"de-de"}}),
+        )
+        .await
+        .ok();
+    let address = "anna@example.org";
+    owner.change(json!({"email":address})).await.ok();
+    let path = format!("/api/users/{}/", owner.id);
+    for _ in 0..2 {
+        admin
+            .request("PATCH", &path)
+            .from("192.0.2.1")
+            .json(&json!({"password":random_password()}))
+            .send()
+            .await
+            .ok();
+    }
+    let secret = owner.get(APP).await.ok()["secret"].clone();
+    let code = App::with_secret(secret.as_str().unwrap()).code(0);
+    owner
+        .send("POST", APP, json!({"secret":secret,"code":code}))
+        .await
+        .ok();
+    admin
+        .request("POST", &format!("{path}deactivate_totp/"))
+        .from("192.0.2.1")
+        .send()
+        .await
+        .ok();
+    admin
+        .request("PATCH", &path)
+        .from("192.0.2.1")
+        .json(&json!({"email":"other@example.org"}))
+        .send()
+        .await
+        .ok();
+    // The second password change is within five minutes of the first.
+    let messages = letters(&catcher, 3).await;
+    for topic in ["Passwort", "E-Mail-Adresse", "Faktor"] {
+        let message = messages.iter().find(|m| m.subject.contains(topic)).unwrap();
+        assert_eq!(message.to, address);
+        assert!(message.text.contains("192.0.2.1"));
+        assert!(message.text.contains("Administrator"));
+    }
+}
+
+#[tokio::test]
+async fn a_refused_account_notice_logs_no_address_or_reply() {
+    let log = Log::start();
+    let catcher = Catcher::start(Behavior {
+        refuses: Some(("RCPT TO:", "550 rejected mailbox {}")),
+        ..Behavior::default()
+    })
+    .await;
+    let server = server_with_mail(
+        &catcher,
+        &[("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", "none")],
+    )
+    .await;
+    let owner = server.user("anna", &[]).await;
+    owner
+        .change(json!({"email":"before@example.org"}))
+        .await
+        .ok();
+    owner
+        .change(json!({"email":"after@example.org"}))
+        .await
+        .ok();
+    for _ in 0..100 {
+        let all = log.lines("").join("\n");
+        assert!(!all.contains("before@example.org") && !all.contains("rejected mailbox"));
+        if all.contains("account notice failed") && all.contains("refused") {
+            assert_eq!(owner.get(PROFILE).await.ok()["email"], "after@example.org");
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no refusal in the log");
+}
+
+#[tokio::test]
+async fn a_combined_change_only_notifies_the_previous_owner() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(
+        &catcher,
+        &[("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", "none")],
+    )
+    .await;
+    let owner = server.user("anna", &[]).await;
+    owner
+        .change(json!({"email":"before@example.org","password":random_password()}))
+        .await
+        .ok();
+    // Neither change has a previous address. Neither uses the next slot.
+    letters(&catcher, 0).await;
+    owner
+        .change(json!({"email":"after@example.org","password":random_password()}))
+        .await
+        .ok();
+    let sent = letters(&catcher, 2).await;
+    assert!(
+        sent.iter()
+            .all(|message| message.to == "before@example.org")
+    );
+    let subjects: Vec<_> = sent.iter().map(|message| &message.subject).collect();
+    assert!(
+        sent.iter()
+            .any(|message| message.subject.contains("email address")),
+        "{subjects:?}"
+    );
+    assert!(
+        sent.iter()
+            .any(|message| message.subject.contains("password"))
+    );
+}
+
+#[tokio::test]
+async fn changing_a_password_does_not_wait_for_mail() {
+    use std::time::Duration;
+    let catcher = Catcher::start(Behavior {
+        silent_after: Some(0),
+        ..Behavior::default()
+    })
+    .await;
+    let server = server_with_mail(
+        &catcher,
+        &[("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", "none")],
+    )
+    .await;
+    let owner = server.user("anna", &[]).await;
+    owner
+        .change(json!({"password":random_password()}))
+        .await
+        .ok();
+    owner.change(json!({"email":"anna@example.org"})).await.ok();
+    letters(&catcher, 0).await;
+    let new = random_password();
+    let change = owner.change(json!({"password":new}));
+    tokio::time::timeout(Duration::from_secs(10), change)
+        .await
+        .unwrap()
+        .ok();
+    server
+        .get(PROFILE)
+        .basic(&owner.name, &new)
+        .send()
+        .await
+        .ok();
+}
+
 /// Whoever finds an open browser can change the account. Then an administrator sees when it was,
 /// and from where.
 #[tokio::test]
@@ -483,12 +723,19 @@ async fn the_owner_of_a_new_address_shuts_the_old_user_out() {
             format!("Token {}", token.as_str().unwrap())
         };
         let token = sign_in().await;
+        let issued = &letters(&catcher, 2).await[1];
+        assert_eq!(issued.to, "eve@example.org");
+        assert!(issued.subject.contains("API token"));
         let request = server.request_to(NAME, "PATCH", PROFILE);
         let request = request.header("authorization", &token);
         let answer = request.json(&json!({ "email": "anna@example.org" })).send();
         assert_eq!(answer.await.ok()["email"], "anna@example.org");
         // The new address gets a link, and its confirmation can wait.
-        let sent = &letters(&catcher, 2).await[1];
+        let mail = letters(&catcher, 4).await;
+        let changed = &mail[2..];
+        let old = changed.iter().find(|m| m.to == "eve@example.org").unwrap();
+        assert!(old.subject.contains("email address"));
+        let sent = changed.iter().find(|m| m.to == "anna@example.org").unwrap();
         assert_eq!(
             (&*sent.to, &*sent.from),
             ("anna@example.org", "archive@example.org")
@@ -499,11 +746,14 @@ async fn the_owner_of_a_new_address_shuts_the_old_user_out() {
         let anna = Browser::at(&server, NAME);
         let page = anna.get("/accounts/password/reset/").await;
         anna.fill_in(&page, &[("email", "anna@example.org")]).await;
-        let answer = anna.get(letters(&catcher, 3).await[2].path()).await;
+        let answer = anna.get(letters(&catcher, 5).await[4].path()).await;
         let page = anna.get(answer.leads_to()).await;
         let own = random_password();
         let fields = [("password1", &*own), ("password2", &own)];
         anna.fill_in(&page, &fields).await.leads_to();
+        let changed = &letters(&catcher, 6).await[5];
+        assert_eq!(changed.to, "anna@example.org");
+        assert!(changed.subject.contains("password"));
         let request = server.request_to(NAME, "GET", PROFILE);
         let answer = request.header("authorization", &token).send().await;
         assert_eq!(answer.status, 401, "{verification}");

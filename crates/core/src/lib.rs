@@ -72,7 +72,7 @@ pub use account::{
     CONFIRMATION_LINK, Confirmation, NEW_PASSWORD_LINK, NewAccount, NewPasswordLink, Renewed,
     SignUp, SignUpRules,
 };
-pub use account_log::name_in_log;
+pub use account_log::{AccountChange, AccountNotice, name_in_log};
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
@@ -111,6 +111,7 @@ pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, ImportTask, Listener,
     ListenerEnd, LiveMessage, PageFailures,
 };
+pub use mail_account::provider::{MailGrant, MailProvider, MailTokenSource, MailTokens};
 pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};
 pub use mails::{Actions, Fetch, Mailroom, ProcessedMail, Round};
@@ -171,7 +172,9 @@ pub use workflow::{
     ActionSecrets, InputSecret, RUNNING_PARTS, ReferenceField, ReferenceInput, References,
     RunningParts, Workflow, WorkflowAction, WorkflowActionInput, WorkflowEmail, WorkflowEmailInput,
     WorkflowInput, WorkflowTrigger, WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
-    run::{ScheduledRuns, WorkflowRuns},
+    run::{
+        ScheduledRuns, WebhookContent, WebhookRequest, WebhookResult, WebhookSender, WorkflowRuns,
+    },
 };
 
 /// Makes a text safe for a line of the log. The queue for background work needs

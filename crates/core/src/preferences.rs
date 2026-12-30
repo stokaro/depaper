@@ -251,7 +251,7 @@ async fn locked(connection: &mut Connection, user: i64) -> Result<Map<String, Va
     stored(connection, user, Some(LockType::Update)).await
 }
 
-async fn stored(
+pub(crate) async fn stored(
     connection: &mut Connection,
     user: i64,
     lock: Option<LockType>,

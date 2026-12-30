@@ -41,6 +41,94 @@ test.beforeEach(async ({ page }) => {
   await ownArchive(page);
 });
 
+test.describe('connecting a mail provider', () => {
+  const links = {
+    gmail_oauth_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=first',
+    outlook_oauth_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=one',
+  };
+
+  test('uses fresh settings for each connection', async ({ page }) => {
+    await page.request.post('api/ui_settings/', { data: { settings: links } });
+    await page.goto('mail');
+    const google = button(page, 'Connect Gmail');
+    await expect(google).toBeVisible();
+    await expect(button(page, 'Connect Outlook')).toBeVisible();
+    await page.request.post('api/ui_settings/', { data: { settings: {} } });
+    await page.route('https://accounts.google.com/**', (route) => route.abort());
+    await google.click();
+    await expect(notice(page, /could not connect/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/mail$/);
+  });
+
+  test('shows only configured providers with the right to add accounts', async ({ page }) => {
+    const settings = { ...links, gmail_oauth_url: 'https://other.example.org/' };
+    await page.request.post('api/ui_settings/', { data: { settings } });
+    await page.goto('mail');
+    await expect(button(page, 'Connect Outlook')).toBeVisible();
+    await expect(button(page, 'Connect Gmail')).toHaveCount(0);
+    await asUser(page, { permissions: ['view_uisettings', 'view_mailaccount'] });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Mail accounts' })).toBeVisible();
+    await expect(button(page, 'Connect Outlook')).toHaveCount(0);
+  });
+
+  test('stays on the next page when the provider link comes late', async ({ page }) => {
+    await page.request.post('api/ui_settings/', { data: { settings: links } });
+    await page.goto('mail');
+    const google = button(page, 'Connect Gmail');
+    await expect(google).toBeVisible();
+    const heard = page.waitForRequest('**/api/ui_settings/');
+    let release = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route('https://accounts.google.com/**', (route) => route.fulfill({ body: 'Test provider' }));
+    await page.route('**/api/ui_settings/', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await google.click();
+    await heard;
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
+    const reply = page.waitForResponse('**/api/ui_settings/');
+    release();
+    await (await reply).finished();
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test('reports a refusal just once', async ({ page }) => {
+    await page.goto('mail?oauth_success=0&other=keep');
+    const message = notice(page, /could not connect/i);
+    await expect(message).toBeVisible();
+    await expect(page).toHaveURL(/\/mail\?other=keep$/);
+    await page.reload();
+    await expect(button(page, 'New mail account')).toBeVisible();
+    await expect(message).toHaveCount(0);
+  });
+
+  test('opens the returned account to enter the address', async ({ page }) => {
+    const data = { username: '', imap_server: 'imap.gmail.com', account_type: 2, is_token: true };
+    expect((await page.request.patch('api/mail_accounts/1/', { data })).ok()).toBe(true);
+    const requests = sent(page);
+    await page.goto('mail?oauth_success=1&account_id=1');
+    await expect(dialog(page)).toBeVisible();
+    await expect(field(dialog(page), 'Name')).toHaveValue('Home invoices');
+    await expect(page).toHaveURL(/\/mail$/);
+    await expect(dialog(page).getByText(/stops automatic renewal/)).toBeVisible();
+    const user = field(dialog(page), 'User name');
+    await expect(user).toHaveValue('');
+    await user.fill('anna@example.org');
+    await button(dialog(page), 'Save').click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(requests.at(-1)?.data).toEqual({ username: 'anna@example.org' });
+    await page.reload();
+    await expect(button(page, 'New mail account')).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
 test.describe('a mail account', () => {
   test.use({ expectedMessages: [/400/] });
 

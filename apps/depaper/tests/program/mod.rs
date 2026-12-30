@@ -286,12 +286,36 @@ pub fn exchange(
     let head = String::from_utf8(answer).unwrap().to_lowercase();
     let length = head.split_once("content-length: ").map(|(_, rest)| rest);
     let length = length.and_then(|rest| rest.lines().next()?.parse().ok());
-    // An answer without content has no length.
-    if length.unwrap_or(0) != content.len() {
-        return Err(cut());
-    }
+    let content = if head
+        .lines()
+        .any(|line| line == "transfer-encoding: chunked")
+    {
+        chunks(&content).ok_or_else(cut)?
+    } else {
+        // An answer without content has no length.
+        if length.unwrap_or(0) != content.len() {
+            return Err(cut());
+        }
+        content
+    };
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
     Ok((status, content))
+}
+
+/// Depaper sends streamed HTTP/1.1 replies without extensions or trailers.
+/// A server killed just after a complete data chunk still owes the final zero.
+pub fn chunks(mut input: &[u8]) -> Option<Vec<u8>> {
+    let mut body = Vec::new();
+    loop {
+        let line = input.windows(2).position(|pair| pair == b"\r\n")?;
+        let size = usize::from_str_radix(std::str::from_utf8(&input[..line]).ok()?, 16).ok()?;
+        let (data, rest) = input[line + 2..].split_at_checked(size)?;
+        input = rest.strip_prefix(b"\r\n")?;
+        if size == 0 {
+            return input.is_empty().then_some(body);
+        }
+        body.extend_from_slice(data);
+    }
 }
 
 /// Sends a request and closes the connection soon after it, without an answer.

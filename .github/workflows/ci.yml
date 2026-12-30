@@ -64,6 +64,8 @@ jobs:
         run: tools/fetch-dependencies.sh
       - run: tools/test-disks.sh mount
       - run: cargo xtask check --part rules ${{ matrix.tests }}
+      - if: matrix.tests == 'l-z'
+        uses: ./.github/actions/guide
       # Without the tests, the dependencies have other features. The jobs that need
       # only the programs get their part of the cache from here.
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
@@ -179,8 +181,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 -B image/test/test_bases.py
+      - run: python3 -B image/test/bases.py < image/Dockerfile
       # The tools in the image change rarely, and their build takes 15 minutes.
-      # Each week builds them again, because the base images change too.
+      # Each week builds them again to pick up new packages.
       - run: |
           echo "week=$(date +%G-%V)" >>"$GITHUB_OUTPUT"
           # Cargo sees a new compiler for Rust, but not a new one for C.
@@ -200,7 +204,7 @@ jobs:
       # The dependencies of the server are large, so only main writes them. After a
       # change of a file in the key, the build goes on from an older state of the same
       # compilers. In each week, main begins once without any. This takes the new
-      # base images and packages of Alpine, and it shows what does not build any more.
+      # packages of Alpine, and it shows what does not build any more.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dependencies
         with:
@@ -214,16 +218,16 @@ jobs:
       # A state that fits is the stage `dependencies` itself. An older one is where
       # the build of this stage begins.
       - if: hashFiles('target/image-dependencies/index.json') != ''
-        run: echo "OLDER=--build-context $STAGE=oci-layout://$PWD/target/image-dependencies" >>"$GITHUB_ENV"
+        run: echo "OLDER=$STAGE=oci-layout://$PWD/target/image-dependencies" >>"$GITHUB_ENV"
         env:
           STAGE: ${{ steps.dependencies.outputs.cache-hit == 'true' && 'dependencies' || 'older' }}
       # GitHub sometimes answers a download with 503 for a minute. The builder has
       # the finished steps, so the second try goes on where the first one ended.
       - run: |
           build() {
-            docker buildx build --builder image --file image/Dockerfile \
-              --cache-from type=local,src=target/image-tools $OLDER \
-              --load --tag depaper:test . 2>&1 | tee "$RUNNER_TEMP/build.log"
+            bash image/build.sh "$(docker context show)" --builder image \
+              --cache-from type=local,src=target/image-tools ${OLDER:+--build-context "$OLDER"} \
+              --load --tag depaper:test 2>&1 | tee "$RUNNER_TEMP/build.log"
           }
           build || {
             grep --quiet "invalid response status 5" "$RUNNER_TEMP/build.log"
@@ -237,7 +241,8 @@ jobs:
           --cache-to type=local,dest=target/image-tools --output type=cacheonly .
       - if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
         run: |
-          docker buildx build --builder image --file image/Dockerfile --target dependencies $OLDER \
+          docker buildx build --builder image --file image/Dockerfile --target dependencies \
+            ${OLDER:+--build-context "$OLDER"} \
             --output type=oci,dest=target/new-dependencies,tar=false,compression=uncompressed .
           rm -rf target/image-dependencies
           mv target/new-dependencies target/image-dependencies
@@ -255,15 +260,19 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: documents
         with:
-          path: target/test-documents
-          key: test-documents-${{ hashFiles('crates/test-documents/**') }}
+          path: |
+            target/test-documents
+            target/sample-1000
+          key: test-documents-v2-${{ hashFiles('crates/test-documents/**') }}
+      - run: rustup toolchain install
+      - run: tools/fetch-dependencies.sh
       - if: steps.documents.outputs.cache-hit != 'true'
         run: |
-          rustup toolchain install
-          tools/fetch-dependencies.sh
           cargo run --locked -p depaper-test-documents -- target/test-documents
-      - run: sh install/test.sh "$(docker context show)"
-      - run: image/test/run.sh depaper:test
+          cargo run --locked -p depaper-test-documents --example sample_archive -- 1000 target/sample-1000
+      - uses: ./.github/actions/linux
+        with:
+          platform: ${{ matrix.platform }}
 
   dependencies:
     runs-on: ubuntu-latest
@@ -273,24 +282,7 @@ jobs:
         with:
           persist-credentials: false
       - *cache
-      # Share the registry with the container without giving it the entire
-      # Cargo home. Only the test job on main writes the cache.
-      - run: |
-          mkdir -p target/cargo
-          if [ -d "$HOME/.cargo/registry" ]; then
-            mv "$HOME/.cargo/registry" target/cargo/
-          fi
-      # The action works in a container and says nothing about its downloads. So they
-      # come first, with a limit for each try, into a folder that both can see.
-      - run: rustup toolchain install && tools/fetch-dependencies.sh
-        env:
-          CARGO_HOME: ${{ github.workspace }}/target/cargo
-      # Licenses, known vulnerabilities and sources, by the rules in deny.toml.
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          log-level: info
-        env:
-          CARGO_HOME: /github/workspace/target/cargo
+      - uses: ./.github/actions/dependencies
 
   web:
     # The tests of all browsers take too long for one job, and each new page adds some. The time of

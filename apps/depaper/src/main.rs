@@ -232,6 +232,20 @@ fn main() -> ExitCode {
     let environment = Environment::new(std::env::vars_os());
     let container = environment.container();
     let is_container = container.as_ref().is_ok_and(|one| one.is_container);
+    #[cfg(target_os = "linux")]
+    let inherited = match inherited_listener() {
+        Ok(Some(_)) if is_container || !matches!(command, Command::Serve) => {
+            eprintln!("error: a socket from systemd requires depaper serve outside the container");
+            return ExitCode::FAILURE;
+        }
+        Ok(socket) => socket,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            return ExitCode::FAILURE;
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let inherited = None;
     if is_container
         && !command.is_part_of_the_image()
         && let Err(error) = container::enter_home(&words)
@@ -360,7 +374,7 @@ fn main() -> ExitCode {
             // Without a container, nobody calls this.
             languages::install(&settings)
         }
-        (command, _) => block_on(run(command, &settings, step, parts)),
+        (command, _) => block_on(run(command, &settings, step, parts, inherited)),
     };
     if step == Step::Check && !says_warnings && result.is_err() {
         warn(&warnings);
@@ -406,6 +420,7 @@ async fn run(
     settings: &Settings,
     step: Step,
     parts: Option<Parts>,
+    inherited: Option<std::net::TcpListener>,
 ) -> anyhow::Result<()> {
     match &command {
         Command::InvalidateCachalot => {
@@ -443,6 +458,7 @@ async fn run(
         },
     };
     let archive = Archive::new(prepared.database)
+        .with_mail_tokens(depaper_http::mail_tokens(settings))
         .with_history(settings.keeps_history)
         .with_search(search::index(settings))
         .with_automatic(learning::matching(settings));
@@ -477,6 +493,7 @@ async fn run(
                     url.origin().ascii_serialization() + settings.proxy.base_path.as_str()
                 });
             let archive = archive
+                .with_workflow_webhooks(depaper_http::Webhooks::new(settings))
                 .with_workflow_mail(depaper_mail::Mailer::new(settings.mail.clone()), address);
             let imports = engines
                 .imports(archive, settings, old_files.clone())
@@ -495,7 +512,10 @@ async fn run(
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
             let watcher = consumption::watcher(settings, &imports)?;
-            let listener = listen(settings.listen).await?;
+            let listener = match inherited {
+                Some(socket) => TcpListener::from_std(socket)?,
+                None => listen(settings.listen).await?,
+            };
             tracing::info!("listening on {}", listener.local_addr()?);
             let archive = imports.archive().clone();
             let live = archive.clone();
@@ -615,6 +635,40 @@ async fn end_of(watching: Option<&mut JoinHandle<Away>>) -> Away {
         return away;
     }
     std::future::pending().await
+}
+
+/// Take the socket before creating threads or starting any child processes.
+/// listenfd removes LISTEN_PID and LISTEN_FDS and sets close-on-exec.
+#[cfg(target_os = "linux")]
+fn inherited_listener() -> anyhow::Result<Option<std::net::TcpListener>> {
+    use rustix::net::{ipproto, sockopt};
+    use std::env;
+
+    // systemd hands descriptors to one process. Do not opt in to listenfd's
+    // extensions for an absent PID or a different starting descriptor.
+    if env::var("LISTEN_PID").ok().and_then(|id| id.parse().ok()) != Some(std::process::id()) {
+        return Ok(None);
+    }
+    let Some(count) = env::var_os("LISTEN_FDS") else {
+        return Ok(None);
+    };
+    if count == "0" {
+        return Ok(None);
+    }
+    if count != "1" || env::var_os("LISTEN_FDS_FIRST_FD").is_some_and(|fd| fd != "3") {
+        bail!("systemd must pass one TCP listener on file descriptor 3");
+    }
+    let listener = listenfd::ListenFd::from_env()
+        .take_tcp_listener(0)
+        .context("cannot take the TCP socket from systemd")?
+        .context("systemd did not pass a socket")?;
+    if sockopt::socket_protocol(&listener)? != Some(ipproto::TCP)
+        || !sockopt::socket_acceptconn(&listener)?
+    {
+        bail!("the socket from systemd must be listening for TCP connections");
+    }
+    listener.set_nonblocking(true)?;
+    Ok(Some(listener))
 }
 
 async fn listen(Listen { address, port }: Listen) -> anyhow::Result<TcpListener> {

@@ -34,6 +34,30 @@ async fn found(user: &User<'_>, query: &str) -> Vec<i64> {
 }
 
 #[tokio::test]
+async fn a_hit_has_the_complete_long_text_and_its_highlights() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let text = format!("Marlowe Street {}Inspection", " ".repeat(300_001));
+    let id = document("Service", &text)
+        .insert(&server.test.database)
+        .await;
+    let page = admin
+        .get("/api/documents/?query=inspection&fields=id,content")
+        .await;
+    assert_eq!(page.ids(), [id]);
+    assert_eq!(page.json.get("corrected_query"), Some(&Value::Null));
+    let hit = &page.results()[0];
+    assert_eq!(hit["content"], text);
+    assert_eq!(hit["__search_hit__"]["rank"], 1);
+    assert!(
+        hit["__search_hit__"]["highlights"]
+            .as_str()
+            .unwrap()
+            .contains("Inspection")
+    );
+}
+
+#[tokio::test]
 async fn similar_documents_keep_their_order_across_versions_filters_and_pages() {
     let server = server().await;
     let admin = server.superuser("admin").await;

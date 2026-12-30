@@ -76,6 +76,7 @@ These notes group the decisions in the [API comparison](../comparison/difference
 - Check `settings.zone_ocr` before offering to read fields from a saved document. Earlier builds could store templates without running them. [#739](https://github.com/stokaro/depaper/issues/739)
 - Check `settings.workflow_parts` in the UI settings response before relying on an imported rule. It lists the triggers and actions the server runs. The editor also shows stored rules that can run only in part. [#168](https://github.com/stokaro/depaper/issues/168)
 - A superuser must review [mail actions](workflows.md#send-mail) on this installation. A workflow with `mail_needs_review: true` sends no mail. Submit each action's complete `email` object only after checking its recipients and whether it attaches an original. Editing a workflow with mail requires a superuser even through the trigger and action endpoints.
+- Action 4 can send [webhooks](workflows.md#send-a-webhook). If `webhook_needs_review` is true, keep delivery paused until a superuser has checked every destination, field, header and file. Approval requires `approve_webhooks: true` and the complete actions. With a file, parameters reach the receiver as form fields even when JSON is selected. [#551](https://github.com/stokaro/depaper/issues/551)
 
 ## Administration
 

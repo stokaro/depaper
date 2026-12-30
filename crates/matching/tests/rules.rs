@@ -185,6 +185,20 @@ fn a_slow_expression_does_not_hold_up_the_others() {
     assert!(time < Duration::from_secs(20), "{time:?}");
 }
 
+/// The last expression has only the remainder of the shared CPU budget.
+/// A timeout from the child cannot say that it exceeded its own allowance.
+#[test]
+fn a_short_shared_budget_does_not_blame_one_expression() {
+    let limit = Limit {
+        for_all: Duration::from_millis(200),
+        ..Limit::new(Duration::from_secs(10))
+    };
+    let text = "a".repeat(60) + "! INV-2024";
+    let answers = expressions(&text, &[r"((a+)+)\2$", r"((a+)+)\2$", r"INV-\d+"], limit);
+    assert!(is_yes(&answers[2]), "{answers:?}");
+    assert_eq!(&answers[..2], &[Answer::NotTried, Answer::NotTried]);
+}
+
 #[test]
 fn all_expressions_together_have_a_limit() {
     let text = "a".repeat(60) + "! INV-2024";

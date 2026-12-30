@@ -2,6 +2,10 @@
 
 Start with [one scan in an empty archive](first-steps.md). To try an existing installation, make a backup first and follow the [migration guide](migration.md) on a copy. Depaper is in development. There is no published release yet.
 
+## Read the guide offline
+
+Open the CI run for your build and download the **guide** artifact within seven days. Extract it into an empty folder. Open its `README.md` in a Markdown reader with table support. Check the commit against your build and follow **Open the guide**. Keep the folders together so the pictures and links between pages work offline. For source files, other project files and external sites you need a network connection.
+
 ## Daily use
 
 | I want to… | Read |
@@ -17,6 +21,7 @@ Start with [one scan in an empty archive](first-steps.md). To try an existing in
 
 - Review [what protects the archive](security.md) and [who can read each kind of backup](security.md#which-copies-need-protection).
 - [Install with Docker Compose](install.md), [build the image](image.md), [set up a reverse proxy](reverse-proxy.md) and [create the first administrator](settings.md#first-administrator).
+- On an isolated machine, [try the unsigned Linux package](linux.md).
 - Look up a [setting by name](settings-index.md). Check [which value counts](settings.md#which-value-counts) and [which names have no effect](settings-without-effect.md).
 - Plan [file names](file-names.md), [regular jobs](settings.md#regular-jobs) and [trash retention](trash.md#settings).
 - [Restore a stopped installation](restore.md) or [move from SQLite to PostgreSQL](restore.md#move-from-sqlite-to-postgresql). Check [what an export leaves out](export.md#what-is-not-in-it).

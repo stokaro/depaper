@@ -3015,6 +3015,11 @@ global-search-rename = Change name in { $group }
 mail-accounts = Mail accounts
 # Title of the dialog, and the button that opens it.
 new-mail-account = New mail account
+mail-connect-gmail = Connect Gmail
+mail-connect-outlook = Connect Outlook
+mail-connected = Mailbox connected. Enter the full email address as the user name and save the account.
+mail-connected-readonly = Mailbox connected. Ask an administrator to add the email address to the account.
+mail-connect-failed = Depaper could not connect the mailbox. Try again or ask an administrator to check the server log.
 edit-mail-account = Edit mail account
 mail-accounts-none = There are no mail accounts yet.
 mail-accounts-none-help = With an account, Depaper fetches documents from a mailbox.
@@ -3047,6 +3052,7 @@ mail-password-again = The stored password belongs to the old server, port or enc
 mail-password-missing = Enter the password.
 # In the place of the password, when the box below is on.
 mail-token-field = Access token
+mail-provider-token-hint = Leave this empty to keep the current token. Saving a replacement stops automatic renewal.
 mail-token = The password is an access token
 mail-token-hint = Only for providers with OAuth2.
 mail-character-set = Character set
@@ -3054,7 +3060,7 @@ mail-character-set-hint = For the search in the mailbox. UTF-8 is right for near
 # A button. It signs in to the mailbox with the entries of the form.
 mail-test = Test the connection
 mail-testing = Depaper signs in to the mailbox. This can take two minutes.
-mail-test-good = The connection works. Nothing is saved yet.
+mail-test-good = The connection works. Your edits have not been saved.
 mail-test-help = Your mail provider names the server, the port and the encryption in its help for "IMAP". Some want you to allow IMAP first, or to make a password only for Depaper.
 # Buttons for a mail account or a mail rule. The first text is in a menu, the second one names a button with only a sign.
 mail-fetch = Fetch mails now
@@ -3501,6 +3507,11 @@ workflow-trashes-all = Without a filter, this workflow moves every document to t
 workflow-turn-on-ask = Turn this workflow on?
 workflow-restored-schedule = Run history is missing. Exports leave it out. This workflow is off because it could process the same documents again.
 workflow-mail-paused = Mail is paused. An administrator must review and approve the mail actions on this server.
+workflow-hook-paused = Webhooks are paused. An administrator must review the destinations, fields and files on this server.
+workflow-hook-no-file = No file attached
+workflow-hook-approve = I reviewed all destinations, headers, fields and files. Allow these webhooks to run.
+workflow-hook-form = The original and all parameters will go together as form data, even when JSON is selected.
+workflow-hook-text-only = A text body is sent without the file. Use parameters to attach the original.
 workflow-mail-original = Original file attached
 workflow-mail-text = Text only
 workflow-mail-approve = I reviewed the recipients and attachments. Allow this workflow to send mail when it runs.

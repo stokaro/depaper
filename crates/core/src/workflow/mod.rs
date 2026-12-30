@@ -43,6 +43,8 @@ pub struct Workflow {
     pub schedule_needs_review: bool,
     /// Only a local administrator can approve mail. A restore carries no approval.
     pub(crate) mail_revision: Option<String>,
+    /// Local approval of webhooks is independent of permission to send mail.
+    pub(crate) webhook_revision: Option<String>,
     #[sqlx(skip)]
     pub triggers: Vec<WorkflowTrigger>,
     /// In the order in which they run.
@@ -57,6 +59,10 @@ impl Workflow {
     /// Old and imported actions need an explicit save before they can send anything.
     pub fn mail_needs_review(&self) -> bool {
         self.mail_revision.is_none() && self.actions.iter().any(WorkflowAction::sends_mail)
+    }
+
+    pub fn webhook_needs_review(&self) -> bool {
+        self.webhook_revision.is_none() && self.actions.iter().any(WorkflowAction::sends_webhook)
     }
 
     pub fn enabled(is_enabled: bool) -> Filter<Self> {
@@ -92,6 +98,7 @@ impl Object for Workflow {
             "is_enabled",
             "schedule_needs_review",
             "mail_revision",
+            "webhook_revision",
         ]
         .map(|name| Column::stored(Self::KIND, name))
         .into()

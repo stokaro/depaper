@@ -948,6 +948,85 @@ async fn without_a_schedule_a_copy_leaves_the_mailbox_alone() {
     server.abort();
 }
 
+#[derive(Debug, Default)]
+struct Refusal(std::sync::atomic::AtomicUsize);
+
+impl depaper_core::MailTokenSource for Refusal {
+    fn request(
+        &self,
+        provider: depaper_core::MailProvider,
+        grant: depaper_core::MailGrant,
+    ) -> futures_util::future::BoxFuture<'_, Option<depaper_core::MailTokens>> {
+        Box::pin(async move {
+            assert_eq!(provider, depaper_core::MailProvider::Gmail);
+            let depaper_core::MailGrant::Refresh(refresh) = grant else {
+                panic!("expected a renewal")
+            };
+            assert_eq!(refresh.expose(), "stored");
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            None
+        })
+    }
+}
+
+/// A refused renewal affects one account and one run. The next account can
+/// still connect to the test IMAP server and import its mail.
+#[tokio::test]
+async fn a_refused_renewal_skips_only_one_account() {
+    use depaper_core::Secret;
+    use std::sync::Arc;
+    let service = Arc::new(Refusal::default());
+    let database = TestDatabase::create(depaper_database::System::Sqlite).await;
+    let world = World::with(database, |importer| {
+        importer.test.archive = importer
+            .test
+            .archive
+            .clone()
+            .with_mail_tokens(service.clone());
+    })
+    .await;
+    let test = world.test();
+    let input = MailAccountInput {
+        name: Some("First".into()),
+        imap_server: Some("imap.gmail.com".into()),
+        imap_port: Some(993),
+        username: Some("office@example.org".into()),
+        account_type: Some(2),
+        is_token: Some(true),
+        token_expires_at: Some(Some(1)),
+        password: Some(Secret::new("expired".into())),
+        refresh_token: Some(Secret::new("stored".into())),
+        ..Default::default()
+    };
+    let first = create::<MailAccount>(test, input, None).await;
+    let second = create::<MailAccount>(
+        test,
+        MailAccountInput {
+            name: Some("Second".into()),
+            ..world.input()
+        },
+        None,
+    )
+    .await;
+    for id in [first, second] {
+        let rule = MailRuleInput {
+            name: Some(format!("Account {id}")),
+            account_id: Some(id),
+            maximum_age_days: Some(0),
+            ..Default::default()
+        };
+        create::<MailRule>(test, rule, None).await;
+    }
+    world.server.put("INBOX", &letter("Next"));
+    let room = world.room();
+    for (n, mails) in [(1, 1), (2, 0)] {
+        let result = room.fetch_all(true).await.unwrap().unwrap();
+        assert_eq!(result.failed, ["First"]);
+        assert_eq!(result.mails, mails);
+        assert_eq!(service.0.load(std::sync::atomic::Ordering::SeqCst), n);
+    }
+}
+
 #[tokio::test]
 async fn an_account_that_cannot_be_reached_is_a_problem_and_no_error() {
     let world = world().await;

@@ -14,6 +14,8 @@ mod headless;
 mod home_screen;
 mod limit;
 mod live;
+mod mail_oauth;
+pub use mail_oauth::mail_tokens;
 mod new_password;
 mod notices;
 mod pages;
@@ -28,6 +30,7 @@ mod sign_in;
 mod sign_up;
 mod texts;
 mod web;
+mod webhooks;
 
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -67,6 +70,7 @@ use resources::mail_accounts::MailTests;
 pub use resources::status::InstallType;
 use web::Web;
 pub use web::WebFiles;
+pub use webhooks::Webhooks;
 
 /// How long the database may take before the server calls itself unavailable.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
@@ -102,6 +106,8 @@ pub struct Settings {
     pub accounts: Accounts,
     /// The server for outgoing mail.
     pub mail: MailSettings,
+    pub mail_providers: depaper_config::MailProviders,
+    pub mail_tokens: Arc<dyn depaper_core::MailTokenSource>,
     /// How the server reaches the mailboxes of mail accounts.
     pub mailboxes: Mailboxes,
     /// The kinds of tasks that the queue of this server can do as regular jobs.
@@ -192,6 +198,8 @@ impl Settings {
             without_effect,
             accounts: settings.accounts.clone(),
             mail: settings.mail.clone(),
+            mail_providers: settings.mail_providers.clone(),
+            mail_tokens: mail_tokens(settings),
             mailboxes: Mailboxes::new(
                 settings.mail.certificates.clone(),
                 settings.allows_internal_mail_servers,
@@ -335,6 +343,7 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
     let archive = imports.archive().clone();
     let account_mail = AccountMail::new(&settings);
     let archive = archive
+        .with_mail_tokens(Arc::clone(&settings.mail_tokens))
         .with_secret_key(settings.secret_key.expose())
         .with_provider_groups(
             settings.sign_in.sync_groups && !settings.sign_in.providers.is_empty(),
@@ -412,6 +421,7 @@ fn router_for(state: &Arc<State>) -> Router {
         .merge(share::router(state))
         .merge(resources::router(Arc::clone(state)))
         .fallback(any(others));
+    let server = account_mail::notice::around(server, state);
     let server = remote::around(server, state);
     front::around(state.requests.around(server), Arc::clone(state))
 }

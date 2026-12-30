@@ -173,8 +173,11 @@ impl Archive {
             .and_where(Expr::col(Alias::new("user_id")).eq(user))
             .take();
         transaction.execute(&delete).await?;
-        let token = sign_in::token(&mut transaction, user).await?;
+        let (token, email) = sign_in::token(&mut transaction, user).await?;
         transaction.commit().await?;
+        if let Some(email) = email {
+            crate::AccountChange::Token.record(user, &email);
+        }
         Ok(token)
     }
 

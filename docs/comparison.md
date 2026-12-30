@@ -1,5 +1,7 @@
 # Comparison with paperless-ngx
 
+To compare response times and verify which documents each account sees, [time the first page of documents](list-speed.md).
+
 The suite in `comparison/` sends the same requests to paperless-ngx v3.6.3 (the reference) and to Depaper, then reports the differences ([#17](https://github.com/stokaro/depaper/issues/17)). It uses HTTP, WebSocket, documented commands and files in the media and export folders. Implementers can [add cases](#add-a-case) and run them without opening the [source of the reference](#no-source-of-the-reference).
 
 ```sh

@@ -240,7 +240,11 @@ impl Apart {
         let mut known = self.known();
         let stays = |path: &Path| path.strip_prefix(root).map_or(true, &is_there);
         known.folders.retain(|path, _| stays(path));
-        known.littered.retain(|path, _| stays(path));
+        // The watcher forgets the root after a refusal and tries again.
+        // Keep only the refusal for the root itself across that retry.
+        known
+            .littered
+            .retain(|path, refused| stays(path) || (path == root && refused.is_some()));
     }
 
     fn knows(&self, path: &Path, folder: &SourceFolder) -> io::Result<bool> {
@@ -280,7 +284,9 @@ impl Apart {
             let littered = self.known().littered.get(&path).cloned();
             let made = match littered {
                 Some(None) => Err(Errno::ACCESS),
-                Some(Some((then, own))) if folder.position().is_ok_and(|now| now == then) => {
+                // Someone else can clean up the marker. Only a different
+                // directory at this path calls for a new check.
+                Some(Some((then, own))) if !matches!(folder.position(), Ok(now) if now != then) => {
                     let same = NotApart::Same { folder: path, own };
                     found(name, Err(io::Error::other(same)));
                     continue;
@@ -317,6 +323,7 @@ impl Apart {
         let searched = self.search(&files, &mut same);
         at_own(false);
         let mut again = Vec::new();
+        let single = asked.len() == 1;
         for (name, file) in asked {
             let path = path_of(root, &name);
             let answer = SourceFolder::open(root, &name).and_then(|folder| {
@@ -326,7 +333,13 @@ impl Apart {
                 if stays {
                     self.known().littered.insert(path.clone(), None);
                 }
-                let own = which(&folder, &same, at_own)?;
+                // With one folder the file we just found in the archive
+                // can only be this one. A second file would stay there too.
+                let own = if stays && single {
+                    same.first().map(PathBuf::as_path)
+                } else {
+                    which(&folder, &same, at_own)?
+                };
                 if let Some(own) = own.filter(|_| stays) {
                     let answer = (folder.position()?, own.to_owned());
                     self.known().littered.insert(path.clone(), Some(answer));
@@ -725,13 +738,36 @@ mod tests {
             };
             let refused = read().unwrap_err();
             assert!(refused.ends_with(" of Depaper itself"), "{refused}");
-            let left = looks(&originals);
-            assert!(left > 0);
+            // The watcher forgets the root after a failed scan. Simulate an
+            // hour at one scan per second, including changes to the mounts.
+            apart.known().table = MountTable::that_changes();
+            for attempt in 1..=3600 {
+                apart.forget(&scans);
+                assert_eq!(read().unwrap_err(), refused);
+                if attempt == 1 || attempt == 3600 {
+                    assert_eq!(looks(&originals), 1, "retry {attempt}");
+                }
+            }
+            assert!(apart.open_to_delete(&scans, Path::new("one.pdf")).is_err());
+            assert_eq!(looks(&originals), 1);
+            // A second watcher may clear the marker. Without write access
+            // we still know this is the same archive directory.
+            BEFORE_FILE.set(Box::new(|| {}));
+            give(&originals, 0o755);
+            for entry in fs::read_dir(&originals).unwrap() {
+                let entry = entry.unwrap();
+                if is_look_name(&entry.file_name()) {
+                    fs::remove_file(entry.path()).unwrap();
+                }
+            }
+            give(&originals, 0o555);
+            apart.forget(&scans);
             assert_eq!(read().unwrap_err(), refused);
-            assert_eq!(looks(&originals), left);
+            assert_eq!(looks(&originals), 0);
             fs::remove_file(&scans).unwrap();
             symlink(root.path().join("consume"), &scans).unwrap();
             assert_eq!(read(), Ok(()));
+            give(&originals, 0o755);
         });
     }
 

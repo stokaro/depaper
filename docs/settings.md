@@ -86,6 +86,8 @@ A setting can have a value in three places, and an administrator should not have
 
 A change counts for new documents. The others keep their text and their archive file until somebody [reads them again](documents.md#reading-a-document-again).
 
+When moving an older configuration, replace `PAPERLESS_OCR_MODE=skip` or `PAPERLESS_OCR_MODE=skip_noarchive` with `PAPERLESS_OCR_MODE=auto`. Both older names select automatic recognition. To stop creating archive copies, also set `PAPERLESS_ARCHIVE_FILE_GENERATION=never`. See [fixed choices](settings-index.md#fixed-choices) for accepted names.
+
 | Setting | Variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `mode` | `PAPERLESS_OCR_MODE` | `auto` | When Depaper reads the picture of a page. `auto`: if the file has no usable text. `redo`: always, and visible text stays. `force`: always, and each page becomes a picture. `off`: never. |
@@ -93,7 +95,7 @@ A change counts for new documents. The others keep their text and their archive 
 | `pages` | `PAPERLESS_OCR_PAGES` | all | Only so many pages from the first one are read. |
 | `archive_file_generation` | `PAPERLESS_ARCHIVE_FILE_GENERATION` | `auto` | `auto`: an archive file for pictures and for files without usable text. `always` and `never` are the others. |
 | `output_type` | `PAPERLESS_OCR_OUTPUT_TYPE` | `pdfa` | The format of the archive file: `pdf`, `pdfa-1`, `pdfa-2` or `pdfa-3`. `pdfa` is the same as `pdfa-2`. |
-| `color_conversion_strategy` | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | the colors stay | `Gray` makes an archive file without colors. With all other values, the colors stay. |
+| `color_conversion_strategy` | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | `RGB` | `Gray` makes an archive file without colors. With `RGB`, `LeaveColorUnchanged`, `UseDeviceIndependentColor` or `CMYK`, the colors stay. |
 | `deskew` | `PAPERLESS_OCR_DESKEW` | `true` | Tilted pages become level. |
 | `rotate_pages` | `PAPERLESS_OCR_ROTATE_PAGES` | `true` | Pages that lie on the side or upside down are turned. |
 | `rotate_pages_threshold` | `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD` | `12` | How sure Tesseract must be about the direction before a page is turned. |
@@ -333,6 +335,21 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 
 The server listens on the unspecified IPv6 address (`::`) and port 8000 by default. `GRANIAN_HOST` takes precedence over `PAPERLESS_BIND_ADDR` for the IP address. `GRANIAN_PORT` takes precedence over `PAPERLESS_PORT`. A Kubernetes service address in `PAPERLESS_PORT` is ignored.
 
+On Linux outside the container, systemd can open one TCP socket for
+`depaper serve`. For example, a `depaper.socket` unit with
+`ListenStream=127.0.0.1:80` and `Accept=no` in its `[Socket]` section lets a
+service running as an ordinary user answer on port 80 on this host. Run
+`depaper serve` directly in the matching `depaper.service`. Start the service
+at boot too if imports or scheduled jobs must run before the first request.
+See the [example units](../install/systemd/README.md) for a local service
+with a read-only program directory.
+
+When systemd passes the socket to this process, its address and port take
+precedence over the settings above. Depaper still checks the settings.
+Multiple sockets, a connected socket or a different socket type stop the
+start. Without a socket for this process the server opens the configured
+port itself. The startup log shows the address in either case.
+
 List your proxies in `PAPERLESS_TRUSTED_PROXIES`. Use the [proxy settings](reverse-proxy.md#the-settings) to choose which information Depaper accepts from them. When several installations share a host, use `PAPERLESS_COOKIE_PREFIX` to give each one its own cookie names.
 
 | Purpose | Settings |
@@ -444,16 +461,24 @@ If another service in `PAPERLESS_APPS` also has provider settings, Depaper stops
 | `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | Begin with the first provider automatically. Open `/accounts/login/?loggedout=1` for the other choices. |
 | `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | `true` | Let a new identity create an account without a password. Turn this off to admit only linked identities, including on an empty installation. |
 | `PAPERLESS_SOCIAL_AUTO_SIGNUP` | `false` | Skip the form when both the name and mail address are available. An address alone never connects two accounts. |
-| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | Empty | Add these existing groups to those of `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` at registration. Separate names with commas. |
+| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | empty | Add these existing groups to those of `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` at registration. Separate names with commas. |
 | `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | `mfa` | A method in this list satisfies the second step only when it appears in the signed ID token. Separate methods with commas. |
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | `groups` | Name of the group claim. User information takes precedence over the ID token. A string names one group. |
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | `false` | At sign-in, replace all memberships with the matching local groups, including memberships set by hand. A missing or empty claim clears them all. Only a superuser may rename groups when this is on. |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | Empty | Give superuser and staff rights to members of this group. Remove superuser rights from everyone else who signs in through a provider. |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | Empty | Give staff rights to members and superusers. Remove them from other users who sign in through a provider. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | empty | Give superuser and staff rights to members of this group. Remove superuser rights from everyone else who signs in through a provider. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | empty | Give staff rights to members and superusers. Remove them from other users who sign in through a provider. |
 
 The two role settings work even with group synchronization off. The first account on an empty installation starts as an administrator. On later visits the provider can remove even the last administrator. If the archive asks for a local code, group and role changes wait until that code succeeds. Canceling leaves the account unchanged.
 
 Depaper writes a warning when the last active administrator loses those rights. To recover, run `depaper createsuperuser` on the server. If necessary, enable password sign-in as described above, then open `/accounts/login/?loggedout=1` and use the new account. Correct the group assignment at the provider before turning passwords off again.
+
+### Account change notices
+
+When [outgoing mail](#mail) is available, Depaper tells the account owner about a password change, a new API token, a change of mail address or the removal of the second factor. This covers the web interface and the API, including changes by an administrator. The server command `depaper changepassword` sends no notice. The message gives the event, the time in UTC and the client's IP address when known. It uses the account language and contains no credentials.
+
+Check that each account has the right address. Depaper uses the address on file just before the change, even if it is unconfirmed. When the password and address change together, both notices go to the previous address. If that address was empty, neither notice goes out. A separate confirmation link for the new address follows the verification setting below.
+
+Each server sends at most one notice of each kind per account in five minutes. It records the change before sending. A delivery failure leaves the change in place. The log gives a reason without quoting the recipient or the mail server's reply.
 
 ### New accounts and forgotten passwords
 
@@ -498,6 +523,36 @@ Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is 
 
 Set `PAPERLESS_URL` for links in mail. Without it, a workflow has no public address and `{{ doc_url }}` is empty. For account mail, Depaper can use the host name of the request if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are insufficient because a stranger could choose the name. Without such a name, no account mail with a link leaves, and the log says why.
 
+## Gmail and Outlook
+
+Register a web application with each provider you use. Give it the public address of the archive followed by the installation prefix and `/api/oauth/callback/`. For a server at `https://docs.example.org` with `PAPERLESS_FORCE_SCRIPT_NAME=/files`, register `https://docs.example.org/files/api/oauth/callback/`. Use the same host when opening Depaper. The browser needs its session cookie when it returns.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | empty | Google web client ID |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | empty | Google client secret |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | empty | Microsoft application ID |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | empty | Microsoft client secret value |
+| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | public address | Use this address instead of `PAPERLESS_URL` for the return from either provider. Leave out the installation prefix. |
+
+Use [secret files](#secret-files) for both secrets. A connection needs an address and both credentials for that provider. [Mail](mail.md) explains how to connect an account.
+
+## Webhooks
+
+Only a superuser can configure a workflow that sends webhooks. Check the
+address, fields and file option together before approving an older rule.
+These settings limit the requests that can leave this server.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | `http,https` | Comma-separated schemes. Use `https` to require TLS. An empty list blocks every request. |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Empty | Comma-separated ports from 1 to 65535. An empty list allows every port. Without an explicit port, HTTP uses 80 and HTTPS uses 443. |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | `false` | Allow requests to this machine or a private network. Unlike paperless-ngx, Depaper requires an explicit opt-in even when installed without Compose. |
+
+With internal requests off, every address of a host must be public.
+Depaper uses only addresses from that check. Turn on internal requests
+only if you intend to give workflow administrators that access.
+
 ## Imports
 
 `PAPERLESS_TASK_WORKERS` is the number of ordinary tasks the server can run at once. The default is one. Tasks with dedicated slots, such as training the classifier, can still run alongside imports.
@@ -523,7 +578,7 @@ Increasing the number of workers can use more memory and temporary storage. The 
 | `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` | How many dates of its text a document has as [suggestions](documents.md#suggestions) at most, 3 by default. 0 turns them off. |
 | `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | How certain the [automatic matching](automatic-matching.md#what-a-new-document-gets) must be of a correspondent, a type or a storage path, 0.3 by default. 0 is no limit. |
 | `PAPERLESS_MODEL_FILE` | Where the server keeps [what it has learned](automatic-matching.md#the-files), `classification_model.pickle` in the data directory by default. Depaper replaces the ending with `.depaper` and makes a folder with this name, so that the old file stays as it is. |
-| `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
+| `PAPERLESS_THUMBNAIL_FONT_NAME` | Font file for text thumbnails. Without this setting, Depaper tries `/usr/share/fonts/liberation/LiberationSerif-Regular.ttf`. If the file is missing or unusable, it uses its built-in font. It logs a warning only if you chose the file. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 
 ### Consumption folder

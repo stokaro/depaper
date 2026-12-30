@@ -3,13 +3,15 @@
 //! A mail leaves after the answer to the visitor. So a slow mail server stops
 //! nobody, and the time of the answer does not tell who has an account.
 
+pub(crate) mod notice;
+
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::HeaderMap;
 use depaper_config::{Confirmation as Setting, Proxy, Rate};
-use depaper_core::{Changes, Confirmation, NewPasswordLink, reasons};
+use depaper_core::{AccountChange, Changes, Confirmation, NewPasswordLink, reasons};
 use depaper_mail::{Mail, Mailer};
 use tokio::sync::Semaphore;
 
@@ -102,6 +104,8 @@ pub(crate) struct AccountMail {
     senders: Limit<Option<i64>>,
     new_passwords: Kind,
     confirmations: Kind,
+    changes: Limit<(i64, AccountChange)>,
+    notices: Arc<Semaphore>,
     clients: Limit<Option<IpAddr>>,
     confirmation: Setting,
     answers_unknown_addresses: bool,
@@ -131,6 +135,11 @@ impl AccountMail {
             senders: Limit::new(FROM_ONE_USER),
             new_passwords: Kind::new(),
             confirmations: Kind::new(),
+            changes: Limit::new(Rate {
+                count: 1,
+                period: Duration::from_secs(5 * 60),
+            }),
+            notices: Arc::new(Semaphore::new(MOST_WAITING)),
             clients: Limit::new(FROM_ONE_CLIENT),
             confirmation,
             answers_unknown_addresses: settings.accounts.answers_unknown_addresses,
@@ -247,10 +256,10 @@ impl Letter {
 /// for a moment.
 async fn afterward(
     state: &Arc<State>,
-    kind: &Kind,
+    waiting: &Arc<Semaphore>,
     work: impl Future<Output = ()> + Send + 'static,
 ) {
-    let Ok(place) = Arc::clone(&kind.waiting).try_acquire_owned() else {
+    let Ok(place) = Arc::clone(waiting).try_acquire_owned() else {
         tracing::error!("a mail was not sent, because {MOST_WAITING} others wait already");
         return;
     };
@@ -313,7 +322,7 @@ pub(crate) async fn send_new_password(
                 .await;
         }
     };
-    afterward(state, kind, work).await;
+    afterward(state, &kind.waiting, work).await;
     Ok(())
 }
 
@@ -357,7 +366,7 @@ pub(crate) async fn send_confirmation(
             .send(&state, waiting.email, &Text::MailConfirmSubject, &text)
             .await;
     };
-    afterward(state, kind, work).await;
+    afterward(state, &kind.waiting, work).await;
 }
 
 #[cfg(test)]

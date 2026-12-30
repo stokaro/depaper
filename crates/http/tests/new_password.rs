@@ -450,14 +450,18 @@ async fn a_new_password_does_not_replace_the_code() {
     let password = random_password();
     for (number, user) in [&anna, &bob].into_iter().enumerate() {
         ask(&browser, &format!("{}@example.org", user.name)).await;
-        let letters = letters(&catcher, number + 1).await;
-        let page = open_link(&browser, letters[number].path()).await;
+        let index = 2 * number;
+        let inbox = letters(&catcher, index + 1).await;
+        let page = open_link(&browser, inbox[index].path()).await;
         assert_eq!(
             choose(&browser, &page, [&password, &password])
                 .await
                 .leads_to(),
             SAVED
         );
+        let notice = &letters(&catcher, index + 2).await[index + 1];
+        assert_eq!(notice.to, format!("{}@example.org", user.name));
+        assert!(notice.subject.contains("password"));
     }
     // Bob can go on at once. For Anna, somebody with her mailbox could try one
     // code after the other.
@@ -676,13 +680,18 @@ async fn the_owner_of_the_address_shuts_the_visitor_out() {
         call.header("authorization", token).send().await.status
     };
     assert_eq!(with_token().await, StatusCode::OK);
+    let token_notice = &letters(&catcher, 2).await[1];
+    assert!(token_notice.subject.contains("API token"));
 
     let anna = Browser::at(&server, NAME);
     ask(&anna, "anna@example.org").await;
-    let letters = letters(&catcher, 2).await;
-    let page = open_link(&anna, letters[1].path()).await;
+    let inbox = letters(&catcher, 3).await;
+    let page = open_link(&anna, inbox[2].path()).await;
     let own = random_password();
     choose(&anna, &page, [&own, &own]).await.leads_to();
+    let changed = &letters(&catcher, 4).await[3];
+    assert_eq!(changed.to, "anna@example.org");
+    assert!(changed.subject.contains("password"));
     assert_eq!(with_token().await, StatusCode::UNAUTHORIZED);
     visitor.get("/api/ui_settings/").await.refused(401);
 }

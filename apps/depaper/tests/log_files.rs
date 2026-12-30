@@ -266,14 +266,29 @@ async fn no_secret_and_no_text_of_a_document_is_in_the_files() {
     let reset = "/accounts/password/reset/";
     fill_in(address, reset, "", &[("email", "ada@example.org")]);
     let start = Instant::now();
-    let letter = loop {
-        if let Some(letter) = catcher.heard().mails.pop() {
-            break String::from_utf8(letter).unwrap().replace("=\r\n", "");
+    // The token notice and the reset link can arrive in either order.
+    let letters = loop {
+        let mails = catcher.heard().mails;
+        if mails.len() >= 2 {
+            break mails;
         }
-        assert!(start.elapsed() < SOON, "no mail came");
+        assert!(start.elapsed() < SOON, "missing notice or reset link");
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    let (_, link) = letter.split_once("/accounts/password/reset/key/").unwrap();
+    assert_eq!(letters.len(), 2);
+    let letters = letters
+        .into_iter()
+        .map(|mail| String::from_utf8(mail).unwrap().replace("=\r\n", ""))
+        .collect::<Vec<_>>();
+    assert!(
+        letters
+            .iter()
+            .any(|letter| letter.contains("new API token"))
+    );
+    let (_, link) = letters
+        .iter()
+        .find_map(|letter| letter.split_once("/accounts/password/reset/key/"))
+        .unwrap();
     let link = link
         .split_whitespace()
         .next()

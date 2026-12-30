@@ -38,6 +38,31 @@ fn problem(variables: &[(&str, &str)]) -> String {
 }
 
 #[test]
+fn limits_on_webhooks_never_turn_an_invalid_port_into_an_open_list() {
+    let defaults = settings(&[]);
+    assert_eq!(defaults.webhook_schemes, ["http", "https"]);
+    assert!(defaults.webhook_ports.is_empty());
+    assert!(!defaults.webhook_internal);
+
+    let trial = settings(&[("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", "")]);
+    assert!(trial.webhook_schemes.is_empty());
+
+    let ports = "PAPERLESS_WEBHOOKS_ALLOWED_PORTS";
+    let limits = settings(&[
+        ("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", "HTTPS"),
+        (ports, "443, 8443"),
+        ("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS", "true"),
+    ]);
+    assert_eq!(limits.webhook_schemes, ["https"]);
+    assert_eq!(limits.webhook_ports, [443, 8443]);
+    assert!(limits.webhook_internal);
+    for wrong in ["443,site", "0", "99999", "443,,80", ","] {
+        assert!(problem(&[(ports, wrong)]).contains(ports));
+    }
+    assert!(settings(&[(ports, "")]).webhook_ports.is_empty());
+}
+
+#[test]
 fn two_sided_scans_require_recursive_watching_and_an_explicit_switch() {
     let enabled = "PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED";
     let recursive = "PAPERLESS_CONSUMER_RECURSIVE";
@@ -349,7 +374,14 @@ fn an_old_mode_works_and_the_log_names_the_new_one() {
         ("skip_noarchive", "PAPERLESS_ARCHIVE_FILE_GENERATION=never"),
     ] {
         let loaded = depaper_config::load([("PAPERLESS_OCR_MODE".into(), old.into())]);
-        assert_eq!(loaded.settings.unwrap().ocr.mode, OcrMode::Auto);
+        let ocr = loaded.settings.unwrap().ocr;
+        assert_eq!(ocr.mode, OcrMode::Auto);
+        assert_eq!(ocr.archive_files, ArchiveFileGeneration::Auto);
+        let explicit = settings(&[
+            ("PAPERLESS_OCR_MODE", old),
+            ("PAPERLESS_ARCHIVE_FILE_GENERATION", "never"),
+        ]);
+        assert_eq!(explicit.ocr.archive_files, ArchiveFileGeneration::Never);
         let [warning] = &loaded.warnings[..] else {
             panic!("{:?}", loaded.warnings);
         };
@@ -373,6 +405,70 @@ fn a_command_that_signs_nothing_works_without_the_key() {
     let loaded = settings(&[("PAPERLESS_SECRET_KEY", &key)]);
     assert_eq!(loaded.secret_key().unwrap().expose(), key);
     assert!(!password::reveals(&format!("{loaded:?}"), &key));
+}
+
+#[test]
+fn mail_providers_keep_the_callback_prefix_and_require_both_credentials() {
+    let google = [
+        ("PAPERLESS_GMAIL_OAUTH_CLIENT_ID", "test-google"),
+        ("PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET", "test-private"),
+    ];
+    let mut vars = google.to_vec();
+    let no_base = settings(&vars);
+    assert!(no_base.mail_providers.callback.is_none());
+    vars.extend([
+        ("PAPERLESS_URL", "https://archive.example.org:8443"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/files"),
+        ("PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID", "test-outlook"),
+        ("PAPERLESS_OAUTH_CALLBACK_BASE_URL", ""),
+    ]);
+    let first = settings(&vars);
+    let providers = &first.mail_providers;
+    assert_eq!(
+        providers.callback.as_deref(),
+        Some("https://archive.example.org:8443/files/api/oauth/callback/")
+    );
+    let gmail = providers.gmail.as_ref().unwrap();
+    assert_eq!(gmail.client_id, "test-google");
+    assert_eq!(gmail.secret.expose(), "test-private");
+    assert!(providers.outlook.is_none());
+    assert!(!format!("{first:?}").contains("test-private"));
+
+    vars.pop();
+    vars.extend([
+        (
+            "PAPERLESS_OAUTH_CALLBACK_BASE_URL",
+            "https://mail.example.org/",
+        ),
+        ("PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET", "test-outlook-key"),
+    ]);
+    let second = settings(&vars);
+    assert_eq!(
+        second.mail_providers.callback.as_deref(),
+        Some("https://mail.example.org/files/api/oauth/callback/")
+    );
+    assert_eq!(
+        second.mail_providers.outlook.as_ref().unwrap().client_id,
+        "test-outlook"
+    );
+    assert!(!format!("{second:?}").contains("test-outlook-key"));
+}
+
+#[test]
+fn a_mail_callback_never_contains_login_details_or_a_query() {
+    let setting = "PAPERLESS_OAUTH_CALLBACK_BASE_URL";
+    for address in [
+        "https://user:test-private@example.org",
+        "https://example.org/?test-private",
+        "https://example.org/#test-private",
+        "ftp://example.org",
+    ] {
+        let why = problem(&[(setting, address)]);
+        assert!(
+            why.contains(setting) && !why.contains("test-private"),
+            "{why}"
+        );
+    }
 }
 
 #[test]

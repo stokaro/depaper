@@ -53,6 +53,8 @@ const TURN: Duration = Duration::from_mins(1);
 const NO_LOGIN: &str = "the account has no password that Depaper can read, or no port that a server \
                         can have; enter them again";
 
+const LOGIN_CHANGED: &str = "the mailbox changed during sign-in, so this run skipped it";
+
 /// Fetches mails. Clones share one state.
 #[derive(Clone)]
 pub struct Mailroom {
@@ -195,6 +197,10 @@ impl Mailroom {
         let login = login.and_then(|login| Ok((login.clone(), login.for_server()?)));
         let (login, for_server) = match login {
             Ok(login) => login,
+            Err(Error::ChangedMeanwhile) => {
+                fetch.problems.push(LOGIN_CHANGED.into());
+                return Ok(fetch);
+            }
             Err(Error::Invalid(_)) => {
                 fetch.problems.push(NO_LOGIN.into());
                 return Ok(fetch);
