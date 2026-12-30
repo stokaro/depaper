@@ -85,7 +85,7 @@ function StateText({ name, state }: { name: Setting; state: State }) {
     else say('config-options-outside', text('config-options-outside', { variable }));
   } else if (
     state.value === null &&
-    (name === 'remote_ocr_api_key' || name === 'remote_ocr_endpoint') &&
+    (name === 'remote_ocr_api_key' || name === 'remote_ocr_endpoint' || name.startsWith('llm_')) &&
     (from === 'here' || from === 'outside')
   ) {
     if (from === 'here') say('config-hidden-here', text('config-hidden-here'));

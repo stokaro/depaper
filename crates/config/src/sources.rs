@@ -297,7 +297,7 @@ impl Values {
     /// Checks the values that have no field in `Settings`, and tells the user
     /// about names without an effect.
     pub fn check_names(&mut self) {
-        let (mut unknown, mut planned) = (vec![], vec![]);
+        let mut unknown = Vec::new();
         let mut read_cache = Vec::new();
         let (mut of_broker, mut of_converter, mut not_needed) = (vec![], vec![], vec![]);
         for (name, text) in &self.values {
@@ -309,7 +309,6 @@ impl Values {
             };
             match setting.state {
                 State::Used => {}
-                State::Planned(_) => planned.push(setting.name),
                 State::NotNeeded => not_needed.push(setting.name),
                 State::OfBroker => of_broker.push(setting.name),
                 State::OfConverter => of_converter.push(setting.name),
@@ -336,12 +335,6 @@ impl Values {
                 "Depaper does not know these settings and does not use them, look for a spelling \
                  mistake: {}",
                 unknown.join(", ")
-            ));
-        }
-        if !planned.is_empty() {
-            self.warnings.push(format!(
-                "this version of Depaper does not use these settings yet: {}",
-                planned.join(", ")
             ));
         }
         if !of_broker.is_empty() {
@@ -460,7 +453,7 @@ impl Values {
             .collect()
     }
 
-    /// Validation stays in `check_names`, as for the other planned options.
+    /// Validation stays in `check_names`.
     pub fn model_defaults(&self) -> ModelDefaults {
         let mut settings = BTreeMap::new();
         for (field, name) in [

@@ -2,8 +2,7 @@
 //!
 //! A new setting, or a setting that gets its effect, needs these checks:
 //!
-//! 1. Here: write `used` in place of `planned`, without the issue number and
-//!    without `.checked` or `.one_of`.
+//! 1. Register the name with `used`. Keep any validation that runs on startup.
 //! 2. In `Settings`: a field with the type and the default, and in
 //!    `Settings::read` the line that reads it. Many fields exist already.
 //!    `database.rs` does the same for the database.
@@ -28,9 +27,6 @@ pub(crate) struct Setting {
 pub(crate) enum State {
     /// Depaper does what the setting says.
     Used,
-    /// Depaper has no function for the setting yet. A warning says so when a
-    /// user has set it. The number is the issue that will use it.
-    Planned(#[allow(dead_code, reason = "it is for the reader of this file")] u16),
     /// The setting never has an effect, because Depaper has no such part.
     NotNeeded,
     /// The same. The setting is about the message broker, which is a service of
@@ -115,10 +111,6 @@ impl Value for PositiveInteger {
 
 const fn used(name: &'static str) -> Setting {
     Setting::new(name, State::Used)
-}
-
-const fn planned(name: &'static str, issue: u16) -> Setting {
-    Setting::new(name, State::Planned(issue))
 }
 
 const fn not_needed(name: &'static str) -> Setting {

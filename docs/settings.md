@@ -364,7 +364,7 @@ when AI is off.
 | Schedule | a [cron expression](#regular-jobs) with five fields, or `disable` |
 | JSON | an object or an array, or for `PAPERLESS_OCR_USER_ARGS` any JSON text |
 
-A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
+An invalid value can stop startup even for a setting without an effect. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
 
 An empty value is a wrong truth value, number, choice or JSON text. For addresses, ports, paths and texts it means that the setting is not set. There are some exceptions:
 
@@ -868,7 +868,6 @@ See [settings without an effect](settings-without-effect.md) for all settings th
 | Message | Meaning |
 | --- | --- |
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |
-| `this version of Depaper does not use these settings yet` | The names and the values are correct, but the function does not exist yet. Do not rely on it. |
 | `Depaper works without a message broker` | `PAPERLESS_REDIS` or another setting of the broker is set. Depaper connects to no broker. If no other program uses it, you can remove its service, and the settings `PAPERLESS_REDIS`, `PAPERLESS_REDIS_PREFIX`, `PAPERLESS_CHANNELS_BACKEND` and `PAPERLESS_CACHE_BACKEND`. |
 | `Depaper reads office files itself` | `PAPERLESS_TIKA_ENDPOINT` or `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` is set. Depaper connects to neither of the two. If no other program uses them, you can [remove both services](migration.md#tika-and-gotenberg) and the settings. |
 | `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the folder for the files of the old web interface. You can remove them. |

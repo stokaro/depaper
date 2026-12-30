@@ -9,6 +9,7 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 const outside = {
   PAPERLESS_OCR_LANGUAGE: 'deu+eng',
   PAPERLESS_CONSUMER_ENABLE_BARCODES: true,
+  PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT: 'https://models.invalid/fixture',
   PAPERLESS_OCR_IMAGE_DPI: undefined,
 } as const;
 
@@ -88,7 +89,8 @@ function inUse(saved: Saved, name: Setting | 'app_logo') {
     const value = isSecretValue ? null : saved[name];
     return { variable, has_effect: true, source: 'configuration', value };
   }
-  const value = set ?? (name === 'app_logo' ? null : defaults[name]) ?? null;
+  const value =
+    set && name.startsWith('llm_') ? null : (set ?? (name === 'app_logo' ? null : defaults[name]) ?? null);
   return { variable, has_effect: true, source: set ? 'environment' : 'default', value };
 }
 

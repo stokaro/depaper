@@ -1890,11 +1890,11 @@
     llm_api_key: &cfg_llm_api_key {variable: PAPERLESS_AI_LLM_API_KEY, has_effect: true, source: default, value: null}
     llm_backend: &cfg_llm_backend {variable: PAPERLESS_AI_LLM_BACKEND, has_effect: true, source: default, value: null}
     llm_context_size: &cfg_llm_context_size {variable: PAPERLESS_AI_LLM_CONTEXT_SIZE, has_effect: true, source: default, value: 8192}
-    llm_embedding_api_key: &cfg_llm_embedding_api_key {variable: PAPERLESS_AI_LLM_EMBEDDING_API_KEY, has_effect: false, source: null, value: null}
-    llm_embedding_backend: &cfg_llm_embedding_backend {variable: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, has_effect: false, source: null, value: null}
-    llm_embedding_chunk_size: &cfg_llm_embedding_chunk_size {variable: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE, has_effect: false, source: null, value: null}
-    llm_embedding_endpoint: &cfg_llm_embedding_endpoint {variable: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT, has_effect: false, source: null, value: null}
-    llm_embedding_model: &cfg_llm_embedding_model {variable: PAPERLESS_AI_LLM_EMBEDDING_MODEL, has_effect: false, source: null, value: null}
+    llm_embedding_api_key: &cfg_llm_embedding_api_key {variable: PAPERLESS_AI_LLM_EMBEDDING_API_KEY, has_effect: true, source: default, value: null}
+    llm_embedding_backend: &cfg_llm_embedding_backend {variable: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, has_effect: true, source: default, value: null}
+    llm_embedding_chunk_size: &cfg_llm_embedding_chunk_size {variable: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE, has_effect: true, source: default, value: 1024}
+    llm_embedding_endpoint: &cfg_llm_embedding_endpoint {variable: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT, has_effect: true, source: default, value: null}
+    llm_embedding_model: &cfg_llm_embedding_model {variable: PAPERLESS_AI_LLM_EMBEDDING_MODEL, has_effect: true, source: default, value: null}
     llm_endpoint: &cfg_llm_endpoint {variable: PAPERLESS_AI_LLM_ENDPOINT, has_effect: true, source: default, value: null}
     llm_model: &cfg_llm_model {variable: PAPERLESS_AI_LLM_MODEL, has_effect: true, source: default, value: null}
     llm_output_language: &cfg_llm_output_language {variable: PAPERLESS_AI_LLM_OUTPUT_LANGUAGE, has_effect: true, source: default, value: null}
