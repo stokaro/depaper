@@ -3,6 +3,7 @@
 #[allow(dead_code)]
 #[path = "../../../crates/database/tests/common/mod.rs"]
 mod common;
+#[cfg(feature = "engine-tests")]
 #[path = "mail_fetches/encrypted.rs"]
 mod encrypted;
 #[allow(dead_code)]

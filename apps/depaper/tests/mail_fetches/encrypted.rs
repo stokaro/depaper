@@ -1,4 +1,4 @@
-//! Optional checks with an administrator-installed copy of GnuPG and PDFium.
+//! Engine checks with an administrator-installed copy of GnuPG and PDFium.
 //! Every command uses a new private key directory. No real mailbox or key.
 
 use std::os::unix::fs::symlink;
@@ -145,7 +145,6 @@ fn with_pdfs(keys: &Home, sample: &[u8], copies: usize) -> Vec<u8> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs local gpg, gpgconf and PDFium"]
 async fn a_duplicate_has_a_private_error_and_a_public_log() {
     let keys = Home::new();
     let pdf = depaper_test_documents::create("text-base-fonts.pdf").unwrap();
@@ -178,7 +177,6 @@ async fn a_duplicate_has_a_private_error_and_a_public_log() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs local gpg, gpgconf and PDFium"]
 async fn parts_of_an_encrypted_scan_keep_their_names_private() {
     let keys = Home::new();
     let [stack, ..] = depaper_test_documents::barcodes::samples();
@@ -222,7 +220,6 @@ fn check_privacy(world: &World) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs local gpg, gpgconf and PDFium"]
 async fn mailbox_actions_and_recognition_use_the_outer_headers() {
     let keys = Home::new();
     let message = format!(
@@ -256,7 +253,6 @@ async fn mailbox_actions_and_recognition_use_the_outer_headers() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs local gpg, gpgconf and PDFium"]
 async fn an_unsupported_attachment_does_not_log_its_decrypted_name() {
     let keys = Home::new();
     let name = "Private-March-Invoice.xyz";
@@ -280,7 +276,6 @@ async fn an_unsupported_attachment_does_not_log_its_decrypted_name() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs local gpg, gpgconf and PDFium"]
 async fn the_right_key_retries_the_mail_and_keeps_the_pdf() {
     let keys = Home::new();
     let empty = Home::new();
@@ -340,7 +335,6 @@ async fn the_right_key_retries_the_mail_and_keeps_the_pdf() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs local gpg, gpgconf and PDFium"]
 async fn a_public_keyring_and_the_agent_socket_are_enough_for_whole_mail() {
     let keys = Home::new();
     let message = format!("Subject: {SUBJECT}\r\nContent-Type: text/plain\r\n\r\nReceipt");

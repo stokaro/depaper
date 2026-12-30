@@ -217,6 +217,19 @@ fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
 fn check_engines(root: &Path) -> Result<()> {
     install(root, "word-files")?;
     engine_tests(root, &["--lib", "--test", "engines"], &[])?;
+    // PGP/MIME needs the same PDFium and Ptah as a real import. Only
+    // the engine test environment supplies a private GnuPG agent.
+    engine_tests(
+        root,
+        &[
+            "--test",
+            "mail_fetches",
+            "encrypted::",
+            "--",
+            "--test-threads=1",
+        ],
+        &[],
+    )?;
     if std::env::var_os("DEPAPER_SMALL_DISK").is_none() {
         println!("not tested: a full disk, because DEPAPER_SMALL_DISK is not set");
         return Ok(());
