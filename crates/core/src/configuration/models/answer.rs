@@ -50,8 +50,9 @@ fn near(a: &str, b: &str) -> bool {
 }
 
 fn matched(text: &str, available: &[(i64, String)]) -> Option<i64> {
-    if let Some(row) = available.iter().find(|row| row.1 == text) {
-        return Some(row.0);
+    let mut exact = available.iter().filter(|row| row.1 == text);
+    if let Some(row) = exact.next() {
+        return exact.next().is_none().then_some(row.0);
     }
     if text.chars().count() < 5 {
         return None;
@@ -71,12 +72,18 @@ impl Choices {
         for value in values.into_iter().take(64) {
             let value = value.trim();
             let text = normalized(value);
-            if text.is_empty() || value.chars().count() > 128 || used.contains(&text) {
+            if text.is_empty() || value.chars().count() > 128 {
                 continue;
             }
-            match matched(&text, &names) {
+            let mut same = available.iter().filter(|row| row.1 == value);
+            let literal = same
+                .next()
+                .filter(|_| same.next().is_none())
+                .map(|row| row.0);
+            match literal.or_else(|| matched(&text, &names)) {
                 Some(id) if !self.ids.contains(&id) => self.ids.push(id),
                 Some(_) => continue,
+                None if used.contains(&text) => continue,
                 None => self.names.push(value.to_owned()),
             }
             used.push(text);

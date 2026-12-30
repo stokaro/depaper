@@ -1003,6 +1003,8 @@ document-files/path with hidden names: GET /api/documents/{document.contract}/do
 document-files/path with hidden names: GET /api/documents/{document.contract}/download/?follow_formatting=true (viewer, v10)
 document-files/storage path and changed title (admin, v10)
 document-files/storage path and its documents (admin, v10)
+document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/ (admin, v10)
+document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/ (viewer, v10)
 document-files/suggestions: GET /api/documents/{document.invoice-march}/suggestions/ (admin, v10)
 document-files/suggestions: GET /api/documents/{document.invoice-march}/suggestions/ (viewer, v10)
 document-files/suggestions: GET /api/documents/{document.payslip}/suggestions/ (admin, v10)

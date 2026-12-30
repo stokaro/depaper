@@ -44,6 +44,8 @@ These notes group the decisions in the [API comparison](../comparison/difference
 
 ## Document edits and files
 
+- With AI off, `GET /api/documents/{id}/ai_suggestions/` returns 400 with a plain text explanation and `Cache-Control: private, no-store`. The reference sends an HTML page with `no-cache`. Invalid model output gives 502. A proposed name can appear only once and dates must exist. [#210](https://github.com/stokaro/depaper/issues/210)
+
 - If one entry in `custom_fields` lacks a value, match the errors in the 400 response to the entries by position. Depaper leaves **all** fields unchanged. On v3.6.3, the same request can save the valid entries before returning 400. This applies to API versions 9 and 10. Correct the invalid entry and send the full edit again. [#814](https://github.com/stokaro/depaper/issues/814)
 - For document links, count the reverse link immediately after upload. It can change `has_custom_fields`, searches by field name and the counts in `selection_data`. Match each count by its field ID. [#100](https://github.com/stokaro/depaper/issues/100)
 - A new file version keeps the document date. It can go straight to `save_document` without `parse_date`. Wait for the final status instead of counting messages. [#113](https://github.com/stokaro/depaper/issues/113)

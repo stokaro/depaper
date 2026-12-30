@@ -70,6 +70,60 @@ fn defaults(backend: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+// A key can be entered separately from the service. Bind it to the full
+// destination that was selected when the administrator entered it. Never
+// copy a base URL from a local secret file into the application database.
+pub(super) const KEY_SERVICE: &str = "depaper_llm_key_service";
+const KEY: &str = "llm_api_key";
+
+fn binding(backend: &str, base: &Url) -> String {
+    use ring::digest::{SHA256, digest};
+    let identity = format!("{backend} {base}");
+    let bytes = digest(&SHA256, identity.as_bytes());
+    Value::from(bytes.as_ref()).to_string()
+}
+
+fn destination(saved: &Saved, local: &LanguageModel) -> Result<(String, Url), AiError> {
+    let backend = saved
+        .text("llm_backend")
+        .or_else(|| local.backend.clone())
+        .ok_or(AiError::Settings)?;
+    let (fallback, _) = defaults(&backend).ok_or(AiError::Settings)?;
+    let value = saved.text("llm_endpoint");
+    let base = address(
+        value
+            .as_deref()
+            .or(local.endpoint.as_deref())
+            .unwrap_or(fallback),
+    )?;
+    Ok((backend, base))
+}
+
+impl Models {
+    /// An unchanged or masked key retains its old binding. The key and
+    /// its binding are always written or cleared in the same transaction.
+    pub(super) fn bind_key(&self, current: &Saved, changes: &mut super::Rows) {
+        let Some(key) = changes.get(KEY) else {
+            return;
+        };
+        let service = key.as_ref().and_then(|_| {
+            let mut next = Saved(current.0.clone());
+            for field in ["llm_endpoint", "llm_backend"] {
+                if let Some(value) = changes.get(field) {
+                    if let Some(value) = value {
+                        next.0.insert(field.to_owned(), value.clone());
+                    } else {
+                        next.0.remove(field);
+                    }
+                }
+            }
+            let (kind, base) = destination(&next, &self.local).ok()?;
+            Some(binding(&kind, &base))
+        });
+        changes.insert(KEY_SERVICE, service);
+    }
+}
+
 impl Service {
     fn read(saved: &Saved, archive: &Archive, local: &LanguageModel) -> Result<Self, AiError> {
         if !saved.boolean("ai_enabled").unwrap_or(local.enabled) {
@@ -80,14 +134,19 @@ impl Service {
                 .text(name)
                 .or_else(|| fallback.clone().filter(|s| !s.trim().is_empty()))
         };
-        let backend = text("llm_backend", &local.backend).ok_or(AiError::Settings)?;
-        let (default_url, default_model) = defaults(&backend).ok_or(AiError::Settings)?;
+        let (backend, base) = destination(saved, local)?;
+        let (_, default_model) = defaults(&backend).ok_or(AiError::Settings)?;
         let ollama = backend == "ollama";
-        let base = address(
-            text("llm_endpoint", &local.endpoint)
-                .as_deref()
-                .unwrap_or(default_url),
-        )?;
+        if !local.internal {
+            let ip = match base.host() {
+                Some(url::Host::Ipv4(v)) => Some(v.into()),
+                Some(url::Host::Ipv6(v)) => Some(v.into()),
+                _ => None,
+            };
+            if ip.is_some_and(|v| !super::remote::model_address(v)) {
+                return Err(AiError::Settings);
+            }
+        }
         let (kind, approved) = local
             .approval
             .as_deref()
@@ -115,7 +174,7 @@ impl Service {
             .filter(|s| s.as_str() != "null" && s.as_str() != "\"\"")
         {
             Some(data) => {
-                if !is_sealed(data) {
+                if !is_sealed(data) || saved.0.get(KEY_SERVICE) != Some(&binding(&backend, &base)) {
                     return Err(AiError::Settings);
                 }
                 let clear = archive
@@ -127,7 +186,15 @@ impl Service {
                     .map_err(|_| AiError::Settings)?;
                 Some(Secret::new(key))
             }
-            None => local.api_key.clone().map(Secret::new),
+            None => {
+                if local.api_key.is_some() {
+                    let (kind, original) = destination(&Saved(Default::default()), local)?;
+                    if kind != backend || original != base {
+                        return Err(AiError::Settings);
+                    }
+                }
+                local.api_key.clone().map(Secret::new)
+            }
         };
         if key
             .as_ref()

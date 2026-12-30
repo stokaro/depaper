@@ -415,6 +415,57 @@ async fn another_destination_and_a_local_address_cannot_receive_an_approved_requ
     let path = format!("/api/documents/{id}/ai_suggestions/");
     assert_eq!(admin.get(&path).await.status.as_u16(), 400);
     assert!(other.0.lock().unwrap().is_empty());
+    assert_eq!(
+        admin.get("/api/ui_settings/").await.ok()["settings"]["ai_enabled"],
+        false
+    );
+}
+
+#[tokio::test]
+async fn approving_a_new_service_does_not_transfer_an_old_key() {
+    let source = Recorder::default();
+    let destination = Recorder::default();
+    let old = source.start(json!({"title":"Electricity"})).await;
+    let new = destination.start(json!({"title":"Other"})).await;
+    // The local environment still contains the original service's key.
+    let server = configured(&old, &format!("openai-like {new}")).await;
+    let admin = server.superuser("ann").await;
+    let id = document(&server, None, TEXT).await;
+    let path = format!("/api/documents/{id}/ai_suggestions/");
+    let change = async |values| {
+        admin.send("PATCH", "/api/config/1/", values).await.ok();
+    };
+    change(json!({"llm_endpoint":new})).await;
+    let inherited = admin.get(&path).await;
+    change(json!({"llm_endpoint":old,"llm_api_key":"invented-old"})).await;
+    change(json!({"llm_endpoint":new,"llm_api_key":"**********"})).await;
+    let moved = admin.get(&path).await;
+    change(json!({"llm_api_key":"invented-new"})).await;
+    let last = admin.get(&path).await;
+    last.ok();
+    assert!(source.0.lock().unwrap().is_empty());
+    let calls = destination.0.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0["authorization"], "Bearer invented-new");
+    assert_eq!(inherited.status.as_u16(), 400);
+    assert_eq!(moved.status.as_u16(), 400);
+}
+
+#[tokio::test]
+async fn literal_names_win_and_normalized_ties_do_not_pick_an_arbitrary_id() {
+    let recorder = Recorder::default();
+    let base = recorder.start(json!({"tags":["AB","T X","A-B"]})).await;
+    let server = configured(&base, &format!("openai-like {base}")).await;
+    let admin = server.superuser("ann").await;
+    let mut ids = Vec::new();
+    for tag in ["A-B", "AB", "T.X", "T-X"] {
+        ids.push(rule(&admin, "tags", tag, "power", json!({})).await);
+    }
+    let id = document(&server, None, TEXT).await;
+    let path = format!("/api/documents/{id}/ai_suggestions/");
+    let answer = admin.get(&path).await;
+    assert_eq!(answer.ok()["tags"], json!([ids[1], ids[0]]));
+    assert_eq!(answer.ok()["suggested_tags"], json!(["T X"]));
 }
 
 #[tokio::test]
@@ -536,7 +587,12 @@ async fn examples_are_visible_bounded_and_exclude_inbox_tags() {
     }
     let path = format!("/api/documents/{id}/ai_suggestions/");
     assert_eq!(clerk.get(&path).await.ok()["tags"], json!([bills]));
+    let editor = server
+        .user("editor", &["view_document", "change_document"])
+        .await;
+    assert_eq!(editor.get(&path).await.ok()["tags"], json!([]));
     let calls = recorder.0.lock().unwrap();
+    assert!(!calls[1].1.to_string().contains("Utility bills"));
     let content = calls[0].1["messages"][1]["content"].as_str().unwrap();
     let data: Value = serde_json::from_str(content).unwrap();
     let examples = data["similar"].as_array().unwrap();

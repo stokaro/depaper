@@ -254,6 +254,14 @@ approval. If the backend or address changes, review the new preview
 and replace the approval. Remove it and restart to withdraw permission.
 The application setting alone cannot change this decision.
 
+Enter the API key after choosing the backend and base address, or in the
+same edit. A saved key works only with the full destination selected when
+you entered it. If you change services, enter a key for the new service
+or clear the saved key. Reenter keys inherited from older installations
+or restored without this association. A key from the environment belongs
+to the service configured in that environment. Approving a new address
+does not move the key to it.
+
 The server checks the destination again before connecting. It uses
 the checked addresses directly and refuses redirects. If the service
 redirects, configure its final base address and confirm it locally.

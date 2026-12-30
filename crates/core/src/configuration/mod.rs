@@ -170,6 +170,17 @@ impl Imports {
         actor: &Actor,
         input: ConfigurationInput,
     ) -> Result<(), Error> {
+        self.change_configuration_with_models(actor, input, &Models::new(Default::default()))
+            .await
+    }
+
+    /// Include local model defaults when associating a newly entered key with a service.
+    pub async fn change_configuration_with_models(
+        &self,
+        actor: &Actor,
+        input: ConfigurationInput,
+        models: &Models,
+    ) -> Result<(), Error> {
         actor.require(right(Action::Change))?;
         let current = self.archive().saved_configuration().await?;
         let saved = &current.0;
@@ -232,6 +243,7 @@ impl Imports {
         }
         // Only the names. A value can be a secret.
         let mut names: Vec<_> = changes.keys().copied().collect();
+        models.bind_key(&current, &mut changes);
         let logo_change = new.is_some() || changes.contains_key(LOGO);
         if logo_change {
             names.retain(|name| *name != LOGO);
@@ -255,6 +267,7 @@ impl Imports {
         let all = CONFIGURATION.map(|(name, _)| (name, None));
         let mut changes = Rows::from(all);
         changes.insert(remote::ORIGIN, None);
+        changes.insert(models::KEY_SERVICE, None);
         self.finish_with_lock(changes, None, None, None).await?;
         tracing::info!(
             user = actor.user_id(),

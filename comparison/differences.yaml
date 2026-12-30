@@ -2301,6 +2301,24 @@
   depaper: private, no-store
   issue: 105
   reason: Only an answer with the suggestions may stay in the cache of a browser.
+- case: "document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/"
+  field: body
+  reference: <page>
+  depaper: <text>
+  issue: 210
+  reason: A request with AI off returns a plain text explanation.
+- case: "document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: text/plain; charset=utf-8
+  issue: 210
+  reason: A request with AI off returns a plain text explanation.
+- case: "document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/"
+  field: headers.cache-control
+  reference: no-cache
+  depaper: private, no-store
+  issue: 210
+  reason: A browser must ask again after an error even if the administrator just enabled AI.
 - case: document-versions/numbers of versions
   field: status
   reference: 200

@@ -210,7 +210,9 @@ async fn change(call: Call, body: Body<ConfigurationInput>) -> Result<Json<Chang
         input.values.remove(LOGO);
     }
     let imports = &call.request.state.imports;
-    imports.change_configuration(&call.actor, input).await?;
+    imports
+        .change_configuration_with_models(&call.actor, input, &call.request.state.settings.models)
+        .await?;
     let may_read = call.actor.may(Right::To(Action::View, Kind::Configuration));
     Ok(Json(match may_read {
         true => Changed::Shown(shown(&call).await?),

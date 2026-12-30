@@ -216,6 +216,8 @@ You need no tables for time zones, and you do not have to run `convert_mariadb_u
 
 Depaper builds its own [search index](search.md#a-new-index) in the data folder and trains its [classifier](automatic-matching.md) after indexing. Large archives can need time before search and automatic matching give their full results. AI indexing is [planned](https://github.com/stokaro/depaper/issues/211).
 
+Review [metadata suggestions](settings.md#ai) before allowing requests to a language model. Run `depaper check --ai` to see the service address and document count. A saved switch does not approve any transfer. After checking the destination, enter its key again if the existing key has no recorded service. Keep the local approval out of trial copies.
+
 Old sessions, task history, and waiting uploads do not move across. Keep the files for uploads you have to submit again.
 
 ### Check scanner jobs
