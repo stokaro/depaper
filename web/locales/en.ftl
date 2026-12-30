@@ -2610,8 +2610,8 @@ config-timeout = Seconds until a request ends
 config-answer-language = Language of the answers
 # For the search by meaning. A model turns texts into numbers for it.
 config-embedding = Search by meaning
-config-embedding-note = Depaper does not build a search index with this model yet. Changing models would require rebuilding the index. An external model would receive document text.
-config-chunk = Length of a part of a text, in tokens
+config-embedding-note = Indexing sends text, notes and custom fields from all active documents to this service. A model change can send them again. Check the address and document count with depaper check --ai and set DEPAPER_AI_EMBEDDING_APPROVAL on the server. A new address needs new approval. For local indexing use Ollama. The built-in Hugging Face model is unavailable.
+config-chunk = Estimated tokens per text segment
 
 ## Preview
 

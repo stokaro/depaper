@@ -34,6 +34,7 @@ const defaults: Partial<Record<Setting, unknown>> = {
   ai_enabled: false,
   llm_context_size: 8192,
   llm_request_timeout: 120,
+  llm_embedding_chunk_size: 1024,
   barcode_max_pages: 0,
   barcode_dpi: 300,
   barcode_upscale: 0,
@@ -65,13 +66,10 @@ function variableOf(name: string): string {
   return `PAPERLESS_${prefix}${name.toUpperCase()}`;
 }
 
-const isLater = (name: string) => name.startsWith('llm_embedding_');
-
 type Saved = Partial<Record<Setting, unknown>> & { app_logo?: string | null };
 
 function inUse(saved: Saved, name: Setting | 'app_logo') {
   const variable = variableOf(name);
-  if (isLater(name)) return { variable, has_effect: false, source: null, value: null };
   if (name === 'remote_ocr_engine') {
     const value = saved[name] ?? null;
     return {

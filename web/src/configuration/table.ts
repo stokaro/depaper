@@ -256,7 +256,6 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
         'llm_embedding_api_key',
         'llm_embedding_chunk_size',
       ],
-      planned: [209, 211],
       note: 'config-embedding-note',
     },
   ],
