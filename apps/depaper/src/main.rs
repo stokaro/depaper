@@ -458,6 +458,7 @@ async fn run(
         },
     };
     let archive = Archive::new(prepared.database)
+        .with_mail_tokens(depaper_http::mail_tokens(settings))
         .with_history(settings.keeps_history)
         .with_search(search::index(settings))
         .with_automatic(learning::matching(settings));

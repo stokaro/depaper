@@ -3,6 +3,8 @@
 //! The object that a reader gets has no password. A user can write one, and only
 //! the code that signs in to the mail server reads it.
 
+pub(crate) mod provider;
+
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order as Direction, Query};
 use depaper_database::{Connection, FromRow, counted, escaped};
 use depaper_texts::Text;
@@ -35,6 +37,8 @@ pub struct MailAccount {
     /// Only in a change with another password.
     #[sqlx(skip)]
     new_password: Option<Secret>,
+    #[sqlx(skip)]
+    new_refresh: Option<Secret>,
 }
 
 /// A change of an account. A field with `None` keeps its value.
@@ -47,6 +51,8 @@ pub struct MailAccountInput {
     pub username: Option<String>,
     /// With nothing but asterisks, the stored one stays.
     pub password: Option<Secret>,
+    /// Supplied only by the provider callback, never by the account API.
+    pub refresh_token: Option<Secret>,
     pub is_token: Option<bool>,
     pub character_set: Option<String>,
     pub account_type: Option<i32>,
@@ -123,6 +129,10 @@ impl Editable for MailAccount {
                 String::new()
             })
         };
+        // A manually supplied token cannot be renewed with the previous grant.
+        let previous_expiry = old
+            .filter(|old| keeps_password || provider::MailProvider::for_server(old).is_none())
+            .and_then(|old| old.token_expires_at);
         let account = Self {
             id: old.map_or(0, |old| old.id),
             name: text("name", input.name, old.map(|old| &old.name)),
@@ -148,10 +158,9 @@ impl Editable for MailAccount {
                 .account_type
                 .or(old.map(|old| old.account_type))
                 .unwrap_or(Self::IMAP),
-            token_expires_at: input
-                .token_expires_at
-                .unwrap_or_else(|| old.and_then(|old| old.token_expires_at)),
+            token_expires_at: input.token_expires_at.unwrap_or(previous_expiry),
             new_password: input.password.filter(|_| !keeps_password),
+            new_refresh: input.refresh_token,
         };
         if old.is_none() && account.imap_port.is_none() {
             problems.add("imap_port", Text::FieldRequired);
@@ -209,11 +218,17 @@ impl Editable for MailAccount {
         if let Some(old) = old {
             let stored = Stored::read(change.connection, Some(id), false).await?;
             let is_lost = |stored: &Stored| !stored.can_open("refresh_token", seal);
-            // The provider gave this token for the old server. And if nobody can read
-            // it, each start would ask for the new password again.
-            if old.server() != self.server() || stored.iter().any(is_lost) {
+            // A new server or a manual replacement of a provider token ends
+            // the old grant. Also drop an unreadable token on password reset.
+            if old.server() != self.server()
+                || provider::MailProvider::for_server(old).is_some()
+                || stored.iter().any(is_lost)
+            {
                 update.value(Alias::new("refresh_token"), Option::<String>::None);
             }
+        } else if let Some(refresh) = &self.new_refresh {
+            let token = seal.close(refresh, &place(id, "refresh_token", self.server()))?;
+            update.value(Alias::new("refresh_token"), token);
         }
         change.connection.execute(&update).await?;
         Ok(())
@@ -259,6 +274,10 @@ struct Stored {
     imap_server: String,
     imap_port: Option<i32>,
     imap_security: i32,
+    username: String,
+    account_type: i32,
+    is_token: bool,
+    token_expires_at: Option<i64>,
     password: String,
     refresh_token: Option<String>,
 }
@@ -276,6 +295,10 @@ impl Stored {
             "imap_server",
             "imap_port",
             "imap_security",
+            "username",
+            "account_type",
+            "is_token",
+            "token_expires_at",
             "password",
             "refresh_token",
         ];
@@ -345,8 +368,8 @@ pub struct MailLogin {
 
 impl Archive {
     /// The login data of a new account, or of an existing one with these changes.
-    /// Nothing is stored. A missing name is no mistake, because nobody needs it for
-    /// a connection.
+    /// Test edits stay in memory. An expired provider token is renewed and
+    /// stored before the test or fetch. The connection needs no account name.
     ///
     /// The stored password counts only for the server of the account, as for a
     /// change.
@@ -363,10 +386,31 @@ impl Archive {
                 (MailAccount::changed(None, input)?, None)
             }
             Some(id) => {
+                let _place = self.mail_renewals.enter(id).await;
                 let opened = self.open::<MailAccount>(actor, id).await?;
-                let account = MailAccount::changed(Some(&opened.current().object), input)?;
+                let current = &opened.current().object;
+                let account = MailAccount::changed(Some(current), input)?;
                 let stored = match account.new_password {
                     Some(_) => None,
+                    None if provider::MailProvider::for_account(current).is_some_and(
+                        |provider| {
+                            self.mail_tokens
+                                .as_ref()
+                                .is_some_and(|issuer| issuer.configured(provider))
+                        },
+                    ) =>
+                    {
+                        if account.username.trim().is_empty() || !account.is_token {
+                            None
+                        } else if current
+                            .token_expires_at
+                            .is_some_and(|end| end <= crate::now())
+                        {
+                            self.renew_mail(current).await?
+                        } else {
+                            opened.password().await?
+                        }
+                    }
                     None => opened.password().await?,
                 };
                 (account, stored)

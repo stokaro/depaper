@@ -408,6 +408,70 @@ fn a_command_that_signs_nothing_works_without_the_key() {
 }
 
 #[test]
+fn mail_providers_keep_the_callback_prefix_and_require_both_credentials() {
+    let google = [
+        ("PAPERLESS_GMAIL_OAUTH_CLIENT_ID", "test-google"),
+        ("PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET", "test-private"),
+    ];
+    let mut vars = google.to_vec();
+    let no_base = settings(&vars);
+    assert!(no_base.mail_providers.callback.is_none());
+    vars.extend([
+        ("PAPERLESS_URL", "https://archive.example.org:8443"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/files"),
+        ("PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID", "test-outlook"),
+        ("PAPERLESS_OAUTH_CALLBACK_BASE_URL", ""),
+    ]);
+    let first = settings(&vars);
+    let providers = &first.mail_providers;
+    assert_eq!(
+        providers.callback.as_deref(),
+        Some("https://archive.example.org:8443/files/api/oauth/callback/")
+    );
+    let gmail = providers.gmail.as_ref().unwrap();
+    assert_eq!(gmail.client_id, "test-google");
+    assert_eq!(gmail.secret.expose(), "test-private");
+    assert!(providers.outlook.is_none());
+    assert!(!format!("{first:?}").contains("test-private"));
+
+    vars.pop();
+    vars.extend([
+        (
+            "PAPERLESS_OAUTH_CALLBACK_BASE_URL",
+            "https://mail.example.org/",
+        ),
+        ("PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET", "test-outlook-key"),
+    ]);
+    let second = settings(&vars);
+    assert_eq!(
+        second.mail_providers.callback.as_deref(),
+        Some("https://mail.example.org/files/api/oauth/callback/")
+    );
+    assert_eq!(
+        second.mail_providers.outlook.as_ref().unwrap().client_id,
+        "test-outlook"
+    );
+    assert!(!format!("{second:?}").contains("test-outlook-key"));
+}
+
+#[test]
+fn a_mail_callback_never_contains_login_details_or_a_query() {
+    let setting = "PAPERLESS_OAUTH_CALLBACK_BASE_URL";
+    for address in [
+        "https://user:test-private@example.org",
+        "https://example.org/?test-private",
+        "https://example.org/#test-private",
+        "ftp://example.org",
+    ] {
+        let why = problem(&[(setting, address)]);
+        assert!(
+            why.contains(setting) && !why.contains("test-private"),
+            "{why}"
+        );
+    }
+}
+
+#[test]
 fn a_secret_file_replaces_the_variable() {
     let files = Files::new();
     let path = files.write("zone", "Europe/Prague");

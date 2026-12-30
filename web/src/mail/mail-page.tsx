@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useRef, useState } from 'react';
-import { RequestError } from '../api/client.ts';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { isAway, requestDetails } from '../api/failure.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
@@ -8,6 +9,7 @@ import { ActionButton } from '../parts/button.tsx';
 import { LooseCheck } from '../parts/check-field.tsx';
 import { type Deed, Deeds } from '../parts/deeds.tsx';
 import { useFocusStays } from '../parts/focus.ts';
+import { useIsHere } from '../parts/here.ts';
 import {
   CopyIcon,
   DownloadIcon,
@@ -94,6 +96,74 @@ function useReasons() {
   };
 }
 
+const providerPages = {
+  gmail_oauth_url: 'https://accounts.google.com/o/oauth2/v2/auth',
+  outlook_oauth_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+} as const;
+type Provider = keyof typeof providerPages;
+
+function signInPage(myself: Myself, provider: Provider) {
+  const value = myself.settings[provider];
+  return typeof value === 'string' && value.startsWith(`${providerPages[provider]}?`) ? value : undefined;
+}
+
+/** A sign-in link has a short lifetime. Ask again when somebody uses the button. */
+function Providers() {
+  const myself = useMyself();
+  const { text } = useLanguage();
+  const isHere = useIsHere('/mail', false);
+  const connect = useMutation({
+    mutationFn: async (provider: Provider) => {
+      const current = body(await api.GET('/api/ui_settings/'));
+      const href = signInPage(current, provider);
+      if (!href || current.user.id !== myself.user.id || !may(current, 'add_mailaccount'))
+        throw new Error('Mail provider unavailable');
+      return href;
+    },
+    onSuccess: (href) => {
+      if (isHere()) location.assign(href);
+    },
+    onError: () => {
+      if (isHere()) notify({ kind: 'alarm', text: text('mail-connect-failed') });
+    },
+  });
+  const button = (provider: Provider, name: string) =>
+    signInPage(myself, provider) && (
+      <ActionButton isDisabled={connect.isPending} onPress={() => connect.mutate(provider)}>
+        {name}
+      </ActionButton>
+    );
+  return (
+    <>
+      {button('gmail_oauth_url', text('mail-connect-gmail'))}
+      {button('outlook_oauth_url', text('mail-connect-outlook'))}
+    </>
+  );
+}
+
+function useMailReturn(edit: ((id: number) => void) | undefined) {
+  const [address, setAddress] = useSearchParams();
+  const { text } = useLanguage();
+  const last = useRef<URLSearchParams | undefined>(undefined);
+  useEffect(() => {
+    const status = address.get('oauth_success');
+    if (status === null || last.current === address) return;
+    last.current = address;
+    const value = address.get('account_id') ?? '';
+    const id = Number(value);
+    const remaining = new URLSearchParams(address);
+    remaining.delete('oauth_success');
+    remaining.delete('account_id');
+    setAddress(remaining, { replace: true });
+    if (status !== '1' || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(id)) {
+      notify({ kind: 'alarm', text: text('mail-connect-failed') });
+      return;
+    }
+    notify({ kind: 'good', text: text(edit ? 'mail-connected' : 'mail-connected-readonly') });
+    edit?.(id);
+  }, [address, setAddress, text, edit]);
+}
+
 function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] | undefined }) {
   const { text } = useLanguage();
   const myself = useMyself();
@@ -106,6 +176,7 @@ function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] 
   const { data } = list;
   const mayAdd = may(myself, 'add_mailaccount');
   const mayChange = may(myself, 'change_mailaccount');
+  useMailReturn(mayChange ? editing.open : undefined);
 
   /** Only a superuser sees every rule, so for everybody else, there can be one that is not in the list. */
   const seesNoRule = ({ id }: MailAccount) =>
@@ -179,6 +250,7 @@ function Accounts({ list, rules }: { list: List<MailAccount>; rules: MailRule[] 
       title={text('mail-accounts')}
       stays={asking.stays}
       action={text('new-mail-account')}
+      connections={<Providers />}
       onAdd={mayAdd ? () => editing.open(undefined) : undefined}
       list={list}
     >
@@ -530,6 +602,7 @@ function Section({
   title,
   stays,
   action,
+  connections,
   onAdd,
   list,
   children,
@@ -537,6 +610,7 @@ function Section({
   title: string;
   stays: ReturnType<typeof useFocusStays>;
   action: string;
+  connections?: ReactNode;
   /** Missing without the right. */
   onAdd: (() => void) | undefined;
   list: List<unknown>;
@@ -548,10 +622,13 @@ function Section({
       <header className={styles.heading}>
         <h2 tabIndex={-1}>{title}</h2>
         {onAdd && (
-          <ActionButton onPress={onAdd}>
-            <PlusIcon />
-            {action}
-          </ActionButton>
+          <div className={styles.actions}>
+            {connections}
+            <ActionButton onPress={onAdd}>
+              <PlusIcon />
+              {action}
+            </ActionButton>
+          </div>
         )}
       </header>
       {list.error && <Failure error={list.error} onRetry={() => void list.refetch()} />}

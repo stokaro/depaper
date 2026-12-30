@@ -1795,6 +1795,11 @@ export interface Messages {
   'global-search-rename': { group: string | number };
   'mail-accounts': undefined;
   'new-mail-account': undefined;
+  'mail-connect-gmail': undefined;
+  'mail-connect-outlook': undefined;
+  'mail-connected': undefined;
+  'mail-connected-readonly': undefined;
+  'mail-connect-failed': undefined;
   'edit-mail-account': undefined;
   'mail-accounts-none': undefined;
   'mail-accounts-none-help': undefined;
@@ -1819,6 +1824,7 @@ export interface Messages {
   'mail-password-again': undefined;
   'mail-password-missing': undefined;
   'mail-token-field': undefined;
+  'mail-provider-token-hint': undefined;
   'mail-token': undefined;
   'mail-token-hint': undefined;
   'mail-character-set': undefined;
