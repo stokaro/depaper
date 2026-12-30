@@ -127,8 +127,15 @@ impl Server {
         variables: &[(&str, &str)],
         change: impl FnOnce(&mut Settings),
     ) -> Self {
+        Self::with_test(Test::new(database).await, variables, change).await
+    }
+
+    pub async fn with_test(
+        mut test: Test,
+        variables: &[(&str, &str)],
+        change: impl FnOnce(&mut Settings),
+    ) -> Self {
         let secret_key = random_password();
-        let mut test = Test::new(database).await;
         let folder = tempfile::tempdir().unwrap();
         let index = folder.path().join("search");
         let config = config(&secret_key, variables);
@@ -137,6 +144,10 @@ impl Server {
             config.search_language,
             config.time_zone,
             config.search_threshold,
+        )
+        .with_embeddings(
+            folder.path().join("depaper-llm"),
+            config.language_model.clone(),
         );
         test.archive = test
             .archive

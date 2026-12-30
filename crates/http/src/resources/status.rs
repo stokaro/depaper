@@ -187,7 +187,7 @@ async fn read(call: Call) -> Result<Json<StatusJson>, Failure> {
         install_type: installation.install_type,
         storage: storage(&status),
         database: database(installation, &status, &call),
-        tasks: tasks(&status, &call),
+        tasks: tasks(&status, &call, state.archive.embedding_status().await),
         depaper: own(&status, &call),
     }))
 }
@@ -225,7 +225,14 @@ fn database(installation: &Installation, status: &SystemStatus, call: &Call) -> 
     }
 }
 
-fn tasks(status: &SystemStatus, call: &Call) -> TasksJson {
+fn tasks(status: &SystemStatus, call: &Call, model: depaper_core::IndexHealth) -> TasksJson {
+    use depaper_core::IndexHealth;
+    let (llmindex_status, time, problem) = match model {
+        IndexHealth::Disabled => (State::Disabled, None, Some(Text::StatusNoAi)),
+        IndexHealth::Waiting => (State::Warning, None, Some(Text::StatusModelWaiting)),
+        IndexHealth::Failed(at) => (State::Error, at, Some(Text::StatusModelFailed)),
+        IndexHealth::Ready(at) => (State::Ok, Some(at), None),
+    };
     let (redis_status, redis_error) = words(&status.database, call);
     let (celery_status, celery_error) = words(&status.queue, call);
     let (index_status, index_last_modified, index_error) = index(status, call);
@@ -256,9 +263,9 @@ fn tasks(status: &SystemStatus, call: &Call) -> TasksJson {
         sanity_check_status,
         sanity_check_last_run,
         sanity_check_error,
-        llmindex_status: State::Disabled,
-        llmindex_last_modified: None,
-        llmindex_error: Some(call.language().plain_text(&Text::StatusNoAi)),
+        llmindex_status,
+        llmindex_last_modified: time.map(|v| call.local_time(v)),
+        llmindex_error: problem.map(|p| call.language().plain_text(&p)),
         summary: SummaryJson {
             days: DAYS_OF_TASKS,
             total_count: numbers.total,

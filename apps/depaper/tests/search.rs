@@ -16,6 +16,24 @@ use depaper_database::System;
 use program::{MEDIA, Server, basic, failure, get_with, program};
 use serde_json::Value;
 
+#[tokio::test]
+async fn the_model_index_commands_do_nothing_without_separate_approval() {
+    let archive = Archive::with_documents(2).await;
+    for action in ["rebuild", "update", "compact", "migrate"] {
+        let output = archive
+            .program(&["document_llmindex", action, "--no-progress-bar"])
+            .env("PAPERLESS_AI_ENABLED", "true")
+            .env("PAPERLESS_AI_LLM_EMBEDDING_BACKEND", "ollama")
+            .env("DEPAPER_AI_LLM_APPROVAL", "ollama http://localhost:11434")
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        assert!(log.contains("disabled"), "{log}");
+    }
+    assert!(!archive.test.directory.path().join("depaper-llm").exists());
+}
+
 /// A prepared archive, and what its administrator needs to sign in.
 struct Archive {
     test: TestDatabase,

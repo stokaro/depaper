@@ -18,6 +18,7 @@ mod sample;
 mod schema;
 mod simple;
 mod text;
+pub mod vectors;
 
 pub use complete::SingleCompletion;
 pub use error::Error;

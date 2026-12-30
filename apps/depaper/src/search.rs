@@ -53,6 +53,74 @@ pub fn index(settings: &Settings) -> SearchIndex {
         time_zone,
         settings.search_threshold,
     )
+    .with_embeddings(
+        settings.directories.data.join("depaper-llm"),
+        settings.language_model.clone(),
+    )
+}
+
+/// Maintain the separate passage index for approved embedding services.
+#[derive(Args)]
+pub struct ModelIndexCommand {
+    action: ModelAction,
+    /// Suppress progress reports.
+    #[arg(long)]
+    no_progress_bar: bool,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ModelAction {
+    /// Replace the index and send the active documents again.
+    Rebuild,
+    /// Add new documents and refresh changed passages.
+    Update,
+    /// Reclaim unused space.
+    Compact,
+    /// Check the local index format without contacting a model.
+    Migrate,
+}
+
+impl Maintenance for ModelIndexCommand {
+    const NAME: &'static str = "document_llmindex";
+
+    async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
+        use depaper_core::IndexAction;
+        let action = match self.action {
+            ModelAction::Rebuild => IndexAction::Rebuild,
+            ModelAction::Update => IndexAction::Update,
+            ModelAction::Compact => IndexAction::Compact,
+            ModelAction::Migrate => IndexAction::Migrate,
+        };
+        let archive = work.archive;
+        let maintain = async {
+            match archive.index_embeddings(action).await {
+                Ok(None) => tracing::info!(
+                    "the model index is disabled. Check AI, the embedding backend and local approval with depaper check --ai"
+                ),
+                Ok(Some(count)) => tracing::info!(count, "model index command completed"),
+                Err(error) => anyhow::bail!("{}", index_problem(error)),
+            }
+            Ok(())
+        };
+        work.unless_stopped(maintain, "the next update will check the index again")
+            .await
+    }
+}
+
+pub fn index_problem(error: depaper_core::AiError) -> &'static str {
+    use depaper_core::AiError;
+    match error {
+        AiError::Disabled => "The AI index is disabled.",
+        AiError::Settings => {
+            "Check the size settings, service key and address, and local approval with depaper check --ai."
+        }
+        AiError::Timeout => "The embedding service did not respond in time.",
+        AiError::Archive(_) => {
+            "The model index could not read the archive or write the data directory."
+        }
+        AiError::Unavailable => "The embedding service is unavailable.",
+        AiError::Failed => "The embedding service failed or returned an unusable answer.",
+    }
 }
 
 /// Reads a number of megabytes that is enough.

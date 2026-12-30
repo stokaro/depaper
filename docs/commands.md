@@ -1,6 +1,6 @@
 # Commands
 
-The program `depaper` has the maintenance commands of paperless-ngx v3.6.3 under their known names, so that scripts and cron jobs keep working. `depaper --help` lists the ones that work, and `depaper <command> --help` shows the options. The others are [below](#commands-that-do-not-work-yet).
+The program `depaper` has the maintenance commands of paperless-ngx v3.6.3 under their known names, so that scripts and cron jobs keep working. `depaper --help` lists the commands, and `depaper <command> --help` shows the options.
 
 ## How to call them
 
@@ -25,7 +25,7 @@ A command reads the same settings as the server, checks the installation first, 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The work is done. |
-| 1 | It failed, or this version of Depaper does not have the command yet. The last line says why. |
+| 1 | The command failed. The last line says why. |
 | 2 | The name of the command or an option is unknown, or a value has the wrong form, for example a word in place of a number. |
 
 Messages go to the standard error output, line by line and without control characters, so they are readable in the log of a cron job. All commands except `check` and `old-database` also write to the [log files](logs.md).
@@ -53,6 +53,7 @@ Messages go to the standard error output, line by line and without control chara
 | `document_retagger` | [Apply matching rules again](#apply-matching-rules-again) to documents already in the archive. |
 | `document_sanity_checker` | Compares the files of all documents with the database, and prints a table with what is missing, damaged or belongs to nothing, see [the check of the files](file-check.md). It changes nothing. The exit code is 0 also if there are problems. With `--fail-on-errors`, it is 1 if a document has an error. |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
+| `document_llmindex` | [Maintains the passage index](#maintain-the-passage-index) for model requests. |
 | `mail_fetcher` | [Fetches the mails](mail.md#when-the-mails-come) of all accounts, and ends when their files wait for the import. With `PAPERLESS_EMAIL_TASK_CRON=disable`, it first does the [actions](mail.md#what-happens-to-the-mail) that are still open from earlier. A running server does the imports, and the actions for the new mails. If another fetch is running, it does nothing. The exit code is 0 also when an account has a problem, as in v3.6.3. The last line names these accounts. |
 | `prune_audit_logs` | Deletes the entries of the [history](documents.md#history) whose object does not exist anymore, all or none of them, and prints the kind and the number of each object. The entries of documents in the trash stay. The server can run meanwhile. With SQLite, other changes wait until the deletion ends, about a second for a million entries. |
 
@@ -97,16 +98,27 @@ Without `-i` (`--inbox-only`) or `--id-range`, the command checks all documents 
 
 Review the additions and removals, then repeat the command without `--suggest` to save them. The command checks the documents again. Each document is saved separately, so earlier changes remain if you stop it. A change updates search and can [move the files](file-names.md). Use `--no-progress-bar` to silence progress messages. The totals count actual differences. Up to 100 matching messages follow the totals.
 
-## Commands that do not work yet
+## Maintain the passage index
 
-Each of them prints the issue that brings it, does nothing else, and ends with the exit code 1, also without a terminal. A backup script notices that.
+Review the [service and document count](settings.md#index-document-passages)
+before enabling this index. Run `depaper document_llmindex` with one action.
+The commands accept `--no-progress-bar`. With indexing off they report
+that fact and exit successfully without sending data.
 
-| Command | Issue |
+| Action | Effect |
 | --- | --- |
-| `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
+| `update` | Add missing documents and refresh changed ones. Remove passages for documents that no longer exist. The first run builds the index. |
+| `rebuild` | Send all active documents to the approved embedding service again. |
+| `compact` | Reclaim unused space locally. Skip the operation if another writer is busy. |
+| `migrate` | Check the local index format without contacting a model. This is the first Depaper format. A current or absent index needs no conversion. |
+
+Readers can use the previous committed index during an update. A failed
+run leaves the originals untouched. Fix the problem and run `update` again.
+
+## Other commands
 
 Commands that belong to the framework of paperless-ngx, such as `shell` or `dbshell`, do not exist in Depaper. They end with the exit code 2.
 
 ## Add a command
 
-The description at the top of [`apps/depaper/src/commands.rs`](../apps/depaper/src/commands.rs) has the rules. Write a type with the trait `Maintenance`, and replace the line `missing(...)` of the command in the list `COMMANDS` with `here::<YourType>()`. Move its row in the tables above.
+The description at the top of [`apps/depaper/src/commands.rs`](../apps/depaper/src/commands.rs) has the rules. Write a type with the trait `Maintenance`, and add `here::<YourType>()` to `COMMANDS`. Add the command to the table above.

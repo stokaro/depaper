@@ -1,4 +1,4 @@
-//! The only outbound requests made for metadata suggestions.
+//! Pinned model requests. Only chat requests take extra parameters.
 
 use std::net::SocketAddr;
 
@@ -14,14 +14,14 @@ fn problem(error: reqwest::Error) -> AiError {
     if error.is_timeout() {
         AiError::Timeout
     } else {
-        AiError::Failed
+        AiError::Unavailable
     }
 }
 
 impl Service {
     /// Resolve once for this request. A second lookup or a proxy must
     /// not substitute a different destination after the check.
-    async fn client(&self, internal: bool) -> Result<Client, AiError> {
+    pub(super) async fn client(&self, internal: bool) -> Result<Client, AiError> {
         let port = self.base.port_or_known_default().ok_or(AiError::Settings)?;
         let mut builder = Client::builder()
             .no_proxy()
@@ -81,6 +81,15 @@ impl Service {
         if let Some(fields) = body.as_object_mut() {
             fields.extend(local.extra.clone());
         }
+        self.post(client, url, body)
+    }
+
+    pub(super) fn post(
+        &self,
+        client: Client,
+        url: url::Url,
+        body: Value,
+    ) -> Result<RequestBuilder, AiError> {
         let mut request = client
             .post(url)
             .header(header::CONTENT_TYPE, "application/json")
@@ -95,18 +104,7 @@ impl Service {
     }
 
     pub async fn call(&self, request: RequestBuilder) -> Result<Value, AiError> {
-        let mut response = request.send().await.map_err(problem)?;
-        if !response.status().is_success() {
-            return Err(AiError::Failed);
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(problem)? {
-            if bytes.len() + chunk.len() > 1024 * 1024 {
-                return Err(AiError::Failed);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        let data: Value = serde_json::from_slice(&bytes).map_err(|_| AiError::Failed)?;
+        let data = Self::response(request, 1024 * 1024).await?;
         let message = if self.ollama {
             &data["message"]
         } else {
@@ -114,5 +112,25 @@ impl Service {
         };
         let text = message["content"].as_str().ok_or(AiError::Failed)?;
         serde_json::from_str(text).map_err(|_| AiError::Failed)
+    }
+
+    pub(super) async fn response(request: RequestBuilder, limit: usize) -> Result<Value, AiError> {
+        let mut response = request.send().await.map_err(problem)?;
+        if !response.status().is_success() {
+            // These errors can be specific to one input. Stop the run on
+            // an outage, a rate limit, or a rejected credential.
+            return Err(match response.status().as_u16() {
+                400 | 413 | 422 => AiError::Failed,
+                _ => AiError::Unavailable,
+            });
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(problem)? {
+            if bytes.len() + chunk.len() > limit {
+                return Err(AiError::Failed);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        serde_json::from_slice(&bytes).map_err(|_| AiError::Failed)
     }
 }

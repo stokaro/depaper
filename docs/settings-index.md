@@ -8,6 +8,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 
 | Setting | Default | Instructions |
 | --- | --- | --- |
+| `DEPAPER_AI_EMBEDDING_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_AI_LLM_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_CONSUME_SCRIPT_ENV` | no extra variables | [Import scripts](settings.md#import-scripts) |
 | `DEPAPER_CONTAINER` | `false` outside the image, `true` in the image | [Container](settings.md#container) |
@@ -36,6 +37,11 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_AI_LLM_API_KEY` | unset | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_AI_LLM_BACKEND` | unset | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_AI_LLM_CONTEXT_SIZE` | `8192` tokens | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | language model key at the same service | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | unset | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | `1024` tokens | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | language model address | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | `text-embedding-3-small` or `embeddinggemma` for Ollama | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_AI_LLM_ENDPOINT` | `https://api.openai.com/v1` or `http://localhost:11434` for Ollama | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_AI_LLM_EXTRA_PARAMS` | `{}` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_AI_LLM_MODEL` | `gpt-3.5-turbo` or `llama3.1` for Ollama | [Application configuration](settings.md#application-configuration) |
@@ -128,6 +134,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
 | `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | `HTTP_REMOTE_USER` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_IGNORE_DATES` | empty | [Imports](settings.md#imports) |
+| `PAPERLESS_LLM_INDEX_TASK_CRON` | `10 2 * * *` | [Regular jobs](settings.md#regular-jobs) |
 | `PAPERLESS_LOGGING_DIR` | `log` under the data directory | [Folders and logs](settings.md#folders-and-logs) |
 | `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_LOGROTATE_MAX_BACKUPS` | `20` | [Folders and logs](settings.md#folders-and-logs) |

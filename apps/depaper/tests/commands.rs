@@ -75,7 +75,7 @@ async fn every_name_has_a_help() {
 }
 
 #[tokio::test]
-async fn a_command_that_is_missing_says_so_and_does_nothing() {
+async fn invalid_index_commands_never_open_the_archive() {
     let test = TestDatabase::create(System::Sqlite).await;
     for arguments in [
         &["document_llmindex"][..],
@@ -83,11 +83,20 @@ async fn a_command_that_is_missing_says_so_and_does_nothing() {
         &["document_llmindex", "/does/not/exist", "--no-progress-bar"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
-        assert_eq!(code, Some(1), "{arguments:?} {text}");
-        let name = arguments[0];
-        let expected = format!("Depaper has no command {name} yet, and nothing was done");
-        assert!(text.contains(&expected), "{text}");
-        assert!(text.contains("depaper/issues/"), "{text}");
+        assert_eq!(code, Some(2), "{arguments:?} {text}");
+        if arguments.len() == 1 {
+            assert!(text.contains("document_llmindex"), "{text}");
+        } else if arguments.contains(&"--data-only") {
+            assert!(text.contains("unexpected argument '--data-only'"), "{text}");
+        } else {
+            assert!(
+                text.contains("invalid value") && text.contains(arguments[1]),
+                "{text}"
+            );
+            for action in ["rebuild", "update", "compact", "migrate"] {
+                assert!(text.contains(action), "{text}");
+            }
+        }
         assert!(!has_control_characters(&text), "{text:?}");
     }
     assert!(!test.directory.path().join("depaper.sqlite3").exists());

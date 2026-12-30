@@ -79,7 +79,7 @@ pub use archive::Archive;
 pub use automatic::{AutomaticMatching, Trained, Training};
 pub use backup_key::{BackupDestination, BackupKey, private_field};
 pub use bundle::{BundleInput, BundleStatus, PackedFile, ShareLinkBundle};
-pub use configuration::{AiError, Models};
+pub use configuration::{AiError, Embeddings, Models};
 pub use configuration::{
     CONFIGURATION, ConfigurationInput, ConfigurationSnapshot, Form, InUse, NewLogo, ValueSource,
     has_effect, rejects_all_options, variable,
@@ -141,8 +141,8 @@ pub use sanity::{
 };
 pub use saved_view::{FilterRule, SavedView, SavedViewInput};
 pub use search::{
-    Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,
-    SearchText, name_for_search,
+    IndexAction, IndexHealth, Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult,
+    SearchState, SearchStatus, SearchText, name_for_search,
 };
 pub use secret::Secret;
 pub use session::{CodeCheck, LoginClient, LoginMethods, PendingProviderStep, SECOND_STEP};

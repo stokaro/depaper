@@ -115,11 +115,14 @@ impl Question {
         service: &Service,
     ) -> Result<Self, AiError> {
         let document = main_document(archive, actor, id).await?;
-        let similar = archive
-            .similar_documents(actor, id)
-            .await
-            .map(|result| result.best_ids(5))
-            .unwrap_or_default();
+        let similar = match archive.indexed_examples(actor, id).await {
+            Ok(Some(ids)) => ids,
+            _ => archive
+                .similar_documents(actor, id)
+                .await
+                .map(|result| result.best_ids(5))
+                .unwrap_or_default(),
+        };
         Self::assemble(archive, actor, document, similar, service).await
     }
 

@@ -32,7 +32,7 @@ pub use fields::{CONFIGURATION, Form, has_effect, variable};
 use fields::{LOGO, New};
 pub use in_use::{ConfigurationSnapshot, InUse, ValueSource, rejects_all_options};
 use logo::OwnLogo;
-pub use models::{AiError, Models};
+pub use models::{AiError, Embeddings, Models};
 pub(crate) use ocr::OcrService;
 
 const TABLE: &str = "depaper_configuration";
@@ -268,6 +268,7 @@ impl Imports {
         let mut changes = Rows::from(all);
         changes.insert(remote::ORIGIN, None);
         changes.insert(models::KEY_SERVICE, None);
+        changes.insert(models::EMBEDDING_KEY_SERVICE, None);
         self.finish_with_lock(changes, None, None, None).await?;
         tracing::info!(
             user = actor.user_id(),

@@ -5,11 +5,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | Setting | Reason |
 | --- | --- |
 | `GRANIAN_WORKERS` | Depaper serves requests in one process with a thread for each processor. |
-| `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
-| `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_CACHE_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CHANNELS_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |
@@ -20,7 +15,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_FILENAME_PARSE_TRANSFORMS` | Depaper reads the input file name without applying these transformations. |
 | `PAPERLESS_GS_BINARY` | Depaper processes PDF files with PDFium and qpdf. |
 | `PAPERLESS_INDEX_TASK_CRON` | Depaper updates its search index as documents change. |
-| `PAPERLESS_LLM_INDEX_TASK_CRON` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
 | `PAPERLESS_NLTK_DIR` | Depaper processes text without NLTK data files. |
 | `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` | `PAPERLESS_ARCHIVE_FILE_GENERATION` replaces it. |
 | `PAPERLESS_READ_CACHE_REDIS_URL` | Depaper does not connect to a cache service. |

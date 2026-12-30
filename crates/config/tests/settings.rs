@@ -782,6 +782,8 @@ fn some_secret_files_can_be_missing() {
     for name in [
         "PAPERLESS_ADMIN_PASSWORD_FILE",
         "PAPERLESS_AI_LLM_API_KEY_FILE",
+        "PAPERLESS_AI_LLM_EMBEDDING_API_KEY_FILE",
+        "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT_FILE",
     ] {
         let loaded = load_text(&[(name, "/nonexistent")]);
         assert!(loaded.settings.is_ok());
@@ -1420,13 +1422,10 @@ fn ai_sizes_and_timeout_must_be_positive_even_before_ai_is_enabled() {
         let model = loaded.settings.unwrap().language_model;
         let number = Some(good.trim().parse::<i64>().unwrap());
         assert_eq!(model.context, number);
+        assert_eq!(model.chunk_size, number);
         assert_eq!(model.timeout, number);
         for name in names {
-            // Only chunking is still planned.
-            assert_eq!(
-                loaded.warnings.iter().any(|line| line.contains(name)),
-                name == "PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE"
-            );
+            assert!(!loaded.warnings.iter().any(|line| line.contains(name)));
         }
     }
 }

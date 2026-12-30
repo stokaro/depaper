@@ -152,14 +152,17 @@ impl Values {
                 self.warnings.push(file.without_effect());
             } else if matches!(
                 file.name,
-                "PAPERLESS_AI_LLM_ENDPOINT" | "PAPERLESS_AI_LLM_API_KEY"
+                "PAPERLESS_AI_LLM_ENDPOINT"
+                    | "PAPERLESS_AI_LLM_API_KEY"
+                    | "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT"
+                    | "PAPERLESS_AI_LLM_EMBEDDING_API_KEY"
             ) {
                 // A saved endpoint can take precedence. LanguageModel keeps
                 // the error for every use that needs the environment.
                 self.warnings.push(format!(
-                    "{}. The language model needs a saved {}.",
+                    "{}. This model needs a saved {}.",
                     file.without_effect(),
-                    if file.name == "PAPERLESS_AI_LLM_ENDPOINT" {
+                    if file.name.ends_with("_ENDPOINT") {
                         "address"
                     } else {
                         "key"

@@ -2,6 +2,8 @@
 //! for the labels that the server has learned, because they need its program.
 
 mod common;
+#[path = "suggestions/embeddings.rs"]
+mod embeddings;
 
 use std::sync::{Arc, Mutex};
 

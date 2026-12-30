@@ -47,6 +47,27 @@ pub(super) fn values() -> Index {
         ("DEPAPER_ENABLE_CONSUME_SCRIPTS", code(s.scripts.enabled)),
         ("DEPAPER_CONSUME_SCRIPT_ENV", "no extra variables".into()),
         ("DEPAPER_AI_LLM_APPROVAL", "no service approved".into()),
+        (
+            "DEPAPER_AI_EMBEDDING_APPROVAL",
+            "no service approved".into(),
+        ),
+        ("PAPERLESS_AI_LLM_EMBEDDING_BACKEND", "unset".into()),
+        (
+            "PAPERLESS_AI_LLM_EMBEDDING_MODEL",
+            "`text-embedding-3-small` or `embeddinggemma` for Ollama".into(),
+        ),
+        (
+            "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT",
+            "language model address".into(),
+        ),
+        (
+            "PAPERLESS_AI_LLM_EMBEDDING_API_KEY",
+            "language model key at the same service".into(),
+        ),
+        (
+            "PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE",
+            "`1024` tokens".into(),
+        ),
         ("PAPERLESS_AI_ENABLED", code(s.language_model.enabled)),
         ("PAPERLESS_AI_LLM_BACKEND", "unset".into()),
         (

@@ -304,12 +304,17 @@ fn missing_folders_are_created() {
 }
 
 #[test]
-fn a_command_that_is_missing_names_its_issue() {
-    let mut missing = Command::new(env!("CARGO_BIN_EXE_depaper"));
-    missing.arg("document_llmindex");
-    let (code, output, log) = run(&mut missing);
-    assert_eq!((code, output.as_str()), (Some(1), ""));
-    assert!(log.contains("depaper/issues/211"), "{log}");
+fn the_model_index_needs_an_action_and_an_unknown_command_is_an_error() {
+    let mut index = Command::new(env!("CARGO_BIN_EXE_depaper"));
+    let (code, output, log) = run(index.arg("document_llmindex"));
+    assert_eq!((code, output.as_str()), (Some(2), ""));
+    assert!(log.contains("document_llmindex"), "{log}");
+    let mut help = Command::new(env!("CARGO_BIN_EXE_depaper"));
+    let (code, text, log) = run(help.args(["document_llmindex", "--help"]));
+    assert_eq!(code, Some(0), "{log}");
+    for action in ["rebuild", "update", "compact", "migrate"] {
+        assert!(text.contains(action), "{text}");
+    }
 
     let mut unknown = Command::new(env!("CARGO_BIN_EXE_depaper"));
     let (code, output, log) = run(unknown.arg("dbshell"));

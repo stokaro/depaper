@@ -14,6 +14,7 @@ pub fn jobs(settings: &Settings, imports: &Imports, trash: &Trash, sanity: Sanit
     let scheduled = ScheduledRuns::new(imports.clone());
     let sessions = archive.clone();
     let (planner, learner) = (archive.clone(), archive.clone());
+    let (daily, index) = (archive.clone(), archive.clone());
     let (bundles, files) = (archive.clone(), trash.clone());
     let (trash, days) = (trash.clone(), settings.trash_delay);
     Jobs::new(settings.time_zone.clone())
@@ -41,11 +42,38 @@ pub fn jobs(settings: &Settings, imports: &Imports, trash: &Trash, sanity: Sanit
         .with(TaskKind::TrainClassifier, Schedule::Disabled, move |task| {
             learning::learn(learner.clone(), task)
         })
+        .with_silent("daily_llm_index", settings.embedding_schedule, move || {
+            let daily = daily.clone();
+            async move {
+                if let Err(error) = daily
+                    .plan_embeddings(depaper_tasks::Trigger::Scheduled)
+                    .await
+                {
+                    tracing::warn!("{}", crate::search::index_problem(error));
+                }
+            }
+        })
+        .with(TaskKind::LlmIndex, Schedule::Disabled, move |task| {
+            update_passages(index.clone(), task)
+        })
         .with(
             TaskKind::SanityCheck,
             settings.sanity_schedule,
             move |task| sanity::run_as_task(sanity.clone(), task),
         )
+}
+
+async fn update_passages(
+    archive: Archive,
+    task: depaper_tasks::Running,
+) -> Result<Outcome, Failure> {
+    tokio::select! {
+        result = archive.index_embeddings(depaper_core::IndexAction::Update) => match result {
+            Ok(count) => Ok(Outcome::default().with("updated_count", count.unwrap_or_default())),
+            Err(error) => Err(Failure::new("IndexError", crate::search::index_problem(error))),
+        },
+        () = task.stopped() => Err(Failure::new("Stopped", "The model index update was stopped.")),
+    }
 }
 
 /// Says how many documents the next run removes for good. After an update, or

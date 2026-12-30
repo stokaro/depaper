@@ -126,9 +126,6 @@ async fn names_without_an_effect_are_in_the_log() {
     assert!(not_needed.ends_with(": PAPERLESS_NLTK_DIR"), "{not_needed}");
     let unknown = server.wait_for("WARN depaper: Depaper does not know these settings");
     assert!(unknown.ends_with(": PAPERLESS_OCR_LANGUGE"), "{unknown}");
-    let planned =
-        server.wait_for("WARN depaper: this version of Depaper does not use these settings yet: ");
-    assert_eq!(planned, "PAPERLESS_LLM_INDEX_TASK_CRON");
     let font = server.wait_for("/does/not/exist");
     assert!(font.contains("the font that Depaper has itself"), "{font}");
     server.wait_for("listening on ");

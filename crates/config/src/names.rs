@@ -14,7 +14,6 @@
 //!
 //! The tests of this crate fail when one of the two is missing.
 
-use crate::Schedule;
 use crate::value::{JsonObject, Refusal, Value, unknown_choice};
 
 pub(crate) struct Setting {
@@ -286,7 +285,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_SANITY_TASK_CRON"),
     used("PAPERLESS_EMPTY_TRASH_TASK_CRON"),
     used("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON"),
-    planned("PAPERLESS_LLM_INDEX_TASK_CRON", 211).checked::<Schedule>(),
+    used("PAPERLESS_LLM_INDEX_TASK_CRON"),
     // The search index of Depaper needs no regular care.
     not_needed("PAPERLESS_INDEX_TASK_CRON"),
     // OCR and archive files
@@ -400,15 +399,12 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"),
     used("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS"),
     used("PAPERLESS_AI_LLM_EXTRA_PARAMS").checked::<JsonObject>(),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_BACKEND", 209).one_of(&[
-        "openai-like",
-        "ollama",
-        "huggingface",
-    ]),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_MODEL", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_API_KEY", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE", 211).checked::<PositiveInteger>(),
+    used("DEPAPER_AI_EMBEDDING_APPROVAL"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_BACKEND").one_of(&["openai-like", "ollama", "huggingface"]),
+    used("PAPERLESS_AI_LLM_EMBEDDING_MODEL"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_API_KEY"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE").checked::<PositiveInteger>(),
 ];
 
 #[cfg(test)]
