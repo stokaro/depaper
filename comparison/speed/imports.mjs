@@ -66,12 +66,31 @@ export async function measure(call, sample, bytes) {
     const hits = await call('documents/?query=' + encodeURIComponent('"' + sample.phrase + '"'));
     if (hits.count === 1 && hits.results.length === 1 && hits.results[0].id === id) {
       checkDocument(hits.results[0], sample, id);
-      return { accepted, finished };
+      return { id, accepted, finished };
     }
     if (hits.count !== 0 || hits.results.length) throw new Error('Incorrect search result');
     await sleep(250);
   }
   throw new Error('The uploaded document never appeared in search');
+}
+
+export async function measureBoth(call, count, files) {
+  const rows = [];
+  const ids = new Set();
+  for (const [index, sample] of samples.entries()) {
+    const { id, accepted, finished } = await measure(call, sample, files[index]);
+    if (id <= count || ids.has(id)) throw new Error('Expected a new document for ' + sample.name);
+    ids.add(id);
+    const page = await call('documents/?ordering=id&page_size=1');
+    if (page.count !== count + ids.size) throw new Error('Unexpected document count after upload');
+    rows.push([count, sample.name, accepted.toFixed(2), finished.toFixed(2)]);
+  }
+  // The second import must not replace the first file.
+  for (const [index, id] of [...ids].entries()) {
+    const original = await call('documents/' + id + '/download/?original=true');
+    if (!files[index].equals(original)) throw new Error('The original changed after both uploads');
+  }
+  return rows;
 }
 
 if (import.meta.main) {
@@ -88,13 +107,13 @@ if (import.meta.main) {
     if (response.status !== 200) throw new Error(path + ' returned HTTP ' + response.status);
     return form ? response.json() : Buffer.from(await response.arrayBuffer());
   }
-  const rows = [];
+  const files = [];
   for (const sample of samples) {
     const bytes = await readFile('/tmp/' + sample.name);
     verifySource(sample, bytes);
-    const { accepted, finished } = await measure(call, sample, bytes);
-    rows.push([count, sample.name, accepted.toFixed(2), finished.toFixed(2)]);
+    files.push(bytes);
   }
+  const rows = await measureBoth(call, count, files);
   console.log('| Documents | PDF | Accepted (ms) | Finished (ms) |');
   console.log('| ---: | --- | ---: | ---: |');
   for (const row of rows) console.log('| ' + row.join(' | ') + ' |');

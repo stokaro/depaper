@@ -78,5 +78,6 @@ test('a restore needs valid times and at least one sample from the running conta
     assert.throws(() => restore(started, finished, invalid));
   }
   assert.throws(() => restore(finished, started, samples));
+  assert.throws(() => restore(started, started, samples));
   assert.throws(() => restore(started, '', samples));
 });

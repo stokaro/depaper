@@ -35,6 +35,7 @@ export function memory(samples) {
 
 export function restore(started, finished, samples) {
   const ms = elapsed(started, Date.parse(finished));
+  if (!ms) throw new Error('Invalid restore time');
   let peak = 0;
   let count = 0;
   let stopped = false;
