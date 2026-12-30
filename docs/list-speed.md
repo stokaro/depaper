@@ -6,8 +6,10 @@ the [speed and memory checks](https://github.com/stokaro/depaper/issues/181).
 The [startup trial](#first-request-and-idle-memory) also measures a restore.
 The [bulk trial](#change-a-tag-on-1000-documents) changes 1,000 letters.
 The [index trial](#rebuild-the-search-index) times a complete rebuild.
-These three longer trials run separately from CI. OCR and drawing the
-page in a browser are outside the timed requests.
+The [PDF trial](#import-a-text-pdf-and-a-scan) checks a text upload and
+ten scanned pages. These four longer trials run separately from CI.
+Only the scan includes OCR in its processing time. None of the timers
+include drawing the page in a browser.
 
 ## Repeat the comparison
 
@@ -414,3 +416,52 @@ for one full rebuild. The target is at most the reference time.
 | ---: | ---: | ---: | --- |
 | 1,000 | 27330 | 692 | Reached |
 | 20,000 | 44423 | 2721 | Reached |
+
+## Import a text PDF and a scan
+
+Use `--import` to test two uploads just after a restore. The first run
+creates two small [sample PDFs](../crates/test-documents/README.md#pdf-uploads)
+in `target/import-pdfs`. The client checks their digests before sending
+either file. To regenerate them, give the example a new directory and use
+the resulting files in `target/import-pdfs`.
+
+```sh
+for count in 1000 20000 100000; do
+    bash comparison/speed/run.sh "$context" reference "$count" --import || break
+    bash comparison/speed/run.sh "$context" "$image" "$count" --import || break
+done
+```
+
+The client checks the archive size and first page before it starts.
+It sends `delivery.pdf`, one page of embedded text, then
+`inspection.pdf`, ten black and white A4 scans at 200 dpi. The scans
+have different room numbers. Each upload uses the administrator's
+token and version 10 of the public API.
+
+- **Accepted** runs from the start of the upload until the client has
+  the task ID.
+- **Finished** runs from the same start until the client sees a successful
+  task with the new document ID. It includes the upload, time in the
+  queue, processing and polling every 100 ms. For the scan it includes
+  text recognition. The table compares the full operation. It gives no separate time or
+  ranking for the OCR engine.
+
+Outside the timer, the client checks the number of pages, a phrase in
+the content and the order of the ten room numbers. It searches for the
+phrase until it finds that one document. Each upload must add a new ID
+and increase the count by one. The client downloads the original after
+each upload and both originals again after the second upload. Each
+download must match the sample byte for byte.
+
+We used the x86_64 host and container limits above on December 30, 2026.
+For each size we ran v3.6.3 before Depaper `55a6b674a`. We set automatic
+recognition and English on both servers. The Depaper test image included
+PDFium, Tesseract 5.5.0, English and orientation data, Liberation fonts
+and qpdf 12.2.0. An earlier Depaper trial without qpdf failed during
+import. The table shows one upload per file and server at each size.
+The target for each time is at most the reference time.
+
+| Documents | PDF | Reference accepted (ms) | Depaper accepted (ms) | Target | Reference finished (ms) | Depaper finished (ms) | Target |
+| ---: | --- | ---: | ---: | --- | ---: | ---: | --- |
+| 1,000 | Text | 156.60 | 50.57 | Reached | 1693.28 | 373.04 | Reached |
+| 1,000 | Ten scans | 25.94 | 62.18 | Missed | 11260.52 | 5553.05 | Reached |
