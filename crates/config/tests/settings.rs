@@ -38,6 +38,33 @@ fn problem(variables: &[(&str, &str)]) -> String {
 }
 
 #[test]
+fn import_scripts_require_a_local_choice_even_when_their_paths_are_set() {
+    let enabled = "DEPAPER_ENABLE_CONSUME_SCRIPTS";
+    let before = "PAPERLESS_PRE_CONSUME_SCRIPT";
+    let after = "PAPERLESS_POST_CONSUME_SCRIPT";
+    let paths = [(before, "/local/prepare file"), (after, "/local/after")];
+    for choice in [None, Some("false"), Some("")] {
+        let mut variables = paths.to_vec();
+        variables.extend(choice.map(|value| (enabled, value)));
+        let loaded = load_text(&variables);
+        let scripts = loaded.settings.unwrap().scripts;
+        assert!(!scripts.enabled);
+        assert_eq!(scripts.before.as_deref(), Some(Path::new(paths[0].1)));
+        assert_eq!(scripts.after.as_deref(), Some(Path::new(paths[1].1)));
+        let messages = loaded.warnings.join(" ");
+        assert!(messages.contains(enabled), "{messages}");
+        assert!(messages.contains(before) && messages.contains(after));
+        assert!(!messages.contains("/local/"));
+    }
+    let loaded = load_text(&[paths[0], paths[1], (enabled, "true")]);
+    assert!(loaded.settings.unwrap().scripts.enabled);
+    assert!(!loaded.warnings.join(" ").contains(enabled));
+    assert!(problem(&[(enabled, "maybe")]).contains(enabled));
+    let empty = load_text(&[(before, ""), (after, "")]);
+    assert!(!empty.warnings.join(" ").contains(enabled));
+}
+
+#[test]
 fn limits_on_webhooks_never_turn_an_invalid_port_into_an_open_list() {
     let defaults = settings(&[]);
     assert_eq!(defaults.webhook_schemes, ["http", "https"]);

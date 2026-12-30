@@ -72,6 +72,7 @@ pub fn settings() -> ImportSettings {
         arguments: depaper_processing::UserArguments::default(),
         time_zone: depaper_config::TimeZone::UTC,
         deletes_duplicates: false,
+        scripts: None,
         largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
@@ -129,6 +130,22 @@ impl Importer {
             office_time: Duration::from_secs(60),
             folder,
         }
+    }
+
+    pub fn scripts(&mut self, before: Option<&str>, after: Option<&str>) {
+        let script = |name, text| {
+            let path = self.path(name);
+            fs::write(&path, format!("#!/bin/sh\nset -eu\n{text}\n")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+            Ok(path)
+        };
+        self.settings.scripts = Some(depaper_core::ImportScripts {
+            before: before.map(|body| script("before", body)),
+            after: after.map(|body| script("after", body)),
+            scratch: self.path("scratch"),
+            base: String::new(),
+            environment: vec![],
+        });
     }
 
     pub fn path(&self, name: &str) -> PathBuf {

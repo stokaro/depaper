@@ -10,7 +10,7 @@ use crate::Task;
 /// that the API gives them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
-    fields: Map<String, Value>,
+    pub(crate) fields: Map<String, Value>,
     /// The matching file can be a version in the trash of an otherwise visible document.
     duplicate_file: Option<i64>,
     /// The part of the message that filters look at, if it is not all of it.

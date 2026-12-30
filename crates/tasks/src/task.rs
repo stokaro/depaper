@@ -241,10 +241,20 @@ impl Task {
         input.get(field).cloned()
     }
 
+    /// An import can still be waiting for its administrator's script after
+    /// committing the document. Repeating the import would create a duplicate.
+    pub fn committed_document(&self) -> Option<i64> {
+        if self.kind != Kind::ConsumeFile {
+            return None;
+        }
+        let input: Value = serde_json::from_str(self.private_input.as_deref()?).ok()?;
+        input.get("committed_import")?.get("document_id")?.as_i64()
+    }
+
     /// Whether the work starts again under a new record when something
     /// interrupts this task.
     pub fn starts_again(&self) -> bool {
-        self.kind.starts_again() && self.attempt < ATTEMPTS
+        self.kind.starts_again() && self.attempt < ATTEMPTS && self.committed_document().is_none()
     }
 
     /// Adds the same work under a new record, and gives it the key of the

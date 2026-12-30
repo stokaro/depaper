@@ -126,6 +126,7 @@ pub fn check(
     Some(Engines {
         processing,
         settings: ImportSettings {
+            scripts: scripts(settings, findings),
             processing: reading,
             arguments,
             time_zone: settings.time_zone.clone(),
@@ -140,6 +141,89 @@ pub fn check(
             apart: own_folders::apart(settings),
             old_files: None,
         },
+    })
+}
+
+/// Resolve only local choices. A migrated path by itself must not even
+/// cause an executable or environment lookup.
+fn scripts(
+    settings: &depaper_config::Settings,
+    findings: &mut Findings,
+) -> Option<depaper_core::ImportScripts> {
+    use rustix::fs::{Access, AtFlags, CWD, accessat};
+    let scripts = &settings.scripts;
+    if !scripts.enabled || (scripts.before.is_none() && scripts.after.is_none()) {
+        return None;
+    }
+    let dirs = &settings.directories;
+    let check = |path: &Path| {
+        let path = path
+            .canonicalize()
+            .map_err(|_| "the file cannot be found")?;
+        let folders = [&dirs.consumption, &dirs.data, &dirs.media, &dirs.scratch];
+        if folders
+            .into_iter()
+            .chain(&dirs.trash)
+            .any(|root| path.starts_with(root))
+        {
+            return Err("the program must be outside the document, data and scratch folders");
+        }
+        if !path.is_file() || accessat(CWD, &path, Access::EXEC_OK, AtFlags::EACCESS).is_err() {
+            return Err("the file is not executable by the server");
+        }
+        Ok(path)
+    };
+    let mut resolve = |name: &str, path: Option<&Path>| {
+        let result = check(path?);
+        if let Err(reason) = result {
+            findings.warnings.push(format!(
+                "{name}: {reason}. Imports will report this failure."
+            ));
+        }
+        Some(result)
+    };
+    let before = resolve("PAPERLESS_PRE_CONSUME_SCRIPT", scripts.before.as_deref());
+    let after = resolve("PAPERLESS_POST_CONSUME_SCRIPT", scripts.after.as_deref());
+    let mut environment = Vec::new();
+    for key in ["PATH", "TZ"]
+        .into_iter()
+        .chain(scripts.variables.iter().map(String::as_str))
+    {
+        let upper = key.to_ascii_uppercase();
+        let reserved = [
+            "PAPERLESS_",
+            "DEPAPER_",
+            "DJANGO_",
+            "DOCUMENT_",
+            "LD_",
+            "DYLD_",
+        ];
+        let secrets = ["PASSWORD", "PASSWD", "SECRET", "TOKEN", "CREDENTIAL", "KEY"];
+        if key.is_empty()
+            || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            || reserved.iter().any(|prefix| upper.starts_with(prefix))
+            || secrets.iter().any(|word| upper.contains(word))
+            || matches!(upper.as_str(), "TASK_ID" | "BASH_ENV" | "ENV" | "TMPDIR")
+        {
+            findings.warnings.push("DEPAPER_CONSUME_SCRIPT_ENV includes an invalid or reserved variable. It will be omitted.".into());
+            continue;
+        }
+        if let Some(value) = std::env::var_os(key) {
+            environment.push((key.to_owned(), value));
+        }
+    }
+    if let Some(url) = &settings.proxy.url {
+        environment.push((
+            "PAPERLESS_URL".into(),
+            url.as_str().trim_end_matches('/').into(),
+        ));
+    }
+    Some(depaper_core::ImportScripts {
+        before,
+        after,
+        environment,
+        scratch: dirs.scratch.clone(),
+        base: settings.proxy.base_path.as_str().to_owned(),
     })
 }
 

@@ -44,6 +44,10 @@ pub(super) fn values() -> Index {
             "half the connection limit".into(),
         ),
         ("DEPAPER_MAX_UPLOAD_SIZE", "no upload size limit".into()),
+        ("DEPAPER_ENABLE_CONSUME_SCRIPTS", code(s.scripts.enabled)),
+        ("DEPAPER_CONSUME_SCRIPT_ENV", "no extra variables".into()),
+        ("PAPERLESS_PRE_CONSUME_SCRIPT", "unset".into()),
+        ("PAPERLESS_POST_CONSUME_SCRIPT", "unset".into()),
         (
             "DEPAPER_PTAH",
             "next to the program, then on the search path".into(),

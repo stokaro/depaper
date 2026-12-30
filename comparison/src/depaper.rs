@@ -219,6 +219,8 @@ impl Depaper {
             ("PAPERLESS_EMAIL_PORT", post.port.to_string()),
             ("PAPERLESS_EMAIL_FROM", "archive@example.org".into()),
             ("PAPERLESS_PRE_CONSUME_SCRIPT", path("before-import")),
+            ("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true".into()),
+            ("DEPAPER_CONSUME_SCRIPT_ENV", "COMPARISON_SCRIPTS".into()),
             ("PAPERLESS_POST_CONSUME_SCRIPT", path("after-import")),
             ("COMPARISON_SCRIPTS", path(SCRIPTS)),
         ];

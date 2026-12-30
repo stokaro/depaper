@@ -67,6 +67,7 @@ pub struct Settings {
     pub bundle_schedule: Schedule,
     pub ocr: Ocr,
     pub import: Import,
+    pub scripts: ImportScripts,
     pub dates: Dates,
     pub consumption: Consumption,
     pub connections: Connections,
@@ -272,6 +273,40 @@ pub struct Connections {
     pub most_of_address: Option<NonZeroU32>,
 }
 
+/// Import hooks can run with the authority of the server. Keep both paths
+/// when reading a migrated configuration, even before local approval.
+#[derive(Clone, Debug)]
+pub struct ImportScripts {
+    pub enabled: bool,
+    pub variables: Vec<String>,
+    pub before: Option<PathBuf>,
+    pub after: Option<PathBuf>,
+}
+
+impl ImportScripts {
+    fn read(values: &mut Values) -> Self {
+        let enabled = values
+            .get_filled("DEPAPER_ENABLE_CONSUME_SCRIPTS")
+            .unwrap_or(false);
+        let path = |values: &mut Values, name| {
+            let path = values.get_filled::<AbsolutePath>(name)?.0;
+            if !enabled {
+                values.warnings.push(format!(
+                    "{name} is set but will not run. Review the script and set \
+                     DEPAPER_ENABLE_CONSUME_SCRIPTS=true to allow import scripts."
+                ));
+            }
+            Some(path)
+        };
+        Self {
+            enabled,
+            variables: values.get("DEPAPER_CONSUME_SCRIPT_ENV").unwrap_or_default(),
+            before: path(values, "PAPERLESS_PRE_CONSUME_SCRIPT"),
+            after: path(values, "PAPERLESS_POST_CONSUME_SCRIPT"),
+        }
+    }
+}
+
 /// How new documents get into the archive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Import {
@@ -429,6 +464,7 @@ impl Settings {
             dates: Dates::read(values, &ocr.language),
             ocr,
             import: Import::read(values),
+            scripts: ImportScripts::read(values),
             consumption: Consumption::read(values),
             connections: Connections::read(values),
             file_name_format: values.get_filled("PAPERLESS_FILENAME_FORMAT"),

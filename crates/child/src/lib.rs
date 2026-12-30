@@ -1,10 +1,11 @@
 //! Child processes: how they start, what they may use, and how they end.
 //!
-//! Each program runs with an empty environment, with limits of the operating
+//! Document readers run with an empty environment, with limits of the operating
 //! system, and in a process group that ends with the call. No shell takes part.
 //! It gives up its rights on the network and on other files, see [`rights_left`].
 //!
-//! There are two kinds. [`run`] starts any program for one task, in a private
+//! A trusted import script uses [`run_script`] with the server's rights.
+//! Other programs use one of two calls. [`run`] starts a program for one task, in a private
 //! folder and without input. A [`Worker`] is Depaper itself. It answers
 //! questions through its input and output, one after the other.
 //!
@@ -19,6 +20,7 @@ mod limited;
 mod memory;
 mod rights;
 mod run;
+mod script;
 mod start;
 mod stop;
 mod worker;
@@ -29,6 +31,7 @@ pub use limited::become_program;
 pub use memory::memory;
 pub use rights::{Rights, rights_left, try_rights};
 pub use run::{Bounds, Call, Ended, plain, run};
+pub use script::run_script;
 pub use stop::Stop;
 pub use worker::{Limits, Worker, work, work_with_stack};
 

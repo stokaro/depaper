@@ -9,6 +9,8 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | Setting | Default | Instructions |
 | --- | --- | --- |
 | `DEPAPER_CONTAINER` | `false` outside the image, `true` in the image | [Container](settings.md#container) |
+| `DEPAPER_CONSUME_SCRIPT_ENV` | no extra variables | [Import scripts](settings.md#import-scripts) |
+| `DEPAPER_ENABLE_CONSUME_SCRIPTS` | `false` | [Import scripts](settings.md#import-scripts) |
 | `DEPAPER_MAX_CONNECTIONS` | half the file limit, up to 4,096 | [Connections](settings.md#connections) |
 | `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS` | half the connection limit | [Connections](settings.md#connections) |
 | `DEPAPER_MAX_UPLOAD_SIZE` | no upload size limit | [Imports](settings.md#imports) |
@@ -138,6 +140,8 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
 | `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
 | `PAPERLESS_PORT` | `8000` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_POST_CONSUME_SCRIPT` | unset | [Import scripts](settings.md#import-scripts) |
+| `PAPERLESS_PRE_CONSUME_SCRIPT` | unset | [Import scripts](settings.md#import-scripts) |
 | `PAPERLESS_PROXY_SSL_HEADER` | no header | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | [Regular jobs](settings.md#regular-jobs) |

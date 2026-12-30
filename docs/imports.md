@@ -11,7 +11,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
 6. The [rules](matching.md) of tags, correspondents, types and paths look at the text, and the document gets those that fit. Then it gets the labels that [similar documents](automatic-matching.md) have.
 7. It stores the files in the media folder, under the name that a [template](file-names.md) gives, or under the number of the new document.
-8. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
+8. One transaction creates the document with its text, tags, fields, permissions and history and leaves the mark for the search index. This ends the task unless an [import script](#import-scripts) still has to run.
 9. The import deletes the file at the source: the copy of an upload, or the file in the consumption folder.
 
 A number of a document is never used twice, also when an import fails or when the document is deleted later. So there can be gaps.
@@ -44,6 +44,72 @@ The recognition reads a tilted scan on a level copy. The page in the archive fil
 `PAPERLESS_OCR_CLEAN` removes small dots, dark borders and shadows at the edges of a scan before the recognition. A dark area stays if something light stands in it, because it can be a part of the page with words. With `clean-final`, the archive file shows the page without the dots and without the dark lid of the scanner: a border that is nearly black and runs along a whole side of the page. Shadows, photos and other dark parts of the page stay there. An empty black bar along a whole side looks like the lid, so it goes too, also if it is a redaction or the head of a letter. The option `--no-noisefilter` in `unpaper_args` of `PAPERLESS_OCR_USER_ARGS` keeps the dots, and `--no-blackfilter` keeps the borders and shadows.
 
 A damaged picture is imported too, if a part of it can be read. The task has a line in `missing` that names the pages, for example "A part of page 2 is missing or can be wrong". **Compare such a page with the paper or with another copy**, because a number on it can be wrong. The log has more: how many rows are missing, and whether the file is cut or damaged. A picture with almost nothing left is refused. **No note does not prove that a JPEG is right:** the format has no checksum, so a single wrong byte can change the picture, and nothing shows it.
+
+### Import scripts
+
+Only a local administrator can [enable scripts](settings.md#import-scripts).
+Each setting names one executable. Depaper starts it directly with no
+arguments. Give an interpreted script a first line such as `#!/bin/sh`
+and check that the interpreter is available. The program runs in a private
+working directory. The import waits for it and the worker time limit
+includes both scripts.
+
+Both programs receive `TASK_ID`, the UUID of the import. New versions
+and individual parts of a split scan have their own import tasks.
+
+**Before processing.** After identifying the file, Depaper gives
+`PAPERLESS_PRE_CONSUME_SCRIPT` two independent copies.
+
+- `DOCUMENT_SOURCE_PATH` holds the input as it arrived.
+- `DOCUMENT_WORKING_PATH` holds the file the script may change in place.
+  Leave a nonempty regular file of the same format. Depaper checks the
+  type, size and checksum before processing the result.
+
+If the content changes, the edited file becomes the document original.
+The supplied bytes remain separate. The sender or an administrator can
+download them with `GET /api/tasks/{id}/original/` using the numeric task
+ID and the right to read that task. Only an administrator can download
+the input of a task with no owner. The backup includes these files.
+If the script fails, no new document or version appears and the input
+stays available for recovery.
+
+**After saving.** Depaper commits the document and its files before
+starting `PAPERLESS_POST_CONSUME_SCRIPT`. On a server with a search
+index, the script waits for the index to catch up. If the index is
+unavailable, the task reports a failure. The program can use the API
+with its own authorization. If a workflow has already put the document
+in the trash, the import succeeds and Depaper skips the second script.
+It records the skip in the log and gives the script no files.
+
+| Variable | Value |
+| --- | --- |
+| `DOCUMENT_ID` | ID of the new file or version |
+| `DOCUMENT_FILE_NAME` | Download name with the date, correspondent if known, and title |
+| `DOCUMENT_ORIGINAL_FILENAME` | Incoming name or `None` |
+| `DOCUMENT_CREATED` | Document date, such as `2026-03-20` |
+| `DOCUMENT_ADDED`, `DOCUMENT_MODIFIED` | UTC time, such as `2026-03-21 14:30:00.123456+00:00` |
+| `DOCUMENT_CORRESPONDENT`, `DOCUMENT_TYPE` | Name or `None` |
+| `DOCUMENT_OWNER` | Username or an empty string |
+| `DOCUMENT_TAGS` | Names joined by commas or an empty string |
+| `DOCUMENT_SOURCE_PATH` | Temporary copy of the saved original |
+| `DOCUMENT_THUMBNAIL_PATH` | Temporary copy of the thumbnail |
+| `DOCUMENT_ARCHIVE_PATH` | Temporary copy of the archive file or `None` |
+| `DOCUMENT_DOWNLOAD_URL`, `DOCUMENT_THUMBNAIL_URL` | API paths ending in `/download/` and `/thumb/`, including the configured base path |
+
+Use the paths only while the script runs. Depaper checks copies against
+the stored checksums. Edits to those copies do not affect the document.
+A nonzero exit code fails the task. The result includes `stored: true`
+and the document ID. The document remains available and normal source
+cleanup still applies. Check the external system before repeating an
+action. A restart during the second script cannot tell whether it
+already finished its work. Depaper records a failure instead of
+automatically repeating the action.
+
+The log records the exit code and up to 100 lines per stream by number,
+at info level for standard output and warning level for standard error.
+It omits the contents because a script can print the document. More than
+64 KiB on either stream fails the script. Keep detailed diagnostics in
+a private log controlled by the administrator.
 
 ### Office files
 
@@ -448,6 +514,10 @@ A failure of the installation is not a failure of the file. When Tesseract is mi
 While the database does not answer, an import waits and goes on later. It does not lose its work. If the database answers others and ends the connection at the same step five times, the import fails, so that the queue goes on.
 
 ### The file after a failure
+
+First check for `stored: true` in the task result. A failed
+[post-import script](#import-scripts) leaves a saved document. Do not
+upload it again. The recovery steps below apply to an unfinished import.
 
 Depaper deletes a file only after a success, or when it refuses a duplicate, because the archive has the file then. It reads the stored file before it refuses one. A document whose file is missing, damaged or at the place of another document does not count. After every other failure the file stays, also when a program calls it damaged: a new version or another setting can perhaps read it. The app that sent it has perhaps deleted its own copy after the answer.
 

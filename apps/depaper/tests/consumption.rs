@@ -126,7 +126,478 @@ fn run(command: &mut Command) -> (Option<i32>, String) {
     (output.status.code(), log)
 }
 
+fn import_script(place: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(place, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+    fs::set_permissions(place, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[tokio::test]
+async fn import_scripts_run_only_after_approval_and_keep_the_unedited_input() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let (mut installation, folder) = installation(&database);
+    let path = installation.folder.path().join("before import");
+    import_script(
+        &path,
+        r#"
+test "$#" = 0
+test -z "${PAPERLESS_SECRET_KEY+x}"
+test -z "${PAPERLESS_ADMIN_PASSWORD+x}"
+test -n "$TASK_ID"
+test "${DOCUMENT_WORKING_PATH##*/}" = "a; touch x.txt"
+cmp "$DOCUMENT_SOURCE_PATH" "$DOCUMENT_WORKING_PATH"
+printf 'After the script' > "$DOCUMENT_WORKING_PATH"
+"#,
+    );
+    installation
+        .command
+        .env("PAPERLESS_PRE_CONSUME_SCRIPT", &path);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let source = put(&folder, "a; touch x.txt", "Before approval");
+    let first = &ended(&user, 1)[0];
+    assert_eq!(first["status"], "success", "{first:#}");
+    let document = &first["related_document_ids"][0];
+    assert_eq!(
+        user.json(&format!("/api/documents/{document}/"), &[])["content"],
+        "Before approval"
+    );
+    assert!(is_gone(&source));
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    installation
+        .command
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true");
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let source = put(&folder, "a; touch x.txt", "The first version");
+    let second = &ended(&user, 2)[1];
+    assert_eq!(second["status"], "success", "{second:#}");
+    let document = &second["related_document_ids"][0];
+    let get = |path: String| user.get(&path, &[]);
+    let stored = get(format!("/api/documents/{document}/download/?original=true"));
+    assert_eq!(stored, (200, b"After the script".to_vec()));
+    assert_eq!(
+        user.json(&format!("/api/documents/{document}/"), &[])["content"],
+        "After the script"
+    );
+    let saved = get(format!("/api/tasks/{}/original/", second["id"]));
+    assert_eq!(saved, (200, b"The first version".to_vec()));
+    assert!(is_gone(&source));
+
+    import_script(
+        &path,
+        "printf 'A discarded edit' > \"$DOCUMENT_WORKING_PATH\"; exit 3",
+    );
+    let failed = put(&folder, "failed.txt", "Do not lose this");
+    let task = &ended(&user, 3)[2];
+    assert_eq!(task["status"], "failure", "{task:#}");
+    assert!(
+        task["result_data"].to_string().contains("exit code 3"),
+        "{task:#}"
+    );
+    assert_eq!(fs::read(&failed).unwrap(), b"Do not lose this");
+    assert_eq!(user.json("/api/documents/", &[])["count"], 2);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
+#[tokio::test]
+async fn import_scripts_refuse_missing_programs_and_invalid_output() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let (mut installation, folder) = installation(&database);
+    let script = installation.folder.path().join("pre");
+    installation
+        .command
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true")
+        .env("PAPERLESS_PRE_CONSUME_SCRIPT", &script);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let id = user.upload("missing.txt", b"Keep the upload").unwrap();
+    let record = user.end_of(&id, SOON);
+    assert_eq!(record["status"], "FAILURE");
+    let tasks = user.tasks();
+    let error = &tasks[0]["result_data"]["error_message"];
+    assert!(
+        error
+            .as_str()
+            .unwrap()
+            .contains("PAPERLESS_PRE_CONSUME_SCRIPT"),
+        "{error}"
+    );
+    assert_eq!(installation.uploads(), 1);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    import_script(
+        &script,
+        r#"
+case "$DOCUMENT_WORKING_PATH" in
+    *link.txt)
+        mv "$DOCUMENT_WORKING_PATH" "$TMPDIR/safe.txt"
+        ln -s "$TMPDIR/safe.txt" "$DOCUMENT_WORKING_PATH" ;;
+    *format.txt)
+        printf '%%PDF-1.6\n%%EOF\n' > "$DOCUMENT_WORKING_PATH" ;;
+esac"#,
+    );
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    for (number, name) in ["link.txt", "format.txt"].iter().enumerate() {
+        let path = put(&folder, name, "A new letter");
+        let task = &ended(&user, number + 2)[number + 1];
+        assert_eq!(task["status"], "failure", "{task:#}");
+        let reason = task["result_data"]["error_message"].as_str().unwrap();
+        assert!(reason.contains("PAPERLESS_PRE_CONSUME_SCRIPT"), "{reason}");
+        assert_eq!(fs::read_to_string(path).unwrap(), "A new letter");
+    }
+    assert_eq!(user.json("/api/documents/", &[])["count"], 0);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
+#[tokio::test]
+async fn import_scripts_preserve_the_supplied_file_across_a_backup_and_restore() {
+    let first = TestDatabase::create(System::Sqlite).await;
+    let (mut old, _) = installation(&first);
+    let path = old.folder.path().join("correct");
+    import_script(&path, "printf 'Revised' > \"$DOCUMENT_WORKING_PATH\"");
+    old.command
+        .env("PAPERLESS_PRE_CONSUME_SCRIPT", path)
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true");
+    let mut server = old.start();
+    let user = old.client(&server);
+    user.upload("notice.txt", b"Submitted").unwrap();
+    let task = &ended(&user, 1)[0];
+    assert_eq!(task["status"], "success", "{task:#}");
+    let document = &task["related_document_ids"][0];
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    let target = tempfile::tempdir().unwrap();
+    let copy = |name, db: &TestDatabase, site: &Installation| {
+        let mut command = program(name, &db.settings);
+        for (name, value) in site.command.get_envs() {
+            if let Some(value) = value
+                && matches!(
+                    name.to_str(),
+                    Some(
+                        "PAPERLESS_MEDIA_ROOT"
+                            | "PAPERLESS_CONSUMPTION_DIR"
+                            | "PAPERLESS_SECRET_KEY"
+                            | "PAPERLESS_SCRATCH_DIR"
+                    )
+                )
+            {
+                command.env(name, value);
+            }
+        }
+        let (code, log) = run(command.arg(target.path()));
+        assert_eq!(code, Some(0), "{log}");
+    };
+    copy("document_exporter", &first, &old);
+    let second = TestDatabase::create(System::Sqlite).await;
+    let (mut new, _) = installation(&second);
+    copy("document_importer", &second, &new);
+    let mut server = new.start();
+    let user = old.client(&server);
+    let task = &ended(&user, 1)[0];
+    let path = format!("/api/tasks/{}/original/", task["id"]);
+    assert_eq!(user.get(&path, &[]), (200, b"Submitted".to_vec()));
+    let path = format!("/api/documents/{document}/download/?original=true");
+    assert_eq!(user.get(&path, &[]), (200, b"Revised".to_vec()));
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
+#[tokio::test]
+async fn import_scripts_report_an_after_failure_without_retrying_the_import() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let (mut installation, folder) = installation(&database);
+    let script = installation.folder.path().join("after import");
+    let report = installation.folder.path().join("receipt");
+    import_script(
+        &script,
+        r#"
+test -r "$DOCUMENT_SOURCE_PATH"
+test -s "$DOCUMENT_THUMBNAIL_PATH"
+test "$DOCUMENT_ARCHIVE_PATH" = None
+test "$DOCUMENT_CORRESPONDENT" = None
+test "$DOCUMENT_TYPE" = None
+test -z "$DOCUMENT_OWNER"
+test -z "$DOCUMENT_TAGS"
+test -z "${PAPERLESS_SECRET_KEY+x}"
+test -n "$DOCUMENT_CREATED"
+test -n "$DOCUMENT_MODIFIED"
+test -n "$DOCUMENT_ADDED"
+test -n "$DOCUMENT_FILE_NAME"
+test "$DOCUMENT_ORIGINAL_FILENAME" = 'Mail.txt'
+test "$DOCUMENT_THUMBNAIL_URL" = "/api/documents/$DOCUMENT_ID/thumb/"
+test "$DOCUMENT_DOWNLOAD_URL" = "/api/documents/$DOCUMENT_ID/download/"
+printf '%s %s' "$TASK_ID" "$DOCUMENT_ID" > "$RECEIPT"
+for path in "$DOCUMENT_SOURCE_PATH" "$DOCUMENT_THUMBNAIL_PATH"; do
+    case "$path" in
+        "$TMPDIR"/*) printf 'Accidental edit' > "$path" ;;
+        *) exit 26 ;;
+    esac
+done
+exit 4"#,
+    );
+    installation
+        .command
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true")
+        .env("PAPERLESS_POST_CONSUME_SCRIPT", &script)
+        .env("DEPAPER_CONSUME_SCRIPT_ENV", "RECEIPT,PAPERLESS_SECRET_KEY")
+        .env("RECEIPT", &report);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let source = put(&folder, "Mail.txt", "The delivery");
+    let first = &ended(&user, 1)[0];
+    assert_eq!(first["status"], "failure", "{first:#}");
+    assert!(
+        first["result_data"]["error_message"]
+            .as_str()
+            .unwrap()
+            .contains("exit code 4"),
+        "{first:#}"
+    );
+    let document = first["related_document_ids"][0].as_i64().unwrap();
+    assert_eq!(
+        fs::read_to_string(&report).unwrap(),
+        format!("{} {document}", first["task_id"].as_str().unwrap())
+    );
+    assert!(is_gone(&source));
+    assert_eq!(
+        user.json(&format!("/api/documents/{document}/"), &[])["content"],
+        "The delivery"
+    );
+
+    let download = format!("/api/documents/{document}/download/?original=true");
+    assert_eq!(user.get(&download, &[]), (200, b"The delivery".to_vec()));
+    let (status, thumbnail) = user.get(&format!("/api/documents/{document}/thumb/"), &[]);
+    assert_eq!(status, 200);
+    assert!(thumbnail.starts_with(b"RIFF"), "missing WebP thumbnail");
+    import_script(&script, "test -r \"$DOCUMENT_SOURCE_PATH\"");
+    let id = user.upload("second.txt", b"Another letter").unwrap();
+    let second = user.end_of(&id, SOON);
+    assert_eq!(second["status"], "SUCCESS", "{second:#}");
+    assert_eq!(user.json("/api/documents/", &[])["count"], 2);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
+#[tokio::test]
+async fn import_scripts_skip_a_document_that_a_workflow_put_in_the_trash() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let (mut installation, _) = installation(&database);
+    let script = installation.folder.path().join("after");
+    let report = installation.folder.path().join("receipt");
+    import_script(&script, r#"echo "$DOCUMENT_ID" > "$RECEIPT""#);
+    installation
+        .command
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true")
+        .env("PAPERLESS_POST_CONSUME_SCRIPT", &script)
+        .env("DEPAPER_CONSUME_SCRIPT_ENV", "RECEIPT")
+        .env("RECEIPT", &report);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    user.create(
+        "/api/workflows/",
+        &json!({
+            "name": "Discard", "order": 1,
+            "triggers": [{"type": 2, "sources": [], "filter_filename": "discard*"}],
+            "actions": [{"type": 6}]
+        }),
+    );
+    let id = user.upload("discard.txt", b"Discard this note").unwrap();
+    let task = user.end_of(&id, SOON);
+    assert_eq!(task["status"], "SUCCESS", "{task:#}");
+    assert_eq!(user.json("/api/trash/", &[])["count"], 1);
+    assert!(!report.exists());
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
+#[tokio::test]
+async fn import_scripts_keep_one_document_if_the_server_stops_after_commit() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let (mut installation, folder) = installation(&database);
+    let script = installation.folder.path().join("after");
+    let receipt = installation.folder.path().join("run");
+    let resume = installation.folder.path().join("finish");
+    import_script(
+        &script,
+        r#"
+test "$DOCUMENT_TAGS" = '2024,Bills'
+test "$DOCUMENT_CORRESPONDENT" = None
+printf '%s' "$TMPDIR" > "$RECEIPT.folder"
+printf '%s\n' "$DOCUMENT_ID" >> "$RECEIPT"
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    test ! -f "$FINISH" || exit 0
+    sleep 1
+done
+exit 9"#,
+    );
+    installation
+        .command
+        .env("PAPERLESS_CONSUMER_RECURSIVE", "true")
+        .env("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS", "true")
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true")
+        .env("PAPERLESS_POST_CONSUME_SCRIPT", &script)
+        .env("DEPAPER_CONSUME_SCRIPT_ENV", "RECEIPT,FINISH")
+        .env("RECEIPT", &receipt)
+        .env("FINISH", &resume);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let source = put(&folder, "Bills/2024/one.txt", "Only one bill");
+    let start = Instant::now();
+    while !receipt.exists() {
+        assert!(start.elapsed() < SOON, "{:?}", user.tasks());
+        sleep(Duration::from_millis(25));
+    }
+    let running = &user.tasks()[0];
+    let working = PathBuf::from(fs::read_to_string(receipt.with_extension("folder")).unwrap());
+    assert!(working.is_dir());
+    assert_eq!(running["status"], "started");
+    assert_eq!(user.json("/api/documents/", &[])["count"], 1);
+    server.signal("-KILL");
+    assert!(!server.wait_for_end().success());
+    fs::write(&resume, b"done").unwrap();
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let task = &ended(&user, 1)[0];
+    assert_eq!(task["status"], "failure", "{task:#}");
+    assert_eq!(task["result_data"]["stored"], true, "{task:#}");
+    let id = &task["related_document_ids"][0];
+    assert_eq!(fs::read_to_string(&receipt).unwrap(), format!("{id}\n"));
+    assert_eq!(task["task_id"], running["task_id"]);
+    assert!(
+        !working.exists(),
+        "an interrupted script left a private folder"
+    );
+    assert!(is_gone(&source));
+    assert_eq!(
+        user.get(&format!("/api/documents/{id}/download/?original=true"), &[]),
+        (200, b"Only one bill".to_vec())
+    );
+    assert_eq!(user.json("/api/documents/", &[])["count"], 1);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
+#[tokio::test]
+async fn import_scripts_leave_the_source_when_the_first_script_times_out() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let (mut installation, folder) = installation(&database);
+    let path = installation.folder.path().join("slow");
+    let report = installation.folder.path().join("started");
+    import_script(
+        &path,
+        r#"
+printf 'Unfinished edit' > "$DOCUMENT_WORKING_PATH"
+printf '%s' "$TASK_ID" > "$RECEIPT"
+exec sleep 60"#,
+    );
+    installation
+        .command
+        .env("PAPERLESS_WORKER_TIMEOUT", "25")
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true")
+        .env("PAPERLESS_PRE_CONSUME_SCRIPT", &path)
+        .env("DEPAPER_CONSUME_SCRIPT_ENV", "RECEIPT")
+        .env("RECEIPT", &report);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let source = put(&folder, "slow.txt", "Keep this document");
+    let task = &ended(&user, 1)[0];
+    assert_eq!(task["status"], "failure", "{task:#}");
+    assert_eq!(
+        fs::read_to_string(report).unwrap(),
+        task["task_id"].as_str().unwrap()
+    );
+    assert_eq!(
+        task["result_data"]["error_type"], "TimeLimitExceeded",
+        "{task:#}"
+    );
+    assert_eq!(fs::read(source).unwrap(), b"Keep this document");
+    assert_eq!(user.json("/api/documents/", &[])["count"], 0);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
+#[tokio::test]
+async fn import_scripts_do_not_report_an_unfinished_import_when_the_script_times_out() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let (mut installation, folder) = installation(&database);
+    let path = installation.folder.path().join("slow");
+    import_script(&path, "exec sleep 60");
+    installation
+        .command
+        .env("PAPERLESS_WORKER_TIMEOUT", "10")
+        .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true")
+        .env("PAPERLESS_POST_CONSUME_SCRIPT", &path);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let source = put(&folder, "slow.txt", "Waiting for a receipt");
+    let task = &ended(&user, 1)[0];
+    assert_eq!(task["status"], "failure", "{task:#}");
+    let error = &task["result_data"];
+    assert_eq!(error["error_type"], "TimeLimitExceeded", "{task:#}");
+    assert_eq!(error["stored"], true, "{task:#}");
+    assert!(
+        error["error_message"]
+            .as_str()
+            .unwrap()
+            .contains("document was saved"),
+        "{task:#}"
+    );
+    assert!(is_gone(&source));
+    assert_eq!(user.json("/api/documents/", &[])["count"], 1);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}
+
 on_every_system! {
+    async fn import_scripts_run_for_a_version_and_keep_both_originals(database: TestDatabase) {
+        let (mut installation, _) = installation(&database);
+        let before = installation.folder.path().join("before");
+        let after = installation.folder.path().join("after");
+        let report = installation.folder.path().join("receipt");
+        import_script(&before, "printf ' corrected' >> \"$DOCUMENT_WORKING_PATH\"");
+        import_script(&after, r#"
+test "$DOCUMENT_OWNER" = ada
+printf '%s %s ' "$DOCUMENT_ID" "$DOCUMENT_ORIGINAL_FILENAME" >> "$RECEIPT"
+cat "$DOCUMENT_SOURCE_PATH" >> "$RECEIPT"
+echo >> "$RECEIPT""#);
+        installation.command
+            .env("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true")
+            .env("PAPERLESS_PRE_CONSUME_SCRIPT", &before)
+            .env("PAPERLESS_POST_CONSUME_SCRIPT", &after)
+            .env("DEPAPER_CONSUME_SCRIPT_ENV", "RECEIPT")
+            .env("RECEIPT", &report);
+        let mut server = installation.start();
+        let user = installation.client(&server);
+        user.upload("first.txt", b"First").unwrap();
+        let first = &ended(&user, 1)[0];
+        assert_eq!(first["status"], "success", "{first:#}");
+        let document = &first["related_document_ids"][0];
+        let path = format!("POST /api/documents/{document}/versions/add/");
+        let (status, _) = user.send_to(&path, None, "next.txt", b"Next").unwrap();
+        assert_eq!(status, 200);
+        let later = &ended(&user, 2)[1];
+        assert_eq!(later["status"], "success","{later:#}");
+        let version = &later["related_document_ids"][0];
+        assert_ne!(document, version);
+        assert_eq!(fs::read_to_string(&report).unwrap(),
+            format!("{document} first.txt First corrected\n{version} next.txt Next corrected\n"));
+        for (task, bytes) in [(first,"First"),(later,"Next")] {
+            let path = format!("/api/tasks/{}/original/", task["id"]);
+            assert_eq!(user.get(&path, &[]), (200, bytes.as_bytes().to_vec()));
+        }
+        assert_eq!(user.json("/api/documents/", &[])["count"], 1);
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+
     async fn a_file_in_the_folder_becomes_a_document(database: TestDatabase) {
         let (mut installation, folder) = installation(&database);
         let waiting = [put(&folder, "a.txt", "one"), put(&folder, "b.txt", "two")];
