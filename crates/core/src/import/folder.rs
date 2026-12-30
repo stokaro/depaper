@@ -494,6 +494,10 @@ async fn begin(
     file: &FolderFile,
     old: Option<(Row, Option<PathBuf>)>,
 ) -> Result<(), depaper_database::Error> {
+    let path = file.path();
+    let path_key = key(&path);
+    // A worker can move the old row without changing its number or
+    // state. Leave it at the new name if the worker has already done so.
     if let Some((Row { id, state, .. }, Some(hidden))) = &old {
         let path = file.folder.join(hidden);
         let update = Query::update()
@@ -501,6 +505,7 @@ async fn begin(
             .value(Alias::new("path_key"), key(&path))
             .value(Alias::new("path"), to_text(&path))
             .and_where(Expr::col(Alias::new("id")).eq(*id))
+            .and_where(Expr::col(Alias::new("path_key")).eq(path_key.as_str()))
             .and_where(Expr::col(Alias::new("state")).eq(state.as_str()))
             .take();
         connection.execute(&update).await?;
@@ -508,16 +513,16 @@ async fn begin(
         let delete = Query::delete()
             .from_table(Alias::new(TABLE))
             .and_where(Expr::col(Alias::new("id")).eq(id))
+            .and_where(Expr::col(Alias::new("path_key")).eq(path_key.as_str()))
             .and_where(Expr::col(Alias::new("state")).eq(state.as_str()))
             .take();
         connection.execute(&delete).await?;
     }
-    let path = file.path();
     let insert = Query::insert()
         .into_table(Alias::new(TABLE))
         .columns(["path_key", "folder", "path", "identity", "state"].map(Alias::new))
         .values_panic([
-            key(&path).into(),
+            path_key.into(),
             to_text(&file.folder).into(),
             to_text(&path).into(),
             file.identity.as_str().into(),
@@ -822,10 +827,7 @@ mod tests {
         }
     }
 
-    /// The scanner puts the next paper there after the worker has looked at the row, and
-    /// before it has written the end.
-    #[tokio::test]
-    async fn a_deletion_ends_its_row_under_each_name() {
+    async fn folder_database() -> (tempfile::TempDir, Database) {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("depaper.sqlite3");
         let options = SqliteConnectOptions::new().filename(&path);
@@ -836,13 +838,96 @@ mod tests {
         empty.close().await.unwrap();
         let settings = DatabaseSettings::sqlite(path);
         let database = Database::connect(&settings).await.unwrap();
-        let mut writer = database.writer().await.unwrap();
-        let scan = |identity| FolderFile {
+        (directory, database)
+    }
+
+    fn two_scans() -> (FolderFile, FolderFile) {
+        let first = FolderFile {
             folder: "/scans".into(),
             name: "scan.txt".into(),
-            identity: Identity::from_text(identity),
+            identity: Identity::from_text("7-10-5.000000000"),
         };
-        let (first, next) = (scan("7-10-5.000000000"), scan("8-10-6.000000000"));
+        let next = FolderFile {
+            identity: Identity::from_text("8-10-6.000000000"),
+            ..first.clone()
+        };
+        (first, next)
+    }
+
+    /// The watcher reads the old row. Before it begins a second import,
+    /// another server records the new name of the first file.
+    #[tokio::test]
+    async fn a_new_scan_keeps_the_row_that_moved_while_the_watcher_was_looking() {
+        for previous in [None, Some(PathBuf::from("scan-depaper-98765432.txt"))] {
+            let (_directory, database) = folder_database().await;
+            let mut writer = database.writer().await.unwrap();
+            let (first, next) = two_scans();
+            let moved = first.renamed("scan-depaper-0123abcd.txt".as_ref());
+            begin(&mut writer, &first, None).await.unwrap();
+            let place = Place::Folder(first.clone());
+            change(&mut writer, Some(&place), "state", State::Imported.word())
+                .await
+                .unwrap();
+            let old = find(&mut writer, &first).await.unwrap().unwrap();
+            let removal = ImportedRow::find(&mut writer, &first)
+                .await
+                .unwrap()
+                .unwrap();
+            removal.follow(&mut writer, &moved).await.unwrap();
+            begin(&mut writer, &next, Some((old, previous)))
+                .await
+                .unwrap();
+            removal.end(&mut writer, Some(Known::Kept)).await.unwrap();
+            let kept = find(&mut writer, &moved)
+                .await
+                .unwrap()
+                .expect("the renamed file still has its row");
+            assert_eq!(kept.state, State::Ended(Known::Kept).word());
+            assert_eq!(kept.identity, moved.identity.as_str());
+            let waiting = find(&mut writer, &next).await.unwrap().unwrap();
+            assert_eq!(waiting.state, State::Waiting.word());
+            assert_eq!(waiting.identity, next.identity.as_str());
+            assert_ne!(kept.id, waiting.id);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_worker_finishing_at_the_same_name_requires_a_fresh_read() {
+        let (_directory, database) = folder_database().await;
+        let mut writer = database.writer().await.unwrap();
+        let (first, next) = two_scans();
+        begin(&mut writer, &first, None).await.unwrap();
+        note_import(&mut writer, &Place::Folder(first.clone()))
+            .await
+            .unwrap();
+        let old = find(&mut writer, &first).await.unwrap().unwrap();
+        let worker = ImportedRow::find(&mut writer, &first)
+            .await
+            .unwrap()
+            .unwrap();
+        worker.end(&mut writer, Some(Known::Kept)).await.unwrap();
+        let error = begin(&mut writer, &next, Some((old, None)))
+            .await
+            .unwrap_err();
+        assert!(error.is_unique_violation());
+        let ended = find(&mut writer, &first).await.unwrap().unwrap();
+        assert_eq!(ended.state, State::Ended(Known::Kept).word());
+        assert_eq!(ended.identity, first.identity.as_str());
+        begin(&mut writer, &next, Some((ended, None)))
+            .await
+            .unwrap();
+        let waiting = find(&mut writer, &next).await.unwrap().unwrap();
+        assert_eq!(waiting.state, State::Waiting.word());
+        assert_eq!(waiting.identity, next.identity.as_str());
+    }
+
+    /// The scanner puts the next paper there after the worker has looked at the row, and
+    /// before it has written the end.
+    #[tokio::test]
+    async fn a_deletion_ends_its_row_under_each_name() {
+        let (_directory, database) = folder_database().await;
+        let mut writer = database.writer().await.unwrap();
+        let (first, next) = two_scans();
         let invented = "scan-depaper-0123abcd.txt";
         for stays in [None, Some(Known::Kept)] {
             begin(&mut writer, &first, None).await.unwrap();
