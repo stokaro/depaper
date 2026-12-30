@@ -8,20 +8,25 @@ The first parts are for administrators. The [format](#the-format) and the [last 
 
 ## Make a backup
 
-The folder must exist, and it should have nothing else:
+Give each installation a private backup directory on encrypted storage. Keep it separate from the data, media, consumption and trash folders. Only the server account should be able to write there. Never mix folder exports, ZIP backups and unrelated files in one directory.
+
+For regular backups, use a dedicated ZIP directory and the [nightly job](#schedule-a-nightly-backup). For a folder export, create a **new empty directory for each run**. Check the destination before starting. Even without `-d`, a link at a temporary file name can damage another file. See [#989](https://github.com/stokaro/depaper/issues/989) and [#991](https://github.com/stokaro/depaper/issues/991).
+
+For example, for a one-time folder export from a standalone installation, run these commands as the server account. Use the same settings as the service. Start with a private parent directory and a [passphrase file](#protect-credentials) outside it. Choose a new name each time. If the directory exists, `mkdir` fails and the export does not run.
 
 ```sh
-docker compose exec webserver document_exporter ../export
+umask 077
+mkdir /srv/backups/folder-01 &&
+    depaper document_exporter /srv/backups/folder-01 --passphrase-file /run/secrets/backup
 ```
 
-The [image](image.md) has a volume for this at `/usr/src/paperless/export`. Call it from cron every night. The server can run meanwhile, and nobody has to wait: imports, searches and changes go on.
+The server can keep accepting imports, searches and changes during the export.
 
 - **The export has the state of its start.** A document that arrives a moment later is in the next one.
-- **The next call only copies what is new.** It compares the size and the time of the last change. If a name belonged to another document in the last export, it compares the content. With `-c`, it reads the copies and compares their content, which finds a copy that is damaged.
-- **The last export stays until the new one is complete.** If the disk is full, if the computer stops, or if a file is missing, the folder still has the old `manifest.json` with all of its files. Only the last step replaces files, and it needs a moment. Before it, the export looks whether it can change all folders. If the computer stops in just this moment, or the disk has an error, the folder can have files of both. The next call finds that out, compares every file and repairs it.
-- **Files that nobody needs anymore stay**, for example those of a deleted document. With `-d`, they go. Read [Delete old files](#delete-old-files) first.
+- **Existing jobs may reuse a folder.** The exporter compares size and modification time to decide what to copy again. If a name belonged to a different document it compares contents. With `-c` it reads and checks the copies. A crash while replacing files can leave a mixture of two backups. Keep both the interrupted directory and the last verified backup separate. Retry in a fresh directory.
+- **Old files can remain**, including copies of deleted documents. [Folder cleanup](#delete-old-files) can also remove unrelated files. Leave `-d` out of scheduled jobs.
 
-Look at the exit code. Cron sends the messages of a command by mail, so send them to somebody who reads them.
+Check the exit code before copying the backup elsewhere.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -29,12 +34,38 @@ Look at the exit code. Cron sends the messages of a command by mail, so send the
 | 1 | It is not complete, or something is wrong with a file. The messages say what to do. |
 | 2 | An option is wrong, and nothing was done. |
 
+## Schedule a nightly backup
+
+The [Compose installation](install.md) mounts the export volume at `/usr/src/paperless/export`. Start with an empty volume reserved for ZIP backups of this installation. Mount a separate [passphrase file](#protect-credentials) read-only at `/run/secrets/backup` in the webserver container. The standard installation does not include this file. Check that the server account can read it.
+
+Run this once from the installation directory. Replace `archive` with your Docker context. Use the same Compose project and environment as the running server. The `-T` option lets the command run without a terminal.
+
+```sh
+docker --context archive compose exec -T webserver depaper document_exporter ../export -z --passphrase-file /run/secrets/backup
+```
+
+For a standalone installation, create a private directory at `/srv/backups/depaper` for the ZIP files. Run this as the server account with its usual configuration.
+
+```sh
+depaper document_exporter /srv/backups/depaper -z --passphrase-file /run/secrets/backup
+```
+
+After a successful restore test, schedule one command. For example, this entry in the crontab of the user who runs Compose starts at 02:15 on the host. Adjust the installation path, Docker executable and context. Make sure that user can reach the engine from cron.
+
+```cron
+15 2 * * * cd /srv/depaper && /usr/bin/docker --context archive compose exec -T webserver depaper document_exporter ../export -z --passphrase-file /run/secrets/backup
+```
+
+The job writes `export-YYYY-MM-DD.zip` using the archive time zone. A second successful run on the same date can **replace that day's ZIP**. To keep both, give the second run a new [name](#write-one-zip-file). Keep an independent copy of the last verified backup. Monitor the exit status and available space. This job keeps earlier days. Allow room for those files, a full working copy and the new ZIP. Set a retention policy for the independent copies.
+
+Treat a failed job or a missed run as a missing backup, even if a ZIP with today's date exists. Check the error and fix the cause before retrying. Copy successful backups to private storage on a separate machine. Regularly [import a ZIP](#import-an-export) with its passphrase on an [isolated destination](restore.md#prepare-an-isolated-destination). Run `depaper document_sanity_checker --fail-on-errors` there and [compare the document count and selected originals](restore.md#check-the-restored-archive). Keep the passphrase separately. An export alone cannot recover [everything](#what-is-not-in-it).
+
 ## Protect credentials
 
 Use a fresh destination and keep it private. Store a long, unique passphrase in a separate file that only the server account can read. Keep another copy of the passphrase in a password manager. For example, with the file mounted at `/run/secrets/backup`, use
 
 ```sh
-docker compose exec webserver document_exporter ../export -z -zn letters.2026 --passphrase-file /run/secrets/backup
+docker --context archive compose exec -T webserver depaper document_exporter ../export -z -zn letters.2026 --passphrase-file /run/secrets/backup
 ```
 
 For a folder export, omit `-z -zn letters.2026`. Use a regular UTF-8 file of up to 64 KiB outside the target, without hard links. One final LF or CRLF is optional. The command keeps spaces and refuses an empty passphrase. Both commands also accept `--passphrase <text>`. That option exposes the passphrase in the process list and can leave it in shell history.
@@ -167,7 +198,7 @@ So all files and folders of an export belong to the user of the server, and nobo
 
 For a folder export, `-d` deletes everything in the folder that is outside the export. It does this only after the export is complete. A [ZIP export](#write-one-zip-file) has separate rules. A wrong folder could cost you other files, so the command refuses
 
-- a folder with other files and without an export. Call it once without `-d`, or use an empty folder,
+- a folder with other files and without an export. Leave it untouched and use a new empty directory,
 - a folder that has the media folder, the data folder, the folder for new documents or the one for removed documents in it, or that is in one of them,
 - a folder that has the documents of any archive at any depth, for example through a mount.
 
@@ -175,7 +206,7 @@ For this deletion check, a complete export has `metadata.json` or the older `ver
 
 The files of the documents go too if this export does not have them. So `--data-only` with `-d` deletes all of them, `-na` with `-d` the archive files, and `-nt` with `-d` the thumbnails.
 
-It never follows a link: only the link itself goes. It deletes nothing on another disk that is mounted in the folder. Files and folders that systems and sync tools make for themselves stay, such as `lost+found`, `.DS_Store`, `@eaDir` and `.stfolder`.
+The cleanup step removes a link itself and skips other disks mounted in the folder. It leaves some system files and folders such as `lost+found`, `.DS_Store`, `@eaDir` and `.stfolder`. These exceptions do not protect unrelated files during the rest of the export.
 
 ## Options
 
