@@ -879,7 +879,9 @@ mod tests {
     }
 
     fn sample(name: &str) -> Vec<u8> {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-documents/files/tiff");
+        let folder = std::env::current_dir()
+            .unwrap()
+            .join("../test-documents/files/tiff");
         std::fs::read(folder.join(format!("{name}.tif"))).unwrap()
     }
 

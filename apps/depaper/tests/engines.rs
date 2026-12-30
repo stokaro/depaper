@@ -24,7 +24,7 @@ mod signed;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -638,7 +638,7 @@ fn programs() -> Programs {
     let pdfium = std::env::var_os("DEPAPER_PDFIUM").map_or_else(
         || {
             let name = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
-            let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let workspace = std::env::current_dir().unwrap().join("../..");
             workspace.join("target/pdfium").join(name)
         },
         PathBuf::from,

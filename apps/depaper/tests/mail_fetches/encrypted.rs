@@ -101,7 +101,8 @@ impl Drop for Home {
 fn configure(world: &mut World, home: &Home, enabled: bool) {
     let path = std::env::var_os("DEPAPER_PDFIUM").map_or_else(
         || {
-            Path::new(env!("CARGO_MANIFEST_DIR"))
+            std::env::current_dir()
+                .unwrap()
                 .join("../../target/pdfium")
                 .join(format!("libpdfium{}", std::env::consts::DLL_SUFFIX))
         },

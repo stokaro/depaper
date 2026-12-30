@@ -205,7 +205,9 @@ mod tests {
 
     #[test]
     fn the_font_of_the_settings_is_used() {
-        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-documents/fonts");
+        let fonts = std::env::current_dir()
+            .unwrap()
+            .join("../test-documents/fonts");
         let sans = fonts.join("LiberationSans-Regular.ttf");
         let page = draw(b"abc", Some(&sans)).unwrap();
         assert_ne!(page, draw(b"abc", None).unwrap());

@@ -38,7 +38,7 @@ pub fn pdfium() -> PathBuf {
 
 /// Where `cargo xtask check --engines` installs a tool.
 pub fn installed(tool: &str) -> PathBuf {
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workspace = std::env::current_dir().unwrap().join("../..");
     workspace.join("target").join(tool)
 }
 
