@@ -30,6 +30,7 @@ const LONGEST_TITLE: usize = 128;
 /// What the workflows at the start of an import have left for its end.
 #[derive(Debug, Default)]
 pub(super) struct Started {
+    pub remote_ocr: bool,
     pub owner: NewOwner,
     pub runs: Vec<(i64, Event)>,
     pub deliveries: Vec<Prepared>,
@@ -95,6 +96,7 @@ impl Imports {
         }
         self.0.archive.left_out().report(outcome.left_out);
         let started = Started {
+            remote_ocr: outcome.remote_ocr,
             deliveries,
             owner: match subject.owner {
                 Some(owner) => NewOwner::Chosen(Some(owner)),

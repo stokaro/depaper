@@ -292,17 +292,60 @@ impl Renewals {
         let archive = self.imports.archive();
         // An administrator can change the settings while a server works.
         let saved = self.persist(caller, document, || archive.saved_configuration());
-        let effect = self.imports.effect_of(&saved.await?);
-        let effect = effect.map_err(|error| Trouble::of_processing(&error))?;
-        let (imports, stop) = (self.imports.clone(), caller.stop().clone());
-        let (path, media_type) = (copy.file.path().to_owned(), version.mime_type.clone());
+        let saved = saved.await?;
+        let requested =
+            matches!(caller, Caller::Task(task, _) if super::task::remote_requested(task));
+        let service = self.imports.remote_reading(&saved).for_document(requested);
+        if service.is_some()
+            && matches!(processor, Processor::Depaper(Source::Pdf | Source::Picture))
+            && let Caller::Task(task, _) = caller
+        {
+            // The parent checked the selection before it queued this job.
+            // The requester and the current version can change in between.
+            let allowed = self
+                .persist(caller, document, || async {
+                    let Some(user) = task.owner_id else {
+                        return Ok(false);
+                    };
+                    let mut connection = archive.database().connection().await?;
+                    let Some(actor) = Actor::of_user(&mut connection, user).await? else {
+                        return Ok(false);
+                    };
+                    match actor
+                        .require_all(
+                            &mut connection,
+                            crate::Access::Change,
+                            crate::Kind::Document,
+                            &[document],
+                        )
+                        .await
+                    {
+                        Ok(()) => {
+                            Ok(current_version(&mut connection, document).await?
+                                == Some(version.id))
+                        }
+                        Err(Error::Forbidden(_) | Error::NotFound) => Ok(false),
+                        Err(error) => Err(error),
+                    }
+                })
+                .await?;
+            if !allowed {
+                return Err(Trouble::of_document(
+                    "The document changed or the requester can no longer change it.",
+                ));
+            }
+        }
+        let effect = self.imports.effect_of(&saved);
         let pixels_from = effect.pixels_from;
-        let settings = effect.into_settings(processor);
-        let layout = version.mail_layout;
-        let processed = blocking(move || {
-            let kind = (&*media_type, processor, layout);
-            read_file(&imports, &path, kind, &settings, &stop)
-        });
+        let kind = (version.mime_type.clone(), processor, version.mail_layout);
+        let processed = read_file(
+            &self.imports,
+            copy.file.path(),
+            kind,
+            effect,
+            service,
+            caller.stop(),
+        );
         let processed =
             processed
                 .await

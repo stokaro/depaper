@@ -350,6 +350,19 @@ test('a setting that somebody else has changed meanwhile needs a decision', asyn
   expect(await stored(page)).toMatchObject({ app_title: 'Mine', pages: 2 });
 });
 
+test('a saved service still needs approval on the server', async ({ page }) => {
+  await open(page, 'ocr');
+  await pick(page, 'remote_ocr_engine', 'Azure AI');
+  await field(page, 'remote_ocr_endpoint').fill('https://ocr.example.org/office/');
+  await field(page, 'remote_ocr_api_key').fill('invented-service-key');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  await expect(page.getByText(/DEPAPER_REMOTE_OCR_APPROVAL/)).toBeVisible();
+  await says(setting(page, 'remote_ocr_api_key'), 'Hidden value saved here.');
+  await expect(setting(page, 'remote_ocr_api_key')).not.toContainText('nothing');
+  await expect(page.getByText(/External recognition is off/)).toHaveCount(0);
+});
+
 test('functions that do not exist yet say so, with their tasks', async ({ page }) => {
   await open(page, 'barcodes');
   for (const name of [
@@ -368,7 +381,8 @@ test('functions that do not exist yet say so, with their tasks', async ({ page }
   await expect(group.getByText(/PATCHT/).first()).toBeVisible();
   await tab(page, 'Text recognition').click();
   await expect(field(page, 'user_args')).toHaveAccessibleDescription(/explicit pixel limit/);
-  await expect(page.getByText(/Depaper does not send documents/)).toBeVisible();
+  await expect(page.getByText(/Azure receives the entire file/)).toBeVisible();
+  await expect(page.getByText(/External recognition is off/)).toBeVisible();
   await tab(page, 'AI').click();
   await expect(page.getByText(/Depaper does not send document text/)).toBeVisible();
   await expect(page.getByText(/does not build a search index with this model/)).toBeVisible();

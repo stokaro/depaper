@@ -116,6 +116,14 @@ pub struct Processing {
     places: OnceLock<Vec<PathBuf>>,
 }
 
+/// A checked source and a private place for the service PDF.
+pub struct RemoteScan {
+    pub archive: ArchiveFile,
+    pages: usize,
+    is_pdf: bool,
+    missing: Vec<Missing>,
+}
+
 /// The result for a document.
 #[derive(Debug, Default)]
 pub struct Processed {
@@ -349,9 +357,77 @@ impl Processing {
     /// A file name or a media type from an older database is not enough.
     /// This checks the document only. The caller must also check approval
     /// and the service settings.
-    pub fn allows_remote_ocr(&self, file: &Path, settings: &Settings, stop: &Stop) -> Result<bool> {
+    pub fn remote_scan(
+        &self,
+        file: &Path,
+        settings: &Settings,
+        stop: &Stop,
+    ) -> Result<Option<RemoteScan>> {
         let media_type = self.media_type(file, "", false, stop)?;
-        rules::allows_remote(&media_type, settings, || self.facts(file, stop))
+        let mut pages = None;
+        let mut missing = Vec::new();
+        if !rules::allows_remote(&media_type, settings, || {
+            let facts = self.facts(file, stop)?;
+            pages = Some(facts.pages.len());
+            missing.clone_from(&facts.missing);
+            Ok(facts)
+        })? {
+            return Ok(None);
+        }
+        let folder = self.folder()?;
+        let pages = match pages {
+            Some(count) => count,
+            None => {
+                let _place = self.place(stop)?;
+                let task = Task::CheckPicture(settings.input_pixels.unwrap_or(u64::MAX));
+                match self.work(file, folder.path(), task, 1, self.usual_end(), stop)? {
+                    Answer::PictureChecked(count) => count,
+                    _ => return Err(unexpected()),
+                }
+            }
+        };
+        if pages == 0 {
+            return Err(FileError::Empty.into());
+        }
+        Ok(Some(RemoteScan {
+            archive: ArchiveFile::new(folder, "reading.pdf"),
+            pages,
+            is_pdf: media_type == PDF,
+            missing,
+        }))
+    }
+
+    /// Validate the returned PDF with the isolated reader. Do not convert
+    /// it again or normalize the text supplied by the service.
+    pub fn remote_result(&self, input: RemoteScan, text: String, stop: &Stop) -> Result<Processed> {
+        let pdf = &input.archive;
+        if self.media_type(pdf, "", false, stop)? != PDF {
+            return Err(Error::answer("remote OCR", "expected a PDF"));
+        }
+        let facts = self.facts(pdf, stop)?;
+        if facts.protection != Protection::None
+            || !facts.damage.is_empty()
+            || !facts.missing.is_empty()
+            || facts.pages.len() != input.pages
+        {
+            return Err(Error::answer(
+                "remote OCR",
+                "expected all pages in a readable PDF",
+            ));
+        }
+        if text.contains('\0') {
+            return Err(Error::answer(
+                "remote OCR",
+                "the text contains a null character",
+            ));
+        }
+        checked(Processed {
+            text,
+            page_count: input.is_pdf.then_some(input.pages),
+            missing: input.missing,
+            archive: Some(input.archive),
+            ..Processed::default()
+        })
     }
 
     /// What a PDF says about itself. No text recognition runs.
@@ -519,7 +595,7 @@ impl Processing {
                 let folder = self.folder()?;
                 let task = Task::CheckPicture(limit);
                 let answer = clock.run(|end| self.work(file, folder.path(), task, 1, end, stop))?;
-                if !matches!(answer, Answer::PictureChecked) {
+                if !matches!(answer, Answer::PictureChecked(_)) {
                     return Err(unexpected());
                 }
             }

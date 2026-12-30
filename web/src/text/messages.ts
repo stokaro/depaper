@@ -1410,6 +1410,8 @@ export interface Messages {
   'config-now-default': { value: string | number };
   'config-now-options': { value: string | number; field: string | number };
   'config-now-options-outside': { value: string | number };
+  'config-hidden-here': undefined;
+  'config-hidden-outside': { variable: string | number };
   'config-options-here': undefined;
   'config-options-outside': { variable: string | number };
   'config-ignored': undefined;
@@ -1476,6 +1478,10 @@ export interface Messages {
   'config-options-hint': undefined;
   'config-remote': undefined;
   'config-remote-note': undefined;
+  'config-remote-approval': undefined;
+  'config-remote-incomplete': undefined;
+  'config-remote-key': undefined;
+  'config-remote-off': undefined;
   'config-service': undefined;
   'config-address': undefined;
   'config-key': undefined;

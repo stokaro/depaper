@@ -33,7 +33,7 @@ pub(crate) const EVENTS: [i32; 5] = [
     Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
-pub(crate) const ACTIONS: [i32; 5] = [1, 2, 3, 4, 6];
+pub(crate) const ACTIONS: [i32; 6] = [1, 2, 3, 4, 6, 7];
 
 /// The enabled workflows with a trigger for one event, and what their actions need to know.
 pub(crate) struct Workflows {
@@ -57,6 +57,8 @@ pub(crate) struct Outcome {
     /// one that gives a text counts.
     pub titles: Vec<(String, Subject)>,
     pub messages: Vec<super::delivery::Request>,
+    /// Only a workflow at the start of an import can ask for remote OCR.
+    pub remote_ocr: bool,
     /// Whether the document goes to the trash after everything else.
     pub goes_to_trash: bool,
     /// The actions that Depaper could not run.
@@ -404,6 +406,10 @@ impl Workflows {
                     }
                 }
                 Work::Trash => goes_to_trash = true,
+                Work::RemoteOcr if self.event == Event::ConsumptionStarted => {
+                    outcome.remote_ocr = true;
+                }
+                Work::RemoteOcr => missing.push(("read the text with a service", None)),
                 Work::Missing(action) => missing.push((action, None)),
             }
         }
@@ -435,6 +441,7 @@ enum Work {
     Mail,
     Webhook,
     Trash,
+    RemoteOcr,
     Missing(&'static str),
 }
 
@@ -447,7 +454,7 @@ impl WorkflowAction {
             4 => Work::Webhook,
             5 => Work::Missing("remove the password of the file"),
             6 => Work::Trash,
-            7 => Work::Missing("read the text with a service"),
+            7 => Work::RemoteOcr,
             8 => Work::Missing("apply suggestions of a language model"),
             _ => Work::Missing("do something that Depaper does not know"),
         }

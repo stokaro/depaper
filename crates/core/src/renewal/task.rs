@@ -36,6 +36,10 @@ fn assignment(task: &Task) -> Option<Assignment> {
     serde_json::from_str(task.private_input.as_deref()?).ok()
 }
 
+pub(super) fn remote_requested(task: &Task) -> bool {
+    assignment(task).is_some_and(|job| job.remote_ocr)
+}
+
 /// A reading that the user who requested it can take back while it waits.
 pub(crate) fn new_task(document: i64, user: i64, parent: &str, remote_ocr: bool) -> NewTask {
     let assignment = Assignment {
@@ -75,12 +79,7 @@ pub(crate) fn counts(task: &Task) -> bool {
 /// task waits for the next one, and this attempt does not count: the document is not
 /// the reason. If the time is over, the queue has written that already.
 pub(crate) async fn run(renewals: &Renewals, task: Running) -> Result<Outcome, Unfinished> {
-    let Some(Assignment {
-        document,
-        remote_ocr,
-        ..
-    }) = assignment(&task)
-    else {
+    let Some(Assignment { document, .. }) = assignment(&task) else {
         return Err(Failure::new(
             "InvalidInput",
             "The document stays as it was. This version of Depaper cannot read the task, perhaps \
@@ -88,12 +87,6 @@ pub(crate) async fn run(renewals: &Renewals, task: Running) -> Result<Outcome, U
         )
         .into());
     };
-    if remote_ocr {
-        tracing::warn!(
-            document,
-            "remote OCR is not active, reading the document locally"
-        );
-    }
     let stop = Stop::new();
     let caller = Caller::Task(&task, &stop);
     let mut work = pin!(renewals.renew(caller, document, WhatAgain::Everything));

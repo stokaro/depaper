@@ -41,6 +41,7 @@ pub struct InUse {
 pub struct ConfigurationSnapshot {
     pub values: Vec<(&'static str, Value)>,
     pub in_use: BTreeMap<&'static str, InUse>,
+    pub remote_ocr_inactive: Option<&'static str>,
 }
 
 impl Imports {
@@ -53,9 +54,17 @@ impl Imports {
         actor.require(right(Action::View))?;
         let saved = self.archive().saved_configuration().await?;
         let settings = self.settings();
+        let mut in_use = saved.in_use(&settings.processing, &settings.arguments, &is_set);
+        let choice = self.remote_reading(&saved);
+        in_use.extend(saved.ocr_values(
+            &settings.remote_ocr,
+            choice.mode(),
+            is_set("PAPERLESS_REMOTE_OCR_MODE"),
+        ));
         Ok(ConfigurationSnapshot {
             values: saved.shown(),
-            in_use: saved.in_use(&settings.processing, &settings.arguments, is_set),
+            in_use,
+            remote_ocr_inactive: choice.service.err(),
         })
     }
 }
@@ -124,7 +133,9 @@ impl Saved {
             let value = last.get(name).cloned().unwrap_or_default();
             InUse { source, value }
         };
-        let names = CONFIGURATION.iter().filter(|(name, _)| has_effect(name));
+        let names = CONFIGURATION
+            .iter()
+            .filter(|(name, _)| has_effect(name) && !name.starts_with("remote_ocr_"));
         let mut found: BTreeMap<_, _> = names.map(|(name, _)| (*name, of_document(name))).collect();
         if let (Some(language), Some(found)) = (unusable, found.get_mut(LANGUAGE)) {
             *found = InUse {

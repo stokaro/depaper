@@ -37,7 +37,7 @@ pub use media_type::{
 pub use pages::{Merged, PageChoice};
 pub use processing::{
     BarcodeSettings, Limits, Logo, MailPages, MailParts, OfficeFile, PageCode, PagePicture,
-    Preview, Processed, Processing, ZoneArea, ZonePage, ZoneReader,
+    Preview, Processed, Processing, RemoteScan, ZoneArea, ZonePage, ZoneReader,
 };
 pub use programs::{MissingProgram, Programs};
 pub use report::{Line, PageReport, Report};

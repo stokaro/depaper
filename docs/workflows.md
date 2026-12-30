@@ -2,7 +2,7 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper runs workflows on import, after changes, on a schedule and on request.** A workflow can [send mail](#send-mail) and [send a webhook](#send-a-webhook). Password removal, remote text recognition and [suggestions](https://github.com/stokaro/depaper/issues/207) are planned.
+**Depaper runs workflows on import, after changes, on a schedule and on request.** A workflow can [send mail](#send-mail), [send a webhook](#send-a-webhook) or request [external text recognition](settings.md#external-ocr). Password removal and [suggestions](https://github.com/stokaro/depaper/issues/207) are planned.
 
 At startup the server logs how many workflows have a trigger or action it cannot run yet. The **Workflows** page names the missing parts. You can edit and save them.
 
@@ -106,7 +106,8 @@ The workflows run soon after the change, in the background. The answer to the re
 | 6 | move to trash | built, except for "consumption started" |
 | 3 | send a mail | built, requires local approval and SMTP |
 | 4 | send a webhook | built, requires local approval |
-| 5, 7, 8 | remove passwords, read a text with a service, use suggestions | planned |
+| 7 | read the text with a service | at the start of an import with [local approval](settings.md#external-ocr) |
+| 5, 8 | remove passwords, use suggestions | planned |
 
 - **Assign:** the title, the correspondent, the type, the storage path and the owner replace the old value. Tags come with their parent tags. Tags, rights and custom fields are added to the ones that are there. A custom field keeps its value if the action has none for it.
 - **Remove:** everything of a kind, or only the values in the list. With a tag, the tags below it go too. "All permissions" leaves the owner. **Without an owner, everybody with the right to view documents sees the document.**

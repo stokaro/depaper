@@ -473,7 +473,7 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
             {...partProps('actions')}
             entries={values.actions.entries}
             titleOf={({ type }) => text(actionNames[type])}
-            isWaiting={({ type }) => !isRunning(settings, 'actions', type)}
+            isWaiting={({ type }) => !isRunning(settings, 'actions', type, values.triggers.entries)}
             isSorting={isSorting}
             onSort={setSorting}
             onOrder={(keys) =>

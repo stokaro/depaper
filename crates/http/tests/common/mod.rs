@@ -97,7 +97,7 @@ fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSetti
     Imports::new(archive, media, folder, processing, settings).unwrap()
 }
 
-fn config(secret_key: &str, variables: &[(&str, &str)]) -> depaper_config::Settings {
+pub(super) fn config(secret_key: &str, variables: &[(&str, &str)]) -> depaper_config::Settings {
     let secret = ("PAPERLESS_SECRET_KEY".into(), secret_key.into());
     let variables = variables.iter();
     let variables = variables.map(|(name, value)| ((*name).into(), (*value).into()));

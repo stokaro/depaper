@@ -61,7 +61,7 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `output_type`, `pages`, `language`, `mode`, `archive_file_generation`, `image_dpi`, `unpaper_clean`, `deskew`, `rotate_pages`, `rotate_pages_threshold`, `max_image_pixels`, `color_conversion_strategy`, `user_args` | work, for the text recognition and the archive file |
 | `barcode_store_values`, `barcode_enable_tiff_support`, `barcode_upscale`, `barcode_dpi`, `barcode_max_pages` | [Read and store labels](#barcodes). |
 | `barcodes_enabled` and the remaining `barcode_…` settings | Separate stacks and assign tags and archive serial numbers. |
-| `remote_ocr_…` | [Check and store the address and key](#external-ocr). Remote processing is planned. |
+| `remote_ocr_…` | [External OCR](#external-ocr) needs a local approval for this address and mode. |
 | `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
 
 ### Which value counts
@@ -126,7 +126,40 @@ The file is in the folder `logo` of the media folder. A new logo deletes the las
 
 ### External OCR
 
-The [external OCR service](https://github.com/stokaro/depaper/issues/200) would receive complete documents. Depaper reads the settings below. Sending files is still planned.
+Only the local administrator can approve sending scans to a service.
+Leave `DEPAPER_REMOTE_OCR_APPROVAL` unset to keep OCR local. After an
+upgrade or migration, review the destination and who can request OCR.
+To allow only a matching workflow or an explicit request, set the mode
+to `workflow_only` and use the same mode and base address on every worker.
+
+```sh
+DEPAPER_REMOTE_OCR_APPROVAL="workflow_only https://ocr.example.org/"
+```
+
+The mode `always` includes every eligible document. Changing the mode,
+scheme, host, port or path requires a matching local approval and a
+restart. This setting stays outside the database and exports.
+
+The [service](https://github.com/stokaro/depaper/issues/200) receives the whole file.
+Use HTTPS outside a trusted private network. The worker sends a PDF only
+when the archive rules call for a copy. With `auto`, a PDF with usable
+text stays local. With `never`, all PDFs stay local. Eligible pictures
+(JPEG, PNG, TIFF, BMP, GIF and WebP) get a service PDF even with `never`.
+HEIC, office documents, mail and plain text stay local.
+
+The worker requests `prebuilt-read` with API version `2024-11-30`.
+It keeps the original, the returned text and the service PDF. Local OCR
+options do not change the service output. The service PDF may lack PDF/A
+conformance. With incomplete settings or no matching approval, the local
+engine runs. A request from a workflow or a new reading then logs a warning.
+Once a transfer starts, a service failure fails the task. Correct the
+settings or restore connectivity before retrying.
+
+The worker refuses redirects and checks the address again on every call.
+The operation must belong to the same service and model. The total time
+limit is ten minutes, with up to two minutes per request. The JSON result
+can take up to 128 MiB and the PDF up to 1 GiB. The usual text size limit
+also applies. An unreadable PDF or a different page count fails the task.
 
 Enter the key when you change the host, scheme or port in the application configuration. The mask in a response means to keep the current key. It cannot authorize another service. Clearing a saved key makes the environment count again. If that would use the key at another address, change the address and key together or clear both settings in one request. A rejected request leaves all settings unchanged.
 
