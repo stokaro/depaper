@@ -5,6 +5,16 @@ set -euo pipefail
 context=${1:?pass a Docker context}
 image=${2:?pass a Depaper image or reference}
 count=${3:?pass a document count}
+sample=${4:-}
+bulk=${5:-}
+if [[ "$sample" = --bulk && $# = 4 ]]; then
+    bulk=--bulk
+    sample=
+fi
+if [[ $# -gt 5 || "$sample" = --bulk || (-n "$bulk" && "$bulk" != --bulk) ]]; then
+    echo "Expected a sample path or - followed by an optional --bulk" >&2
+    exit 2
+fi
 case "$count" in 1000|20000|100000) ;; *) echo "Choose 1000, 20000 or 100000" >&2; exit 2 ;; esac
 engine() { docker --context "$context" "$@"; }
 
@@ -21,7 +31,7 @@ cleanup() {
     if [[ -n "$network" ]]; then engine network rm "$network" >/dev/null; fi
 }
 trap cleanup EXIT
-sample=${4:-target/sample-$count}
+sample=${sample:-target/sample-$count}
 if [[ "$sample" != - ]]; then
     if [[ ! -e "$sample" ]]; then
         cargo run --locked -p depaper-test-documents --example sample_archive -- "$count" "$sample" >&2
@@ -61,7 +71,7 @@ server=$(engine run -d "${args[@]}" --volumes-from "$importer" \
     -e PAPERLESS_ADMIN_USER=sample-admin -e PAPERLESS_ADMIN_PASSWORD "$image")
 client=$(engine create --network "container:$server" -e TRIAL_PASSWORD node:24-trixie-slim \
     sh -ec 'node --test /tmp/speed/lists.test.mjs >&2 && exec node /tmp/speed/lists.mjs "$@"' \
-        trial "$count" "$mode")
+    trial "$count" "$mode" "$bulk")
 engine cp comparison/speed "$client:/tmp/speed"
 engine start -a "$client"
 test "$(engine wait "$client")" = 0

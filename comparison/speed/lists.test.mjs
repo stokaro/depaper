@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { checkPage, measure, queries, slow, thumbnails } from './lists.mjs';
+import { bulk, checkPage, measure, queries, slow, thumbnails } from './lists.mjs';
 
 const rows = Array.from({ length: 10 }, (_, n) => {
   const id = 100 * (n + 1);
@@ -78,6 +78,72 @@ test('check the 25 thumbnail files even if every response claims to be WebP', as
   const expected = Array.from({ length: 25 }, (_, i) => '/api/documents/' + (i + 1) + '/thumb/');
   assert.deepEqual(paths.sort(), expected.sort());
   assert.ok(peak >= 2 && peak <= 6);
+});
+
+// Only the first 1,000 letters of the sample may change.
+function trialBulk(fault = '') {
+  let state = 'before';
+  return async (path, method, data) => {
+    if (path === 'tags/') {
+      assert.equal(state, 'before');
+      assert.equal(method, 'POST');
+      state = 'tag';
+      return { id: 101 };
+    }
+    if (path === 'documents/bulk_edit/') {
+      assert.equal(state, 'tag');
+      assert.equal(method, 'POST');
+      assert.deepEqual(data, {
+        documents: Array.from({ length: 1000 }, (_, i) => i + 1),
+        method: 'add_tag', parameters: { tag: 101 },
+      });
+      state = 'pending';
+      return fault === 'no task' ? {} : { task_id: 'sample-task' };
+    }
+    assert.equal(method, 'GET');
+    if (path === 'tasks/?task_id=sample-task') {
+      const status = state === 'pending' ? 'started' : fault === 'failed' ? 'failure' : 'success';
+      state = 'finished';
+      return { count: 1, results: [{ task_id: fault === 'other task' ? 'other' : 'sample-task', status }] };
+    }
+    const url = new URL(path, 'http://example.test/');
+    assert.equal(url.pathname, '/documents/');
+    const page = Number(url.searchParams.get('page'));
+    assert.equal(url.searchParams.get('ordering'), 'id');
+    assert.equal(url.searchParams.get('page_size'), '100');
+    if (state !== 'before') assert.equal(url.searchParams.get('tags__id__in'), '101');
+    if (state === 'tag') return { count: fault === 'already used' ? 1 : 0, results: [] };
+    const results = Array.from({ length: 100 }, (_, i) => {
+      const id = (page - 1) * 100 + i + 1;
+      return { ...letter(id), tags: state === 'before' ? [1, 7] : [7, 101, 1] };
+    });
+    if (page === 10 && fault === 'wrong sample' && state === 'before') results[99].title = 'Other';
+    if (page === 10 && state === 'finished') {
+      if (fault === 'wrong document') results[99] = { ...letter(1001), tags: [101] };
+      if (fault === 'missing tag') results[99].tags = [];
+      if (fault === 'replaced tags') results[99].tags = [101];
+      if (fault === 'extra tag') results[99].tags = [1, 7, 42, 101];
+      if (fault === 'wrong type') results[99].tags = '101';
+      if (fault === 'duplicate') results[99].tags = [7, 101, 101];
+    }
+    const count = state === 'before' ? 20000 : fault === 'extra' ? 1001 : 1000;
+    return { count, results };
+  };
+}
+
+test('a bulk time needs a finished task and all 1,000 tagged letters', async () => {
+  const duration = await bulk(trialBulk(), 20000, 1);
+  assert.ok(Number.isFinite(duration) && duration > 0);
+  for (const fault of ['wrong sample', 'already used', 'no task', 'other task', 'failed',
+    'extra', 'wrong document', 'missing tag']) {
+    await assert.rejects(bulk(trialBulk(fault), 20000, 1), { name: 'Error' }, fault);
+  }
+});
+
+test('adding a tag must keep the original tags exactly once', async () => {
+  for (const fault of ['replaced tags', 'extra tag', 'wrong type', 'duplicate']) {
+    await assert.rejects(bulk(trialBulk(fault), 20000, 1), /tags/, fault);
+  }
 });
 
 test('a 200 ms delay in the list endpoint trips the regular check', async (t) => {

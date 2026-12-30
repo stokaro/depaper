@@ -12,8 +12,8 @@ export function checkPage(page, count, user) {
   checkLetters(page, visible, (i) => (i + 1) * (restricted ? count / 10 : 1));
 }
 
-function checkLetters(page, count, idAt) {
-  if (page.count !== count || !Array.isArray(page.results) || page.results.length !== Math.min(25, count)) {
+function checkLetters(page, count, idAt, size = 25) {
+  if (page.count !== count || !Array.isArray(page.results) || page.results.length !== Math.min(size, count)) {
     throw new Error('Unexpected number of sample documents');
   }
   for (const [index, document] of page.results.entries()) {
@@ -119,6 +119,60 @@ export function slow({ median }, count, user) {
     (count === 100000 && user === 'sample-reader' && median >= 1000);
 }
 
+// Only the disposable server created by run.sh receives these requests.
+// Check the sample before changing it, and every affected ID afterward.
+export async function bulk(request, count, round) {
+  const first = 'documents/?ordering=id&page_size=100';
+  const original = new Map();
+  async function checkThousand(tag) {
+    const filter = tag ? '&tags__id__in=' + tag : '';
+    for (let page = 1; page <= 10; page++) {
+      const data = await request(first + filter + '&page=' + page, 'GET');
+      checkLetters(data, tag ? 1000 : count, (i) => (page - 1) * 100 + i + 1, 100);
+      for (const { id, tags } of data.results) {
+        if (!Array.isArray(tags) || !tags.every((value) => Number.isSafeInteger(value) && value > 0) ||
+            new Set(tags).size !== tags.length) throw new Error('Invalid tags on a sample letter');
+        if (!tag) {
+          original.set(id, new Set(tags));
+          continue;
+        }
+        const before = original.get(id);
+        if (before.has(tag) || tags.length !== before.size + 1 ||
+            !tags.every((value) => value === tag || before.has(value))) {
+          throw new Error('Unexpected tags after the bulk change');
+        }
+      }
+    }
+  }
+  await checkThousand();
+  const { id } = await request('tags/', 'POST', { name: 'Trial batch ' + round });
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error('No trial tag');
+  const empty = await request(first + '&tags__id__in=' + id + '&page=1', 'GET');
+  if (empty.count !== 0 || empty.results.length !== 0) throw new Error('Trial tag in use');
+
+  const documents = Array.from({ length: 1000 }, (_, i) => i + 1);
+  const start = performance.now();
+  const task = await request('documents/bulk_edit/', 'POST', {
+    documents, method: 'add_tag', parameters: { tag: id },
+  });
+  if (typeof task.task_id !== 'string' || !task.task_id) throw new Error('No bulk task');
+  while (performance.now() - start < 180000) {
+    const tasks = await request('tasks/?task_id=' + encodeURIComponent(task.task_id), 'GET');
+    const result = tasks.results[0];
+    if (tasks.count !== 1 || tasks.results.length !== 1 || result.task_id !== task.task_id) {
+      throw new Error('Unknown bulk task');
+    }
+    if (result.status === 'success') {
+      const elapsed = performance.now() - start;
+      await checkThousand(id);
+      return elapsed;
+    }
+    if (!['started', 'pending'].includes(result.status)) throw new Error('Bulk task failed');
+    await sleep(100);
+  }
+  throw new Error('Bulk task timed out');
+}
+
 // The driver runs this client in the disposable server's network namespace.
 // Never configure passwords on an installation at a caller-supplied address.
 async function trial() {
@@ -143,7 +197,8 @@ async function trial() {
         ...(token && { Authorization: 'Token ' + token }) },
       body: JSON.stringify(data),
     });
-    if (response.status !== 200) throw new Error(path + ' returned HTTP ' + response.status);
+    const expected = path === 'tags/' && method === 'POST' ? 201 : 200;
+    if (response.status !== expected) throw new Error(path + ' returned HTTP ' + response.status);
     return response.json();
   }
   async function login(username) {
@@ -180,6 +235,15 @@ async function trial() {
   }
   const page = await thumbnails(url, token);
   console.log('| %d | Thumbnails | %s | %s |', count, page.median.toFixed(2), page.p95.toFixed(2));
+  if (process.argv[4] === '--bulk') {
+    const send = (path, method, data) => request(path, method, data, token);
+    const times = [];
+    for (let round = 1; round <= 3; round++) times.push(await bulk(send, count, round));
+    const median = [...times].sort((a, b) => a - b)[1];
+    console.log('\n| Documents | Bulk 1 (ms) | Bulk 2 (ms) | Bulk 3 (ms) | Median (ms) |');
+    console.log('| ---: | ---: | ---: | ---: | ---: |');
+    console.log('| %d | %s |', count, [...times, median].map((time) => time.toFixed(2)).join(' | '));
+  }
 }
 
 if (import.meta.main) await trial();
