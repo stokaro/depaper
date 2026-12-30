@@ -293,6 +293,11 @@ impl Search<'_> {
         let name = name_of_font(file, font);
         let codes = Codes::of(file, font, &name);
         if has_program(file, font) {
+            if let Some(text) = symbol_table(file, font) {
+                self.result.is_needed = true;
+                let alias = self.add_table(text);
+                return Some(font.clone().with("ToUnicode", alias));
+            }
             if codes.is_usual {
                 return None;
             }
@@ -385,6 +390,14 @@ impl Search<'_> {
         let mut texts = all_texts(file, font);
         let family = Family::of(&name);
         let (mut is_wrong, mut has_contradiction) = (false, false);
+        if checked_ascii(file, font, child, &name) {
+            // Only printable ASCII has the same glyph numbers on all the
+            // checked faces. A partial ToUnicode is authoritative too.
+            for (glyph, letter) in (3_u32..).zip(' '..='~') {
+                texts.insert(glyph, letter.to_string());
+            }
+            is_wrong = true;
+        }
         for text in texts.values_mut() {
             if let Some(better) = family.better(text) {
                 *text = better.into();
@@ -523,6 +536,98 @@ fn has_program(file: &PdfFile, font: &Dictionary) -> bool {
         let mut programs = keys.iter().filter_map(|key| descriptor.get(key));
         programs.any(|program| file.stream(program).is_some())
     })
+}
+
+/// A small set of non-embedded Windows faces with verified glyph indices.
+/// Require the full PostScript name in all three places. A subset, a
+/// custom map or a different collection can assign entirely different IDs.
+fn checked_ascii(file: &PdfFile, parent: &Dictionary, child: &Dictionary, name: &str) -> bool {
+    const FACES: &[&str] = &[
+        "ArialMT",
+        "Arial-BoldMT",
+        "Arial-ItalicMT",
+        "Arial-BoldItalicMT",
+        "CourierNewPSMT",
+        "CourierNewPS-BoldMT",
+        "CourierNewPS-ItalicMT",
+        "CourierNewPS-BoldItalicMT",
+        "TimesNewRomanPSMT",
+        "TimesNewRomanPS-BoldMT",
+        "TimesNewRomanPS-ItalicMT",
+        "TimesNewRomanPS-BoldItalicMT",
+        "Tahoma",
+        "Tahoma-Bold",
+        "Verdana",
+        "Verdana-Bold",
+        "Verdana-Italic",
+        "Verdana-BoldItalic",
+    ];
+    if !FACES.contains(&name) || parent.has("ToUnicode") || child.has("ToUnicode") {
+        return false;
+    }
+    let Some(info) = file.dictionary(child, "CIDSystemInfo") else {
+        return false;
+    };
+    let Some(descriptor) = file.dictionary(child, "FontDescriptor") else {
+        return false;
+    };
+    let named = |dict: &Dictionary, key: &str, value: &[u8]| {
+        file.entry(dict, key).and_then(Object::as_name) == Some(value)
+    };
+    named(parent, "BaseFont", name.as_bytes())
+        && named(descriptor, "FontName", name.as_bytes())
+        && named(parent, "Encoding", b"Identity-H")
+        && named(child, "Subtype", b"CIDFontType2")
+        && file
+            .array(parent, "DescendantFonts")
+            .is_some_and(|children| children.len() == 1)
+        && file.entry(info, "Registry").and_then(Object::as_text) == Some(b"Adobe")
+        && file.entry(info, "Ordering").and_then(Object::as_text) == Some(b"Identity")
+        && file.entry(info, "Supplement").and_then(Object::as_integer) == Some(0)
+        && (!child.has("CIDToGIDMap") || named(child, "CIDToGIDMap", b"Identity"))
+        && ["FontFile", "FontFile2", "FontFile3"]
+            .iter()
+            .all(|key| !descriptor.has(key))
+}
+
+/// A missing text table for private symbols. The reader and the PDF/A
+/// copy must give the same meaning to each code.
+pub(super) fn symbol_table(file: &PdfFile, font: &Dictionary) -> Option<String> {
+    if font.has("ToUnicode")
+        || font.has("Encoding")
+        || file.entry(font, "Subtype")?.as_name()? != b"TrueType"
+    {
+        return None;
+    }
+    let descriptor = file.dictionary(font, "FontDescriptor")?;
+    if flags(file, descriptor) & (4 | 32) != 4 {
+        return None;
+    }
+    let data = file
+        .stream(descriptor.get("FontFile2")?)?
+        .decoded(super::fonts::LARGEST_FONT)
+        .ok()?;
+    let codes = super::fonts::symbol_bytes(&data)?;
+    let name = name_of_font(file, font);
+    let declared = file.entry(descriptor, "FontName").and_then(Object::as_name);
+    let confirmed = if declared == Some(name.as_bytes()) {
+        name.as_str()
+    } else {
+        ""
+    };
+    let sign: fn(u8) -> Option<char> = match confirmed {
+        "Symbol" | "SymbolMT" => symbol,
+        "ZapfDingbats" | "ITCZapfDingbats" => dingbat,
+        _ => |_| None,
+    };
+    let texts = codes
+        .into_iter()
+        .map(|code| {
+            let text = sign(code).unwrap_or(UNKNOWN).to_string();
+            (u32::from(code), text)
+        })
+        .collect();
+    Some(table(&texts, 2))
 }
 
 fn flags(file: &PdfFile, descriptor: &Dictionary) -> i64 {

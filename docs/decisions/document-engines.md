@@ -149,6 +149,15 @@ The widths come from the PDF, so each word stays in its place. The letters look 
 
 A letter without a known meaning is `�` in the text, and the report says how many there are. So nobody reads a wrong dose, and nobody takes the text for complete.
 
+Two other cases have a limited answer when the PDF has no `ToUnicode` table.
+
+- A TrueType symbol font can store its signs at U+F000 through U+F0FF. Depaper checks the embedded program and the font flags before reading the low byte. With no separate encoding, it uses the public lists for Symbol and Zapf Dingbats. Other private signs stay unknown. The PDF/A copy can receive the missing table without redrawing the page. The original keeps its bytes.
+- Some missing Windows fonts use glyph numbers as codes. For horizontal `Identity-H` with the Adobe Identity collection, Depaper checks the full face name in the parent, descendant and descriptor. In 18 checked faces of Arial, Courier New, Times New Roman, Tahoma and Verdana, numbers 3 through 97 mean printable ASCII. The [list and checks](../../crates/processing/src/job/named_fonts.rs) exclude subsets, embedded programs and custom glyph maps. Even a partial text table takes precedence.
+
+A graphics state can select a font that the viewer ignores. A painted tiling pattern can use a font with unknown signs. The report names the affected page and font in these cases. Depaper skips a picture that would give a misleading archive copy. A pattern chosen for strokes alone does not affect filled text.
+
+Some missing fonts use a single sign for several letters, such as **ti**. When the replacement cannot draw the whole sign, the words remain searchable but there is no archive copy. This part of [#240](https://github.com/stokaro/depaper/issues/240) is still open.
+
 PDFium also leaves some letters out of its text without a word, although it draws them: a single letter that only a second replacement font has, for example the "1" of "第1页". Depaper compares the text of PDFium with the operations of the page and puts such a letter back into its line. If the two do not agree, it reports the number of missing letters. A letter that is drawn twice at the same place, to make it bold or for a shadow, is in the text once.
 
 **Is it in the replacement?** Then Depaper checks each visible letter: is it in the font that takes its place? Some fonts have one sign for several letters, such as "ti" or "ffi". PDFium has all of these letters in its text and draws only the first one, so such a sign counts as missing. Only "fi" and "fl" have a sign in the free fonts. If a letter is not in the font, or if nobody can know which letter a code means, then

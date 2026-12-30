@@ -1,6 +1,6 @@
 //! What each operation of a page shows, if its font is not in the file.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ptr::from_ref;
 use std::rc::Rc;
 
@@ -22,6 +22,8 @@ pub enum Piece {
     },
     Space,
     Several,
+    /// The viewer can continue with the previous font after a gs.
+    Indirect,
     /// Something in a font that is in the file.
     Known,
 }
@@ -32,6 +34,12 @@ pub struct Pieces {
     /// The operations for text in their order.
     pub operations: Vec<Piece>,
     pub joined: Vec<Joined>,
+    /// Text that a renderer can draw with the wrong font, even though its
+    /// list of characters reports no missing letters.
+    pub indirect: BTreeSet<String>,
+    /// Missing signs matter for a tiling pattern too. PDFium never lists
+    /// those characters in the text of the page.
+    pub unrecognized: BTreeSet<String>,
 }
 
 /// A visible sign for several letters, such as "ffi". PDFium has all of them in
@@ -69,6 +77,19 @@ pub enum Codes {
 }
 
 impl Meaning {
+    fn unrecognized(&self, codes: &[u8]) -> bool {
+        match &self.codes {
+            Codes::Short(letters) => codes.iter().any(|byte| {
+                letters.get(usize::from(*byte)).is_none_or(Option::is_none)
+                    && !self.joined.contains_key(&u32::from(*byte))
+            }),
+            Codes::Long { encoding, .. } if is_fixed(encoding) => codes
+                .chunks(2)
+                .any(|code| matches!(self.piece(code), Piece::Letter { unicode: None, .. })),
+            _ => false,
+        }
+    }
+
     /// The signs for several letters in a text.
     fn joined(&self, codes: &[u8]) -> impl Iterator<Item = Joined> {
         let is_long = match &self.codes {
@@ -200,9 +221,6 @@ pub type Meanings = HashMap<*const Dictionary, Meaning>;
 
 /// What each page shows. Without fonts, there are no pages.
 pub fn pieces(file: &PdfFile, pages: &[u32], fonts: &Meanings) -> Vec<Pieces> {
-    if fonts.is_empty() {
-        return Vec::new();
-    }
     let mut reader = Reader {
         file,
         fonts,
@@ -212,49 +230,112 @@ pub fn pieces(file: &PdfFile, pages: &[u32], fonts: &Meanings) -> Vec<Pieces> {
         let mut pieces = Pieces::default();
         if let Some(entries) = file.object(*page).as_dictionary() {
             let resources = inherited(file, *page, "Resources").and_then(Object::as_dictionary);
+            if fonts.is_empty()
+                && !resources.is_some_and(|dict| {
+                    dict.has("ExtGState") || dict.has("Pattern") || dict.has("XObject")
+                })
+            {
+                return pieces;
+            }
             let content = page_content(file, entries).unwrap_or_default();
-            reader.read(&content, resources, 0, &mut pieces);
+            reader.read(&content, resources, 0, State::default(), &mut pieces);
         }
         pieces
     });
     pages.collect()
 }
 
+/// A form paints in the caller's graphics state. Its own changes end at
+/// the return from Do. The font pointer is only a key in Meanings.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+struct State<'a> {
+    font: Option<*const Dictionary>,
+    mode: i64,
+    state_font: Option<&'a [u8]>,
+    fill: Option<u32>,
+    stroke: Option<u32>,
+}
+
 struct Reader<'a> {
     file: &'a PdfFile,
     fonts: &'a Meanings,
     /// The same drawing can be on each page.
-    drawings: HashMap<u32, Pieces>,
+    drawings: HashMap<(u32, State<'a>, Option<*const Dictionary>), Pieces>,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
     fn read(
         &mut self,
         content: &[u8],
-        resources: Option<&Dictionary>,
+        resources: Option<&'a Dictionary>,
         depth: usize,
+        mut state: State<'a>,
         pieces: &mut Pieces,
     ) {
         let (file, known) = (self.file, self.fonts);
         let list = |key| resources.and_then(|resources| file.dictionary(resources, key));
         let (fonts, drawings) = (list("Font"), list("XObject"));
-        let (mut font, mut is_hidden) = (None, false);
         let mut saved = Vec::new();
         let mut operations = Operations::of(content);
         while let Ok(Some(operation)) = operations.next() {
             let name = operation.operands.first().and_then(Object::as_name);
+            let pattern = || {
+                let name = operation.operands.last()?.as_name()?;
+                list("Pattern")?.get_name(name)?.as_reference()
+            };
+            // Selecting a pattern is not enough. It must paint something.
+            let State {
+                fill, stroke, mode, ..
+            } = state;
+            let paint = match operation.operator {
+                b"f" | b"F" | b"f*" => [fill, None],
+                b"s" | b"S" => [None, stroke],
+                b"b" | b"B" | b"b*" | b"B*" => [fill, stroke],
+                _ => [None, None],
+            };
+            for tile in paint.into_iter().flatten() {
+                self.follow(tile, resources, depth, pieces, None);
+            }
             match operation.operator {
-                b"q" => saved.push((font, is_hidden)),
-                b"Q" => (font, is_hidden) = saved.pop().unwrap_or((font, is_hidden)),
+                b"scn" => state.fill = pattern(),
+                b"SCN" => state.stroke = pattern(),
+                b"cs" | b"sc" | b"g" | b"rg" | b"k" => state.fill = None,
+                b"CS" | b"SC" | b"G" | b"RG" | b"K" => state.stroke = None,
+                b"q" => saved.push(state),
+                b"Q" => {
+                    if let Some(previous) = saved.pop() {
+                        state = previous;
+                    }
+                }
+                b"gs" => {
+                    let selected = name.and_then(|name| list("ExtGState")?.get_name(name));
+                    if let Some(settings) =
+                        selected.and_then(|item| file.resolve(item).as_dictionary())
+                        && let Some(pair) = file.array(settings, "Font")
+                        && let Some(face) = pair
+                            .first()
+                            .and_then(|item| file.resolve(item).as_dictionary())
+                    {
+                        state.font = None;
+                        state.state_font = Some(
+                            file.entry(face, "BaseFont")
+                                .and_then(Object::as_name)
+                                .unwrap_or(b"unknown"),
+                        );
+                    }
+                }
                 b"Tr" => {
-                    const INVISIBLE: i64 = 3;
-                    let mode = operation.operands.first().and_then(Object::as_integer);
-                    is_hidden = mode == Some(INVISIBLE);
+                    state.mode = operation
+                        .operands
+                        .first()
+                        .and_then(Object::as_integer)
+                        .unwrap_or(0);
                 }
                 b"Tf" => {
+                    state.state_font = None;
                     let entry = name.and_then(|name| fonts?.get_name(name));
                     let entry = entry.and_then(|entry| file.resolve(entry).as_dictionary());
-                    font = entry.and_then(|entry| known.get(&from_ref(entry)));
+                    state.font = entry.map(from_ref);
                 }
                 b"Tj" | b"TJ" | b"'" | b"\"" => {
                     let Some(shown) = operation.operands.last() else {
@@ -267,16 +348,39 @@ impl Reader<'_> {
                     if codes.is_empty() {
                         continue;
                     }
+                    let paint = match mode {
+                        0 | 4 => [fill, None],
+                        1 | 5 => [None, stroke],
+                        2 | 6 => [fill, stroke],
+                        _ => [None, None],
+                    };
+                    for tile in paint.into_iter().flatten() {
+                        self.follow(tile, resources, depth, pieces, None);
+                    }
+                    // PDFium can keep the previous font after a gs operation.
+                    // A later Tf or a restored state cancels this selection.
+                    if let Some(name) = state.state_font {
+                        let name = crate::child::plain(&String::from_utf8_lossy(name));
+                        pieces.indirect.insert(format!(
+                            "the text in {name} uses a font selected by a graphics state"
+                        ));
+                        pieces.operations.push(Piece::Indirect);
+                        continue;
+                    }
+                    let font = state.font.and_then(|key| known.get(&key));
                     let piece = font.map_or(Piece::Known, |font| font.piece(&codes));
                     pieces.operations.push(piece);
-                    if let Some(font) = font.filter(|_| !is_hidden) {
+                    if let Some(font) = font.filter(|_| !matches!(mode, 3 | 7)) {
                         pieces.joined.extend(font.joined(&codes));
+                        if depth > 0 && font.unrecognized(&codes) {
+                            pieces.unrecognized.insert(crate::child::plain(&font.name));
+                        }
                     }
                 }
                 b"Do" => {
                     let drawing = name.and_then(|name| drawings?.get_name(name));
                     if let Some(id) = drawing.and_then(Object::as_reference) {
-                        self.follow(id, resources, depth, pieces);
+                        self.follow(id, resources, depth, pieces, Some(state));
                     }
                 }
                 _ => {}
@@ -287,30 +391,47 @@ impl Reader<'_> {
     fn follow(
         &mut self,
         id: u32,
-        resources: Option<&Dictionary>,
+        resources: Option<&'a Dictionary>,
         depth: usize,
         pieces: &mut Pieces,
+        caller: Option<State<'a>>,
     ) {
         const DEEPEST: usize = 16;
-        if !self.drawings.contains_key(&id) {
+        let state = caller.unwrap_or_default();
+        let key = (id, state, resources.map(from_ref));
+        if !self.drawings.contains_key(&key) {
             // A drawing that contains itself finds this.
-            self.drawings.insert(id, Pieces::default());
+            self.drawings.insert(key, Pieces::default());
             let file = self.file;
             let drawing = file.stream(&Object::Reference(id)).filter(|drawing| {
                 let kind = file.entry(drawing.dictionary, "Subtype");
-                kind.and_then(Object::as_name) == Some(b"Form") && depth < DEEPEST
+                let tiling = file.number(drawing.dictionary, "PatternType") == Some(1.0);
+                (kind.and_then(Object::as_name) == Some(b"Form") || tiling) && depth < DEEPEST
             });
             if let Some(drawing) = drawing {
                 let content = drawing.decoded(LARGEST_CONTENT).unwrap_or_default();
                 let own = file.dictionary(drawing.dictionary, "Resources");
                 let mut inner = Pieces::default();
-                self.read(&content, own.or(resources), depth + 1, &mut inner);
-                self.drawings.insert(id, inner);
+                self.read(&content, own.or(resources), depth + 1, state, &mut inner);
+                self.drawings.insert(key, inner);
             }
         }
-        let drawing = &self.drawings[&id];
-        pieces.operations.extend_from_slice(&drawing.operations);
-        pieces.joined.extend_from_slice(&drawing.joined);
+        let drawing = &self.drawings[&key];
+        pieces.indirect.extend(drawing.indirect.iter().cloned());
+        if caller.is_none() {
+            // A tile has its own text. Never insert it into the page text.
+            for name in &drawing.unrecognized {
+                pieces
+                    .indirect
+                    .insert(format!("a tiling pattern uses unknown signs in {name}"));
+            }
+        } else {
+            pieces.operations.extend_from_slice(&drawing.operations);
+            pieces.joined.extend_from_slice(&drawing.joined);
+            pieces
+                .unrecognized
+                .extend(drawing.unrecognized.iter().cloned());
+        }
     }
 }
 
