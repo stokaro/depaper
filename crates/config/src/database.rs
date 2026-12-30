@@ -315,6 +315,14 @@ choice! {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn connection_choices() -> [(&'static str, crate::value::Choices); 2] {
+    [
+        (POSTGRES.mode, PostgresMode::CHOICES),
+        (MARIADB.mode, MariaDbMode::CHOICES),
+    ]
+}
+
 impl MariaDbMode {
     fn level(self) -> PostgresMode {
         match self {

@@ -86,6 +86,8 @@ A setting can have a value in three places, and an administrator should not have
 
 A change counts for new documents. The others keep their text and their archive file until somebody [reads them again](documents.md#reading-a-document-again).
 
+When moving an older configuration, replace `PAPERLESS_OCR_MODE=skip` or `PAPERLESS_OCR_MODE=skip_noarchive` with `PAPERLESS_OCR_MODE=auto`. Both older names select automatic recognition. To stop creating archive copies, also set `PAPERLESS_ARCHIVE_FILE_GENERATION=never`. See [fixed choices](settings-index.md#fixed-choices) for accepted names.
+
 | Setting | Variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `mode` | `PAPERLESS_OCR_MODE` | `auto` | When Depaper reads the picture of a page. `auto`: if the file has no usable text. `redo`: always, and visible text stays. `force`: always, and each page becomes a picture. `off`: never. |
@@ -93,7 +95,7 @@ A change counts for new documents. The others keep their text and their archive 
 | `pages` | `PAPERLESS_OCR_PAGES` | all | Only so many pages from the first one are read. |
 | `archive_file_generation` | `PAPERLESS_ARCHIVE_FILE_GENERATION` | `auto` | `auto`: an archive file for pictures and for files without usable text. `always` and `never` are the others. |
 | `output_type` | `PAPERLESS_OCR_OUTPUT_TYPE` | `pdfa` | The format of the archive file: `pdf`, `pdfa-1`, `pdfa-2` or `pdfa-3`. `pdfa` is the same as `pdfa-2`. |
-| `color_conversion_strategy` | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | the colors stay | `Gray` makes an archive file without colors. With all other values, the colors stay. |
+| `color_conversion_strategy` | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | `RGB` | `Gray` makes an archive file without colors. With `RGB`, `LeaveColorUnchanged`, `UseDeviceIndependentColor` or `CMYK`, the colors stay. |
 | `deskew` | `PAPERLESS_OCR_DESKEW` | `true` | Tilted pages become level. |
 | `rotate_pages` | `PAPERLESS_OCR_ROTATE_PAGES` | `true` | Pages that lie on the side or upside down are turned. |
 | `rotate_pages_threshold` | `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD` | `12` | How sure Tesseract must be about the direction before a page is turned. |
@@ -333,6 +335,21 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 
 The server listens on the unspecified IPv6 address (`::`) and port 8000 by default. `GRANIAN_HOST` takes precedence over `PAPERLESS_BIND_ADDR` for the IP address. `GRANIAN_PORT` takes precedence over `PAPERLESS_PORT`. A Kubernetes service address in `PAPERLESS_PORT` is ignored.
 
+On Linux outside the container, systemd can open one TCP socket for
+`depaper serve`. For example, a `depaper.socket` unit with
+`ListenStream=127.0.0.1:80` and `Accept=no` in its `[Socket]` section lets a
+service running as an ordinary user answer on port 80 on this host. Run
+`depaper serve` directly in the matching `depaper.service`. Start the service
+at boot too if imports or scheduled jobs must run before the first request.
+See the [example units](../install/systemd/README.md) for a local service
+with a read-only program directory.
+
+When systemd passes the socket to this process, its address and port take
+precedence over the settings above. Depaper still checks the settings.
+Multiple sockets, a connected socket or a different socket type stop the
+start. Without a socket for this process the server opens the configured
+port itself. The startup log shows the address in either case.
+
 List your proxies in `PAPERLESS_TRUSTED_PROXIES`. Use the [proxy settings](reverse-proxy.md#the-settings) to choose which information Depaper accepts from them. When several installations share a host, use `PAPERLESS_COOKIE_PREFIX` to give each one its own cookie names.
 
 | Purpose | Settings |
@@ -444,12 +461,12 @@ If another service in `PAPERLESS_APPS` also has provider settings, Depaper stops
 | `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | Begin with the first provider automatically. Open `/accounts/login/?loggedout=1` for the other choices. |
 | `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | `true` | Let a new identity create an account without a password. Turn this off to admit only linked identities, including on an empty installation. |
 | `PAPERLESS_SOCIAL_AUTO_SIGNUP` | `false` | Skip the form when both the name and mail address are available. An address alone never connects two accounts. |
-| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | Empty | Add these existing groups to those of `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` at registration. Separate names with commas. |
+| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | empty | Add these existing groups to those of `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` at registration. Separate names with commas. |
 | `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | `mfa` | A method in this list satisfies the second step only when it appears in the signed ID token. Separate methods with commas. |
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | `groups` | Name of the group claim. User information takes precedence over the ID token. A string names one group. |
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | `false` | At sign-in, replace all memberships with the matching local groups, including memberships set by hand. A missing or empty claim clears them all. Only a superuser may rename groups when this is on. |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | Empty | Give superuser and staff rights to members of this group. Remove superuser rights from everyone else who signs in through a provider. |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | Empty | Give staff rights to members and superusers. Remove them from other users who sign in through a provider. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | empty | Give superuser and staff rights to members of this group. Remove superuser rights from everyone else who signs in through a provider. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | empty | Give staff rights to members and superusers. Remove them from other users who sign in through a provider. |
 
 The two role settings work even with group synchronization off. The first account on an empty installation starts as an administrator. On later visits the provider can remove even the last administrator. If the archive asks for a local code, group and role changes wait until that code succeeds. Canceling leaves the account unchanged.
 
