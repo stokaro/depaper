@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 #[derive(Clone)]
 pub struct Embeddings {
     models: Models,
-    service: Service,
+    pub(super) service: Service,
     chunk: usize,
     confirmation: String,
     approved_count: u64,

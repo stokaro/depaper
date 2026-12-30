@@ -53,6 +53,16 @@ impl Service {
         purpose: &str,
         data: Value,
     ) -> Result<RequestBuilder, AiError> {
+        self.message(local, purpose, data, false).await
+    }
+
+    pub(super) async fn message(
+        &self,
+        local: &LanguageModel,
+        purpose: &str,
+        data: Value,
+        stream: bool,
+    ) -> Result<RequestBuilder, AiError> {
         let client = self.client(local.internal).await?;
         let mut url = self.base.clone();
         let path = if self.ollama {
@@ -66,16 +76,18 @@ impl Service {
             .extend(path);
         let mut body = json!({
             "model":self.model,
-            "stream":false,
+            "stream":stream,
             "messages":[
                 {"role":"system","content":purpose},
                 {"role":"user","content":data.to_string()}
             ]
         });
         if self.ollama {
-            body["format"] = json!("json");
+            if !stream {
+                body["format"] = json!("json");
+            }
             body["options"] = json!({"num_ctx":self.context});
-        } else {
+        } else if !stream {
             body["response_format"] = json!({"type":"json_object"});
         }
         if let Some(fields) = body.as_object_mut() {

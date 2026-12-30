@@ -275,6 +275,7 @@ bulk/documents that are refused: POST /api/documents/bulk_edit/ {"documents":["{
 bulk/documents that are refused: POST /api/documents/bulk_edit/ {"documents":["{document.manual}"],"method":"fold","parameters":{}} (admin, v10)
 bulk/documents that are refused: POST /api/documents/bulk_edit/ {"documents":[4711],"method":"add_tag","parameters":{"tag":"{tag.paid}"}} (admin, v10)
 bulk/documents that are refused: POST /api/documents/bulk_edit/ {} (admin, v10)
+bulk/documents that are refused: POST /api/documents/chat/ {"q":"What is the rent?"} (admin, v10)
 bulk/documents that are refused: POST /api/documents/delete/ {"documents":["{document.contract}"]} as viewer (admin, v10)
 bulk/documents that are refused: POST /api/documents/delete/ {"documents":[4711]} (admin, v10)
 bulk/documents that are refused: POST /api/documents/edit_pdf/ {"documents":["{document.contract}"],"operations":[]} (admin, v10)

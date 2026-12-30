@@ -392,6 +392,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS"),
     used("PAPERLESS_AI_LLM_EXTRA_PARAMS").checked::<JsonObject>(),
     used("DEPAPER_AI_EMBEDDING_APPROVAL"),
+    used("DEPAPER_AI_CHAT_APPROVAL"),
     used("PAPERLESS_AI_LLM_EMBEDDING_BACKEND").one_of(&["openai-like", "ollama", "huggingface"]),
     used("PAPERLESS_AI_LLM_EMBEDDING_MODEL"),
     used("PAPERLESS_AI_LLM_EMBEDDING_API_KEY"),

@@ -47,6 +47,7 @@ pub(super) fn values() -> Index {
         ("DEPAPER_ENABLE_CONSUME_SCRIPTS", code(s.scripts.enabled)),
         ("DEPAPER_CONSUME_SCRIPT_ENV", "no extra variables".into()),
         ("DEPAPER_AI_LLM_APPROVAL", "no service approved".into()),
+        ("DEPAPER_AI_CHAT_APPROVAL", "no pair approved".into()),
         (
             "DEPAPER_AI_EMBEDDING_APPROVAL",
             "no service approved".into(),

@@ -1638,6 +1638,14 @@ const openEditor = async (page: Page, opener: Locator) => {
 
 /** Each dialog of the interface, under the name of its title in the catalog. */
 export const dialogs: Record<string, DialogView> = {
+  'chat-title': {
+    opener: async (page) => {
+      await asUser(page, { ofServer: { ai_enabled: true, ai_chat_enabled: true } });
+      await page.goto('dashboard');
+      return page.getByRole('button', { name: 'Ask about documents' });
+    },
+    open: press,
+  },
   'pdf-edit': { opener: editPdf, open: openEditor },
   'pdf-review': {
     opener: editPdf,

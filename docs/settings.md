@@ -210,8 +210,8 @@ The following options work independently of barcode storage. They are off by def
 AI is off by default. An authorized client can request metadata suggestions
 with `GET /api/documents/{id}/ai_suggestions/`. The user must be able to
 view and change the document. The response proposes values. It does not
-save changes. The ordinary `suggestions/` endpoint stays local. Chat
-and automatic workflow actions are still planned.
+save changes. The ordinary `suggestions/` endpoint stays local.
+Automatic workflow actions are still planned.
 
 Run `depaper check --ai` on the server to inspect an existing Depaper
 archive before you plan a transfer. After the usual checks, the command
@@ -316,6 +316,40 @@ suggestions can still use the local similarity search. A trashed document
 stays in the index but cannot supply an example. The server removes its
 passages after final deletion even if AI is off. See the
 [maintenance commands](commands.md#maintain-the-passage-index).
+
+#### Ask about documents
+
+Chat needs both approved services and a separate local decision. Run
+`depaper check --ai` after configuring them. Review both destinations.
+To allow chat, set `DEPAPER_AI_CHAT_APPROVAL` to the full pair shown by
+the command, including the spaces around the vertical bar. Restart the
+server. Changing either address or backend needs a new review. Remove
+the setting and restart to turn chat off without turning off suggestions.
+
+The question goes to both services. The language model can also receive
+up to five passages with their document titles, IDs and visible labels.
+Passages can come from notes and custom values if the reader can view
+them. Lists of linked document IDs do not supply passages. Check the
+retention rules of both providers. Depaper keeps the conversation only
+in the open page. Each request sends one question.
+
+Choose **Ask about documents** in the top bar. On a document page, only
+that document can supply text. Elsewhere, the search covers all documents
+you can view outside the trash. Review the sources before relying on an
+answer. A language model can make mistakes.
+
+Clients can send `POST /api/documents/chat/` with `q` (1 to 4,000
+characters) and an optional `document_id`. Omit the ID or use zero or
+null to search all visible documents. The response is a UTF-8 stream
+with type `text/event-stream` and no event framing. The optional last
+part starts with two line feeds and `__PAPERLESS_CHAT_METADATA__`,
+followed by JSON with a `references` list of unique IDs and titles.
+Closing the connection stops the answer. A failed request to a provider
+can leave a partial answer with a message and no references even on HTTP
+200. An unavailable document and an invisible one both give HTTP 400.
+With AI off, the server returns HTTP 400 with a plain text explanation.
+Unlike the recorded HTML response, this error uses `private, no-store`
+and sets no new CSRF cookie.
 
 #### Model connections
 

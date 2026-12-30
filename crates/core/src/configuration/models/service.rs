@@ -11,7 +11,7 @@ use super::super::{Rows, Saved, key_place};
 use super::{AiError, Archive, Models, Service};
 use crate::secret::{Secret, is_sealed};
 
-fn address(text: &str) -> Result<Url, AiError> {
+pub(super) fn address(text: &str) -> Result<Url, AiError> {
     let url = Url::parse(text).map_err(|_| AiError::Settings)?;
     if text.contains(|ch: char| ch.is_control() || ch.is_whitespace() || ch == '\\')
         || !matches!(url.scheme(), "http" | "https")

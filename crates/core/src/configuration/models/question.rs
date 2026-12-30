@@ -23,7 +23,7 @@ pub struct Labels {
 }
 
 impl Labels {
-    async fn visible(archive: &Archive, actor: &Actor) -> Result<Self, Error> {
+    pub(super) async fn visible(archive: &Archive, actor: &Actor) -> Result<Self, Error> {
         use depaper_database::sea_query::ExprTrait;
         let mut connection = archive.database().connection().await?;
         let mut names = Vec::new();
@@ -51,7 +51,7 @@ impl Labels {
         })
     }
 
-    fn example(&self, document: Document) -> Value {
+    pub(super) fn example(&self, document: Document) -> Value {
         let one = |names: &Names, id: Option<i64>| {
             names
                 .iter()
@@ -85,7 +85,12 @@ pub struct Question {
     similar: Vec<i64>,
 }
 
-async fn read(archive: &Archive, actor: &Actor, id: i64, limit: u32) -> Result<Document, Error> {
+pub(super) async fn read(
+    archive: &Archive,
+    actor: &Actor,
+    id: i64,
+    limit: u32,
+) -> Result<Document, Error> {
     let details = DocumentDetails {
         text: Text::Beginning(limit),
         ..Default::default()
@@ -216,7 +221,7 @@ impl Question {
     }
 }
 
-async fn current(archive: &Archive, user: i64) -> Result<Actor, Error> {
+pub(super) async fn current(archive: &Archive, user: i64) -> Result<Actor, Error> {
     let mut connection = archive.database().connection().await?;
     Actor::of_user(&mut connection, user)
         .await?

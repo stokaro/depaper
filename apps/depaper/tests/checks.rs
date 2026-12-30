@@ -479,7 +479,9 @@ on_every_system! {
             "Embeddings: openai-like https://saved.invalid/base/"]);
         assert!(!text.contains("not-used"));
         check.env("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT","https://separate.invalid/embedding");
-        preview(&mut check, &["Embeddings: openai-like https://separate.invalid/embedding"]);
+        preview(&mut check, &["Embeddings: openai-like https://separate.invalid/embedding",
+            "DEPAPER_AI_CHAT_APPROVAL: ollama https://saved.invalid/base/ | openai-like https://separate.invalid/embedding",
+            "question to both services"]);
         test.run_sql(r#"UPDATE depaper_configuration SET value = '"huggingface"' WHERE name = 'llm_embedding_backend'"#).await;
         let text = preview(&mut check, &["Embeddings: huggingface (unavailable", "Ollama"]);
         assert!(!text.contains("separate.invalid"));

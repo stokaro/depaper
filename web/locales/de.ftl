@@ -2293,6 +2293,25 @@ config-barcode-values = Die Inhalte beim Dokument aufbewahren
 
 config-llm = Sprachmodell
 config-llm-note = Für Vorschläge kann Depaper den Dateinamen, den Dokumenttext und Auszüge mit sichtbaren Merkmalen aus bis zu fünf ähnlichen Dokumenten senden. Das Öffnen eines Dokuments im Posteingang kann eine Anfrage auslösen. Prüfen Sie den Dienst mit depaper check --ai und geben Sie ihn auf dem Server mit DEPAPER_AI_LLM_APPROVAL frei.
+chat-title = Fragen zu Dokumenten
+chat-one = Dieses Dokument
+chat-all = Alle für Sie sichtbaren Dokumente
+chat-notice = Beide Dienste erhalten jede Frage. Das Sprachmodell kann auch bis zu fünf Textstellen mit für Sie sichtbaren Notizen, eigenen Feldwerten und Merkmalen erhalten.
+chat-question = Ihre Frage
+chat-independent = Jede Frage steht für sich. Frühere Nachrichten bleiben nur in diesem Tab.
+chat-send = Fragen
+chat-stop = Anhalten
+chat-clear = Chat leeren
+chat-pending = Suche nach einer Antwort…
+chat-long = Das Modell antwortet noch nicht. Sie können jederzeit anhalten.
+chat-sources = Quellen
+chat-more = Alle Quellen anzeigen
+chat-less = Weniger Quellen anzeigen
+chat-failed = Die Antwort wurde unterbrochen. Versuchen Sie es erneut.
+chat-stopped = Angehalten
+chat-limit = Die Frage darf höchstens 4.000 Zeichen enthalten.
+chat-unnamed = Dokument { $id }
+
 config-ai-on = Ein Sprachmodell verwenden
 config-model = Modell
 config-context = Längster Text für das Modell, in Tokens

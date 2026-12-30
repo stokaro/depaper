@@ -1,6 +1,8 @@
 //! A derived passage index, independent of the full-text search. Workers
 //! never hold a database connection across a model request.
+mod passages;
 mod record;
+pub(crate) use passages::Passage;
 mod related;
 mod worker;
 

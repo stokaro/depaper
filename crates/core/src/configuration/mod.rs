@@ -32,7 +32,7 @@ pub use fields::{CONFIGURATION, Form, has_effect, variable};
 use fields::{LOGO, New};
 pub use in_use::{ConfigurationSnapshot, InUse, ValueSource, rejects_all_options};
 use logo::OwnLogo;
-pub use models::{AiError, Embeddings, Models};
+pub use models::{AiError, Chat, Embeddings, Models};
 pub(crate) use ocr::OcrService;
 
 const TABLE: &str = "depaper_configuration";

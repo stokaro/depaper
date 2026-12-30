@@ -41,6 +41,15 @@ pub fn compare(schema: &Value, method: &Method, path: &str, is_partial: bool, an
     if is_plain && !described["content"]["text/plain"].is_null() {
         return;
     }
+    let stream = "text/event-stream";
+    if answer.header("content-type") == stream {
+        assert_eq!(
+            described["content"][stream]["schema"]["type"], "string",
+            "{method} {path}"
+        );
+        assert_eq!(std::str::from_utf8(&answer.content).unwrap(), answer.text);
+        return;
+    }
     let expected = &described["content"]["application/json"]["schema"];
     if expected.is_null() {
         assert!(

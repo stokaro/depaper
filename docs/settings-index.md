@@ -8,6 +8,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 
 | Setting | Default | Instructions |
 | --- | --- | --- |
+| `DEPAPER_AI_CHAT_APPROVAL` | no pair approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_AI_EMBEDDING_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_AI_LLM_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_CONSUME_SCRIPT_ENV` | no extra variables | [Import scripts](settings.md#import-scripts) |

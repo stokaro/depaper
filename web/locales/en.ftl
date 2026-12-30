@@ -2603,6 +2603,25 @@ config-barcode-values = Keep the contents with the document
 
 config-llm = Language model
 config-llm-note = Suggestions can send the file name, document text and excerpts with visible labels from up to five similar documents. Opening an inbox item may start a request. First review the service with depaper check --ai and approve it on the server with DEPAPER_AI_LLM_APPROVAL.
+chat-title = Ask about documents
+chat-one = This document
+chat-all = All documents you can view
+chat-notice = Each question goes to both services. The language model can also receive up to five passages, including notes, custom values and labels you can view.
+chat-question = Your question
+chat-independent = Ask one question at a time. Earlier messages stay in this tab only.
+chat-send = Ask
+chat-stop = Stop
+chat-clear = Clear chat
+chat-pending = Looking for an answer…
+chat-long = Still waiting for the model. You can stop at any time.
+chat-sources = Sources
+chat-more = Show all sources
+chat-less = Show fewer sources
+chat-failed = The answer was interrupted. Try asking again.
+chat-stopped = Stopped
+chat-limit = Use up to 4,000 characters.
+chat-unnamed = Document { $id }
+
 config-ai-on = Use a language model
 config-model = Model
 config-context = Longest text for the model, in tokens
