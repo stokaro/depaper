@@ -37,8 +37,8 @@ It looks at all documents, their versions, and the documents in the trash.
 
 | Problem | Level | What you can do |
 | --- | --- | --- |
-| The original is missing or cannot be read | error | Restore it from a backup, or repair the permissions. |
-| The original has another checksum than at the import | error | Somebody has changed it, or the disk is damaged. Compare it with a backup. |
+| The original is missing or cannot be read | error | Check the mount and permissions, then [verify a separate restore](export.md#if-something-is-wrong). |
+| The original has another checksum than at the import | error | Preserve the file. Compare it with a [verified backup](export.md#if-something-is-wrong). |
 | The archive file is missing, cannot be read, or has another checksum | error | Restore it, or let Depaper [make it again](documents.md#reading-a-document-again): `document_archiver --overwrite --document 15`. |
 | The thumbnail is missing, empty, or cannot be read | error | Let Depaper draw it again: `document_thumbnails --document 15`. |
 | The database has an archive file without a checksum, or the other way round | error | The same as for a missing archive file. |
