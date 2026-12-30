@@ -81,8 +81,13 @@ def check_archive(root, expected):
                 ON f.id = d.current_file_id AND f.document_id = d.id
                AND d.deleted_at IS NULL AND f.deleted_at IS NULL AND f.mime_type = 'text/plain'
         """).fetchall()
+        accounts = connection.execute(
+            "SELECT username, is_active, is_superuser FROM depaper_users"
+        ).fetchall()
     finally:
         connection.close()
+    if accounts != [("trial", 1, 1)]:
+        raise RuntimeError("Expected the trial administrator in the archive")
     if len(rows) != 1 or rows[0][1] is None:
         raise RuntimeError("Expected one active document with its current text file")
     folder = root / "media/documents/originals"
@@ -92,9 +97,52 @@ def check_archive(root, expected):
     return rows[0]
 
 
-def trial(root, packer, package, sample):
+def recover(root, config, sample):
+    program = root / "program"
+    backup = root / "backup"
+    backup.mkdir()
+    key = root / "passphrase"
+    key.write_text(secrets.token_hex(32) + "\n")
+    key.chmod(0o600)
+    protection = ["--passphrase-file", key]
+    subprocess.run(
+        [program / "depaper", "document_exporter", backup, "-z", "-zn", "letters.2026", *protection],
+        cwd=root, env=config, check=True, timeout=120,
+    )
+    archive = backup / "letters.2026.zip"
+    if not archive.is_file() or archive.stat().st_size == 0:
+        raise RuntimeError("The trial export is missing")
+
+    # No initial administrator in this installation. The account must
+    # come from the backup, along with the letter.
+    empty = root / "restored"
+    empty.mkdir()
+    destination = installation(empty, program, administrator=False)
+    # A plain ZIP also imports successfully with --passphrase-file. Check
+    # that the importer actually requires the passphrase for this backup.
+    refusal = subprocess.run(
+        [program / "depaper", "document_importer", archive],
+        cwd=empty, env=destination, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
+    )
+    if refusal.returncode != 1 or b"this export needs a passphrase" not in refusal.stdout:
+        raise RuntimeError("The trial backup did not require a passphrase")
+    for args in (
+        ["document_importer", archive, *protection],
+        ["document_sanity_checker", "--fail-on-errors"],
+    ):
+        subprocess.run(
+            [program / "depaper", *args], cwd=empty, env=destination, check=True, timeout=120,
+        )
+    check_archive(empty, sample)
+    print("The protected ZIP restored the trial administrator and the original letter.")
+
+
+def installation(root, program, administrator):
     for name in ("data", "media", "consume"):
         (root / name).mkdir()
+    credentials = ""
+    if administrator:
+        credentials = f"PAPERLESS_ADMIN_USER=trial\nPAPERLESS_ADMIN_PASSWORD={secrets.token_hex(24)}\n"
     settings = root / "paperless.conf"
     settings.write_text(
         f"PAPERLESS_DATA_DIR={root}/data\n"
@@ -104,20 +152,24 @@ def trial(root, packer, package, sample):
         "PAPERLESS_CONSUMER_STABILITY_DELAY=0.1\n"
         "PAPERLESS_BIND_ADDR=127.0.0.1\n"
         "PAPERLESS_ALLOWED_HOSTS=127.0.0.1\n"
-        "PAPERLESS_ADMIN_USER=trial\n"
-        f"PAPERLESS_ADMIN_PASSWORD={secrets.token_hex(24)}\n"
-        f"DEPAPER_PTAH={root}/program/ptah\n"
+        f"{credentials}"
+        f"DEPAPER_PTAH={program}/ptah\n"
         f"PAPERLESS_SECRET_KEY={secrets.token_hex(32)}\n"
     )
-    before = settings.read_bytes()
-    config = {
+    return {
         "PATH": "/usr/bin:/bin",
         "TMPDIR": str(root),
         "PAPERLESS_CONFIGURATION_PATH": str(settings),
     }
+
+
+def trial(root, packer, package, sample):
+    program = root / "program"
+    config = installation(root, program, administrator=True)
+    settings = root / "paperless.conf"
+    before = settings.read_bytes()
     inbox = root / "consume/letter.txt"
     inbox.write_bytes(sample)
-    program = root / "program"
     unpack(packer, package, root / "first").rename(program)
     for name in ("depaper", "ptah"):
         subprocess.run([program / name, "--version"], check=True, cwd=root, env=config)
@@ -134,6 +186,7 @@ def trial(root, packer, package, sample):
     if obsolete.exists() or settings.read_bytes() != before:
         raise RuntimeError("The program replacement left old files or changed settings")
     start(root, config, inbox)
+    recover(root, config, sample)
     if check_archive(root, sample) != stored or settings.read_bytes() != before:
         raise RuntimeError("The restart changed the archive or settings")
     print("Both starts passed. The sample, document ID, original name and settings survived.")

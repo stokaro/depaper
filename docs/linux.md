@@ -129,8 +129,21 @@ ArcForge extracts the package twice. The test passes a local listening
 socket to the service on each start, reads a packaged site file over HTTP
 and checks an invented letter after each stop. The second start uses the
 same build with a fresh program directory. This exercises the replacement
-steps. Testing systemd itself and migrating a database between two
-different releases are separate checks.
+steps.
+
+The installed program then writes [a ZIP backup](export.md#write-one-zip-file)
+named `letters.2026.zip` with a private passphrase file. The test checks
+that a restore without that file stops for the missing passphrase. It
+imports the ZIP into empty folders with a different server key and no
+initial administrator. It runs the [file checker](file-check.md), looks
+for one active administrator and compares the original letter byte for
+byte in both installations.
+
+The passphrase protects selected fields. Anyone with the ZIP can still
+read the documents. This SQLite trial uses one text file. It does not
+test systemd, OCR, a database upgrade or recovery of every kind of
+credential. [Test a restore](restore.md) with your own installation
+before relying on a backup.
 
 ## Check the installed program size
 
