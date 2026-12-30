@@ -56,9 +56,12 @@ const proposed: components['schemas']['AISuggestions'] = {
 };
 
 test.describe('language model suggestions', () => {
-  test('need a new click after an editor changes the text outside the inbox', async ({ page, request }) => {
-    const id = ownDocument(279) + 1;
-    await request.patch(`api/documents/${id}/`, { data: { tags: [], content: 'First reading' } });
+  // Creating a label in one browser must not hide that suggestion in the next.
+  test.beforeEach(({ page }) => ownArchive(page));
+
+  test('need a new click after an editor changes the text outside the inbox', async ({ page }) => {
+    const id = 12;
+    await page.request.patch(`api/documents/${id}/`, { data: { tags: [], content: 'First reading' } });
     await asUser(page, { ofServer: { ai_enabled: true } });
     let sent = 0;
     await page.route(model, (route) => {
@@ -88,12 +91,9 @@ test.describe('language model suggestions', () => {
     expect(sent).toBe(2);
   });
 
-  test('keep a local request local after a change of preference in another tab', async ({
-    page,
-    request,
-  }) => {
-    const id = ownDocument(279) + 1;
-    await request.patch(`api/documents/${id}/`, { data: { tags: [] } });
+  test('keep a local request local after a change of preference in another tab', async ({ page }) => {
+    const id = 12;
+    await page.request.patch(`api/documents/${id}/`, { data: { tags: [] } });
     const stored = await asUser(page, {
       ofServer: { ai_enabled: true },
       settings: { document_editing: { suggestion_source: 'ml' } },
@@ -121,8 +121,8 @@ test.describe('language model suggestions', () => {
 
   test.describe('when the model fails', () => {
     test.use({ expectedMessages: [/status of 502/] });
-    test('keep local suggestions and wait for an explicit retry', async ({ page, request }) => {
-      const id = await inInbox(request);
+    test('keep local suggestions and wait for an explicit retry', async ({ page }) => {
+      const id = await inInbox(page.request, 12);
       await asUser(page, {
         ofServer: { ai_enabled: true },
         settings: { document_editing: { suggestion_source: 'both' } },
@@ -149,8 +149,8 @@ test.describe('language model suggestions', () => {
     });
   });
 
-  test('let an editor combine sources, undo a title and review a new tag', async ({ page, request }) => {
-    const id = await inInbox(request);
+  test('let an editor combine sources, undo a title and review a new tag', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
     await asUser(page, {
       ofServer: { ai_enabled: true },
       settings: { document_editing: { auto_suggest: false, suggestion_source: 'ml' } },
@@ -188,14 +188,14 @@ test.describe('language model suggestions', () => {
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText('Energy costs', { exact: true })).toBeVisible();
-    const stored = await (await request.get(`api/documents/${id}/`)).json();
+    const stored = await (await page.request.get(`api/documents/${id}/`)).json();
     expect(stored.tags).toEqual([1]);
     expect(stored.title).toBe(before);
   });
 
-  test('restore the old correspondent after creating a suggested one', async ({ page, request }) => {
-    const id = await inInbox(request);
-    await request.patch(`api/documents/${id}/`, { data: { correspondent: 3 } });
+  test('restore the old correspondent after creating a suggested one', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
+    await page.request.patch(`api/documents/${id}/`, { data: { correspondent: 3 } });
     await asUser(page, { ofServer: { ai_enabled: true } });
     await page.route(model, (route) => route.fulfill({ json: proposed }));
     await page.goto(`documents/${id}/details`);
@@ -212,8 +212,8 @@ test.describe('language model suggestions', () => {
     await expect(current).toHaveValue('Cobalt Telecom');
   });
 
-  test('leave new names out for an editor who cannot create them', async ({ page, request }) => {
-    const id = await inInbox(request);
+  test('leave new names out for an editor who cannot create them', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
     await asUser(page, {
       permissions: ['view_document', 'change_document', 'view_tag'],
       ofServer: { ai_enabled: true },
@@ -224,8 +224,8 @@ test.describe('language model suggestions', () => {
     await expect(page.getByRole('button', { name: 'New names' })).toHaveCount(0);
   });
 
-  test('never contact the model with AI disabled', async ({ page, request }) => {
-    const id = await inInbox(request);
+  test('never contact the model with AI disabled', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
     let sent = 0;
     await page.route(model, (route) => {
       sent++;
