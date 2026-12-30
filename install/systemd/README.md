@@ -9,7 +9,9 @@ over the [address settings](../../docs/settings.md#address-and-proxy).
 
 These examples are for a systemd host. They assume that you built the
 program and [web interface](../../web/README.md) and installed the tools in
-[Contributing](../../CONTRIBUTING.md). There is no release archive yet.
+[Contributing](../../CONTRIBUTING.md). You can also use a
+[Linux trial package](../../docs/linux.md) from CI. There is no release
+archive yet.
 
 ## Prepare a trial
 

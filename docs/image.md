@@ -353,7 +353,16 @@ The image has no file under the GPL, the LGPL or the AGPL. It has no Linux distr
 The [release checks](../.github/workflows/release.yml) repeat the Rust
 dependency check on the tagged commit without restoring the CI cache.
 If the fetch or policy check fails, the workflow fails even if the screen
-reader check passes. The workflow has read access and publishes no files.
+reader check passes. Both checks must pass before the native Linux builds
+start. Each runner builds the tagged tree with `--no-cache`, generates its
+own sample documents and runs the same installation, image and list checks
+as CI. It verifies the revision and architecture before packaging.
+
+The workflow has read access to the repository. Look for the [trial
+packages](linux.md#find-the-files), checksums, software lists and guide in
+the **Release checks** run for the tag. A failed job can leave artifacts
+from another job, so check the entire run. The workflow does not sign files,
+push images to a registry or create a release.
 
 #### Update a build image
 

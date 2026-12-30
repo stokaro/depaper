@@ -1,5 +1,6 @@
 //! Repository checks. Run them with `cargo xtask <command>`.
 
+mod guide;
 mod image;
 mod licenses;
 mod migration;
@@ -47,6 +48,7 @@ Usage: cargo xtask <command>
                          Check that each file of the image in the folder belongs
                          to a part with an allowed license and its text, and
                          write the list
+  guide <folder>         Write the offline guide for HEAD to a new folder
   release-check <tag>    Check the screen reader record for a release tag
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
@@ -80,6 +82,7 @@ fn main() -> ExitCode {
             let tables = [table, texts, versions].map(Path::new);
             image::write_list(tables, Path::new(folder), Path::new(file))
         }
+        ["guide", folder] => guide::write(Path::new(folder)),
         ["release-check", tag] => release::ready(root(), tag),
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),

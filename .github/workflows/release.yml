@@ -26,3 +26,49 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/dependencies
+
+  guide:
+    needs: [screen-reader, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/guide
+
+  linux:
+    name: Clean Linux build (${{ matrix.platform }})
+    needs: [screen-reader, dependencies]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: amd64, runner: ubuntu-26.04 }
+          - { platform: arm64, runner: ubuntu-26.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B image/test/test_bases.py
+      - run: python3 -B image/test/bases.py < image/Dockerfile
+      - name: Build the tagged tree without CI caches
+        shell: bash
+        run: |
+          context=$(docker context show)
+          docker --context "$context" buildx create --name image
+          bash image/build.sh "$context" --builder image --no-cache --load --tag depaper:test
+      - run: rustup toolchain install
+      - run: tools/fetch-dependencies.sh
+      - run: |
+          cargo run --locked -p depaper-test-documents -- target/test-documents
+          cargo run --locked -p depaper-test-documents --example sample_archive -- 1000 target/sample-1000
+      - uses: ./.github/actions/linux
+        with:
+          platform: ${{ matrix.platform }}

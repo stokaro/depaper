@@ -64,6 +64,8 @@ jobs:
         run: tools/fetch-dependencies.sh
       - run: tools/test-disks.sh mount
       - run: cargo xtask check --part rules ${{ matrix.tests }}
+      - if: matrix.tests == 'l-z'
+        uses: ./.github/actions/guide
       # Without the tests, the dependencies have other features. The jobs that need
       # only the programs get their part of the cache from here.
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
@@ -233,15 +235,6 @@ jobs:
             build
           }
         shell: bash
-      - run: >-
-          sh image/test/labels.sh "$(docker context show)" depaper:test "linux/${{ matrix.platform }}"
-          > "$RUNNER_TEMP/software-${{ matrix.platform }}.txt"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: software-${{ matrix.platform }}
-          path: ${{ runner.temp }}/software-${{ matrix.platform }}.txt
-          if-no-files-found: error
-          retention-days: 7
       - if: steps.tools.outputs.cache-hit != 'true'
         run: >-
           docker buildx build --builder image --file image/Dockerfile --target tools
@@ -267,15 +260,19 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: documents
         with:
-          path: target/test-documents
-          key: test-documents-${{ hashFiles('crates/test-documents/**') }}
+          path: |
+            target/test-documents
+            target/sample-1000
+          key: test-documents-v2-${{ hashFiles('crates/test-documents/**') }}
+      - run: rustup toolchain install
+      - run: tools/fetch-dependencies.sh
       - if: steps.documents.outputs.cache-hit != 'true'
         run: |
-          rustup toolchain install
-          tools/fetch-dependencies.sh
           cargo run --locked -p depaper-test-documents -- target/test-documents
-      - run: sh install/test.sh "$(docker context show)"
-      - run: image/test/run.sh depaper:test
+          cargo run --locked -p depaper-test-documents --example sample_archive -- 1000 target/sample-1000
+      - uses: ./.github/actions/linux
+        with:
+          platform: ${{ matrix.platform }}
 
   dependencies:
     runs-on: ubuntu-latest
