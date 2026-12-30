@@ -265,19 +265,23 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: documents
         with:
-          path: target/test-documents
-          key: test-documents-${{ hashFiles('crates/test-documents/**') }}
+          path: |
+            target/test-documents
+            target/sample-1000
+          key: test-documents-v2-${{ hashFiles('crates/test-documents/**') }}
       - run: rustup toolchain install
       - run: tools/fetch-dependencies.sh
       - if: steps.documents.outputs.cache-hit != 'true'
         run: |
           cargo run --locked -p depaper-test-documents -- target/test-documents
+          cargo run --locked -p depaper-test-documents --example sample_archive -- 1000 target/sample-1000
       - run: sh install/test.sh "$(docker context show)"
       - run: cargo test --locked -p depaper-archive --example linux_bundle
       - run: >-
           bash install/linux.sh "$(docker context show)" depaper:test
           "${{ matrix.platform }}" "$RUNNER_TEMP/linux"
       - run: image/test/run.sh depaper:test
+      - run: bash comparison/speed/run.sh "$(docker context show)" depaper:test 1000
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
