@@ -2,6 +2,8 @@
 //! usual letter, table and talk, and one word for each construct, so that a
 //! test sees what is lost.
 
+pub mod embedded;
+
 use arcforge_sdk::{EntryOptions, Job, ZipMethod, ZipOptions, ZipWriter};
 
 /// The parts of a file: a name and a content for each.

@@ -1680,6 +1680,36 @@ fn office_numbers_in_an_event_still_count_when_the_task_id_matches() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_embedded_book_is_searchable_under_the_outer_document() {
+    let (importer, keeper) = searching_importer().await;
+    let working = importer.start().await;
+    for (name, content) in office::embedded::books() {
+        let record = import(&importer, &working, name, &content).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        let extension = name.rsplit_once('.').unwrap().1;
+        assert_eq!(
+            stored(&importer, "originals", id, extension).as_ref(),
+            Some(&content)
+        );
+        for word in ["Amountword", "Resultword"] {
+            assert!(document.content.contains(word), "{name}: {word}");
+            let search = SearchText {
+                words: Some((word.to_string(), Within::TitleAndContent)),
+                query: None,
+            };
+            assert!(
+                found(&importer, &search).await.contains(&id),
+                "{name}: {word}"
+            );
+        }
+    }
+    working.stop().await;
+    keeper.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     LazyLock::force(&LOG);
     let (mut importer, keeper) = searching_importer().await;

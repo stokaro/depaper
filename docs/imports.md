@@ -121,6 +121,8 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 | a file with a password, and a file from before Office 97 | refused with this reason |
 
 - The text comes from the file. It has the notes, the comments with their authors, and the hidden slides and sheets too.
+- A `docx`, `pptx`, `ppsx`, `xlsx` or `rtf` file can have another file inside it. Search also finds the outer document by words from an embedded office file, PDF or plain text file (`.txt`, `.text`, `.csv`). The name, when available, and the extra text follow the outer text. The PDF still has only the outer pages. A format Depaper cannot read has an entry in `missing`. External links are never followed.
+- Everyone who can read the document can read this additional text, including hidden sheets. The same applies to services already authorized to receive document text. Previously imported documents keep their content until you process them again. The [conversion limits](decisions/office-files.md#text-from-embedded-files) cover all the files together.
 - The pages show the sheets of a table with the size of paper and the area for printing that the file has. `####` stands for a number that is wider than its column, as in Excel. The text has the number.
 - An `ods` file shows each cell with the text that the author saw. Some programs do not save this text. Then Depaper makes it from the value and its form, and the author can have seen it in another language or with more digits. A page without a value, a line or a drawing is left out, as LibreOffice does it.
 - A part that somebody cut away from a picture in an Excel file is not on the pages. The original still has it.
