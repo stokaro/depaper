@@ -29,7 +29,7 @@ pub use providers::{Provider, TokenAuth};
 pub use settings::{
     Accounts, Administrator, Confirmation, Connections, Consumption, Container, ContainerFolder,
     ContainerUser, Dates, Directories, Import, ImportScripts, Listen, LogSettings, MailClient,
-    MailProviders, Ocr, Proxy, Settings, SignIn,
+    MailProviders, Ocr, Proxy, RemoteOcr, Settings, SignIn,
 };
 pub use url::Url;
 pub use value::{

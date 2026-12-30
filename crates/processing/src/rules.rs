@@ -118,6 +118,24 @@ pub fn plan_pdf(facts: &Facts, settings: &Settings) -> Plan {
     }
 }
 
+/// The service produces an archive copy. A PDF must already qualify for
+/// that copy. A supported picture always gets one with remote OCR.
+pub(crate) fn allows_remote(
+    media_type: &str,
+    settings: &Settings,
+    facts: impl FnOnce() -> crate::Result<Facts>,
+) -> crate::Result<bool> {
+    match media_type {
+        crate::media_type::PDF if settings.archive_files != ArchiveFiles::Never => {
+            Ok(plan_pdf(&facts()?, settings).archive)
+        }
+        "image/png" | "image/jpeg" | "image/tiff" | "image/bmp" | "image/gif" | "image/webp" => {
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
 pub fn plan_picture(settings: &Settings) -> Plan {
     let archive = settings.archive_files != ArchiveFiles::Never;
     let reading = match settings.mode {
@@ -246,6 +264,88 @@ mod tests {
             settings.archive_files = ArchiveFiles::Always;
             assert_eq!(plan_pdf(&digital, &settings).conversion, Some(reading));
         }
+    }
+
+    #[test]
+    fn remote_ocr_reads_only_the_supported_pictures_without_checking_a_pdf() {
+        let settings = Settings {
+            mode: Mode::Off,
+            archive_files: ArchiveFiles::Never,
+            ..Settings::default()
+        };
+        for kind in [
+            "image/png",
+            "image/jpeg",
+            "image/tiff",
+            "image/bmp",
+            "image/gif",
+            "image/webp",
+        ] {
+            assert!(
+                allows_remote(kind, &settings, || panic!("not a PDF")).unwrap(),
+                "{kind}"
+            );
+        }
+        for kind in [
+            "image/heic",
+            "image/heif",
+            "image/svg+xml",
+            "message/rfc822",
+            "text/plain",
+            "application/msword",
+            "application/octet-stream",
+        ] {
+            assert!(
+                !allows_remote(kind, &settings, || panic!("not a PDF")).unwrap(),
+                "{kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn remote_ocr_only_gets_a_pdf_that_needs_an_archive_copy() {
+        use ArchiveFiles::{Always, Auto, Never};
+        let scan = facts(&[""]);
+        let digital = facts(&[&"text ".repeat(20)]);
+        for mode in [Mode::Auto, Mode::Redo, Mode::Force, Mode::Off] {
+            let accepts = |pdf: &Facts, archive_files| {
+                let settings = Settings {
+                    mode,
+                    archive_files,
+                    ..Settings::default()
+                };
+                allows_remote("application/pdf", &settings, || Ok(pdf.clone())).unwrap()
+            };
+            assert!(accepts(&scan, Auto));
+            assert!(!accepts(&digital, Auto));
+            assert!(accepts(&digital, Always));
+            assert!(!accepts(&scan, Never));
+            for protection in [Protection::Restricted, Protection::Password] {
+                assert!(!accepts(
+                    &Facts {
+                        protection,
+                        ..scan.clone()
+                    },
+                    Always
+                ));
+            }
+            assert!(!accepts(
+                &Facts {
+                    is_signed: true,
+                    ..scan.clone()
+                },
+                Always
+            ));
+        }
+        let never = Settings {
+            archive_files: Never,
+            ..Settings::default()
+        };
+        assert!(!allows_remote("application/pdf", &never, || panic!("no copy wanted")).unwrap());
+        let read = allows_remote("application/pdf", &Settings::default(), || {
+            Err(crate::Error::Canceled)
+        });
+        assert!(matches!(read, Err(crate::Error::Canceled)));
     }
 
     #[test]

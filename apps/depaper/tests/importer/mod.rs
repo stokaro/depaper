@@ -70,6 +70,8 @@ pub fn settings() -> ImportSettings {
     ImportSettings {
         processing: depaper_processing::Settings::default(),
         arguments: depaper_processing::UserArguments::default(),
+        remote_ocr: Default::default(),
+        allows_internal_model_servers: true,
         time_zone: depaper_config::TimeZone::UTC,
         deletes_duplicates: false,
         scripts: None,

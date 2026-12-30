@@ -66,6 +66,9 @@ fn matches_default(name: &str, cell: &str, base: &Settings) -> bool {
         "OCR_IMAGE_DPI" => cell == "none" && ocr.image_dpi.is_none(),
         "OCR_MAX_IMAGE_PIXELS" => cell == "100 million" && ocr.max_image_pixels.is_none(),
         "OCR_USER_ARGS" => cell == "none" && ocr.user_arguments.is_empty(),
+        "REMOTE_OCR_ENGINE" => cell == "none" && !base.remote_ocr.azure,
+        "REMOTE_OCR_API_KEY" => cell == "empty" && base.remote_ocr.api_key.is_none(),
+        "REMOTE_OCR_ENDPOINT" => cell == "empty" && base.remote_ocr.endpoint.is_none(),
         "FILENAME_FORMAT" => cell == "empty" && base.file_name_format.is_none(),
         "LOGOUT_REDIRECT_URL" => cell == "empty" && sign.logout_redirect_url.is_none(),
         "AUTO_LOGIN_USERNAME" => cell == "empty" && sign.auto_login.is_none(),
@@ -112,6 +115,12 @@ fn reads_as_default(name: &str, value: &str, base: &Settings) -> bool {
         "WORKFLOW_SCHEDULED_TASK_CRON" => s.workflow_schedule == base.workflow_schedule,
         "SHARE_LINK_BUNDLE_CLEANUP_CRON" => s.bundle_schedule == base.bundle_schedule,
         "EMAIL_HOST" | "EMAIL_PORT" | "EMAIL_USE_SSL" | "EMAIL_USE_TLS" => s.mail == base.mail,
+        "REMOTE_OCR_MODE" | "REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS" => {
+            s.remote_ocr == base.remote_ocr
+        }
+        "AI_LLM_ALLOW_INTERNAL_ENDPOINTS" => {
+            s.allows_internal_model_servers == base.allows_internal_model_servers
+        }
         "EMAIL_ALLOW_INTERNAL_HOSTS" => {
             s.allows_internal_mail_servers == base.allows_internal_mail_servers
         }

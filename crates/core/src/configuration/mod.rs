@@ -9,6 +9,7 @@ mod effect;
 mod fields;
 mod in_use;
 mod logo;
+mod remote;
 
 use std::collections::BTreeMap;
 
@@ -166,7 +167,8 @@ impl Imports {
         input: ConfigurationInput,
     ) -> Result<(), Error> {
         actor.require(right(Action::Change))?;
-        let Saved(saved) = self.archive().saved_configuration().await?;
+        let current = self.archive().saved_configuration().await?;
+        let saved = &current.0;
         let mut problems = Problems::default();
         let mut changes = Rows::new();
         for (name, form) in CONFIGURATION {
@@ -196,6 +198,16 @@ impl Imports {
                 Err(problem) => problems.add(name, problem),
             }
         }
+        if !self.settings().allows_internal_model_servers {
+            remote::check_model_addresses(&changes, &mut problems).await;
+        }
+        let service = remote::validate(
+            &current,
+            &mut changes,
+            &self.settings().remote_ocr,
+            &mut problems,
+        )
+        .await;
         let (new, place) = if let Some(sent) = input.logo {
             let place = self.logo_place().await;
             let imports = self.clone();
@@ -216,10 +228,13 @@ impl Imports {
         }
         // Only the names. A value can be a secret.
         let mut names: Vec<_> = changes.keys().copied().collect();
-        if new.is_some() || changes.contains_key(LOGO) {
+        let logo_change = new.is_some() || changes.contains_key(LOGO);
+        if logo_change {
             names.retain(|name| *name != LOGO);
             names.push(LOGO);
-            self.finish_with_logo(changes, new, place).await?;
+        }
+        if logo_change || service.is_some() {
+            self.finish_with_lock(changes, new, place, service).await?;
         } else if !changes.is_empty() {
             self.archive().write_configuration(&changes).await?;
         }
@@ -234,7 +249,9 @@ impl Imports {
     pub async fn reset_configuration(&self, actor: &Actor) -> Result<(), Error> {
         actor.require(right(Action::Delete))?;
         let all = CONFIGURATION.map(|(name, _)| (name, None));
-        self.finish_with_logo(all.into(), None, None).await?;
+        let mut changes = Rows::from(all);
+        changes.insert(remote::ORIGIN, None);
+        self.finish_with_lock(changes, None, None, None).await?;
         tracing::info!(
             user = actor.user_id(),
             "removed all values of the configuration"
@@ -262,16 +279,17 @@ impl Imports {
     }
 
     /// Comes to its end also when the client goes away.
-    async fn finish_with_logo(
+    async fn finish_with_lock(
         &self,
         changes: Rows,
         new: Option<(String, Vec<u8>)>,
         place: Option<OwnedSemaphorePermit>,
+        service: Option<remote::Pair>,
     ) -> Result<(), Error> {
         let imports = self.clone();
         let work = async move {
             let _place = place;
-            imports.change_with_logo(changes, new).await
+            imports.change_with_lock(changes, new, service).await
         };
         match tokio::spawn(work).await {
             Ok(result) => result,
@@ -288,10 +306,11 @@ impl Imports {
     /// database never names a file that is not there, and a stop in between
     /// leaves at most one file that nobody uses. The lock of the media folder
     /// keeps a second change away until the end.
-    async fn change_with_logo(
+    async fn change_with_lock(
         &self,
         mut changes: Rows,
         new: Option<(String, Vec<u8>)>,
+        service: Option<remote::Pair>,
     ) -> Result<(), Error> {
         // An empty mount point would hide the file later.
         if new.is_some() {
@@ -300,6 +319,12 @@ impl Imports {
         let media = self.media().clone();
         let lock = blocking(move || media.lock(LOCK_LIMIT)).await?;
         let saved = self.archive().saved_configuration().await?;
+        if let Some(pair) = service {
+            pair.check(&saved)?;
+        }
+        if new.is_none() && !changes.contains_key(LOGO) {
+            return self.archive().write_configuration(&changes).await;
+        }
         let old = saved.text(LOGO).zip(saved.text(LOGO_FILE));
         let old = old.map(|(path, identity)| OwnLogo {
             path,

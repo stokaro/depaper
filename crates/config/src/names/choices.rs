@@ -65,6 +65,11 @@ pub(super) fn append(index: &mut String) {
     );
     row("OCR_MODE", "—", spellings(OcrMode::CHOICES));
     row("OCR_OUTPUT_TYPE", "—", spellings(OutputType::CHOICES));
+    row(
+        "REMOTE_OCR_MODE",
+        "—",
+        spellings(crate::value::RemoteMode::CHOICES),
+    );
 }
 
 #[test]

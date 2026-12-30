@@ -21,6 +21,292 @@ async fn change(user: &User<'_>, changes: Value) -> Value {
 }
 
 #[tokio::test]
+async fn remote_ocr_keeps_the_key_with_the_configured_service() {
+    let server = server_with(&[]).await;
+    let admin = server.superuser("ann").await;
+    let first = "https://first.example.org/read";
+    let second = "https://second.example.org/read";
+    let key = random_password();
+    let input = json!({"remote_ocr_endpoint":first,"remote_ocr_api_key":key});
+    let answer = change(&admin, input).await;
+    assert_eq!(answer["remote_ocr_api_key"], MASK);
+    assert!(!answer.to_string().contains(&key));
+    for next in [
+        second,
+        "http://first.example.org/read",
+        "https://first.example.org:8443/read",
+    ] {
+        for value in [
+            json!({"remote_ocr_endpoint":next}),
+            json!({"remote_ocr_endpoint":next,"remote_ocr_api_key":MASK}),
+        ] {
+            let refused = admin.send("PATCH", ONE, value).await;
+            refused.wrong(&["remote_ocr_api_key"]);
+            assert!(!refused.text.contains(&key));
+            assert_eq!(admin.get(ONE).await.ok()["remote_ocr_endpoint"], first);
+        }
+    }
+    let replacement = json!({"remote_ocr_endpoint":second,"remote_ocr_api_key":random_password()});
+    let after = change(&admin, replacement).await;
+    assert_eq!(after["remote_ocr_endpoint"], second);
+    assert_eq!(after["remote_ocr_api_key"], MASK);
+    let empty = json!({"remote_ocr_api_key":null});
+    assert_eq!(
+        change(&admin, empty).await["remote_ocr_api_key"],
+        Value::Null
+    );
+}
+
+#[tokio::test]
+async fn remote_ocr_an_empty_address_from_a_takeover_uses_the_environment() {
+    let first = "https://first.example.org";
+    let server = server_with(&[("PAPERLESS_REMOTE_OCR_ENDPOINT", first)]).await;
+    server
+        .test
+        .sql(
+            r#"INSERT INTO depaper_configuration (name, value)
+                        VALUES ('remote_ocr_endpoint', '""')"#,
+        )
+        .await;
+    let admin = server.superuser("ann").await;
+    change(&admin, json!({"remote_ocr_api_key":random_password()})).await;
+    let moved =
+        json!({"remote_ocr_endpoint":"https://other.example.org","remote_ocr_api_key":MASK});
+    admin
+        .send("PATCH", ONE, moved)
+        .await
+        .wrong(&["remote_ocr_api_key"]);
+    let same = json!({"remote_ocr_endpoint":first,"remote_ocr_api_key":MASK});
+    assert_eq!(change(&admin, same).await["remote_ocr_endpoint"], first);
+}
+
+#[tokio::test]
+async fn remote_ocr_keeps_the_origin_of_a_saved_key_across_a_restart() {
+    let first = "https://first.example.org";
+    let second = "https://second.example.org";
+    for clear in [false, true] {
+        let mut server = server_with(&[("PAPERLESS_REMOTE_OCR_ENDPOINT", first)]).await;
+        let admin = server.superuser("ann").await;
+        let mut form = json!({"remote_ocr_api_key":random_password()});
+        if clear {
+            form["remote_ocr_endpoint"] = first.into();
+        }
+        change(&admin, form).await;
+        if clear {
+            change(&admin, json!({"remote_ocr_endpoint":null})).await;
+        }
+        assert_eq!(
+            admin.get(ONE).await.ok()["remote_ocr_endpoint"],
+            Value::Null
+        );
+
+        server.change_imports(|settings| {
+            settings.remote_ocr.endpoint = Some(second.parse().unwrap())
+        });
+        let admin = server.superuser("max").await;
+        let moved = json!({"remote_ocr_endpoint":second,"remote_ocr_api_key":MASK});
+        admin
+            .send("PATCH", ONE, moved)
+            .await
+            .wrong(&["remote_ocr_api_key"]);
+        let restored = json!({"remote_ocr_endpoint":first,"remote_ocr_api_key":MASK});
+        assert_eq!(change(&admin, restored).await["remote_ocr_endpoint"], first);
+    }
+}
+
+#[tokio::test]
+async fn remote_ocr_requires_a_key_for_a_different_host_even_before_the_first_key() {
+    let server = server_with(&[]).await;
+    let admin = server.superuser("ann").await;
+    change(
+        &admin,
+        json!({"remote_ocr_endpoint":"https://first.example.org"}),
+    )
+    .await;
+    change(
+        &admin,
+        json!({"remote_ocr_endpoint":"https://first.example.org:443/base"}),
+    )
+    .await;
+    for mut body in [
+        json!({}),
+        json!({"remote_ocr_api_key":null}),
+        json!({"remote_ocr_api_key":MASK}),
+    ] {
+        body["remote_ocr_endpoint"] = "https://next.example.org".into();
+        admin
+            .send("PATCH", ONE, body)
+            .await
+            .wrong(&["remote_ocr_api_key"]);
+    }
+}
+
+#[tokio::test]
+async fn remote_ocr_cannot_send_the_environment_key_to_a_saved_endpoint() {
+    let first = "https://first.example.org";
+    let second = "https://second.example.org";
+    let key = random_password();
+    let server = server_with(&[
+        ("PAPERLESS_REMOTE_OCR_ENDPOINT", first),
+        ("PAPERLESS_REMOTE_OCR_API_KEY", &key),
+    ])
+    .await;
+    let admin = server.superuser("ann").await;
+    let refused = admin
+        .send(
+            "PATCH",
+            ONE,
+            json!({"remote_ocr_endpoint":second, "app_title":"other"}),
+        )
+        .await;
+    refused.wrong(&["remote_ocr_api_key"]);
+    assert!(!refused.text.contains(&key));
+    let before = admin.get(ONE).await;
+    assert_eq!(before.ok()["app_title"], Value::Null);
+    assert!(!before.text.contains(&key));
+    change(
+        &admin,
+        json!({"remote_ocr_endpoint":second,"remote_ocr_api_key":random_password()}),
+    )
+    .await;
+    let clear = json!({"remote_ocr_api_key":null});
+    admin
+        .send("PATCH", ONE, clear)
+        .await
+        .wrong(&["remote_ocr_api_key"]);
+    let both = json!({"remote_ocr_api_key":null,"remote_ocr_endpoint":null});
+    assert_eq!(
+        change(&admin, both).await["remote_ocr_api_key"],
+        Value::Null
+    );
+}
+
+#[tokio::test]
+async fn the_model_addresses_follow_the_network_setting_together() {
+    let allow = "PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS";
+    let server = server_with(&[(allow, "false")]).await;
+    let admin = server.superuser("ann").await;
+    let local = "http://127.0.0.1:11434";
+    let private = "http://[::1]:11434";
+    let both = json!({"app_title":"other", "llm_endpoint":local, "llm_embedding_endpoint":private});
+    let before = admin.get(ONE).await;
+    admin
+        .send("PATCH", ONE, both.clone())
+        .await
+        .wrong(&["llm_embedding_endpoint", "llm_endpoint"]);
+    assert_eq!(before.ok(), admin.get(ONE).await.ok());
+    for name in ["llm_endpoint", "llm_embedding_endpoint"] {
+        for url in [
+            "http://localhost:11434",
+            "http://10.0.0.5",
+            "http://100.64.0.1",
+            "http://[64:ff9b::808:808]",
+            "ftp://files.example.org",
+        ] {
+            admin
+                .send("PATCH", ONE, json!({(name):url}))
+                .await
+                .wrong(&[name]);
+        }
+        // Only addresses are saved. These checks do not contact a service.
+        let public = "https://8.8.8.8/v1";
+        assert_eq!(change(&admin, json!({(name):public})).await[name], public);
+    }
+    for variables in [vec![], vec![(allow, "true")]] {
+        let mut other = server_with(&variables).await;
+        let admin = other.superuser("ann").await;
+        let saved = change(&admin, both.clone()).await;
+        assert_eq!(saved["llm_endpoint"], local);
+        assert_eq!(saved["llm_embedding_endpoint"], private);
+
+        other.change_imports(|settings| settings.allows_internal_model_servers = false);
+        let admin = other.superuser("max").await;
+        let edit = json!({"app_title":"Letters", "llm_endpoint":local});
+        assert_eq!(change(&admin, edit).await["app_title"], "Letters");
+        let clear = json!({"llm_endpoint":null, "llm_embedding_endpoint":""});
+        let cleared = change(&admin, clear).await;
+        assert_eq!(cleared["llm_endpoint"], Value::Null);
+        assert_eq!(cleared["llm_embedding_endpoint"], Value::Null);
+    }
+}
+
+#[tokio::test]
+async fn remote_ocr_can_forget_a_key_without_a_usable_destination() {
+    let local = "http://127.0.0.1:9000";
+    let allow = "PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS";
+    let mut server =
+        server_with(&[("PAPERLESS_REMOTE_OCR_ENDPOINT", local), (allow, "false")]).await;
+    let admin = server.superuser("ann").await;
+    let save =
+        json!({"remote_ocr_endpoint":"https://8.8.8.8", "remote_ocr_api_key":random_password()});
+    change(&admin, save).await;
+    let both = json!({"remote_ocr_endpoint":null, "remote_ocr_api_key":null});
+    let cleared = change(&admin, both).await;
+    assert_eq!(cleared["remote_ocr_endpoint"], Value::Null);
+    assert_eq!(cleared["remote_ocr_api_key"], Value::Null);
+
+    server.change_imports(|settings| settings.remote_ocr.allow_internal = true);
+    let admin = server.superuser("max").await;
+    change(
+        &admin,
+        json!({"remote_ocr_endpoint":local, "remote_ocr_api_key":random_password()}),
+    )
+    .await;
+    server.change_imports(|settings| settings.remote_ocr.allow_internal = false);
+    let admin = server.superuser("ben").await;
+    let cleared = change(&admin, json!({"remote_ocr_api_key":null})).await;
+    assert_eq!(cleared["remote_ocr_api_key"], Value::Null);
+    assert_eq!(cleared["remote_ocr_endpoint"], local);
+    let again = json!({"remote_ocr_api_key":random_password()});
+    admin
+        .send("PATCH", ONE, again)
+        .await
+        .wrong(&["remote_ocr_endpoint"]);
+    // A client can echo the unchanged address in a full settings form.
+    // Saving a different path at that same address must still fail.
+    let unchanged = json!({"remote_ocr_api_key":null,"remote_ocr_endpoint":local});
+    assert_eq!(change(&admin, unchanged).await, cleared);
+    let explicit = json!({"remote_ocr_api_key":null,"remote_ocr_endpoint":format!("{local}/new")});
+    admin
+        .send("PATCH", ONE, explicit)
+        .await
+        .wrong(&["remote_ocr_endpoint"]);
+}
+
+#[tokio::test]
+async fn remote_ocr_respects_the_administrators_network_setting() {
+    let allow = "PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS";
+    let server = server_with(&[(allow, "false")]).await;
+    let admin = server.superuser("ann").await;
+    for endpoint in [
+        "http://127.0.0.1:9000",
+        "http://[::1]:9000",
+        "ftp://files.example.org",
+    ] {
+        let body = json!({"remote_ocr_endpoint":endpoint});
+        admin
+            .send("PATCH", ONE, body)
+            .await
+            .wrong(&["remote_ocr_endpoint"]);
+    }
+    let other = server_with(&[(allow, "true")]).await;
+    let admin = other.superuser("max").await;
+    let local = "http://127.0.0.1:9000";
+    for bad in [
+        "https://service.example.org/?other=1",
+        "https://user:pass@service.example.org",
+        "https://service.example.org/#path",
+    ] {
+        admin
+            .send("PATCH", ONE, json!({"remote_ocr_endpoint":bad}))
+            .await
+            .wrong(&["remote_ocr_endpoint"]);
+    }
+    let saved = change(&admin, json!({"remote_ocr_endpoint":local})).await;
+    assert_eq!(saved["remote_ocr_endpoint"], local);
+}
+
+#[tokio::test]
 async fn there_is_exactly_one_configuration() {
     let server = server_with(&[("PAPERLESS_OCR_PAGES", "1"), ("PAPERLESS_X", "secret")]).await;
     let anna = server.superuser("anna").await;

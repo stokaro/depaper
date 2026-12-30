@@ -66,6 +66,7 @@ pub struct Settings {
     /// When the server removes the bundles whose links have ended.
     pub bundle_schedule: Schedule,
     pub ocr: Ocr,
+    pub remote_ocr: RemoteOcr,
     pub import: Import,
     pub scripts: ImportScripts,
     pub dates: Dates,
@@ -106,6 +107,8 @@ pub struct Settings {
     /// Whether the mail server of a mail account can be in a home network or on
     /// this computer.
     pub allows_internal_mail_servers: bool,
+    /// Whether an administrator may save a local model service address.
+    pub allows_internal_model_servers: bool,
     pub webhook_schemes: Vec<String>,
     pub webhook_ports: Vec<u16>,
     pub webhook_internal: bool,
@@ -372,6 +375,63 @@ pub struct Consumption {
     pub ignored_folders: Vec<String>,
 }
 
+/// The service named by the server administrator. A partial configuration
+/// is valid. In particular, a key can come from a secret file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteOcr {
+    pub azure: bool,
+    pub endpoint: Option<Url>,
+    pub api_key: Option<Password>,
+    pub workflow_only: bool,
+    pub allow_internal: bool,
+}
+
+impl Default for RemoteOcr {
+    fn default() -> Self {
+        Self::read(&mut Values::default())
+    }
+}
+
+impl RemoteOcr {
+    /// A base address is used to build the service paths. A key belongs in
+    /// the request header, never in the address that the API shows.
+    pub fn accepts(url: &Url) -> bool {
+        matches!(url.scheme(), "http" | "https")
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    }
+
+    fn read(values: &mut Values) -> Self {
+        use crate::value::RemoteMode;
+
+        let endpoint = values.get::<Url>("PAPERLESS_REMOTE_OCR_ENDPOINT").filter(|url| {
+            if Self::accepts(url) {
+                return true;
+            }
+            values.problems.push(
+                "PAPERLESS_REMOTE_OCR_ENDPOINT needs an HTTP or HTTPS base address without credentials, query or fragment".into(),
+            );
+            false
+        });
+        Self {
+            azure: values
+                .get_filled::<String>("PAPERLESS_REMOTE_OCR_ENGINE")
+                .as_deref()
+                == Some("azureai"),
+            endpoint,
+            api_key: values
+                .get_filled::<String>("PAPERLESS_REMOTE_OCR_API_KEY")
+                .map(Password::new),
+            workflow_only: values.get_or::<RemoteMode>("PAPERLESS_REMOTE_OCR_MODE", "always")
+                == RemoteMode::WorkflowOnly,
+            allow_internal: values.get_or("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS", "true"),
+        }
+    }
+}
+
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
@@ -463,6 +523,7 @@ impl Settings {
             search_threshold: values.get("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
             dates: Dates::read(values, &ocr.language),
             ocr,
+            remote_ocr: RemoteOcr::read(values),
             import: Import::read(values),
             scripts: ImportScripts::read(values),
             consumption: Consumption::read(values),
@@ -491,6 +552,9 @@ impl Settings {
             mail: mail(values),
             allows_internal_mail_servers: values
                 .get("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS")
+                .unwrap_or(true),
+            allows_internal_model_servers: values
+                .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
                 .unwrap_or(true),
             webhook_schemes: values
                 .get::<Vec<String>>("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES")

@@ -75,7 +75,7 @@ cargo xtask guide target/offline-guide
 DEPAPER_GUIDE_DIR="$PWD/target/offline-guide" cargo test --locked -p xtask --test documentation
 ```
 
-The packer reads the Markdown files under `docs/` from Git at `HEAD`. Use inline links for files outside the guide and PNG images under `screenshots/` for illustrations. The packer keeps links within the guide, includes the pictures and points links to other repository files at the same commit. CI checks the download before it uploads the **guide** artifact. On a version tag the job waits for both the screen reader record and the dependency check.
+The packer reads the Markdown files under `docs/` and the [Linux service instructions](install/systemd/README.md) from Git at `HEAD`. Use inline links for files outside the guide and PNG images under `screenshots/` for illustrations. The packer keeps links within the guide, includes the pictures and points links to other repository files at the same commit. CI checks the download before it uploads the **guide** artifact. On a version tag the job waits for both the screen reader record and the dependency check.
 
 A change of the API also needs `cargo xtask compare`. It sends requests to Depaper and compares the answers with recorded ones of paperless-ngx. [Comparison with paperless-ngx](docs/comparison.md) explains how to add a case.
 

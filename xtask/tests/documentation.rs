@@ -114,7 +114,14 @@ fn documentation_links_reach_their_targets() {
     for dir in ["", "web"] {
         read_pages(&root.join(dir), &mut pages, false);
     }
-    for dir in ["docs", "crates", "screenshots", "trials", "xtask"] {
+    for dir in [
+        "docs",
+        "crates",
+        "install",
+        "screenshots",
+        "trials",
+        "xtask",
+    ] {
         read_pages(&root.join(dir), &mut pages, true);
     }
     check_links(&root, &pages);
@@ -237,11 +244,18 @@ fn the_guide_keeps_local_links_and_pins_other_files_to_the_commit() {
     };
     git(&["init", "-q"]);
     fs::create_dir_all(folder.join("docs/decisions")).unwrap();
+    fs::create_dir_all(folder.join("install/systemd")).unwrap();
+    let service = "install/systemd/README.md";
+    fs::write(
+        folder.join(service),
+        "# Start\n\n[Guide](../../docs/README.md) [Code](../../source.txt)",
+    )
+    .unwrap();
     fs::create_dir(folder.join("screenshots")).unwrap();
     fs::write(folder.join("LICENSE"), "Test license").unwrap();
     fs::write(
         folder.join("docs/README.md"),
-        "[Read](decisions/use.md#first-page)\n\n![Sample](../screenshots/view.png)",
+        "[Read](decisions/use.md#first-page)\n\n![Sample](../screenshots/view.png)\n\n[Service](../install/systemd/README.md#start)",
     )
     .unwrap();
     let page = "docs/decisions/use.md";
@@ -267,6 +281,13 @@ fn the_guide_keeps_local_links_and_pins_other_files_to_the_commit() {
             .contains(&sha)
     );
     assert_eq!(fs::read(out.join("LICENSE")).unwrap(), b"Test license");
+    let index = fs::read_to_string(out.join("docs/README.md")).unwrap();
+    assert!(index.contains("[Service](../install/systemd/README.md#start)"));
+    let instructions = fs::read_to_string(out.join(service)).unwrap();
+    assert!(instructions.contains("[Guide](../../docs/README.md)"));
+    assert!(instructions.contains(&format!(
+        "https://github.com/stokaro/depaper/blob/{sha}/source.txt"
+    )));
     assert_eq!(
         fs::read(out.join("screenshots/view.png")).unwrap(),
         b"Invented"
@@ -286,7 +307,7 @@ fn the_guide_keeps_local_links_and_pins_other_files_to_the_commit() {
     check_guide(&out);
     assert!(!build().status.success(), "reused an existing path");
     fs::rename(&out, folder.join("saved")).unwrap();
-    for missing in ["screenshots/view.png", page] {
+    for missing in ["screenshots/view.png", page, service] {
         git(&["rm", "--cached", missing]);
         git(&["commit", "-qm", "missing file"]);
         assert!(!build().status.success(), "accepted missing {missing}");

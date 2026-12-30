@@ -40,10 +40,46 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if let [option, package, folder] = &args[..]
+        && option == "--unpack"
+    {
+        return unpack(Path::new(package), Path::new(folder));
+    }
     let [folder, output] = args.as_slice() else {
         return Err("expected staging folder and destination ZIP".into());
     };
     pack(Path::new(folder), Path::new(output))
+}
+
+// For the native installation test only. Its temporary parent is private.
+fn unpack(package: &Path, folder: &Path) -> Result<()> {
+    depaper_archive::unpack_export(package, folder, 2 << 30, Job::new())
+        .map_err(|code| format!("cannot unpack the Linux package: {code:?}"))?;
+    files(folder)?;
+    let build = fs::read_to_string(folder.join("build.txt"))?;
+    let platform = build
+        .lines()
+        .find_map(|line| line.strip_prefix("Platform "))
+        .ok_or("missing Linux platform")?;
+    check_size(platform, folder.join("program/depaper").metadata()?.len())
+}
+
+// For measured sizes and how to review an increase, see docs/linux.md.
+fn program_limit(platform: &str) -> Result<u64> {
+    match platform {
+        "linux/amd64" => Ok(230 << 20),
+        "linux/arm64" => Ok(219 << 20),
+        _ => Err("unknown Linux platform".into()),
+    }
+}
+
+fn check_size(platform: &str, bytes: u64) -> Result<()> {
+    let limit = program_limit(platform)?;
+    println!("{platform} Depaper executable: {bytes} bytes, limit {limit} bytes");
+    if bytes > limit {
+        return Err(format!("the installed program exceeds the size limit for {platform}").into());
+    }
+    Ok(())
 }
 
 // The image build has already checked each program file against its
@@ -156,6 +192,7 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, name).unwrap();
         }
+        fs::write(folder.join("build.txt"), "Platform linux/amd64\n").unwrap();
         let inventory = paths
             .iter()
             .chain(REQUIRED)
@@ -165,6 +202,16 @@ mod tests {
             .map(|name| format!("{name}\tpart 1\tMIT\n"))
             .collect::<String>();
         fs::write(folder.join("files.txt"), inventory).unwrap();
+    }
+
+    #[test]
+    fn both_native_jobs_notice_a_larger_program() {
+        for platform in ["linux/amd64", "linux/arm64"] {
+            let limit = program_limit(platform).unwrap();
+            assert!(check_size(platform, limit).is_ok());
+            assert!(check_size(platform, limit + 1).is_err());
+        }
+        assert!(check_size("linux/other", 1).is_err());
     }
 
     #[test]
@@ -190,7 +237,12 @@ mod tests {
         fs::remove_file(folder.join("paperless.conf")).unwrap();
         pack(folder, &zip).unwrap();
         let restored = target.path().join("restored");
-        depaper_archive::unpack_export(&zip, &restored, 1 << 30, Job::new()).unwrap();
+        unpack(&zip, &restored).unwrap();
+        assert!(unpack(&zip, &restored).is_err());
+        let occupied = target.path().join("existing");
+        fs::create_dir(&occupied).unwrap();
+        assert!(unpack(&zip, &occupied).is_err());
+        assert_eq!(fs::read_dir(occupied).unwrap().count(), 0);
         assert_eq!(
             fs::read(restored.join("program/ptah")).unwrap(),
             b"program/ptah"

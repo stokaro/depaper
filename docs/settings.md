@@ -61,7 +61,7 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `output_type`, `pages`, `language`, `mode`, `archive_file_generation`, `image_dpi`, `unpaper_clean`, `deskew`, `rotate_pages`, `rotate_pages_threshold`, `max_image_pixels`, `color_conversion_strategy`, `user_args` | work, for the text recognition and the archive file |
 | `barcode_store_values`, `barcode_enable_tiff_support`, `barcode_upscale`, `barcode_dpi`, `barcode_max_pages` | [Read and store labels](#barcodes). |
 | `barcodes_enabled` and the remaining `barcode_…` settings | Separate stacks and assign tags and archive serial numbers. |
-| `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
+| `remote_ocr_…` | [Check and store the address and key](#external-ocr). Remote processing is planned. |
 | `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
 
 ### Which value counts
@@ -126,14 +126,21 @@ The file is in the folder `logo` of the media folder. A new logo deletes the las
 
 ### External OCR
 
-Depaper stores these values for [external OCR](https://github.com/stokaro/depaper/issues/200). It does not send documents to a service yet. Such a service would receive complete documents.
+The [external OCR service](https://github.com/stokaro/depaper/issues/200) would receive complete documents. Depaper reads the settings below. Sending files is still planned.
 
-| Variable | Purpose |
-| --- | --- |
-| `PAPERLESS_REMOTE_OCR_ENGINE` | Select the service. |
-| `PAPERLESS_REMOTE_OCR_ENDPOINT` | Address of the service. |
-| `PAPERLESS_REMOTE_OCR_API_KEY` | Key for access to the service. |
-| `PAPERLESS_REMOTE_OCR_MODE` | Send all documents or only the documents a workflow selects. |
+Enter the key when you change the host, scheme or port in the application configuration. The mask in a response means to keep the current key. It cannot authorize another service. Clearing a saved key makes the environment count again. If that would use the key at another address, change the address and key together or clear both settings in one request. A rejected request leaves all settings unchanged.
+
+You can save the first address before entering a key. When you save a key for an address from the environment, Depaper remembers the scheme, host and port privately. A different address after a restart does not get the saved key. If a restore brings a key without its address, enter the key again for the intended service.
+
+With internal endpoints disabled, each address of the service must be public when you save the endpoint or key. An address that cannot be resolved fails this check. You can still clear the settings if you supply no address and no key remains in the configuration or environment.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PAPERLESS_REMOTE_OCR_ENGINE` | none | Use `azureai` for Azure Document Intelligence. |
+| `PAPERLESS_REMOTE_OCR_ENDPOINT` | empty | HTTP or HTTPS base address. Keep credentials, queries and fragments out of the address. |
+| `PAPERLESS_REMOTE_OCR_API_KEY` | empty | Key for this service. A secret file works too. |
+| `PAPERLESS_REMOTE_OCR_MODE` | `always` | Select all eligible files or use `workflow_only` to require a workflow or an explicit request. |
+| `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | `true` | Allow a server on the internal network. |
 
 ### Barcodes
 
@@ -162,7 +169,25 @@ The following options work independently of barcode storage. They are off by def
 
 ### AI
 
-Depaper stores these settings for [AI features](https://github.com/stokaro/depaper/issues/209). They have no effect yet. An external service would receive document text. Changing the embedding model would require rebuilding the index.
+Depaper stores settings for [AI features](https://github.com/stokaro/depaper/issues/209).
+It does not send document text to a model or build an AI index yet.
+Changing the embedding model would require rebuilding the index.
+
+The network setting below applies when an administrator saves a new
+address for either model in the application configuration. Set it on
+the server. With `false`, a name must resolve and every address must be
+public. This also excludes the translation prefix `64:ff9b::/96`.
+If either address fails, the whole edit is rejected. You can still
+clear an old address. This check does not connect to a model.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | `true` | Allow model servers on the local network. |
+
+Startup already checks the two sizes and the timeout. If you have set a size or
+timeout to zero or a negative number, remove that setting or give it a
+positive whole number before upgrading. A mistake stops startup even
+when AI is off.
 
 | Variable | Purpose |
 | --- | --- |
@@ -171,14 +196,14 @@ Depaper stores these settings for [AI features](https://github.com/stokaro/depap
 | `PAPERLESS_AI_LLM_ENDPOINT` | Address of the language model service. |
 | `PAPERLESS_AI_LLM_API_KEY` | Key for access to the language model. |
 | `PAPERLESS_AI_LLM_MODEL` | Name of the language model. |
-| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Maximum size of the context for the model. |
+| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Maximum context length in tokens, at least 1. |
 | `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | Language of the response. |
-| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | How long to wait for a response. |
+| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | Time to wait for a response in seconds, at least 1. |
 | `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | Type of service for the search index. |
 | `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | Address of that service. |
 | `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | Key for access to that service. |
 | `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | Name of the model that represents text as numbers. |
-| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Size of the sections of text for the index. |
+| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Length of each section of text in tokens, at least 1. |
 
 ## Values
 

@@ -55,6 +55,8 @@ pub enum BulkAction {
     Delete,
     /// Each of them gets a task of its own, which reads it again.
     ReadAgain,
+    /// Ask for the configured OCR service when reading each document.
+    ReadRemotely,
     /// Read zones on the selected version of one document or on the latest
     /// version of every document in a selection.
     ReadZones {
@@ -78,6 +80,7 @@ enum Action {
     Change,
     Delete,
     ReadAgain,
+    ReadRemotely,
     RunWorkflow(ByHand),
     ReadZones(ReadZones),
 }
@@ -93,16 +96,18 @@ impl Action {
         match self {
             Self::Change => input.access(),
             Self::Delete => Access::Delete,
-            Self::ReadAgain | Self::ReadZones(_) => Access::Change,
+            Self::ReadAgain | Self::ReadRemotely | Self::ReadZones(_) => Access::Change,
             Self::RunWorkflow(_) => Access::Share,
         }
     }
 
     fn kind(self) -> TaskKind {
         match self {
-            Self::Change | Self::ReadAgain | Self::RunWorkflow(_) | Self::ReadZones(_) => {
-                TaskKind::BulkUpdate
-            }
+            Self::Change
+            | Self::ReadAgain
+            | Self::ReadRemotely
+            | Self::RunWorkflow(_)
+            | Self::ReadZones(_) => TaskKind::BulkUpdate,
             Self::Delete => TaskKind::BulkDelete,
         }
     }
@@ -152,6 +157,7 @@ impl Archive {
             BulkAction::Change(input) => (Action::Change, BulkInput::clone(input)),
             BulkAction::Delete => (Action::Delete, BulkInput::default()),
             BulkAction::ReadAgain => (Action::ReadAgain, BulkInput::default()),
+            BulkAction::ReadRemotely => (Action::ReadRemotely, BulkInput::default()),
             BulkAction::ReadZones { template, version } => (
                 Action::ReadZones(ReadZones {
                     template: *template,
@@ -189,7 +195,7 @@ impl Archive {
                             .await?;
                         check_choice(connection, &actor, run.template).await?;
                     }
-                    Action::Delete | Action::ReadAgain => {
+                    Action::Delete | Action::ReadAgain | Action::ReadRemotely => {
                         let access = action.access(&input);
                         let kind = Kind::Document;
                         actor
@@ -384,7 +390,7 @@ async fn attempt(
     match action {
         Action::Change => bulk::change_all(&mut change, documents, input, linked).await?,
         Action::RunWorkflow(_) | Action::ReadZones(_) => unreachable!("it is not one transaction"),
-        Action::Delete | Action::ReadAgain => {
+        Action::Delete | Action::ReadAgain | Action::ReadRemotely => {
             let connection = &mut *change.connection;
             lock_these(connection, documents).await?;
             let access = action.access(input);
@@ -395,7 +401,15 @@ async fn attempt(
             if *action == Action::Delete {
                 move_into_trash(connection, documents).await?;
             } else {
-                read_again(connection, documents, assignment.user, &task.task_id).await?;
+                let remote = *action == Action::ReadRemotely;
+                read_again(
+                    connection,
+                    documents,
+                    assignment.user,
+                    &task.task_id,
+                    remote,
+                )
+                .await?;
             }
         }
     }
@@ -419,11 +433,12 @@ async fn read_again(
     documents: &[i64],
     user: i64,
     parent: &str,
+    remote_ocr: bool,
 ) -> Result<(), Error> {
     let documents = BTreeSet::from_iter(documents.iter().copied());
     let tasks: Vec<_> = documents
         .into_iter()
-        .map(|document| renewal::new_task(document, user, parent))
+        .map(|document| renewal::new_task(document, user, parent, remote_ocr))
         .collect();
     Ok(add_all(connection, &tasks).await?)
 }

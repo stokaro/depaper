@@ -2205,6 +2205,7 @@ dependencies = [
  "cbc",
  "depaper-archive",
  "depaper-child",
+ "depaper-config",
  "depaper-database",
  "depaper-dates",
  "depaper-file-names",

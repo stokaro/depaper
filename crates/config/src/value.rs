@@ -622,6 +622,13 @@ pub(crate) fn unknown_choice(allowed: &[&str]) -> Refusal {
 }
 
 choice! {
+    pub(crate) enum RemoteMode {
+        Always = "always",
+        WorkflowOnly = "workflow_only",
+    }
+}
+
+choice! {
     /// When the server reads the text of a document with OCR.
     pub enum OcrMode {
         Auto = "auto" | "skip" | "skip_noarchive",
