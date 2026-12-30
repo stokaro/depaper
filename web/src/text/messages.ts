@@ -1371,6 +1371,8 @@ export interface Messages {
   'settings-suggestions': undefined;
   'suggestions-auto': undefined;
   'suggestions-source': undefined;
+  'suggestions-changed': undefined;
+  'suggestions-new': undefined;
   'suggestions-learned': undefined;
   'suggestions-ai': undefined;
   'suggestions-both': undefined;

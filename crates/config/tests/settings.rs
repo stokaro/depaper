@@ -1417,9 +1417,16 @@ fn ai_sizes_and_timeout_must_be_positive_even_before_ai_is_enabled() {
     }
     for good in ["1", " 60 ", "9223372036854775807"] {
         let loaded = load_text(&names.map(|name| (name, good)));
-        loaded.settings.unwrap();
+        let model = loaded.settings.unwrap().language_model;
+        let number = Some(good.trim().parse::<i64>().unwrap());
+        assert_eq!(model.context, number);
+        assert_eq!(model.timeout, number);
         for name in names {
-            assert!(loaded.warnings.iter().any(|line| line.contains(name)));
+            // Only chunking is still planned.
+            assert_eq!(
+                loaded.warnings.iter().any(|line| line.contains(name)),
+                name == "PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE"
+            );
         }
     }
 }

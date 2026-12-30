@@ -239,6 +239,9 @@ model host, check whether
 it is allowed, download a model, build an index or approve a transfer.
 
 To allow suggestions, first review the address and document count above.
+Approval also enables [inbox suggestions](documents.md#suggestions-from-a-language-model).
+By default opening an inbox document in the editor requests suggestions
+from the model. Check the provider's costs before granting permission.
 Each request can send the file name and up to 4,000 characters of text
 from the current version. It can include up to five similar documents
 with their titles, up to 1,000 characters each and names of visible
@@ -253,6 +256,13 @@ local service. Restart the server. An upgrade or import cannot grant
 approval. If the backend or address changes, review the new preview
 and replace the approval. Remove it and restart to withdraw permission.
 The application setting alone cannot change this decision.
+
+If Depaper cannot read `PAPERLESS_AI_LLM_ENDPOINT_FILE`, it warns at
+startup and never falls back to the default service. A saved address
+still takes precedence. A key from the environment stays unavailable
+until Depaper can verify its original destination.
+Similarly, an unreadable `PAPERLESS_AI_LLM_API_KEY_FILE` disables the
+service unless it has a saved key for that destination.
 
 Enter the API key after choosing the backend and base address, or in the
 same edit. A saved key works only with the full destination selected when

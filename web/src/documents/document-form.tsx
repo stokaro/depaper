@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import { useHref } from 'react-router';
 import { api, body, type Document, type Name, type Tag } from '../api/client.ts';
-import { type LabelKind, newTitles } from '../attributes/kinds.ts';
+import { type LabelKind, newTitles, rightTo } from '../attributes/kinds.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton, IconButton, IconLink } from '../parts/button.tsx';
@@ -29,7 +29,7 @@ import type { Names } from './names.ts';
 import { MoreTagsGo, TagsUnknown } from './newest-tags.ts';
 import { type Fields, type OwnFields, sectionOf } from './save-document.ts';
 import { countOf, noOffers, offersOf, type SuggestedField } from './suggestions.ts';
-import { AskSuggestions, Offers } from './suggestions.tsx';
+import { AskSuggestions, ModelTools, Offers } from './suggestions.tsx';
 import { tagNames, tagWords } from './tag-words.ts';
 import type { CustomFields, SeenFields } from './use-custom-fields.ts';
 import type { DocumentFormState } from './use-document-form.ts';
@@ -117,7 +117,7 @@ export function DetailsSection({
   const { day } = useFormats();
   const myself = useMyself();
   const hidden = usePreference('document_details.hidden_fields');
-  const [creates, setCreates] = useState<{ kind: LabelKind; name: string }>();
+  const [creates, setCreates] = useState<{ kind: LabelKind; name: string; suggested?: boolean }>();
   const { values, reasons, change, typed, type } = form;
   const field = <Name extends keyof OwnFields>(name: Name) => ({
     label: text(labels[name] as 'field-title'),
@@ -223,13 +223,57 @@ export function DetailsSection({
   const tagList = useMemo(() => sorted(tags), [tags]);
   const mayCreateTag = mayChange && may(myself, 'add_tag');
   const privateTags = tags ? values.tags.filter((id) => !tags.has(id)).length : 0;
+  const proposed = suggestions.model;
+  // A new storage path also needs a template. A name on its own cannot supply one.
+  const categories = ['tags', 'correspondents', 'document_types'] as const;
+  const groups = categories.flatMap((kind) => {
+    const { field } = targets[kind];
+    if (!sees[field] || !may(myself, rightTo('add', kind))) return [];
+    const known = field === 'tags' ? tags : names[field];
+    const given = proposed?.[`suggested_${kind}`] ?? [];
+    const choices =
+      known && given.length
+        ? given.filter((name) => ![...known.values()].some((entry) => entry.name === name))
+        : [];
+    return [{ kind, heading: text(labels[field]), names: choices }];
+  });
+  const title = proposed?.title;
+  const canTakeTitle = !!title && title !== values.title;
+  const titles = title
+    ? [...new Set([replaced.title, title])].flatMap((name) => {
+        if (name === undefined || name === values.title) return [];
+        return [
+          {
+            key: name,
+            name,
+            isBefore: name === replaced.title,
+            take: () => {
+              if (name === title) keep({ title: values.title });
+              change('title', name);
+            },
+          },
+        ];
+      })
+    : [];
   return (
     <>
+      {suggestions.canChoose && (
+        <ModelTools
+          suggestions={suggestions}
+          count={offersLeft + Number(canTakeTitle)}
+          groups={groups}
+          create={(label) => setCreates({ ...label, suggested: true })}
+        />
+      )}
       <Line
         {...line('title')}
         offers={
-          suggestions.canAsk && (
-            <AskSuggestions label={text('field-title')} suggestions={suggestions} count={offersLeft} />
+          suggestions.canChoose ? (
+            <Offers label={text('field-title')} offers={titles} />
+          ) : (
+            suggestions.canAsk && (
+              <AskSuggestions label={text('field-title')} suggestions={suggestions} count={offersLeft} />
+            )
           )
         }
       >
@@ -319,7 +363,13 @@ export function DetailsSection({
           if (!creates) return;
           const { field } = targets[creates.kind];
           if (field === 'tags') form.addTag(id);
-          else change(field, id);
+          else {
+            const value = values[field];
+            if (creates.suggested && value !== null && !fromServer[field].includes(value)) {
+              keep({ [field]: value });
+            }
+            change(field, id);
+          }
           type(field, undefined);
         }}
       />

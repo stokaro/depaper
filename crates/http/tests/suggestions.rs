@@ -251,6 +251,69 @@ async fn inherited_settings_need_local_approval_for_this_service() {
 }
 
 #[tokio::test]
+async fn an_unreadable_address_never_selects_the_default_service() {
+    let service = Recorder::default();
+    let base = service.start(json!({"title":"Electricity"})).await;
+    for (approval, works) in [
+        ("ollama http://localhost:11434".to_owned(), false),
+        (format!("ollama {base}"), true),
+    ] {
+        let database = TestDatabase::create(System::Sqlite).await;
+        let missing = database.directory.path().join("missing-address");
+        let server = Server::with(
+            database,
+            &[
+                ("PAPERLESS_AI_ENABLED", "true"),
+                ("PAPERLESS_AI_LLM_BACKEND", "ollama"),
+                ("PAPERLESS_AI_LLM_ENDPOINT_FILE", missing.to_str().unwrap()),
+                ("DEPAPER_AI_LLM_APPROVAL", &approval),
+            ],
+        )
+        .await;
+        let admin = server.superuser("ann").await;
+        let settings = admin.get("/api/ui_settings/").await;
+        assert_eq!(settings.ok()["settings"]["ai_enabled"], false);
+        admin
+            .send("PATCH", "/api/config/1/", json!({"llm_endpoint":base}))
+            .await
+            .ok();
+        let settings = admin.get("/api/ui_settings/").await;
+        assert_eq!(settings.ok()["settings"]["ai_enabled"], works);
+    }
+    assert!(service.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_missing_key_file_does_not_turn_into_an_anonymous_connection() {
+    let service = Recorder::default();
+    let base = service.start(json!({"title":"Electricity"})).await;
+    let database = TestDatabase::create(System::Sqlite).await;
+    let missing = database.directory.path().join("missing-key");
+    let server = Server::with(
+        database,
+        &[
+            ("PAPERLESS_AI_ENABLED", "true"),
+            ("PAPERLESS_AI_LLM_BACKEND", "openai-like"),
+            ("PAPERLESS_AI_LLM_ENDPOINT", &base),
+            ("PAPERLESS_AI_LLM_API_KEY_FILE", missing.to_str().unwrap()),
+            ("DEPAPER_AI_LLM_APPROVAL", &format!("openai-like {base}")),
+        ],
+    )
+    .await;
+    let admin = server.superuser("ann").await;
+    let id = document(&server, None, TEXT).await;
+    let path = format!("/api/documents/{id}/ai_suggestions/");
+    assert_eq!(admin.get(&path).await.status.as_u16(), 400);
+    assert!(service.0.lock().unwrap().is_empty());
+    admin
+        .send("PATCH", "/api/config/1/", json!({"llm_api_key":"invented"}))
+        .await
+        .ok();
+    admin.get(&path).await.ok();
+    assert_eq!(service.0.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn approved_suggestions_are_bounded_visible_and_read_only() {
     let recorder = Recorder::default();
     let base = recorder
@@ -454,7 +517,9 @@ async fn approving_a_new_service_does_not_transfer_an_old_key() {
 #[tokio::test]
 async fn literal_names_win_and_normalized_ties_do_not_pick_an_arbitrary_id() {
     let recorder = Recorder::default();
-    let base = recorder.start(json!({"tags":["AB","T X","A-B"]})).await;
+    let base = recorder
+        .start(json!({"tags":["A B","AB","T X","A-B"]}))
+        .await;
     let server = configured(&base, &format!("openai-like {base}")).await;
     let admin = server.superuser("ann").await;
     let mut ids = Vec::new();

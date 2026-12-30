@@ -29,9 +29,11 @@ use crate::{
 pub struct LanguageModel {
     pub enabled: bool,
     pub backend: Option<String>,
-    pub endpoint: Option<String>,
+    /// An unreadable address must never select the backend's public default.
+    pub endpoint: Option<Result<String, &'static str>>,
     pub model: Option<String>,
-    pub api_key: Option<String>,
+    /// An unreadable key cannot authorize an anonymous request.
+    pub api_key: Option<Result<String, &'static str>>,
     pub language: Option<String>,
     pub context: Option<i64>,
     pub timeout: Option<i64>,
@@ -48,6 +50,13 @@ impl std::fmt::Debug for LanguageModel {
 
 impl LanguageModel {
     fn read(values: &mut Values) -> Self {
+        let setting = |values: &mut Values, name: &'static str| {
+            if values.is_unread(name) {
+                Some(Err(name))
+            } else {
+                values.get_filled(name).map(Ok)
+            }
+        };
         // The checks for choices, positive numbers and JSON run in check_names.
         let extra = values
             .get_filled::<String>("PAPERLESS_AI_LLM_EXTRA_PARAMS")
@@ -56,9 +65,9 @@ impl LanguageModel {
         Self {
             enabled: values.get("PAPERLESS_AI_ENABLED").unwrap_or(false),
             backend: values.get_filled("PAPERLESS_AI_LLM_BACKEND"),
-            endpoint: values.get_filled("PAPERLESS_AI_LLM_ENDPOINT"),
+            endpoint: setting(values, "PAPERLESS_AI_LLM_ENDPOINT"),
             model: values.get_filled("PAPERLESS_AI_LLM_MODEL"),
-            api_key: values.get_filled("PAPERLESS_AI_LLM_API_KEY"),
+            api_key: setting(values, "PAPERLESS_AI_LLM_API_KEY"),
             language: values.get_filled("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"),
             context: values.get("PAPERLESS_AI_LLM_CONTEXT_SIZE"),
             timeout: values.get("PAPERLESS_AI_LLM_REQUEST_TIMEOUT"),

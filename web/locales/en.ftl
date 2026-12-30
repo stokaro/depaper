@@ -2424,6 +2424,9 @@ viewer-thumbnail = Show a small picture until the file is loaded
 settings-suggestions = Suggestions
 suggestions-auto = Ask for suggestions when you open a document from the inbox
 suggestions-source = Source of the suggestions
+# An alternative to the preferred source, for the current document only.
+suggestions-changed = Different from your preference
+suggestions-new = New names
 # Depaper compares a new document with those that are filed already.
 suggestions-learned = Your filed documents
 suggestions-ai = Language model

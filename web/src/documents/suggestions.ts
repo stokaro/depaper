@@ -1,4 +1,4 @@
-import type { Suggestions } from '../api/client.ts';
+import type { ModelSuggestions, Suggestions } from '../api/client.ts';
 import type { Names } from './names.ts';
 import type { OwnFields } from './save-document.ts';
 
@@ -9,7 +9,22 @@ export type SuggestedField = 'created' | 'correspondent' | 'document_type' | 'st
 export type Offers = { [Name in SuggestedField]: (Name extends 'created' ? string : number)[] };
 
 /** The values that made room for an offer. A tag makes no other one go. */
-export type Replaced = { [Name in Exclude<SuggestedField, 'tags'>]?: Offers[Name][number] };
+export type Replaced = { [Name in Exclude<SuggestedField, 'tags'>]?: Offers[Name][number] } & {
+  title?: string;
+};
+
+/** Keep the order within each source and offer a shared value only once. */
+export function joined(local: Suggestions | undefined, model: ModelSuggestions | undefined) {
+  if (!model || !local) return model ?? local;
+  const both = <T>(a: T[], b: T[]) => [...new Set([...a, ...b])];
+  return {
+    tags: both(local.tags, model.tags),
+    correspondents: both(local.correspondents, model.correspondents),
+    storage_paths: both(local.storage_paths, model.storage_paths),
+    document_types: both(local.document_types, model.document_types),
+    dates: both(local.dates, model.dates),
+  };
+}
 
 export const noOffers: Offers = {
   created: [],

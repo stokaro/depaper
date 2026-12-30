@@ -90,12 +90,13 @@ fn destination(saved: &Saved, local: &LanguageModel) -> Result<(String, Url), Ai
         .ok_or(AiError::Settings)?;
     let (fallback, _) = defaults(&backend).ok_or(AiError::Settings)?;
     let value = saved.text("llm_endpoint");
-    let base = address(
-        value
-            .as_deref()
-            .or(local.endpoint.as_deref())
-            .unwrap_or(fallback),
-    )?;
+    let base = match value {
+        Some(value) => address(&value)?,
+        None => {
+            let endpoint = local.endpoint.as_ref().map(Result::as_deref).transpose();
+            address(endpoint.map_err(|_| AiError::Settings)?.unwrap_or(fallback))?
+        }
+    };
     Ok((backend, base))
 }
 
@@ -193,7 +194,12 @@ impl Service {
                         return Err(AiError::Settings);
                     }
                 }
-                local.api_key.clone().map(Secret::new)
+                local
+                    .api_key
+                    .clone()
+                    .transpose()
+                    .map_err(|_| AiError::Settings)?
+                    .map(Secret::new)
             }
         };
         if key
@@ -264,8 +270,15 @@ impl Models {
             ("llm_backend", local.backend.as_ref(), Value::Null),
             (
                 "llm_endpoint",
-                local.endpoint.as_ref(),
-                backend.map(|v| v.0).into(),
+                local
+                    .endpoint
+                    .as_ref()
+                    .and_then(|value| value.as_ref().ok()),
+                if matches!(local.endpoint, Some(Err(_))) {
+                    Value::Null
+                } else {
+                    backend.map(|v| v.0).into()
+                },
             ),
             (
                 "llm_model",
@@ -273,7 +286,11 @@ impl Models {
                 backend.map(|v| v.1).into(),
             ),
             ("llm_output_language", local.language.as_ref(), Value::Null),
-            ("llm_api_key", local.api_key.as_ref(), Value::Null),
+            (
+                "llm_api_key",
+                local.api_key.as_ref().and_then(|value| value.as_ref().ok()),
+                Value::Null,
+            ),
             (
                 "llm_request_timeout",
                 None,

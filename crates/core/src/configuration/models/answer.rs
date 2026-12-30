@@ -68,7 +68,7 @@ impl Choices {
             .iter()
             .map(|(id, name)| (*id, normalized(name)))
             .collect();
-        let mut used = Vec::new();
+        let mut proposals = Vec::new();
         for value in values.into_iter().take(64) {
             let value = value.trim();
             let text = normalized(value);
@@ -83,12 +83,25 @@ impl Choices {
             match literal.or_else(|| matched(&text, &names)) {
                 Some(id) if !self.ids.contains(&id) => self.ids.push(id),
                 Some(_) => continue,
-                None if used.contains(&text) => continue,
-                None => self.names.push(value.to_owned()),
+                None => proposals.push((text, value.to_owned())),
             }
-            used.push(text);
-            if self.ids.len() + self.names.len() >= limit {
-                break;
+            if self.ids.len() == limit {
+                return;
+            }
+        }
+        // A later literal match can resolve an earlier ambiguous proposal.
+        // Keep distinct literal IDs, including those found before translation.
+        let mut used: Vec<_> = names
+            .into_iter()
+            .filter_map(|(id, name)| self.ids.contains(&id).then_some(name))
+            .collect();
+        for (text, value) in proposals {
+            if !used.contains(&text) {
+                self.names.push(value);
+                used.push(text);
+                if self.ids.len() + self.names.len() == limit {
+                    break;
+                }
             }
         }
     }
