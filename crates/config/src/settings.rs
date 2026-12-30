@@ -705,6 +705,13 @@ fn remote_header(values: &mut Values, enabled: bool) -> String {
     String::new()
 }
 
+pub(crate) const PROTOCOLS: &[(&str, bool)] = &[("https", true), ("http", false)];
+pub(crate) const CONFIRMATIONS: &[(&str, Confirmation)] = &[
+    ("optional", Confirmation::Optional),
+    ("mandatory", Confirmation::Required),
+    ("none", Confirmation::Off),
+];
+
 impl Accounts {
     fn read(values: &mut Values) -> Self {
         Self {
@@ -714,19 +721,11 @@ impl Accounts {
             default_groups: values
                 .get("PAPERLESS_ACCOUNT_DEFAULT_GROUPS")
                 .unwrap_or_default(),
-            https_links: choice(
-                values,
-                "PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL",
-                &[("https", true), ("http", false)],
-            ),
+            https_links: choice(values, "PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL", PROTOCOLS),
             confirmation: choice(
                 values,
                 "PAPERLESS_ACCOUNT_EMAIL_VERIFICATION",
-                &[
-                    ("optional", Confirmation::Optional),
-                    ("mandatory", Confirmation::Required),
-                    ("none", Confirmation::Off),
-                ],
+                CONFIRMATIONS,
             ),
             answers_unknown_addresses: values
                 .get("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS")

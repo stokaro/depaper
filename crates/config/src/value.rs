@@ -562,6 +562,10 @@ fn json(text: &str) -> Result<Json, Refusal> {
     })
 }
 
+/// Names from the parsers, including the old spellings for each value.
+#[cfg(test)]
+pub(crate) type Choices = &'static [(&'static str, &'static [&'static str])];
+
 /// Defines a type with a fixed set of values. The message of a refusal lists
 /// the first text of each value. The others are old names.
 macro_rules! choice {
@@ -572,6 +576,11 @@ macro_rules! choice {
         $(#[$attribute])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         $visibility enum $name { $($value),* }
+
+        #[cfg(test)]
+        impl $name {
+            pub(crate) const CHOICES: $crate::value::Choices = &[$(($text, &[$($old),*])),*];
+        }
 
         impl $crate::value::Value for $name {
             fn shown(_: &str) -> Vec<String> {

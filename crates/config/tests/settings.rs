@@ -349,7 +349,14 @@ fn an_old_mode_works_and_the_log_names_the_new_one() {
         ("skip_noarchive", "PAPERLESS_ARCHIVE_FILE_GENERATION=never"),
     ] {
         let loaded = depaper_config::load([("PAPERLESS_OCR_MODE".into(), old.into())]);
-        assert_eq!(loaded.settings.unwrap().ocr.mode, OcrMode::Auto);
+        let ocr = loaded.settings.unwrap().ocr;
+        assert_eq!(ocr.mode, OcrMode::Auto);
+        assert_eq!(ocr.archive_files, ArchiveFileGeneration::Auto);
+        let explicit = settings(&[
+            ("PAPERLESS_OCR_MODE", old),
+            ("PAPERLESS_ARCHIVE_FILE_GENERATION", "never"),
+        ]);
+        assert_eq!(explicit.ocr.archive_files, ArchiveFileGeneration::Never);
         let [warning] = &loaded.warnings[..] else {
             panic!("{:?}", loaded.warnings);
         };
