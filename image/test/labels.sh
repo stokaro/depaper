@@ -54,5 +54,7 @@ printf '%s\n' "$files" | awk -F '\t' -v tool="$tool" '
 }
 
 printf 'Revision %s\nImage %s\nPlatform %s\n' "$revision" "$image" "$platform"
+printf '\nDefault build images in image/Dockerfile\n'
+git show "$revision:image/Dockerfile" | python3 -B image/test/bases.py
 printf '\nVersions and sources\n%s\n' "$versions"
 printf '\nFiles, components and licenses\n%s\n' "$files"
