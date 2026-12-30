@@ -91,9 +91,10 @@ fn convert(
     report.warnings.extend(repair_warning(&document.repairs));
     let mut has_archive = wishes.archive;
     let mut is_right = !wishes.archive;
+    let mut replacements = Vec::new();
     while !is_right {
         if wishes.is_pdf_a() {
-            pdf_a(document, &mut pages, output, wishes, &mut report)?;
+            replacements = pdf_a(document, &mut pages, output, wishes, &mut report)?;
         } else {
             edit::write(document, input, &mut pages, output, wishes)?;
         }
@@ -106,6 +107,7 @@ fn convert(
     }
     let texts = pages.iter().map(Page::text).collect();
     if has_archive == wishes.archive {
+        report.warnings.extend(replacements);
         report.pages = pages.into_iter().map(|page| page.report(wishes)).collect();
     } else {
         report.losses.clear();
@@ -172,7 +174,7 @@ fn pdf_a(
     output: &Path,
     wishes: &Wishes<'_>,
     report: &mut Report,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let (Some((whole, whole_pages)), Some((flat, flat_pages))) =
         (document.whole(), document.structure())
     else {
@@ -185,6 +187,7 @@ fn pdf_a(
     let scales = pages.iter().map(|page| page.unit).collect();
     let mut archive = Archive::new(output, settings.output, scales)?;
     let mut keeper = Keeper::new(flat, settings.output);
+    keeper.substitutes.free = Some(document.shown.free);
     let goals = Goals::new(whole, whole_pages);
     for page in pages.iter_mut() {
         let index = page.index;
@@ -244,11 +247,13 @@ fn pdf_a(
         .extend(lost.map(|(what, count)| format!("{count} x bookmark {what}")));
     let (metadata, lost) = Metadata::of(whole);
     report.losses.extend(lost);
+    let replacements = keeper.write_substitutes(&mut archive.target)?;
     archive.finish(&Whole {
         metadata: metadata.with_settings(settings),
         bookmarks: bookmarks.items,
         view: losses::view(whole),
-    })
+    })?;
+    Ok(replacements)
 }
 
 /// Reads a file with pictures. Each picture becomes a page.

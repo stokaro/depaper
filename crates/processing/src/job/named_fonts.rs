@@ -507,6 +507,12 @@ impl Search<'_> {
     }
 }
 
+/// Whether the text and the encoding agree on the meaning of the codes.
+pub fn agrees(file: &PdfFile, font: &Dictionary, name: &str) -> bool {
+    let codes = Codes::of(file, font, name);
+    !codes.is_doubtful && codes.joined.is_empty()
+}
+
 /// The same text as the binding of PDFium returns. For a name that is not in
 /// UTF-8, this is an empty one.
 fn name_of_font(file: &PdfFile, font: &Dictionary) -> String {

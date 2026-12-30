@@ -51,18 +51,45 @@ fn guarded<T>(work: impl FnOnce() -> Option<T>) -> Option<T> {
 
 impl Font {
     /// `font` is a font of any kind but Type 3.
-    pub fn new(file: &PdfFile, font: &Dictionary, output: Output) -> Checked<Self> {
+    pub fn new(
+        file: &PdfFile,
+        font: &Dictionary,
+        output: Output,
+        replacement: Option<&[u8]>,
+    ) -> Checked<Self> {
         let name = file.entry(font, "BaseFont").and_then(Object::as_name);
         let name = name.ok_or("a font has no name")?;
         let name = crate::child::plain(&String::from_utf8_lossy(name));
         let kind = file.entry(font, "Subtype").and_then(Object::as_name);
         let made = match kind.unwrap_or_default() {
             b"Type0" => Self::composite(file, font, output),
-            b"TrueType" => Self::true_type(file, font, output),
+            b"TrueType" => Self::true_type(file, font, output, replacement),
             b"Type1" | b"MMType1" => Self::type_1(file, font, output),
             _ => Err("has an unknown kind".into()),
         };
         made.map_err(|reason| format!("its font {name} {reason}"))
+    }
+
+    /// Codes already checked in a single-byte font.
+    pub fn used(&self) -> impl Iterator<Item = u8> + '_ {
+        self.seen.iter().filter_map(|&code| u8::try_from(code).ok())
+    }
+
+    /// Record just the first occurrence of a letter. If its page or
+    /// form cannot be kept, it need not go into the subset.
+    pub fn uses(&mut self, text: &[u8], mut first: impl FnMut(u8)) -> Checked<()> {
+        for &byte in text {
+            let code = u16::from(byte);
+            if !self.seen.contains(&code) {
+                self.shows_code(code)?;
+                first(byte);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn forget(&mut self, code: u8) {
+        self.seen.remove(&u16::from(code));
     }
 
     /// Checks the letters of a text.
@@ -134,16 +161,25 @@ impl Font {
         })
     }
 
-    fn true_type(file: &PdfFile, font: &Dictionary, output: Output) -> Checked<Self> {
+    fn true_type(
+        file: &PdfFile,
+        font: &Dictionary,
+        output: Output,
+        replacement: Option<&[u8]>,
+    ) -> Checked<Self> {
         let damaged = || String::from("is damaged");
-        let data = font_file(file, font, "FontFile2")?.ok_or("is not embedded")?;
+        let embedded = font_file(file, font, "FontFile2")?;
+        let data = embedded
+            .as_deref()
+            .or(replacement)
+            .ok_or("is not embedded")?;
         let descriptor = file
             .dictionary(font, "FontDescriptor")
             .ok_or_else(damaged)?;
         let flags = file.entry(descriptor, "Flags").and_then(Object::as_integer);
         let is_symbolic = flags.unwrap_or(0) & 4 != 0;
         let encoding = Encoding::of(file, font)?;
-        let maps = guarded(|| Maps::new(&data)).ok_or_else(damaged)?;
+        let maps = guarded(|| Maps::new(data)).ok_or_else(damaged)?;
         let glyphs = match (is_symbolic, encoding) {
             (true, None) => {
                 if output == Output::PdfA1 && maps.count != 1 {
@@ -179,7 +215,7 @@ impl Font {
             widths: simple_widths(file, font).ok_or_else(damaged)?,
             default_width: 0.0,
             glyphs: Glyphs::Table(glyphs),
-            program: Program::true_type(&data).ok_or_else(damaged)?,
+            program: Program::true_type(data).ok_or_else(damaged)?,
             seen: HashSet::new(),
         })
     }
