@@ -244,7 +244,7 @@ impl<'a> Document<'a> {
         facts.is_signed |= is_signed;
         let mut doubtful = HashSet::new();
         let named = context.file("named.pdf");
-        if needs_structure || shown.may_need_font_tables() {
+        if needs_structure || shown.may_need_font_tables(way.needs == Needs::AllPages) {
             let explain = || {
                 let more = if is_repaired {
                     Vec::new()

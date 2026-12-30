@@ -291,17 +291,17 @@ impl OpenFile<'_> {
         })
     }
 
-    /// Also inspect embedded symbols. A font can draw every glyph correctly
-    /// while its private codes give the wrong text.
-    pub fn may_need_font_tables(&self) -> bool {
+    /// Drawing a page needs substitutes for missing fonts. Reading the text
+    /// also needs the meaning of private codes in embedded symbol fonts.
+    pub fn may_need_font_tables(&self, for_text: bool) -> bool {
         let mut pages = (0..self.page_count()).filter_map(|page| self.page(page).ok());
         pages.any(|page| {
             guarded(|| {
-                need_tables(page.objects().iter())
+                need_tables(page.objects().iter(), for_text)
                     || page
                         .annotations()
                         .iter()
-                        .any(|note| need_tables(note.objects().iter()))
+                        .any(|note| need_tables(note.objects().iter(), for_text))
             })
         })
     }
@@ -614,14 +614,14 @@ fn is_named_only(letter: &PdfPageTextChar<'_>) -> bool {
 }
 
 /// A missing font or a symbolic font is worth checking before extraction.
-fn need_tables<'a>(mut objects: impl Iterator<Item = PdfPageObject<'a>>) -> bool {
+fn need_tables<'a>(mut objects: impl Iterator<Item = PdfPageObject<'a>>, for_text: bool) -> bool {
     objects.any(|object| {
         if let Some(text) = object.as_text_object() {
             let font = text.font();
-            return !font.is_embedded().unwrap_or(true) || font.is_symbolic();
+            return !font.is_embedded().unwrap_or(true) || (for_text && font.is_symbolic());
         }
         let form = object.as_x_object_form_object();
-        form.is_some_and(|form| need_tables(form.iter()))
+        form.is_some_and(|form| need_tables(form.iter(), for_text))
     })
 }
 
