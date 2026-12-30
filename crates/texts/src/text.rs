@@ -454,6 +454,7 @@ texts! {
     "tasks-not-unique" => TasksNotUnique,
     "job-needs-superuser" => JobNeedsSuperuser,
     "workflow-mail-admin" => WorkflowMailAdmin,
+    "workflow-webhook-admin" => WorkflowWebhookAdmin,
     "job-not-by-hand" => JobNotByHand,
     "job-planned" => JobPlanned,
 

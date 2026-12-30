@@ -82,6 +82,22 @@ pub(crate) enum Kind {
 const MOST_PROBLEMS: usize = 20;
 
 impl<'a> Fields<'a> {
+    /// Also used before reading the fields, when deciding which unchanged
+    /// parts of a request are needed for confirmation.
+    pub fn boolean_value(value: &Value) -> Option<bool> {
+        let word = match value {
+            Value::Bool(value) => return Some(*value),
+            Value::Number(number) => number.to_string(),
+            Value::String(text) => text.to_lowercase(),
+            _ => return None,
+        };
+        match word.as_str() {
+            "true" | "t" | "yes" | "y" | "on" | "1" => Some(true),
+            "false" | "f" | "no" | "n" | "off" | "0" => Some(false),
+            _ => None,
+        }
+    }
+
     pub(super) fn new(
         values: &'a Values,
         is_partial: bool,
@@ -238,6 +254,11 @@ impl Field<'_, '_> {
     pub fn required(mut self) -> Self {
         self.is_required = true;
         self
+    }
+
+    /// Require a field when the caller must confirm a complete nested object.
+    pub fn required_if(self, required: bool) -> Self {
+        if required { self.required() } else { self }
     }
 
     /// Adds a text for clients to the description of the API.
@@ -419,18 +440,9 @@ impl Field<'_, '_> {
 
     /// The same without a rule for the empty boxes of a form.
     pub fn boolean_or_missing(self) -> Option<bool> {
-        self.read(Kind::Boolean, |value| {
-            let word = match value {
-                Value::Bool(value) => return Ok(*value),
-                Value::Number(number) => number.to_string(),
-                Value::String(text) => text.to_lowercase(),
-                _ => String::new(),
-            };
-            match word.as_str() {
-                "true" | "t" | "yes" | "y" | "on" | "1" => Ok(true),
-                "false" | "f" | "no" | "n" | "off" | "0" => Ok(false),
-                _ => problem(Text::NoBoolean),
-            }
+        self.read(Kind::Boolean, |value| match Fields::boolean_value(value) {
+            Some(flag) => Ok(flag),
+            None => problem(Text::NoBoolean),
         })
     }
 

@@ -66,6 +66,7 @@ impl Copy<'_, '_> {
                     schedule_needs_review: review,
                     // Even when replacing the same ID, never reuse the old approval.
                     mail_revision: Option::<String>::None,
+                    webhook_revision: Option::<String>::None,
                 },
             );
             Ok(())

@@ -2172,6 +2172,11 @@ export interface Messages {
   'workflow-turn-on-ask': undefined;
   'workflow-restored-schedule': undefined;
   'workflow-mail-paused': undefined;
+  'workflow-hook-paused': undefined;
+  'workflow-hook-no-file': undefined;
+  'workflow-hook-approve': undefined;
+  'workflow-hook-form': undefined;
+  'workflow-hook-text-only': undefined;
   'workflow-mail-original': undefined;
   'workflow-mail-text': undefined;
   'workflow-mail-approve': undefined;

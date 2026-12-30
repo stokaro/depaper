@@ -529,6 +529,22 @@ Register a web application with each provider you use. Give it the public addres
 
 Use [secret files](#secret-files) for both secrets. A connection needs an address and both credentials for that provider. [Mail](mail.md) explains how to connect an account.
 
+## Webhooks
+
+Only a superuser can configure a workflow that sends webhooks. Check the
+address, fields and file option together before approving an older rule.
+These settings limit the requests that can leave this server.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | `http,https` | Comma-separated schemes. Use `https` to require TLS. An empty list blocks every request. |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Empty | Comma-separated ports from 1 to 65535. An empty list allows every port. Without an explicit port, HTTP uses 80 and HTTPS uses 443. |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | `false` | Allow requests to this machine or a private network. Unlike paperless-ngx, Depaper requires an explicit opt-in even when installed without Compose. |
+
+With internal requests off, every address of a host must be public.
+Depaper uses only addresses from that check. Turn on internal requests
+only if you intend to give workflow administrators that access.
+
 ## Imports
 
 `PAPERLESS_TASK_WORKERS` is the number of ordinary tasks the server can run at once. The default is one. Tasks with dedicated slots, such as training the classifier, can still run alongside imports.

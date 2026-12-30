@@ -288,9 +288,9 @@ async fn an_import_gives_the_same_archive_as_the_takeover() {
     let mut taken = content(&taken).await;
     // The fixture has one workflow with a schedule, already off. Only an
     // export loses the run history, so only a restore needs a review.
-    // Neither path transfers permission to send mail.
-    assert!(taken.remove("depaper_workflows: 2|0|-|Everything|-1|0"));
-    assert!(taken.insert("depaper_workflows: 2|0|-|Everything|-1|1".into()));
+    // Neither path transfers approval for mail or webhooks.
+    assert!(taken.remove("depaper_workflows: 2|0|-|Everything|-1|0|-"));
+    assert!(taken.insert("depaper_workflows: 2|0|-|Everything|-1|1|-".into()));
     assert!(taken.len() > 200, "{}", taken.len());
     let same = async || {
         // This import writes only records. The next start checks its public ZIPs.

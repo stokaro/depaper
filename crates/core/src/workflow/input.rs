@@ -8,6 +8,8 @@ use crate::Kind;
 
 #[derive(Clone, Debug, Default)]
 pub struct WorkflowInput {
+    /// Confirm the submitted webhooks after an upgrade or a restore.
+    pub approve_webhooks: bool,
     pub name: Option<String>,
     pub position: Option<i32>,
     pub is_enabled: Option<bool>,

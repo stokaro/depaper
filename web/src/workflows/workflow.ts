@@ -130,7 +130,7 @@ export interface WorkflowFields {
   order: number | null;
   enabled: boolean;
   triggers: { entries: readonly Trigger[] };
-  actions: { entries: readonly Action[]; approveMail?: boolean };
+  actions: { entries: readonly Action[]; approveMail?: boolean; approveWebhooks?: boolean };
 }
 
 const firstEmail: Email = { subject: '', body: '', to: '', include_document: false };
@@ -378,6 +378,16 @@ export const nextKey = (entries: readonly Entry[]): number =>
 
 const isEqual = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
+/** Editing a webhook must not require approval of a paused mail action. */
+export function mailChanged(entries: readonly Action[], stored: Workflow): boolean {
+  const before = workflowFieldsOf(stored).actions.entries;
+  return entries.some((one) => {
+    if (one.type !== actions.mail) return false;
+    const old = before.find((entry) => entry.id === one.id && entry.type === actions.mail);
+    return !old || !isEqual(one.email, old.email);
+  });
+}
+
 /** The fields of the type that differ from the stored ones. A new entry sends all of them. */
 function changed<One extends Entry>(
   one: One,
@@ -401,8 +411,9 @@ function sentTrigger(one: Trigger, stored: Trigger | undefined): SentTrigger {
   return { ...(one.id !== undefined && { id: one.id }), type: one.type, ...Object.fromEntries(values) };
 }
 
-function sentAction(one: Action, stored: Action | undefined, approveMail = false): SentAction {
-  const values = changed(one, stored, actionFields(one.type)).map((name) => {
+function sentAction(one: Action, stored: Action | undefined, review: WorkflowFields['actions']): SentAction {
+  const confirm = one.type === actions.webhook && (review.approveWebhooks || stored?.type !== one.type);
+  const values = changed(one, confirm ? undefined : stored, actionFields(one.type)).map((name) => {
     if (name === 'assign_title') return [name, one.assign_title.trim() || null];
     if (name === 'passwords') return [name, passwordsIn(one.passwords)];
     if (name === 'webhook') {
@@ -424,7 +435,7 @@ function sentAction(one: Action, stored: Action | undefined, approveMail = false
     ...(one.id !== undefined && { id: one.id }),
     type: one.type,
     ...Object.fromEntries(values),
-    ...(approveMail && one.type === actions.mail && { email: one.email }),
+    ...(review.approveMail && one.type === actions.mail && { email: one.email }),
   };
 }
 
@@ -447,9 +458,8 @@ export function sentOf(
       triggers: triggers.entries.map((one) => sentTrigger(one, find(before?.triggers.entries, one.id))),
     }),
     ...(actions && {
-      actions: actions.entries.map((one) =>
-        sentAction(one, find(before?.actions.entries, one.id), actions.approveMail),
-      ),
+      ...(actions.approveWebhooks && { approve_webhooks: true }),
+      actions: actions.entries.map((one) => sentAction(one, find(before?.actions.entries, one.id), actions)),
     }),
   };
 }

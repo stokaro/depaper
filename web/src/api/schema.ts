@@ -4093,6 +4093,7 @@ export interface components {
                     use_params?: boolean;
                 } | null;
             }[];
+            approve_webhooks?: boolean;
             enabled?: boolean;
             name?: string;
             order?: number;
@@ -5338,6 +5339,8 @@ export interface components {
             /** @description Only after restoring a schedule from an export without run history. */
             schedule_needs_review?: boolean;
             triggers: components["schemas"]["WorkflowTrigger"][];
+            /** @description A local administrator must confirm these webhooks before delivery. */
+            webhook_needs_review?: boolean;
         };
         WorkflowAction: {
             ai_create_missing: boolean;
@@ -5556,6 +5559,7 @@ export interface components {
                     use_params?: boolean;
                 } | null;
             }[];
+            approve_webhooks?: boolean;
             enabled?: boolean;
             name: string;
             order?: number;
