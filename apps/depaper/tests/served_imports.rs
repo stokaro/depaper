@@ -11,7 +11,6 @@ mod program;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -761,7 +760,7 @@ async fn a_new_text_has_the_chosen_font_in_its_thumbnail() {
     let old = import(&mut installation);
     let before = fs::read(&old).unwrap();
     let font = "../../crates/test-documents/fonts/LiberationSans-Regular.ttf";
-    let font = Path::new(env!("CARGO_MANIFEST_DIR")).join(font);
+    let font = std::env::current_dir().unwrap().join(font);
     installation
         .command
         .env("PAPERLESS_THUMBNAIL_FONT_NAME", font);

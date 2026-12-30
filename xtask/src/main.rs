@@ -105,7 +105,15 @@ fn main() -> ExitCode {
 }
 
 fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
+    static PACKAGE: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(|| {
+        // A shared target directory can reuse a binary built in another checkout.
+        // Keep the build path only for callers outside this Cargo package.
+        std::env::var_os("CARGO_MANIFEST_DIR")
+            .filter(|_| std::env::var("CARGO_PKG_NAME").as_deref() == Ok(env!("CARGO_PKG_NAME")))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
+    });
+    PACKAGE
         .parent()
         .expect("xtask is a direct child of the workspace root")
 }

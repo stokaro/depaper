@@ -9,6 +9,15 @@ use depaper_comparison::compare::DeliberateList;
 use depaper_comparison::replay::{NoMistake, Rename};
 use depaper_comparison::{Case, Suite, report};
 
+#[test]
+fn the_suite_reads_the_checkout_under_test() {
+    let directory = Suite::read().unwrap().directory;
+    assert_eq!(
+        directory.canonicalize().unwrap(),
+        std::env::current_dir().unwrap().canonicalize().unwrap()
+    );
+}
+
 /// Runs the cases of a file. `rename` changes the name of a field.
 fn run(suite: &Suite, start: &str, rename: Option<(&str, &str)>) -> Results {
     let wanted = |case: &Case| case.id.starts_with(start);

@@ -104,8 +104,24 @@ fn resolves(root: &Path, pages: &BTreeMap<PathBuf, Page>, source: &Path, link: &
 }
 
 #[test]
+fn the_task_uses_the_package_directory_from_cargo() {
+    // Emulate a second checkout without any skills. Only the child sees it.
+    let package = std::env::current_dir().unwrap().join("tests/xtask");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg("skills")
+        .env("CARGO_PKG_NAME", "xtask")
+        .env("CARGO_MANIFEST_DIR", package)
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{error}");
+    assert!(error.contains(".agents/skills has no skills"), "{error}");
+}
+
+#[test]
 fn documentation_links_reach_their_targets() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let root = std::env::current_dir()
+        .unwrap()
         .parent()
         .unwrap()
         .canonicalize()
@@ -175,9 +191,7 @@ fn references_and_images_count_but_examples_and_external_addresses_do_not() {
 
 #[test]
 fn links_resolve_from_the_page_and_stay_inside_the_checkout() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .canonicalize()
-        .unwrap();
+    let root = std::env::current_dir().unwrap().canonicalize().unwrap();
     let source = root.join("tests/documentation.rs");
     let guide = root.join("origins.md");
     let pages = BTreeMap::from([(guide.clone(), parse("# Guide\n# Guide\n"))]);

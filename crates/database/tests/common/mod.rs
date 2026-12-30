@@ -2,7 +2,7 @@
 
 mod password;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
@@ -439,7 +439,9 @@ async fn mariadb(server: &ServerSettings, statements: &[String]) {
 
 /// The program that `cargo xtask check` installs.
 pub fn ptah_program() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ptah/ptah")
+    std::env::current_dir()
+        .unwrap()
+        .join("../../target/ptah/ptah")
 }
 
 pub async fn ptah() -> Ptah {
@@ -453,7 +455,8 @@ pub fn layout(directory: &str, system: System) -> PathBuf {
         System::Postgres => "postgres",
         System::MariaDb => "mariadb",
     };
-    Path::new(env!("CARGO_MANIFEST_DIR"))
+    std::env::current_dir()
+        .unwrap()
         .join(directory)
         .join(system)
 }

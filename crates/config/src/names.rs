@@ -432,7 +432,6 @@ mod tests {
     #[test]
     fn the_active_settings_have_an_index_and_instructions() {
         use std::fmt::Write as _;
-        use std::path::Path;
 
         let guide = include_str!("../../../docs/settings.md");
         let defaults = defaults::checked(guide).unwrap();
@@ -496,7 +495,9 @@ mod tests {
                 assert!(!value.is_empty() && value != "—", "No default in {line}");
             }
         }
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/settings-index.md");
+        let path = std::env::current_dir()
+            .unwrap()
+            .join("../../docs/settings-index.md");
         if std::env::var_os("DEPAPER_UPDATE_SETTINGS").is_some() {
             std::fs::write(path, index).unwrap();
         } else {

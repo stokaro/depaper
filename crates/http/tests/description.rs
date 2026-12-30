@@ -3,7 +3,6 @@
 mod common;
 
 use std::fmt::Write as _;
-use std::path::Path;
 
 use common::{NewDocument, Server, TestDatabase};
 use depaper_database::System;
@@ -45,7 +44,7 @@ fn index(description: &Value) -> String {
 /// Run the requests as printed in the guide, with the token of the test user.
 #[tokio::test]
 async fn the_requests_in_the_guide_work() {
-    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join(GUIDE);
+    let guide = std::env::current_dir().unwrap().join(GUIDE);
     let text = std::fs::read_to_string(guide).unwrap_or_default();
     let requests: Vec<_> = text
         .split("```http\n")
@@ -86,9 +85,9 @@ async fn the_interface_has_the_current_description() {
     description["info"]["version"] = "0.0.0".into();
     let current = serde_json::to_string_pretty(&description).unwrap() + "\n";
 
-    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join(INDEX);
+    let docs = std::env::current_dir().unwrap().join(INDEX);
     let operations = index(&description);
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(COPY);
+    let path = std::env::current_dir().unwrap().join(COPY);
     if std::env::var_os("DEPAPER_UPDATE_DESCRIPTION").is_some() {
         std::fs::write(&docs, operations).unwrap();
         std::fs::write(&path, current).unwrap();

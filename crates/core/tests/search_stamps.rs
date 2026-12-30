@@ -449,7 +449,7 @@ fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
 /// The text of each source file of this crate.
 fn sources() -> impl Iterator<Item = String> {
     let mut files = Vec::new();
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = std::env::current_dir().unwrap().join("src");
     source_files(&folder, &mut files);
     files
         .into_iter()

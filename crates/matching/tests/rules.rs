@@ -274,7 +274,7 @@ fn an_expression_with_much_memory_ends_alone() {
 /// a file says so. The links need no new program, which could still be open for writing.
 fn mortal_program() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mortal.sh");
+    let script = std::env::current_dir().unwrap().join("tests/mortal.sh");
     symlink(script, folder.path().join("mortal")).unwrap();
     let program = env!("CARGO_BIN_EXE_depaper-matching");
     symlink(program, folder.path().join("program")).unwrap();

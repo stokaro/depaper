@@ -32,7 +32,7 @@ mod traces;
 pub mod zip;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -73,7 +73,12 @@ const DATA: &str = "data";
 impl Suite {
     /// Reads the files of this repository.
     pub fn read() -> Result<Self> {
-        let directory = Path::new(env!("CARGO_MANIFEST_DIR"));
+        // A shared target directory can reuse a binary built in another checkout.
+        // Keep the build path only for callers outside this Cargo package.
+        let directory = std::env::var_os("CARGO_MANIFEST_DIR")
+            .filter(|_| std::env::var("CARGO_PKG_NAME").as_deref() == Ok(env!("CARGO_PKG_NAME")))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
         let text = |name: &str| {
             let file = directory.join(name);
             std::fs::read_to_string(&file).with_context(|| file.display().to_string())
@@ -88,7 +93,7 @@ impl Suite {
             deliberate: DeliberateList::read(&text("differences.yaml")?)?,
             description: serde_json::from_str(&text("operations.json")?)
                 .context("operations.json")?,
-            directory: directory.into(),
+            directory,
         };
         let mut described = Documents::new();
         for case in suite.all().flat_map(|(_, cases)| cases) {

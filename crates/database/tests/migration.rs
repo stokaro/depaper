@@ -329,8 +329,7 @@ on_every_system! {
 
 #[test]
 fn the_document_about_the_tables_is_complete() {
-    let read =
-        |path: &str| fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap();
+    let read = |path: &str| fs::read_to_string(path).unwrap();
     let schema = read("layout/schema.yaml");
     let tables: BTreeSet<_> = schema
         .lines()
