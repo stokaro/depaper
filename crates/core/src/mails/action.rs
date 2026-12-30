@@ -395,6 +395,7 @@ impl Mailroom {
         let login = self.archive().mail_login(&system, Some(account), input);
         match login.await.and_then(MailLogin::for_server) {
             Ok(login) => Ok(self.mailboxes.open(&login).await?),
+            Err(Error::ChangedMeanwhile) => Err(Trouble::Rule(super::LOGIN_CHANGED.into())),
             Err(Error::Invalid(_)) => Err(Trouble::Rule(NO_LOGIN.into())),
             Err(error) => Err(error.into()),
         }

@@ -19,7 +19,22 @@ Both follow the [common rules](api-resources.md) for lists, owners, access and v
 - Every answer has ten asterisks in its place. A client can send them back, in any number, and the stored password stays.
 - **The stored password counts only for its server.** A request that changes `imap_server`, `imap_port` or `imap_security` must also have the real password. Otherwise the answer is 400, and nothing changes.
 - The database has it only encrypted, with a key from `PAPERLESS_SECRET_KEY`. After a change of this key, nobody can read it, the log of the start names the account, and somebody has to enter the password again. [The record about stored secrets](decisions/stored-secrets.md) has the details and the limits.
-- The refresh token of a mail provider is stored in the same way. No request and no answer has it.
+- The refresh token of a mail provider has the same protection. Only the server exchanges it with the provider. The account API never accepts or returns it.
+
+### Connect Gmail or Outlook
+
+1. Register the [mail application and its return address](settings.md#gmail-and-outlook) with the provider. Enable IMAP for the mailbox. Google needs offline access to mail. Microsoft needs the delegated permission `IMAP.AccessAsUser.All` and `offline_access`.
+2. Sign in to Depaper in the browser. Open **Mail** and choose **Connect Gmail** or **Connect Outlook**. Each button needs its own registration and the right to add mail accounts.
+3. Check the mailbox and the permissions at the provider. Return to Depaper in the same browser. A link works once for ten minutes. If it expires, start again in **Mail**.
+4. Enter the full email address under **User name** and save. The provider does not supply the address. If you cannot change the account, ask an administrator to finish this step. Give the account a name you recognize. Test the connection and add a rule.
+
+The new account belongs to the person who started the connection. Google uses `imap.gmail.com` and Outlook uses `outlook.office365.com`. Both use TLS on port 993. Depaper requests an access token and a refresh token. Without both, it creates no account. A refusal during the exchange takes you back to **Mail**. Ask an administrator to check the log and the registration. Keep authorization codes and links out of support requests and proxy logs.
+
+Before fetching mail or testing a connection with the saved credentials, Depaper renews expired access on those servers. It also stores a new refresh token if the provider sends one. If renewal fails, Depaper logs the account number, skips that mailbox and tries again on the next run. Other accounts keep their turns. A manual password or token on another server still works as before.
+
+Leave **Access token** empty when you edit a connected account. If you enter and save a replacement, Depaper removes the previous refresh token. It cannot renew the replacement automatically. Renaming a mailbox keeps automatic renewal.
+
+After a database takeover, keep the same provider registrations and configure their secrets on this server. An existing account with a valid refresh token can continue without another sign-in. An export that omits secrets cannot restore access to a mailbox.
 
 ### The connection
 
@@ -33,15 +48,14 @@ Both follow the [common rules](api-resources.md) for lists, owners, access and v
 
 ### The test of an account
 
-`POST /api/mail_accounts/test/` signs in and out, and stores nothing. The request has the fields of an account. `name` can be missing.
+`POST /api/mail_accounts/test/` signs in and out. Changes in the test request stay in memory. A successful renewal of stored credentials also updates them for future fetches. The request has the fields of an account. `name` can be missing.
 
 - Without `id`, it tests a new account. The user needs the right to add accounts.
 - With `id`, it tests an existing account with the changes of the request. The user needs the right to change it. If the password has only asterisks, the stored one is used, with the same rule as for a change: only for the same server, port and security.
 - A login that works gets `{"success": true}`. A wrong field gets 400 with the names of the fields, as everywhere.
 - A login that fails gets 400, and a missing right or an unknown `id` gets 403. Both have plain text and no JSON. The text says whether the login is wrong, whether the server has another reason or wants encryption, whether Depaper does not trust its certificate, or that something else failed. The log has the reason, without the password.
 - Two tests of one user can run at the same moment, and 20 of all users. The next one gets 429 or 503 at once.
-- The answer comes after two minutes and five seconds at the latest.
-- An access token that has expired is not renewed yet ([#205](https://github.com/stokaro/depaper/issues/205)).
+- The IMAP test can take up to two minutes and five seconds. Renewing a token first can add another ten seconds, plus time waiting for any renewal already in progress on the same account.
 
 ## Rules
 

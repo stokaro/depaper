@@ -849,6 +849,22 @@ export interface paths {
         patch: operations["mail_rules_partial_update"];
         trace?: never;
     };
+    "/api/oauth/callback/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["oauth_callback_return"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ocr_templates/": {
         parameters: {
             query?: never;
@@ -9945,6 +9961,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    oauth_callback_return: {
+        parameters: {
+            query?: {
+                /** @description The one-time value from the sign-in link */
+                state?: string;
+                /** @description The authorization code from the mail provider */
+                code?: string;
+                /** @description The mail scope returned by Google. Microsoft omits it. */
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
                 };
             };
             /** @description The request has no success */

@@ -92,6 +92,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/mail_rules/{id}/` | GET | Yes | 200 |
 | `/api/mail_rules/{id}/` | PATCH | Yes | 200 |
 | `/api/mail_rules/{id}/` | PUT | Yes | 200 |
+| `/api/oauth/callback/` | GET | Yes | 302 |
 | `/api/ocr_templates/` | GET | Yes | 200 |
 | `/api/ocr_templates/` | POST | Yes | 201 |
 | `/api/ocr_templates/document-page-image/{doc_id}/{page}/` | GET | Yes | 200, 206, 304 |

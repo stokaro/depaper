@@ -111,6 +111,7 @@ pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, ImportTask, Listener,
     ListenerEnd, LiveMessage, PageFailures,
 };
+pub use mail_account::provider::{MailGrant, MailProvider, MailTokenSource, MailTokens};
 pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};
 pub use mails::{Actions, Fetch, Mailroom, ProcessedMail, Round};

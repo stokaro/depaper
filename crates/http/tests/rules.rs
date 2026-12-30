@@ -551,6 +551,7 @@ async fn the_description_is_open_and_complete() {
             "/api/mail_accounts/{id}/process/",
             "/api/mail_rules/",
             "/api/mail_rules/{id}/",
+            "/api/oauth/callback/",
             "/api/ocr_templates/",
             "/api/ocr_templates/document-page-image/{doc_id}/{page}/",
             "/api/ocr_templates/test-zone/",

@@ -303,6 +303,222 @@ on_every_system! {
     }
 }
 
+#[derive(Debug, Default)]
+struct Renewal(std::sync::atomic::AtomicUsize);
+
+impl depaper_core::MailTokenSource for Renewal {
+    fn request(
+        &self,
+        provider: depaper_core::MailProvider,
+        grant: depaper_core::MailGrant,
+    ) -> futures_util::future::BoxFuture<'_, Option<depaper_core::MailTokens>> {
+        use depaper_core::{MailGrant, MailProvider, MailTokens};
+        Box::pin(async move {
+            assert_eq!(provider, MailProvider::Outlook);
+            let MailGrant::Refresh(token) = grant else {
+                panic!("no authorization request expected")
+            };
+            let n = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            tokio::task::yield_now().await;
+            assert_eq!(token.expose(), if n == 0 { "initial" } else { "rotated" });
+            if n == 2 {
+                return None;
+            }
+            Some(MailTokens {
+                access: Secret::new(format!("access-{n}")),
+                refresh: (n == 0).then(|| Secret::new("rotated".into())),
+                expires_at: 4_102_444_800_000_000,
+            })
+        })
+    }
+}
+
+on_every_system! {
+    async fn a_provider_can_rotate_the_refresh_token_or_leave_it_alone(database: TestDatabase) {
+        use std::sync::Arc;
+        use std::sync::atomic::Ordering::SeqCst;
+        let mut test=with_key(database).await;
+        let source=Arc::new(Renewal::default());
+        test.archive=test.archive.with_mail_tokens(source.clone());
+        let input=MailAccountInput{
+            imap_server:Some("outlook.office365.com".into()),
+            account_type:Some(3),is_token:Some(true), token_expires_at:Some(Some(1)),
+            ..account("Outlook","expired")
+        };
+        let row=test.archive.create::<MailAccount>(&test.system,input,SharingInput::default()).await.unwrap();
+        let id=row.shown().unwrap().object.id;
+        // A takeover starts with an existing pair of credentials.
+        write(&test,id,"expired",Some("initial")).await;
+        test.archive.seal_mail_accounts().await;
+        let before=stored(&test).await;
+        let login=||test.archive.mail_login(&test.system,Some(id),MailAccountInput::default());
+        let (one,two)=tokio::join!(login(),login());
+        for attempt in [one,two] {
+            assert_eq!(attempt.unwrap().password.expose(),"access-0");
+        }
+        assert_eq!(source.0.load(SeqCst),1);
+        let first=stored(&test).await;
+        assert_ne!(before[0].1,first[0].1);
+        assert_ne!(before[0].2,first[0].2);
+        assert!(first[0].1.starts_with("sealed:") && first[0].2.as_deref().unwrap().starts_with("sealed:"));
+        let expire=format!("UPDATE {ACCOUNTS} SET token_expires_at = 1 WHERE id = {id}");
+        test.sql(&expire).await;
+        assert_eq!(login().await.unwrap().password.expose(),"access-1");
+        let later=stored(&test).await;
+        assert_eq!(later[0].2,first[0].2);
+        test.sql(&expire).await;
+        assert!(matches!(login().await,Err(Error::Invalid(_))));
+        assert_eq!(stored(&test).await,later);
+        assert_eq!(source.0.load(SeqCst),3);
+    }
+}
+
+#[derive(Debug, Default)]
+struct Slow {
+    started: tokio::sync::Notify,
+    edited: tokio::sync::Notify,
+}
+
+impl depaper_core::MailTokenSource for Slow {
+    fn request(
+        &self,
+        _provider: depaper_core::MailProvider,
+        _grant: depaper_core::MailGrant,
+    ) -> futures_util::future::BoxFuture<'_, Option<depaper_core::MailTokens>> {
+        Box::pin(async move {
+            self.started.notify_one();
+            self.edited.notified().await;
+            Some(depaper_core::MailTokens {
+                access: Secret::new("earlier".into()),
+                refresh: Some(Secret::new("earlier-refresh".into())),
+                expires_at: 4_102_444_800_000_000,
+            })
+        })
+    }
+}
+
+async fn connected(test: &Test) -> i64 {
+    let input = MailAccountInput {
+        imap_server: Some("imap.gmail.com".into()),
+        account_type: Some(2),
+        is_token: Some(true),
+        token_expires_at: Some(Some(1)),
+        refresh_token: secret("old-refresh"),
+        ..account("Connected", "expired")
+    };
+    let row = test
+        .archive
+        .create::<MailAccount>(&test.system, input, SharingInput::default())
+        .await
+        .unwrap();
+    row.shown().unwrap().object.id
+}
+
+/// Replacing a provider token on the same host also ends the old grant.
+#[tokio::test]
+async fn a_manual_replacement_never_uses_the_previous_grant() {
+    let test = with_key(TestDatabase::create(System::Sqlite).await).await;
+    let id = connected(&test).await;
+    let before = stored(&test).await;
+    let masked = MailAccountInput {
+        password: secret(Secret::MASK),
+        ..Default::default()
+    };
+    let saved = save(&test, id, masked).await.unwrap();
+    assert_eq!(saved.token_expires_at, Some(1));
+    assert_eq!(stored(&test).await, before);
+    let manual = || MailAccountInput {
+        password: secret("manual"),
+        ..Default::default()
+    };
+    let login = test
+        .archive
+        .mail_login(&test.system, Some(id), manual())
+        .await
+        .unwrap();
+    assert_eq!(login.password.expose(), "manual");
+    assert_eq!(stored(&test).await, before);
+    let saved = save(&test, id, manual()).await.unwrap();
+    assert_eq!(saved.token_expires_at, None);
+    assert_eq!(stored(&test).await[0].2, None);
+    assert_eq!(password(&test.archive, id).await.as_deref(), Some("manual"));
+}
+
+#[tokio::test]
+async fn toggling_token_mode_cannot_revive_a_replaced_grant() {
+    let test = with_key(TestDatabase::create(System::Sqlite).await).await;
+    let id = connected(&test).await;
+    let original = stored(&test).await;
+    let disabled = MailAccountInput {
+        is_token: Some(false),
+        ..Default::default()
+    };
+    save(&test, id, disabled).await.unwrap();
+    assert_eq!(stored(&test).await, original);
+    let manual = MailAccountInput {
+        is_token: Some(true),
+        password: secret("replacement"),
+        ..Default::default()
+    };
+    let saved = save(&test, id, manual).await.unwrap();
+    assert_eq!(saved.token_expires_at, None);
+    assert_eq!(stored(&test).await[0].2, None);
+}
+
+async fn during_renewal(
+    input: MailAccountInput,
+) -> (Test, i64, Result<depaper_core::MailLogin, Error>) {
+    let mut test = with_key(TestDatabase::create(System::Sqlite).await).await;
+    let service = std::sync::Arc::new(Slow::default());
+    test.archive = test.archive.with_mail_tokens(service.clone());
+    let id = connected(&test).await;
+    let before = stored(&test).await;
+    let login = test
+        .archive
+        .mail_login(&test.system, Some(id), MailAccountInput::default());
+    let edit = async {
+        service.started.notified().await;
+        save(&test, id, input).await.unwrap();
+        service.edited.notify_one();
+    };
+    let (login, ()) = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::join!(login, edit)
+    })
+    .await
+    .unwrap();
+    if login.is_ok() {
+        assert_ne!(stored(&test).await[0].2, before[0].2)
+    }
+    (test, id, login)
+}
+
+#[tokio::test]
+async fn renaming_a_mailbox_keeps_its_rotated_token() {
+    let (test, id, login) = during_renewal(MailAccountInput {
+        name: Some("Work".into()),
+        ..Default::default()
+    })
+    .await;
+    assert_eq!(login.unwrap().password.expose(), "earlier");
+    assert!(stored(&test).await[0].2.is_some());
+    let current = test
+        .archive
+        .get::<MailAccount>(&test.system, id, false)
+        .await
+        .unwrap();
+    assert_eq!(current.object.name, "Work");
+    assert_eq!(current.object.token_expires_at, Some(4_102_444_800_000_000));
+}
+
+/// The reply for the previous server cannot restore either old credential.
+#[tokio::test]
+async fn a_slow_renewal_cannot_overwrite_a_later_edit() {
+    let (test, id, login) = during_renewal(account("Box", "new")).await;
+    assert!(matches!(login, Err(Error::ChangedMeanwhile)));
+    assert_eq!(stored(&test).await[0].2, None);
+    assert_eq!(password(&test.archive, id).await.as_deref(), Some("new"));
+}
+
 async fn write_refresh_token(test: &Test, id: i64) {
     let password = stored(test).await.swap_remove(0).1;
     write(test, id, &password, Some("clear:token")).await;

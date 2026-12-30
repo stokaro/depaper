@@ -7,6 +7,7 @@ use crate::Actor;
 
 /// Some places for each user or each document. A user with many requests waits
 /// for their own ones, and not everybody else.
+#[derive(Debug)]
 pub struct PlacesById {
     count: usize,
     places: Mutex<HashMap<i64, Arc<Semaphore>>>,
