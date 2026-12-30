@@ -245,7 +245,6 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
         'llm_request_timeout',
         'llm_output_language',
       ],
-      planned: [209],
       note: 'config-llm-note',
     },
     {

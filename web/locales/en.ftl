@@ -2602,7 +2602,7 @@ config-barcode-contents = Contents of barcodes
 config-barcode-values = Keep the contents with the document
 
 config-llm = Language model
-config-llm-note = Depaper does not send document text to a model yet. An external model would receive that text.
+config-llm-note = Suggestions can send the file name, document text and excerpts with visible labels from up to five similar documents. Opening an inbox item may start a request. First review the service with depaper check --ai and approve it on the server with DEPAPER_AI_LLM_APPROVAL.
 config-ai-on = Use a language model
 config-model = Model
 config-context = Longest text for the model, in tokens
