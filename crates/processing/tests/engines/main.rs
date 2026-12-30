@@ -8,6 +8,7 @@ mod barcodes;
 mod common;
 mod corpus;
 mod damage;
+mod embedded;
 mod files;
 mod fonts;
 mod hostile;

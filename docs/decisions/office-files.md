@@ -127,7 +127,7 @@ WordCraft reads the words, tables and notes of an `rtf` file, and leaves out oth
 | Slanted lines and other shapes without words | missing, with a line |
 | Groups of shapes | each member stands alone at the same place |
 | Formulas | one line of text, for example `1/(10)` |
-| Embedded files | the picture or the text that the file has for them. Without one there is a line. The words inside of them are missing ([#360](https://github.com/stokaro/depaper/issues/360)). |
+| Embedded files | the picture or text supplied for the page, plus [the words of supported files](#text-from-embedded-files) in search |
 | Boxes and lists of a form | the chosen value, as `☐`, `☒` or the words |
 | Fields without a saved result, for example a date | a line, also if the saved result is empty and the field shows a number or a date. The number of a page is calculated. A sign of Symbol, Wingdings or Webdings becomes the letter for it. |
 | Headings, titles and quotes | the look that the file gives them. WordCraft would add its own color for the name of the style. |
@@ -284,9 +284,19 @@ The issues are in the order of their use:
 | [#381](https://github.com/stokaro/depaper/issues/381) words with their own letters in a cell, free forms, form fields and other rare parts | `ods` | Depaper, GridCraft |
 | [#330](https://github.com/stokaro/depaper/issues/330) results of formulas that the file does not have | `xlsx` | Depaper, and GridCraft for wrong results |
 | [#339](https://github.com/stokaro/depaper/issues/339) each shared crate once | all | Depaper, and a wish to ArtCraft |
-| [#360](https://github.com/stokaro/depaper/issues/360) the words of files inside of a file | all | Depaper |
 
 Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the owner first.
+
+## Text from embedded files
+
+For [#360](https://github.com/stokaro/depaper/issues/360), Depaper reads the words of an attached file inside the conversion worker. The worker first finishes the outer pages and compares the text with them. It then appends the name and text of each supported attachment. This keeps words that only appear inside the attachment out of the comparison of the outer pages. The original, page count and creation date still belong to the outer file.
+
+- In Office Open XML packages the reader starts at the main document and follows internal relationships. An object needs a reference in the current XML. It skips deleted runs, removed slides, stale master and layout links, and links to external files.
+- In Rich Text, the reader takes native data from [embedded objects](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-oleds/3395d95d-97f0-49ff-b792-28d331f254f1). It skips objects in deleted text and never opens a path from a Package label. When an older label has no code page, the reader accepts UTF-8 and otherwise uses Windows-1252.
+- ArcForge reads ZIP parts and compound streams. A compound file has no checksum for a stream. ArcForge checks the allocation chains. The adapter selects a known root stream by ID in a new private folder, then checks the result, type and length. It never writes a document using an attachment name.
+- The worker shares its time and memory limits across the whole conversion. It allows up to three levels, 128 embedded files, 64 MiB per extracted part and 256 MiB in total for the extra reads. The total includes relationship and source XML that the reader inspects, intermediate wrappers and the declared sizes of nested archive entries. The content of the outer document and all the added words share the 64 MiB text limit.
+
+The tests import an invented Excel workbook in a letter, a presentation and a Rich Text file. Search finds the parent by the words of cells. Other cases check a nested letter, plain text, a PDF, unused and deleted objects and an unsupported type. The older comparisons below describe their original runs.
 
 ## OpenDocument presentations and drawings
 
@@ -485,7 +495,7 @@ These differences from LibreOffice are visible:
 | Content control in `docx` | its words are missing on the page | they are there |
 | Title of the file, names of pictures (`image1.png`), alternative texts, marks such as `footnoteref` | in the text | not in the text. The title is in the metadata. |
 | Notes of a presentation in a plain text box | in the text | missing, with a line ([#295](https://github.com/stokaro/depaper/issues/295)) |
-| Table or chart inside of a presentation or a letter | the text has the cells too | the chart is on the page, the cells are missing ([#360](https://github.com/stokaro/depaper/issues/360)) |
+| Table or chart inside of a presentation or a letter | the text has the cells too | the cells were missing in this run. See [text from embedded files](#text-from-embedded-files) for current behavior. |
 | Table without a size of paper | A4 | Letter, as the format says. `ledger.xlsx` has 7 pages in place of 5. |
 | Date in a table with the name of a month in German | `2. Februar 2024` | `2. February 2024` on the page. The text has the English name in both. |
 | Table with a text that is longer than the page, `table.xlsx` | 5 pages, one of them with only the header and the footer | 6 pages, two of them with only the header and the footer |
@@ -746,4 +756,3 @@ All crates are under "MIT or Apache-2.0" or another license that `deny.toml` had
 | Carlito and Caladea, files from the Debian packages `fonts-crosextra-carlito` and `fonts-crosextra-caladea` | OFL-1.1 | The license texts are in the folder of the licenses of the image. |
 
 There is no font under the Ubuntu license, and no code under a copyleft license. The names of licenses alone do not show that, so the comments of all packages were searched for programs under a copyleft license. [`xtask/origins.md`](../../xtask/origins.md) has the result, and `cargo xtask licenses` repeats the search for the packages of the program. `cargo xtask licenses` collects the texts for the image. It now also reads the fonts of ArtCraft, and it has the texts of two projects that leave them out of their packages.
-

@@ -6,6 +6,7 @@ mod package;
 
 use jiff::tz::TimeZone;
 pub use log::LogLine;
+pub use package::Package as Directory;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
