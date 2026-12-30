@@ -340,15 +340,16 @@ on_every_system! {
         let mut test=with_key(database).await;
         let source=Arc::new(Renewal::default());
         test.archive=test.archive.with_mail_tokens(source.clone());
+        let expired=random_password();
         let input=MailAccountInput{
             imap_server:Some("outlook.office365.com".into()),
             account_type:Some(3),is_token:Some(true), token_expires_at:Some(Some(1)),
-            ..account("Outlook","expired")
+            ..account("Outlook",&expired)
         };
         let row=test.archive.create::<MailAccount>(&test.system,input,SharingInput::default()).await.unwrap();
         let id=row.shown().unwrap().object.id;
         // A takeover starts with an existing pair of credentials.
-        write(&test,id,"expired",Some("initial")).await;
+        write(&test,id,&expired,Some("initial")).await;
         test.archive.seal_mail_accounts().await;
         let before=stored(&test).await;
         let login=||test.archive.mail_login(&test.system,Some(id),MailAccountInput::default());
@@ -404,7 +405,7 @@ async fn connected(test: &Test) -> i64 {
         is_token: Some(true),
         token_expires_at: Some(Some(1)),
         refresh_token: secret("old-refresh"),
-        ..account("Connected", "expired")
+        ..account("Connected", &random_password())
     };
     let row = test
         .archive
@@ -513,10 +514,11 @@ async fn renaming_a_mailbox_keeps_its_rotated_token() {
 /// The reply for the previous server cannot restore either old credential.
 #[tokio::test]
 async fn a_slow_renewal_cannot_overwrite_a_later_edit() {
-    let (test, id, login) = during_renewal(account("Box", "new")).await;
+    let replacement = random_password();
+    let (test, id, login) = during_renewal(account("Box", &replacement)).await;
     assert!(matches!(login, Err(Error::ChangedMeanwhile)));
     assert_eq!(stored(&test).await[0].2, None);
-    assert_eq!(password(&test.archive, id).await.as_deref(), Some("new"));
+    assert_eq!(password(&test.archive, id).await, Some(replacement));
 }
 
 async fn write_refresh_token(test: &Test, id: i64) {

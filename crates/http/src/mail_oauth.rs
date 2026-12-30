@@ -334,21 +334,22 @@ mod tests {
     async fn a_provider_gets_only_the_fields_of_the_grant() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
+        let secret = crate::password::random_password();
         let client = MailClient {
             client_id: "client".to_owned(),
-            secret: depaper_config::Password::new("client secret"),
+            secret: depaper_config::Password::new(secret.clone()),
         };
         let register = Registration {
             provider: MailProvider::Gmail,
             callback: "https://depaper.test/docs/api/oauth/callback/",
             client: &client,
         };
-        let exchange = |body: String| async move {
+        let exchange = move |body: String| async move {
             let fields: BTreeMap<_, _> = form_urlencoded::parse(body.as_bytes())
                 .into_owned()
                 .collect();
             assert_eq!(fields["client_id"], "client");
-            assert_eq!(fields["client_secret"], "client secret");
+            assert_eq!(fields["client_secret"], secret);
             let mut answer =
                 json!({"access_token":"access","token_type":"bearer","expires_in":3600});
             match fields["grant_type"].as_str() {
