@@ -19,6 +19,7 @@ export type CustomValue = Schemas['DocumentCustomField']['value'];
 export type Counts = Schemas['SelectionData'];
 export type Myself = Schemas['UiSettings'];
 export type Suggestions = Schemas['Suggestions'];
+export type ModelSuggestions = Schemas['AISuggestions'];
 
 /**
  * Milliseconds. The server lets a request wait 20 seconds for the database, and a statement can take 30. After this
@@ -31,11 +32,11 @@ export const longestSilence = 60_000;
  * example after the computer has changed its network, and nobody would hear that something is wrong. Many questions
  * have a shorter limit of their own. A change has none: nobody could say whether it still arrives.
  */
-async function ask(request: Request): Promise<Response> {
+export async function ask(request: Request, wait = longestSilence): Promise<Response> {
   if (isChange(request)) return fetch(request);
   const limit = new AbortController();
   const end = new DOMException('The server does not answer', 'TimeoutError');
-  const timer = setTimeout(() => limit.abort(end), longestSilence);
+  const timer = setTimeout(() => limit.abort(end), wait);
   try {
     // A file can take longer to arrive, so only the beginning counts. The page can still stop it later.
     return await fetch(request, { signal: AbortSignal.any([request.signal, limit.signal]) });

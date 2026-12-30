@@ -1,14 +1,15 @@
 import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { Button, type PressEvent, Toolbar } from 'react-aria-components';
+import { ActionButton } from '../parts/button.tsx';
 import { Hint } from '../parts/hint.tsx';
-import { PlusIcon, RestoreIcon } from '../parts/icons.tsx';
+import { DownIcon, PlusIcon, RestoreIcon } from '../parts/icons.tsx';
 import { findLostFocus } from '../parts/lost-focus.ts';
-import { Action, MenuOf } from '../parts/menu.tsx';
+import { Action, MenuOf, MenuPart } from '../parts/menu.tsx';
 import { ignoreSecondClick } from '../parts/second-click.ts';
 import { useLanguage } from '../text/language.tsx';
 import { inputOf } from './line.tsx';
 import styles from './suggestions.module.css';
-import type { SuggestionsState } from './use-suggestions.ts';
+import type { Source, SuggestionsState } from './use-suggestions.ts';
 
 /** Something that the user can take into a field with one press. */
 export interface Offer {
@@ -181,13 +182,107 @@ export function Offers({ label, offers }: { label: string; offers: Offer[] }) {
   );
 }
 
-/** Asks for suggestions, and says how many are left. It stands beside the label of the first field. */
+type NewNames = {
+  kind: 'tags' | 'correspondents' | 'document_types';
+  heading: string;
+  names: string[];
+};
+
+/** A choice here lasts for the open document. It never writes a preference. */
+export function ModelTools({
+  suggestions,
+  groups,
+  create,
+  count,
+}: {
+  suggestions: SuggestionsState;
+  groups: NewNames[];
+  create: (label: { kind: NewNames['kind']; name: string }) => void;
+  count: number;
+}) {
+  const { text } = useLanguage();
+  const { source, preferred, choose } = suggestions;
+  const labels = {
+    ml: text('suggestions-learned'),
+    ai: text('suggestions-ai'),
+    both: text('suggestions-both'),
+  };
+  const options = Object.keys(labels) as Source[];
+  const changed = source !== preferred;
+  const available = groups.filter((group) => group.names.length > 0);
+  const number = available.reduce((total, group) => total + group.names.length, 0);
+  const description = [text('suggestions-source'), labels[source]];
+  if (changed) description.push(text('suggestions-changed'));
+  return (
+    <div className={styles.modelTools}>
+      <div className={styles.sources}>
+        <MenuOf
+          aria-label={text('suggestions-source')}
+          button={
+            <ActionButton aria-label={description.join(' · ')}>
+              <span className={styles.source}>{labels[source]}</span>
+              {changed && <span aria-hidden="true" className={styles.changed} />}
+              <DownIcon />
+            </ActionButton>
+          }
+        >
+          <MenuPart
+            title={text('suggestions-source')}
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[source]}
+            onSelectionChange={(keys) => {
+              if (keys === 'all') return;
+              const key = options.find((option) => keys.has(option));
+              if (key) choose(key);
+            }}
+          >
+            {options.map((option) => (
+              <Action key={option} id={option}>
+                {labels[option]}
+              </Action>
+            ))}
+          </MenuPart>
+        </MenuOf>
+        {groups.length > 0 && (
+          <MenuOf
+            aria-label={text('suggestions-new')}
+            button={
+              <ActionButton isDisabled={!number}>
+                <span className={styles.source}>{text('suggestions-new')}</span>
+                <DownIcon />
+              </ActionButton>
+            }
+          >
+            {available.map(({ kind, heading, names }) => (
+              <MenuPart key={kind} title={heading}>
+                {names.map((name) => (
+                  <Action
+                    key={name}
+                    id={JSON.stringify([kind, name])}
+                    isName
+                    onAction={() => create({ kind, name })}
+                  >
+                    {name}
+                  </Action>
+                ))}
+              </MenuPart>
+            ))}
+          </MenuOf>
+        )}
+      </div>
+      <AskSuggestions suggestions={suggestions} count={count + number} />
+    </div>
+  );
+}
+
+/** Asks for suggestions and says how many are left. */
 export function AskSuggestions({
   label,
   suggestions: { answer, isAsking, hasFailed, ask },
   count,
 }: {
-  label: string;
+  label?: string;
   suggestions: SuggestionsState;
   count: number;
 }) {
@@ -205,7 +300,7 @@ export function AskSuggestions({
     return text(answer ? 'suggestions-again' : 'suggestions-ask');
   };
   return (
-    <div className={styles.beside} data-label={label}>
+    <div className={label ? styles.beside : styles.modelAsk} data-label={label}>
       <div className={styles.ask}>
         <span role="status" className={hasFailed ? styles.failed : undefined}>
           {state()}

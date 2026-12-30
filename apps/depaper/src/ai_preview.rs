@@ -53,6 +53,8 @@ pub async fn show(settings: &Settings) -> Result<()> {
         io::stdout().lock(),
         "AI preview\nAI setting: {enabled}\nLanguage model: {language}\nEmbeddings: {embeddings}\n\
          Documents: {total} total, {active} active, {trash} in the trash\n\
+         With approval, opening an inbox document can request suggestions.\n\
+         This can send its file name and text, plus excerpts, titles and labels from up to five similar documents.\n\
          An index rebuild can include text, notes and custom fields.\n\
          Preview only. No data sent to a model. No permission granted."
     )?;

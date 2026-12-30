@@ -2134,6 +2134,8 @@ viewer-thumbnail = Ein kleines Bild zeigen, bis die Datei geladen ist
 settings-suggestions = Vorschläge
 suggestions-auto = Nach Vorschlägen fragen, wenn Sie ein Dokument aus dem Posteingang öffnen
 suggestions-source = Quelle der Vorschläge
+suggestions-changed = Abweichend von Ihrer Einstellung
+suggestions-new = Neue Namen
 suggestions-learned = Ihre abgelegten Dokumente
 suggestions-ai = Sprachmodell
 suggestions-both = Beide
@@ -2290,7 +2292,7 @@ config-barcode-contents = Inhalte von Barcodes
 config-barcode-values = Die Inhalte beim Dokument aufbewahren
 
 config-llm = Sprachmodell
-config-llm-note = Depaper sendet noch keinen Dokumenttext an ein Modell. Ein externes Modell würde diesen Text erhalten.
+config-llm-note = Für Vorschläge kann Depaper den Dateinamen, den Dokumenttext und Auszüge mit sichtbaren Merkmalen aus bis zu fünf ähnlichen Dokumenten senden. Das Öffnen eines Dokuments im Posteingang kann eine Anfrage auslösen. Prüfen Sie den Dienst mit depaper check --ai und geben Sie ihn auf dem Server mit DEPAPER_AI_LLM_APPROVAL frei.
 config-ai-on = Ein Sprachmodell verwenden
 config-model = Modell
 config-context = Längster Text für das Modell, in Tokens

@@ -156,8 +156,7 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         // user can be good only at home.
         "public_address": public_address(&own.proxy),
         "remote_ocr": { "configured": active, "mode": ocr_mode },
-        // Model features are planned in #209.
-        "ai_enabled": false,
+        "ai_enabled": own.models.enabled(&state.archive).await?,
     });
     if let Value::Object(values) = values {
         settings.extend(values);

@@ -107,6 +107,7 @@ pub struct Settings {
     /// The server for outgoing mail.
     pub mail: MailSettings,
     pub mail_providers: depaper_config::MailProviders,
+    pub models: depaper_core::Models,
     pub mail_tokens: Arc<dyn depaper_core::MailTokenSource>,
     /// How the server reaches the mailboxes of mail accounts.
     pub mailboxes: Mailboxes,
@@ -199,6 +200,7 @@ impl Settings {
             accounts: settings.accounts.clone(),
             mail: settings.mail.clone(),
             mail_providers: settings.mail_providers.clone(),
+            models: depaper_core::Models::new(settings.language_model.clone()),
             mail_tokens: mail_tokens(settings),
             mailboxes: Mailboxes::new(
                 settings.mail.certificates.clone(),

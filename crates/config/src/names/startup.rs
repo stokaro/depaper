@@ -46,6 +46,25 @@ pub(super) fn values() -> Index {
         ("DEPAPER_MAX_UPLOAD_SIZE", "no upload size limit".into()),
         ("DEPAPER_ENABLE_CONSUME_SCRIPTS", code(s.scripts.enabled)),
         ("DEPAPER_CONSUME_SCRIPT_ENV", "no extra variables".into()),
+        ("DEPAPER_AI_LLM_APPROVAL", "no service approved".into()),
+        ("PAPERLESS_AI_ENABLED", code(s.language_model.enabled)),
+        ("PAPERLESS_AI_LLM_BACKEND", "unset".into()),
+        (
+            "PAPERLESS_AI_LLM_MODEL",
+            "`gpt-3.5-turbo` or `llama3.1` for Ollama".into(),
+        ),
+        (
+            "PAPERLESS_AI_LLM_ENDPOINT",
+            "`https://api.openai.com/v1` or `http://localhost:11434` for Ollama".into(),
+        ),
+        ("PAPERLESS_AI_LLM_API_KEY", "unset".into()),
+        (
+            "PAPERLESS_AI_LLM_OUTPUT_LANGUAGE",
+            "user interface language, if set".into(),
+        ),
+        ("PAPERLESS_AI_LLM_REQUEST_TIMEOUT", "`120` seconds".into()),
+        ("PAPERLESS_AI_LLM_CONTEXT_SIZE", "`8192` tokens".into()),
+        ("PAPERLESS_AI_LLM_EXTRA_PARAMS", "`{}`".into()),
         ("PAPERLESS_PRE_CONSUME_SCRIPT", "unset".into()),
         ("PAPERLESS_POST_CONSUME_SCRIPT", "unset".into()),
         (

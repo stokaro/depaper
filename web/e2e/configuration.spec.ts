@@ -384,7 +384,10 @@ test('functions that do not exist yet say so, with their tasks', async ({ page }
   await expect(page.getByText(/Azure receives the entire file/)).toBeVisible();
   await expect(page.getByText(/External recognition is off/)).toBeVisible();
   await tab(page, 'AI').click();
-  await expect(page.getByText(/Depaper does not send document text/)).toBeVisible();
+  const language = page.getByRole('region', { name: 'Language model', exact: true });
+  await expect(language.getByText('Depaper does not have this function yet.')).toHaveCount(0);
+  await expect(language.getByText(/DEPAPER_AI_LLM_APPROVAL/)).toBeVisible();
+  await expect(language.getByText(/up to five similar documents/)).toBeVisible();
   await expect(page.getByText(/does not build a search index with this model/)).toBeVisible();
 });
 

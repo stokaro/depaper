@@ -444,7 +444,7 @@ on_every_system! {
             let log = String::from_utf8(result.stderr).unwrap();
             assert!(result.status.success(), "{log}");
             contains(&text, expected);
-            contains(&text, &["Preview only", "No data sent"]);
+            contains(&text, &["opening an inbox document", "up to five similar documents", "Preview only", "No data sent"]);
             for secret in ["secret-key-one", "secret-key-two", "Private title"] {
                 assert!(!text.contains(secret) && !log.contains(secret));
             }

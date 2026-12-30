@@ -40,7 +40,7 @@ The [permission tests](../crates/http/tests/hidden_objects.rs) send every method
 
 The server checks global rights and access to individual objects. An ID or a count can reveal a document even when the file stays hidden. A hidden object usually looks like a missing one. Some [file requests return 403](api-resources.md#what-you-get-for-free). Check [permissions](../crates/http/tests/permissions.rs), [hidden objects](../crates/http/tests/hidden_objects.rs), [statistics](../crates/http/tests/statistics.rs), [search](../crates/http/tests/search_secrets.rs), [suggestions](../crates/http/tests/suggestions.rs) and [files and thumbnails](../crates/http/tests/document_files.rs).
 
-Access can change during work. [Bulk edits](../crates/http/tests/bulk_documents.rs), [tasks](../crates/http/tests/tasks.rs) and [history](../crates/http/tests/history.rs) have their own rules. A task may show that work took place without listing the documents. AI suggestions and chat are planned in [#211](https://github.com/stokaro/depaper/issues/211) and [#212](https://github.com/stokaro/depaper/issues/212).
+Access can change during work. [Bulk edits](../crates/http/tests/bulk_documents.rs), [tasks](../crates/http/tests/tasks.rs) and [history](../crates/http/tests/history.rs) have their own rules. A task may show that work took place without listing the documents. [Model suggestions](settings.md#ai) require local approval of the provider. Depaper checks permissions before sending examples and before returning an answer, even from the cache. Chat is planned in [#212](https://github.com/stokaro/depaper/issues/212).
 
 ### Someone who can change rules or settings
 

@@ -574,6 +574,36 @@ A workflow with the deleted object in a filter is turned off, because without th
 - **A search needs a place.** Each user has one at a time, and four run at once on the server, because a slow regular expression can take seconds. Who waits for 20 seconds gets the answer that the server is busy.
 - **Slow rules end after five seconds.** This is the time for all rules of one request together, by the clock. Then the answer has what was found until then, and the log says how many rules were left out. The learned labels and the dates are there in any case, and so are the rules for words. An import has more time, see [matching.md](matching.md#regular-expressions).
 
+### Suggestions from a language model
+
+After an administrator [approves a language service](settings.md#ai), choose
+**Your filed documents**, **Language model** or **Both** above the title.
+A dot marks a temporary choice that differs from your preference. **Look
+for suggestions** uses the selected sources. With both sources selected,
+each value appears once. If one fails, you can still use the other.
+The editor waits up to five minutes for the language service. If you
+change the saved text outside the inbox, ask again for the new version.
+
+Check your preferences before opening an inbox document. By default the
+editor requests suggestions for inbox documents as soon as you open them.
+When the service is available, the default source is the language model.
+This can send document text to the provider and incur a charge. Choose
+**Your filed documents** to keep requests local or turn off automatic
+suggestions to ask by hand.
+
+Select a suggestion to fill in the form. Select the previous title to put
+it back. **New names** opens a list of tags, correspondents and document
+types you may create. Review each name before creating the entry. Creating
+an entry saves that entry immediately. The document changes only when you
+save the form. A new storage path also needs a template, so the editor
+offers existing paths only.
+
+`GET /api/documents/{id}/ai_suggestions/` requires permission to view
+and change documents and to edit this one. It returns IDs for existing
+labels, names for proposed labels, a title and dates. It never writes to
+the document. The editor uses the current version. A model can be wrong,
+so compare its proposals with the paper.
+
 ## Notes
 
 `document/note.rs` writes and deletes notes. A new or a deleted note is a change of the document: it needs the right to change the document and the permission for notes, `modified_at` is new, the history has an entry, and the other pages and the search index follow. So whoever may change a document may also delete the notes of others. Nobody can change a note.

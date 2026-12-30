@@ -62,7 +62,7 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `barcode_store_values`, `barcode_enable_tiff_support`, `barcode_upscale`, `barcode_dpi`, `barcode_max_pages` | [Read and store labels](#barcodes). |
 | `barcodes_enabled` and the remaining `barcode_…` settings | Separate stacks and assign tags and archive serial numbers. |
 | `remote_ocr_…` | [External OCR](#external-ocr) needs a local approval for this address and mode. |
-| `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
+| `ai_enabled`, `llm_…` | [Metadata suggestions](#ai) require local approval. Embedding settings are stored for a future index. |
 
 ### Which value counts
 
@@ -207,9 +207,11 @@ The following options work independently of barcode storage. They are off by def
 
 ### AI
 
-Depaper stores settings for [AI features](https://github.com/stokaro/depaper/issues/209).
-It does not send document text to a model or build an AI index yet.
-Changing the embedding model would require rebuilding the index.
+AI is off by default. An authorized client can request metadata suggestions
+with `GET /api/documents/{id}/ai_suggestions/`. The user must be able to
+view and change the document. The response proposes values. It does not
+save changes. The ordinary `suggestions/` endpoint stays local. Chat,
+automatic workflow actions and an embedding index are still planned.
 
 Run `depaper check --ai` on the server to inspect an existing Depaper
 archive before you plan a transfer. After the usual checks, the command
@@ -235,8 +237,46 @@ printing the value or guessing a default. It also refuses an address with
 credentials, a query or a fragment. It does not resolve or contact the
 model host, check whether
 it is allowed, download a model, build an index or approve a transfer.
-The switch describes the configuration only. Sending data will require
-local confirmation for the current address.
+
+To allow suggestions, first review the address and document count above.
+Approval also enables [inbox suggestions](documents.md#suggestions-from-a-language-model).
+By default opening an inbox document in the editor requests suggestions
+from the model. Check the provider's costs before granting permission.
+Each request can send the file name and up to 4,000 characters of text
+from the current version. It can include up to five similar documents
+with their titles, up to 1,000 characters each and names of visible
+labels. Notes, custom fields and original files are excluded. If an
+output language is available, a second request translates the title
+and new labels except correspondents.
+
+On each server that handles requests, set `DEPAPER_AI_LLM_APPROVAL`
+to the backend and base address printed after `Language model:`, including
+the path. For example, `ollama http://localhost:11434/` approves that
+local service. Restart the server. An upgrade or import cannot grant
+approval. If the backend or address changes, review the new preview
+and replace the approval. Remove it and restart to withdraw permission.
+The application setting alone cannot change this decision.
+
+If Depaper cannot read `PAPERLESS_AI_LLM_ENDPOINT_FILE`, it warns at
+startup and never falls back to the default service. A saved address
+still takes precedence. A key from the environment stays unavailable
+until Depaper can verify its original destination.
+Similarly, an unreadable `PAPERLESS_AI_LLM_API_KEY_FILE` disables the
+service unless it has a saved key for that destination.
+
+Enter the API key after choosing the backend and base address, or in the
+same edit. A saved key works only with the full destination selected when
+you entered it. If you change services, enter a key for the new service
+or clear the saved key. Reenter keys inherited from older installations
+or restored without this association. A key from the environment belongs
+to the service configured in that environment. Approving a new address
+does not move the key to it.
+
+The server checks the destination again before connecting. It uses
+the checked addresses directly and refuses redirects. If the service
+redirects, configure its final base address and confirm it locally.
+Results can stay in memory for 50 minutes. They are private to the
+user. Access and the data for the question are checked on each request.
 
 The network setting below applies when an administrator saves a new
 address for either model in the application configuration. Set it on
@@ -258,6 +298,7 @@ when AI is off.
 | --- | --- |
 | `PAPERLESS_AI_ENABLED` | Enable the AI features. |
 | `PAPERLESS_AI_LLM_BACKEND` | Type of language model service. |
+| `PAPERLESS_AI_LLM_EXTRA_PARAMS` | JSON object merged into each language request. These values take precedence. |
 | `PAPERLESS_AI_LLM_ENDPOINT` | Address of the language model service. |
 | `PAPERLESS_AI_LLM_API_KEY` | Key for access to the language model. |
 | `PAPERLESS_AI_LLM_MODEL` | Name of the language model. |

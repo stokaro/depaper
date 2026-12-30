@@ -150,6 +150,21 @@ impl Values {
             let is_set = self.values.contains_key(file.name);
             if is_set || !file.is_needed() || unused.contains(&file.name) {
                 self.warnings.push(file.without_effect());
+            } else if matches!(
+                file.name,
+                "PAPERLESS_AI_LLM_ENDPOINT" | "PAPERLESS_AI_LLM_API_KEY"
+            ) {
+                // A saved endpoint can take precedence. LanguageModel keeps
+                // the error for every use that needs the environment.
+                self.warnings.push(format!(
+                    "{}. The language model needs a saved {}.",
+                    file.without_effect(),
+                    if file.name == "PAPERLESS_AI_LLM_ENDPOINT" {
+                        "address"
+                    } else {
+                        "key"
+                    }
+                ));
             } else if file.name != SECRET_KEY {
                 self.problems.push(file.explain());
             }

@@ -181,7 +181,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 29] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 30] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -229,6 +229,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 29] {
         version,
         metadata,
         suggestions,
+        suggestions::ai_endpoint(),
         notes,
         history,
         bulk,

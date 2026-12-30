@@ -1866,7 +1866,7 @@
 - case: "system/*configuration*"
   field: body.**.settings_in_use
   depaper: &default_configuration
-    ai_enabled: &cfg_ai_enabled {variable: PAPERLESS_AI_ENABLED, has_effect: false, source: null, value: null}
+    ai_enabled: &cfg_ai_enabled {variable: PAPERLESS_AI_ENABLED, has_effect: true, source: default, value: false}
     app_logo: &cfg_app_logo {variable: PAPERLESS_APP_LOGO, has_effect: true, source: default, value: null}
     app_title: &cfg_app_title {variable: PAPERLESS_APP_TITLE, has_effect: true, source: default, value: null}
     archive_file_generation: {variable: PAPERLESS_ARCHIVE_FILE_GENERATION, has_effect: true, source: default, value: "auto"}
@@ -1887,18 +1887,18 @@
     deskew: {variable: PAPERLESS_OCR_DESKEW, has_effect: true, source: default, value: true}
     image_dpi: {variable: PAPERLESS_OCR_IMAGE_DPI, has_effect: true, source: default, value: null}
     language: {variable: PAPERLESS_OCR_LANGUAGE, has_effect: true, source: environment, value: "eng"}
-    llm_api_key: &cfg_llm_api_key {variable: PAPERLESS_AI_LLM_API_KEY, has_effect: false, source: null, value: null}
-    llm_backend: &cfg_llm_backend {variable: PAPERLESS_AI_LLM_BACKEND, has_effect: false, source: null, value: null}
-    llm_context_size: &cfg_llm_context_size {variable: PAPERLESS_AI_LLM_CONTEXT_SIZE, has_effect: false, source: null, value: null}
+    llm_api_key: &cfg_llm_api_key {variable: PAPERLESS_AI_LLM_API_KEY, has_effect: true, source: default, value: null}
+    llm_backend: &cfg_llm_backend {variable: PAPERLESS_AI_LLM_BACKEND, has_effect: true, source: default, value: null}
+    llm_context_size: &cfg_llm_context_size {variable: PAPERLESS_AI_LLM_CONTEXT_SIZE, has_effect: true, source: default, value: 8192}
     llm_embedding_api_key: &cfg_llm_embedding_api_key {variable: PAPERLESS_AI_LLM_EMBEDDING_API_KEY, has_effect: false, source: null, value: null}
     llm_embedding_backend: &cfg_llm_embedding_backend {variable: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, has_effect: false, source: null, value: null}
     llm_embedding_chunk_size: &cfg_llm_embedding_chunk_size {variable: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE, has_effect: false, source: null, value: null}
     llm_embedding_endpoint: &cfg_llm_embedding_endpoint {variable: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT, has_effect: false, source: null, value: null}
     llm_embedding_model: &cfg_llm_embedding_model {variable: PAPERLESS_AI_LLM_EMBEDDING_MODEL, has_effect: false, source: null, value: null}
-    llm_endpoint: &cfg_llm_endpoint {variable: PAPERLESS_AI_LLM_ENDPOINT, has_effect: false, source: null, value: null}
-    llm_model: &cfg_llm_model {variable: PAPERLESS_AI_LLM_MODEL, has_effect: false, source: null, value: null}
-    llm_output_language: &cfg_llm_output_language {variable: PAPERLESS_AI_LLM_OUTPUT_LANGUAGE, has_effect: false, source: null, value: null}
-    llm_request_timeout: &cfg_llm_request_timeout {variable: PAPERLESS_AI_LLM_REQUEST_TIMEOUT, has_effect: false, source: null, value: null}
+    llm_endpoint: &cfg_llm_endpoint {variable: PAPERLESS_AI_LLM_ENDPOINT, has_effect: true, source: default, value: null}
+    llm_model: &cfg_llm_model {variable: PAPERLESS_AI_LLM_MODEL, has_effect: true, source: default, value: null}
+    llm_output_language: &cfg_llm_output_language {variable: PAPERLESS_AI_LLM_OUTPUT_LANGUAGE, has_effect: true, source: default, value: null}
+    llm_request_timeout: &cfg_llm_request_timeout {variable: PAPERLESS_AI_LLM_REQUEST_TIMEOUT, has_effect: true, source: default, value: 120}
     max_image_pixels: {variable: PAPERLESS_OCR_MAX_IMAGE_PIXELS, has_effect: true, source: default, value: 100000000}
     mode: {variable: PAPERLESS_OCR_MODE, has_effect: true, source: default, value: "auto"}
     output_type: {variable: PAPERLESS_OCR_OUTPUT_TYPE, has_effect: true, source: default, value: "pdfa-2"}
@@ -2301,6 +2301,24 @@
   depaper: private, no-store
   issue: 105
   reason: Only an answer with the suggestions may stay in the cache of a browser.
+- case: "document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/"
+  field: body
+  reference: <page>
+  depaper: <text>
+  issue: 210
+  reason: A request with AI off returns a plain text explanation.
+- case: "document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: text/plain; charset=utf-8
+  issue: 210
+  reason: A request with AI off returns a plain text explanation.
+- case: "document-files/suggestions: GET /api/documents/{document.invoice-march}/ai_suggestions/"
+  field: headers.cache-control
+  reference: no-cache
+  depaper: private, no-store
+  issue: 210
+  reason: A browser must ask again after an error even if the administrator just enabled AI.
 - case: document-versions/numbers of versions
   field: status
   reference: 200

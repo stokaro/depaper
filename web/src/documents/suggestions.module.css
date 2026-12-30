@@ -101,6 +101,47 @@
   padding-inline: var(--space-2);
 }
 
+.modelTools {
+  min-width: 0;
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+
+.sources {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.sources button {
+  gap: var(--space-1);
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+
+.sources svg {
+  flex: none;
+}
+
+.source {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.changed {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.modelAsk {
+  --offer: 2rem;
+
+  margin-block-start: var(--space-1);
+}
+
 .ask {
   display: flex;
   flex: 1 1 0;
@@ -111,6 +152,11 @@
   color: var(--ink-soft);
   font-size: var(--text-small);
   white-space: nowrap;
+}
+
+.modelAsk .ask {
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
 
 .asker {

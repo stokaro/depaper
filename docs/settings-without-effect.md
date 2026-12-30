@@ -5,20 +5,11 @@ These names are recognized by Depaper. A configured value can still be checked o
 | Setting | Reason |
 | --- | --- |
 | `GRANIAN_WORKERS` | Depaper serves requests in one process with a thread for each processor. |
-| `PAPERLESS_AI_ENABLED` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_API_KEY` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_BACKEND` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
 | `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_ENDPOINT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EXTRA_PARAMS` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_MODEL` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_CACHE_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CHANNELS_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |

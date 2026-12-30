@@ -210,7 +210,9 @@ async fn change(call: Call, body: Body<ConfigurationInput>) -> Result<Json<Chang
         input.values.remove(LOGO);
     }
     let imports = &call.request.state.imports;
-    imports.change_configuration(&call.actor, input).await?;
+    imports
+        .change_configuration_with_models(&call.actor, input, &call.request.state.settings.models)
+        .await?;
     let may_read = call.actor.may(Right::To(Action::View, Kind::Configuration));
     Ok(Json(match may_read {
         true => Changed::Shown(shown(&call).await?),
@@ -240,10 +242,11 @@ async fn shown(call: &Call) -> Result<Configuration, Failure> {
     let settings = &state.settings;
     let is_set =
         |name: &str| has(&settings.variables, name) && !has(&settings.without_effect, name);
-    let snapshot = state
+    let mut snapshot = state
         .imports
         .configuration_in_use(&call.actor, is_set)
         .await?;
+    settings.models.describe(&mut snapshot);
     for (name, value) in snapshot.values {
         let value = match (name, value) {
             (LOGO, Value::String(path)) => logo_address(call, &path)?.into(),

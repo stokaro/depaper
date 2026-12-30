@@ -44,6 +44,201 @@ const places = (page: Page) =>
     .locator('[data-field]')
     .evaluateAll((lines) => lines.map((line) => JSON.stringify(line.getBoundingClientRect())));
 
+const model = /\/ai_suggestions\/$/;
+const proposed: components['schemas']['AISuggestions'] = {
+  ...nothing,
+  title: 'Power statement',
+  tags: [5],
+  suggested_tags: ['Energy costs'],
+  suggested_correspondents: ['Energy supplier'],
+  suggested_document_types: ['Annual statement'],
+  suggested_storage_paths: ['Needs a template'],
+};
+
+test.describe('language model suggestions', () => {
+  // Creating a label in one browser must not hide that suggestion in the next.
+  test.beforeEach(({ page }) => ownArchive(page));
+
+  test('need a new click after an editor changes the text outside the inbox', async ({ page }) => {
+    const id = 12;
+    await page.request.patch(`api/documents/${id}/`, { data: { tags: [], content: 'First reading' } });
+    await asUser(page, { ofServer: { ai_enabled: true } });
+    let sent = 0;
+    await page.route(model, (route) => {
+      sent++;
+      return route.fulfill({ json: proposed });
+    });
+    await page.setViewportSize({ width: 320, height: 730 });
+    await page.goto(`documents/${id}/details`);
+    const ask = page.getByRole('button', { name: 'Look for suggestions' });
+    await ask.click();
+    await expect(offers(page, 'Title')).toBeVisible();
+    const source = page.getByRole('button', { name: /Source of the suggestions/ });
+    await expect(source).toBeVisible();
+    const cut = await source
+      .locator('span')
+      .evaluateAll((spans) => spans.some((span) => span.scrollWidth > span.clientWidth));
+    expect(cut).toBe(false);
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Content' }).fill('Another reading');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Details', exact: true }).click();
+    await expect(ask).toBeVisible();
+    expect(sent).toBe(1);
+    await ask.click();
+    await expect(offers(page, 'Title')).toBeVisible();
+    expect(sent).toBe(2);
+  });
+
+  test('keep a local request local after a change of preference in another tab', async ({ page }) => {
+    const id = 12;
+    await page.request.patch(`api/documents/${id}/`, { data: { tags: [] } });
+    const stored = await asUser(page, {
+      ofServer: { ai_enabled: true },
+      settings: { document_editing: { suggestion_source: 'ml' } },
+    });
+    await answers(page, some);
+    let sent = 0;
+    await page.route(model, (route) => {
+      sent++;
+      return route.fulfill({ json: proposed });
+    });
+    await page.goto(`documents/${id}/details`);
+    await page.getByRole('button', { name: 'Look for suggestions' }).click();
+    await expect(offers(page, 'Tags')).toBeVisible();
+    stored.settings.document_editing = { suggestion_source: 'ai' };
+    await page.evaluate(() => {
+      const { pathname } = new URL(document.baseURI);
+      new BroadcastChannel(`depaper ${pathname}`).postMessage('preferences-changed');
+    });
+    await expect(
+      page.getByRole('button', { name: /Source of the suggestions.*Language model/ }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Look for suggestions' })).toBeVisible();
+    expect(sent).toBe(0);
+  });
+
+  test.describe('when the model fails', () => {
+    test.use({ expectedMessages: [/status of 502/] });
+    test('keep local suggestions and wait for an explicit retry', async ({ page }) => {
+      const id = await inInbox(page.request, 12);
+      await asUser(page, {
+        ofServer: { ai_enabled: true },
+        settings: { document_editing: { suggestion_source: 'both' } },
+      });
+      await answers(page, some);
+      let sent = 0;
+      await page.route(model, (route) => {
+        sent++;
+        return route.fulfill(
+          sent === 1 ? { status: 502, json: { detail: 'Unavailable' } } : { json: proposed },
+        );
+      });
+      await page.clock.install();
+      await page.goto(`documents/${id}/details`);
+      await expect(page.getByText('The suggestions did not load.')).toBeVisible();
+      // The page tries other failed requests again after one second.
+      await page.clock.runFor(4500);
+      await expect(page.getByText('The suggestions did not load.')).toBeVisible();
+      await expect(offers(page, 'Tags')).toBeVisible();
+      expect(sent).toBe(1);
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(offers(page, 'Title')).toBeVisible();
+      expect(sent).toBe(2);
+    });
+  });
+
+  test('let an editor combine sources, undo a title and review a new tag', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
+    await asUser(page, {
+      ofServer: { ai_enabled: true },
+      settings: { document_editing: { auto_suggest: false, suggestion_source: 'ml' } },
+    });
+    let sent = 0;
+    await page.route(model, (route) => {
+      sent++;
+      return route.fulfill({ json: proposed });
+    });
+    await answers(page, some);
+    await page.goto(`documents/${id}/details`);
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await expect(title).toBeVisible();
+    const before = await title.inputValue();
+    expect(sent).toBe(0);
+    await page.getByRole('button', { name: /Source of the suggestions/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Both' }).click();
+    await page.getByRole('button', { name: 'Look for suggestions' }).click();
+    const offer = offers(page, 'Title').getByRole('button', { name: proposed.title });
+    await expect(offer).toBeVisible();
+    expect(sent).toBe(1);
+    await expect(offers(page, 'Tags').getByRole('button', { name: 'Car', exact: true })).toHaveCount(1);
+    await expect(offers(page, 'Correspondent')).toBeVisible();
+    await offer.click();
+    await expect(title).toHaveValue(proposed.title);
+    await offers(page, 'Title')
+      .getByRole('button', { name: /Back to/ })
+      .press('Enter');
+    await expect(title).toHaveValue(before);
+    await page.getByRole('button', { name: 'New names' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Needs a template' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Energy costs' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New tag' });
+    await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Energy costs');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('Energy costs', { exact: true })).toBeVisible();
+    const stored = await (await page.request.get(`api/documents/${id}/`)).json();
+    expect(stored.tags).toEqual([1]);
+    expect(stored.title).toBe(before);
+  });
+
+  test('restore the old correspondent after creating a suggested one', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
+    await page.request.patch(`api/documents/${id}/`, { data: { correspondent: 3 } });
+    await asUser(page, { ofServer: { ai_enabled: true } });
+    await page.route(model, (route) => route.fulfill({ json: proposed }));
+    await page.goto(`documents/${id}/details`);
+    const current = field(page, 'Correspondent');
+    await expect(current).toHaveValue('Cobalt Telecom');
+    await page.getByRole('button', { name: 'New names' }).click();
+    await page.getByRole('menuitem', { name: 'Energy supplier' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New correspondent' });
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(current).toHaveValue('Energy supplier');
+    await offers(page, 'Correspondent')
+      .getByRole('button', { name: /Back to.*Cobalt Telecom/ })
+      .press('Enter');
+    await expect(current).toHaveValue('Cobalt Telecom');
+  });
+
+  test('leave new names out for an editor who cannot create them', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
+    await asUser(page, {
+      permissions: ['view_document', 'change_document', 'view_tag'],
+      ofServer: { ai_enabled: true },
+    });
+    await page.route(model, (route) => route.fulfill({ json: proposed }));
+    await page.goto(`documents/${id}/details`);
+    await expect(offers(page, 'Title')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New names' })).toHaveCount(0);
+  });
+
+  test('never contact the model with AI disabled', async ({ page }) => {
+    const id = await inInbox(page.request, 12);
+    let sent = 0;
+    await page.route(model, (route) => {
+      sent++;
+      return route.fulfill({ json: proposed });
+    });
+    await answers(page, some);
+    await page.goto(`documents/${id}/details`);
+    await expect(offers(page, 'Tags')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Source of the suggestions/ })).toHaveCount(0);
+    expect(sent).toBe(0);
+  });
+});
+
 test.describe('suggestions', () => {
   test('come by themselves for a document from the inbox, and move nothing', async ({ page, request }) => {
     const id = await inInbox(request);

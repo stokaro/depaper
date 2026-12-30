@@ -31,6 +31,9 @@ const defaults: Partial<Record<Setting, unknown>> = {
   barcode_retain_split_pages: false,
   barcode_store_values: false,
   barcode_tag_split: false,
+  ai_enabled: false,
+  llm_context_size: 8192,
+  llm_request_timeout: 120,
   barcode_max_pages: 0,
   barcode_dpi: 300,
   barcode_upscale: 0,
@@ -62,7 +65,7 @@ function variableOf(name: string): string {
   return `PAPERLESS_${prefix}${name.toUpperCase()}`;
 }
 
-const isLater = (name: string) => /^(ai_|llm_)/.test(name);
+const isLater = (name: string) => name.startsWith('llm_embedding_');
 
 type Saved = Partial<Record<Setting, unknown>> & { app_logo?: string | null };
 
@@ -82,7 +85,7 @@ function inUse(saved: Saved, name: Setting | 'app_logo') {
   const set = outside[variable as keyof typeof outside];
   const options = saved.user_args ? (JSON.parse(String(saved.user_args)) as Record<string, unknown>) : {};
   if (name in options) return { variable, has_effect: true, source: 'user_args', value: options[name] };
-  const isSecretValue = name === 'user_args' || name === 'app_logo' || name === 'remote_ocr_api_key';
+  const isSecretValue = name === 'user_args' || name === 'app_logo' || name.endsWith('_api_key');
   if (saved[name] != null) {
     const value = isSecretValue ? null : saved[name];
     return { variable, has_effect: true, source: 'configuration', value };
