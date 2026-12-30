@@ -478,6 +478,16 @@ on_every_system! {
         assert_eq!(find(bert, "pelican").await, [common, own]);
         test.sql(&format!("DELETE FROM depaper_user_groups WHERE user_id = {bert}")).await;
         assert_eq!(find(bert, "pelican").await, [common]);
+        for users in [&[bert][..], &[]] {
+            let sharing = SharingInput {
+                grants: Some(input(&grants(holders(users, &[]), holders(&[], &[])))),
+                ..Default::default()
+            };
+            let opened = test.archive.open::<Document>(&test.system, own).await.unwrap();
+            opened.change(&DocumentInput::default(), &sharing, Default::default()).await.unwrap();
+            let expected = if users.is_empty() { vec![common] } else { vec![common, own] };
+            assert_eq!(find(bert, "pelican").await, expected);
+        }
         test.sql(&format!("UPDATE depaper_documents SET owner_id = {bert} WHERE id = {own}")).await;
         assert_eq!(find(bert, "pelican").await, [common, own]);
         assert_eq!(find(anna, "pelican").await, [common]);

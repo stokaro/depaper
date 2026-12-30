@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use depaper_database::sea_query::{
     Alias, Cond, Expr, ExprTrait, Func, Order, Query, SelectStatement, UnionType,
 };
-use depaper_database::{Connection, FromRow};
+use depaper_database::{Connection, FromRow, System};
 use depaper_search::{CustomText, Entry, Index, Stamp};
 
 use super::{STAMPS, blocking};
 use crate::access::column;
 use crate::document::{CustomValue, Document, Text, parts};
-use crate::object::{existing, visible};
+use crate::object::{existing, ids, visible};
 use crate::{Actor, Date, Error, Kind, custom_field};
 
 /// A document, and what the index knows its state by: the stamp, and the time of
@@ -32,6 +32,103 @@ pub(super) async fn all(connection: &mut Connection) -> Result<Vec<State>, Error
         .order_by_expr(Kind::Document.column("id"), Order::Asc)
         .take();
     states(connection, &documents).await
+}
+
+/// Read the full set for this search, including the IDs needed for scoring.
+pub(super) async fn visible_ids(
+    connection: &mut Connection,
+    actor: &Actor,
+) -> Result<Vec<i64>, Error> {
+    if connection.system() != System::Sqlite {
+        return ids::<Document>(connection, visible::<Document>(actor)).await;
+    }
+
+    // SQLite sends each row across a thread boundary. Pack the IDs into a
+    // single value, bounded to about 5.3 MiB even for signed 64-bit numbers.
+    // Fetch one extra ID to detect overflow. Never combine two snapshots.
+    sqlite_ids(connection, actor, 1 << 18).await
+}
+
+async fn sqlite_ids(
+    connection: &mut Connection,
+    actor: &Actor,
+    most: usize,
+) -> Result<Vec<i64>, Error> {
+    let rows = existing::<Document>()
+        .cond_where(actor.document_list_condition())
+        .take();
+    let limited = rows
+        .clone()
+        .expr(Kind::Document.column("id"))
+        .limit((most + 1) as u64)
+        .take();
+    let packed = Query::select()
+        .expr(Expr::cust("json_group_array(id)"))
+        .from_subquery(limited, Alias::new("allowed"))
+        .take();
+    let (text,): (String,) = connection.fetch_one(&packed).await?;
+    if let Some(ids) = whole_ids(&text, most) {
+        return Ok(ids);
+    }
+    drop(text);
+    ids::<Document>(connection, rows).await
+}
+
+fn whole_ids(text: &str, most: usize) -> Option<Vec<i64>> {
+    let ids: Vec<i64> = serde_json::from_str(text).ok()?;
+    (ids.len() <= most).then_some(ids)
+}
+
+#[test]
+fn a_large_visibility_set_never_turns_into_a_partial_one() {
+    let two = "[4,9223372036854775807]";
+    assert_eq!(whole_ids("[]", 2), Some(vec![]));
+    assert_eq!(whole_ids(two, 2), Some(vec![4, i64::MAX]));
+    assert_eq!(whole_ids(two, 1), None);
+    assert_eq!(whole_ids("[4,null]", 2), None);
+}
+
+#[tokio::test]
+async fn search_sees_every_id_even_when_they_do_not_fit_in_one_value() {
+    use depaper_database::{Database, DatabaseSettings};
+    use sqlx::sqlite::SqliteConnectOptions;
+    use sqlx::{ConnectOptions, Connection as _};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ids.sqlite3");
+    let mut setup = SqliteConnectOptions::new()
+        .filename(&path)
+        .create_if_missing(true)
+        .connect()
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE depaper_documents (id INTEGER PRIMARY KEY, deleted_at INTEGER, owner_id INTEGER);
+         CREATE TABLE depaper_object_user_grants (object_kind, object_id, user_id, can_view);
+         CREATE TABLE depaper_object_group_grants (object_kind, object_id, group_id, can_view);
+         CREATE TABLE depaper_user_groups (user_id, group_id);
+         INSERT INTO depaper_documents VALUES
+            (4, NULL, NULL), (6, NULL, 7), (8, 1, NULL), (9223372036854775807, NULL, NULL);",
+    )
+    .execute(&mut setup)
+    .await
+    .unwrap();
+    setup.close().await.unwrap();
+    let database = Database::connect(&DatabaseSettings::sqlite(path))
+        .await
+        .unwrap();
+    let mut connection = database.connection().await.unwrap();
+    let public = Actor::for_messages(&mut connection, None).await.unwrap();
+    for (actor, expected) in [
+        (public, vec![4, i64::MAX]),
+        (Actor::system(), vec![4, 6, i64::MAX]),
+    ] {
+        for most in 1..=4 {
+            let mut ids = sqlite_ids(&mut connection, &actor, most).await.unwrap();
+            ids.sort_unstable();
+            assert_eq!(ids, expected);
+        }
+    }
 }
 
 /// The current states of the documents that this reader can see.

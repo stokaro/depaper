@@ -127,7 +127,7 @@ impl Archive {
         // The database decides who sees what, at this moment.
         let (reader, asked) = (actor.clone(), Arc::clone(&search));
         let work = |mut connection| async move {
-            let among = ids::<Document>(&mut connection, visible::<Document>(&reader)).await?;
+            let among = entries::visible_ids(&mut connection, &reader).await?;
             Ok((among, names(&mut connection, &reader, asked.names()).await?))
         };
         let (mut among, names) = self.read(false, work).await?;
