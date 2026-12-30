@@ -175,23 +175,23 @@ export async function bulk(request, count, round) {
 
 // The driver runs this client in the disposable server's network namespace.
 // Never configure passwords on an installation at a caller-supplied address.
-async function trial() {
-  const count = Number(process.argv[2]);
+export async function signIn(interval, send = fetch) {
   const password = process.env.TRIAL_PASSWORD;
-  if (![1000, 20000, 100000].includes(count) || !password) throw new Error('Missing trial settings');
+  if (!password) throw new Error('Missing trial password');
   const url = 'http://127.0.0.1:8000';
-  for (let attempt = 0; ; attempt++) {
+  const deadline = performance.now() + 180000;
+  for (;;) {
     const ready = await fetch(url + '/', { redirect: 'manual', signal: AbortSignal.timeout(2000) })
       .then(async (response) => {
         await response.body?.cancel();
         return [200, 302].includes(response.status);
       }).catch(() => false);
     if (ready) break;
-    if (attempt === 180) throw new Error('The trial server did not start');
-    await sleep(1000);
+    if (performance.now() >= deadline) throw new Error('The trial server did not start');
+    await sleep(interval);
   }
   async function request(path, method, data, token) {
-    const response = await fetch(url + '/api/' + path, {
+    const response = await send(url + '/api/' + path, {
       method, redirect: 'error', signal: AbortSignal.timeout(30000),
       headers: { ...headers, 'Content-Type': 'application/json',
         ...(token && { Authorization: 'Token ' + token }) },
@@ -208,6 +208,13 @@ async function trial() {
   }
   const admin = 'sample-admin';
   const token = await login(admin);
+  return { admin, token, login, request, url, password };
+}
+
+async function trial() {
+  const count = Number(process.argv[2]);
+  if (![1000, 20000, 100000].includes(count)) throw new Error('Missing trial size');
+  const { admin, token, login, request, url, password } = await signIn(1000);
   const users = await request('users/', 'GET', undefined, token);
   if (users.count !== 3) throw new Error('Expected only the three trial accounts');
   const accounts = new Map([[admin, token]]);

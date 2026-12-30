@@ -6,16 +6,23 @@ context=${1:?pass a Docker context}
 image=${2:?pass a Depaper image or reference}
 count=${3:?pass a document count}
 sample=${4:-}
-bulk=${5:-}
-if [[ "$sample" = --bulk && $# = 4 ]]; then
-    bulk=--bulk
+extra=${5:-}
+if [[ "$sample" = --* && $# = 4 ]]; then
+    extra=$sample
     sample=
 fi
-if [[ $# -gt 5 || "$sample" = --bulk || (-n "$bulk" && "$bulk" != --bulk) ]]; then
-    echo "Expected a sample path or - followed by an optional --bulk" >&2
+if [[ $# -gt 5 || "$sample" = --* || (-n "$extra" && "$extra" != --bulk && "$extra" != --startup) ]]; then
+    echo "Expected a sample path or - followed by an optional --bulk or --startup" >&2
     exit 2
 fi
-case "$count" in 1000|20000|100000) ;; *) echo "Choose 1000, 20000 or 100000" >&2; exit 2 ;; esac
+case "$count" in
+    1000|20000|100000) ;;
+    0) if [[ "$extra" != --startup || -n "$sample" ]]; then
+           echo "For an empty archive, pass 0 --startup without a sample path" >&2
+           exit 2
+       fi ;;
+    *) echo "Choose 1000, 20000 or 100000, or 0 for --startup" >&2; exit 2 ;;
+esac
 engine() { docker --context "$context" "$@"; }
 
 network=
@@ -25,14 +32,14 @@ server=
 client=
 cleanup() {
     local id
-    for id in "$client" "$server" "$importer" "$broker"; do
+    for id in "$server" "$client" "$importer" "$broker"; do
         if [[ -n "$id" ]]; then engine rm -fv "$id" >/dev/null || true; fi
     done
     if [[ -n "$network" ]]; then engine network rm "$network" >/dev/null; fi
 }
 trap cleanup EXIT
 sample=${sample:-target/sample-$count}
-if [[ "$sample" != - ]]; then
+if [[ "$count" != 0 && "$sample" != - ]]; then
     if [[ ! -e "$sample" ]]; then
         cargo run --locked -p depaper-test-documents --example sample_archive -- "$count" "$sample" >&2
     fi
@@ -40,7 +47,7 @@ if [[ "$sample" != - ]]; then
 fi
 
 network=$(engine network create --internal "depaper-lists-$(openssl rand -hex 10)")
-args=(--network "$network" --cpus=2 --memory=4g --log-driver none
+args=(--cpus=2 --memory=4g --log-driver none
       -e PAPERLESS_TASK_WORKERS=1 -e PAPERLESS_SECRET_KEY
       -e PAPERLESS_EMAIL_TASK_CRON=disable -e PAPERLESS_TRAIN_TASK_CRON=disable
       -e PAPERLESS_EMPTY_TRASH_TASK_CRON=disable)
@@ -55,23 +62,58 @@ PAPERLESS_SECRET_KEY=$(openssl rand -hex 32)
 PAPERLESS_ADMIN_PASSWORD=$(openssl rand -hex 20)
 export PAPERLESS_SECRET_KEY PAPERLESS_ADMIN_PASSWORD TRIAL_PASSWORD=$PAPERLESS_ADMIN_PASSWORD
 home=/usr/src/paperless
-importer=$(engine create "${args[@]}" -v "$home/data" -v "$home/media" "$image" document_importer "/tmp/s$count")
-if [[ "$sample" = - ]]; then
-    # docker cp from a generator container sends the directory s<count> as a tar stream.
-    engine cp - "$importer:/tmp"
-else
-    engine cp "$sample" "$importer:/tmp/s$count"
+importer=$(engine create --network "$network" "${args[@]}" -v "$home/data" -v "$home/media" "$image" document_importer "/tmp/s$count")
+if [[ "$count" != 0 ]]; then
+    if [[ "$sample" = - ]]; then
+        # docker cp from a generator container sends the directory s<count> as a tar stream.
+        engine cp - "$importer:/tmp"
+    else
+        engine cp "$sample" "$importer:/tmp/s$count"
+    fi
+    engine start "$importer" >/dev/null
+    if [[ $(engine wait "$importer") != 0 ]]; then
+        echo "The sample import failed" >&2
+        exit 1
+    fi
 fi
-engine start "$importer" >/dev/null
-if [[ $(engine wait "$importer") != 0 ]]; then
-    echo "The sample import failed" >&2
-    exit 1
+
+if [[ "$extra" = --startup ]]; then
+    echo '| Documents | Start | Ready (ms) | Idle (MiB) |'
+    echo '| ---: | --- | ---: | ---: |'
+    for phase in first restart; do
+        # The client polls loopback before the server starts. Both clocks
+        # run on the Docker host even when this script runs elsewhere.
+        client=$(engine create --network "$network" --log-driver none -e TRIAL_PASSWORD node:24-trixie-slim \
+            sh -ec "node /tmp/speed/startup.mjs start $count > /tmp/answer && mv /tmp/answer /tmp/result && sleep 600")
+        engine cp comparison/speed "$client:/tmp/speed"
+        engine start "$client" >/dev/null
+        engine exec "$client" timeout 30 sh -ec 'until test -f /tmp/ready; do sleep .1; done'
+        server=$(engine run -d --network "container:$client" "${args[@]}" --volumes-from "$importer" \
+            -e PAPERLESS_ADMIN_USER=sample-admin -e PAPERLESS_ADMIN_PASSWORD "$image")
+        started=$(engine inspect --format '{{.State.StartedAt}}' "$server")
+        end=$(engine exec "$client" timeout 300 sh -ec 'until test -f /tmp/result; do sleep .1; done; cat /tmp/result')
+        sleep 30
+        readings=()
+        for _ in 1 2 3; do
+            reading=$(engine stats --no-stream --format '{{.MemUsage}}' "$server")
+            readings+=("$reading")
+        done
+        engine exec "$client" node /tmp/speed/startup.mjs report "$count" "$phase" "$started" "$end" "${readings[@]}"
+        engine stop -t 45 "$server" >/dev/null
+        test "$(engine wait "$server")" = 0
+        engine rm -v "$server" >/dev/null
+        server=
+        engine rm -fv "$client" >/dev/null
+        client=
+    done
+    exit 0
 fi
-server=$(engine run -d "${args[@]}" --volumes-from "$importer" \
+
+server=$(engine run -d --network "$network" "${args[@]}" --volumes-from "$importer" \
     -e PAPERLESS_ADMIN_USER=sample-admin -e PAPERLESS_ADMIN_PASSWORD "$image")
 client=$(engine create --network "container:$server" -e TRIAL_PASSWORD node:24-trixie-slim \
-    sh -ec 'node --test /tmp/speed/lists.test.mjs >&2 && exec node /tmp/speed/lists.mjs "$@"' \
-    trial "$count" "$mode" "$bulk")
+    sh -ec 'node --test /tmp/speed/*.test.mjs >&2 && exec node /tmp/speed/lists.mjs "$@"' \
+    trial "$count" "$mode" "$extra")
 engine cp comparison/speed "$client:/tmp/speed"
 engine start -a "$client"
 test "$(engine wait "$client")" = 0
