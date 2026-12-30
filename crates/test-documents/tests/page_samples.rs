@@ -48,3 +48,30 @@ fn the_four_scans_differ_only_in_resolution() {
         "1ff437b5b15f4ab9516daede8f15367faf31bb98b627e26c0e8276ea46bb0d15",
     );
 }
+
+#[test]
+fn the_import_trial_has_one_text_page_and_ten_distinct_scans() {
+    let [letter, scans] = page_samples::import_pdfs();
+    assert_eq!(letter.pages.len(), 1);
+    assert_eq!(letter.pages[0].kind, PageKind::Text);
+    assert!(
+        letter.pages[0]
+            .words
+            .iter()
+            .any(|word| word.text == "Orchard")
+    );
+    assert_eq!(scans.pages.len(), 10);
+    for (index, page) in scans.pages.iter().enumerate() {
+        assert_eq!(page.kind, PageKind::Picture);
+        let room = (48230 + index).to_string();
+        assert!(page.words.iter().any(|word| word.text == room));
+    }
+    check(
+        &letter,
+        "45f10253ad664790646d0b86677dc6863ddb325c98c5d619a01f377f18a97912",
+    );
+    check(
+        &scans,
+        "ae054fb61615f05221eb4d7ab41fffc39830f5ef5d60628c7a802f614d78a692",
+    );
+}
