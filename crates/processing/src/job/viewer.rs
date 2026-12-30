@@ -37,7 +37,7 @@ pub struct Viewer {
 
 pub struct OpenFile<'a> {
     document: PdfDocument<'a>,
-    free: &'a FreeFonts,
+    pub(super) free: &'a FreeFonts,
     /// What the pages show in the fonts that are not in the file, if there are
     /// any. PDFium leaves some of these letters out.
     pub pieces: Vec<Pieces>,

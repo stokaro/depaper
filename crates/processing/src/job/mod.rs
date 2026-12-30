@@ -4,6 +4,7 @@
 //! writes its answer into its private folder.
 
 mod archive;
+mod archive_fonts;
 mod barcodes;
 mod borders;
 mod check;

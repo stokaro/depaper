@@ -100,10 +100,10 @@ This limit is about pages that Depaper draws. `PAPERLESS_OCR_MAX_IMAGE_PIXELS` i
 
 A step that turns every page into a picture would pass the validator, but it would not be useful.
 
-| | Fonts, all of them embedded | Other constructs |
+| | Fonts in the archive file | Other constructs |
 | --- | --- | --- |
 | Kept | TrueType with WinAnsiEncoding, with MacRomanEncoding, with own `Differences`, or as symbols without an encoding; TrueType and CFF for Identity-H (`CIDFontType2`, `CIDFontType0`); Type 1, Type 1C and Type 3 | paths, clipping, forms, marks with `ActualText`, transparency (not in PDF/A-1), shadings, gray, RGB and CMYK colors, color profiles, default color spaces, palettes, JPEG, CCITT and Flate pictures with masks, inline pictures, links, bookmarks, title and author |
-| Becomes a picture | fonts that are not embedded or damaged; own `Differences` of a TrueType font in PDF/A-1, which forbids them | patterns, spot colors (`Separation`, `DeviceN`), JPEG 2000, overprint settings, halftones, layers that are switched off, soft masks in graphics settings |
+| Becomes a picture | damaged fonts and absent fonts without a checked replacement, own `Differences` of a TrueType font in PDF/A-1, which forbids them | patterns, spot colors (`Separation`, `DeviceN`), JPEG 2000, overprint settings, halftones, layers that are switched off, soft masks in graphics settings |
 
 There is a test file for each usual producer in `crates/test-documents`:
 
@@ -121,7 +121,7 @@ Every page of these files stays as it is in PDF/A-2 and PDF/A-3. In PDF/A-1, the
 
 Microsoft Word was not available, so its files come from the public tests of other projects (Apache-2.0 and MIT). `tools/install-word-files.sh` downloads 14 of them for the tests: Word 2007, 2013, 2016, 2019 and Microsoft 365 on Windows, two files of Word on macOS and one of an online version, with a footer, tables, pictures, a link, text boxes, Japanese and Chinese letters, and one as PDF/A-3. Every page of them stays as it is in PDF/A-2 ([#234](https://github.com/stokaro/depaper/issues/234)).
 
-This was not a choice of good files only. 69 different public files of Word went through Depaper, with 115 pages. 63 pages stay. 39 pages in 16 files become a picture, because the file names Arial or Times New Roman and does not contain it. That is the reason that a user will see most often ([#274](https://github.com/stokaro/depaper/issues/274)). The other 13 pages belong to two signed files and to files that another program changed or damaged.
+Before [#274](https://github.com/stokaro/depaper/issues/274), a larger test covered 115 pages in 69 public files from Word. Depaper kept 63 pages. It drew 39 pages in 16 files as pictures because Arial or Times New Roman was missing. The other 13 pages belonged to two signed files and to files that another program changed or damaged. These counts describe the earlier conversion.
 
 ### Fonts that are not in the file
 
@@ -136,6 +136,12 @@ So Depaper answers the request of PDFium for a font itself, with fonts that ever
 | Korean | Droid Sans Fallback. The full one has no Korean syllables. | Apache-2.0 |
 
 The widths come from the PDF, so each word stays in its place. The letters look different from the original font, as in every other viewer without this font.
+
+For PDF/A-1, 2 and 3, Depaper can also embed the letters it used for the preview. This keeps text sharp when a Word PDF omits Arial, Times New Roman or Courier New. The report names both fonts. Only the archive copy changes.
+
+- This applies to simple TrueType fonts with an exact Windows face name, a matching descriptor and WinAnsiEncoding. It covers regular, bold, italic and bold italic. The character map must agree with the encoding. Each glyph must be present and have the width the PDF gives it.
+- Only the [checked files](../../crates/processing/src/job/archive_fonts.rs) of Liberation 2.1.5 from the Debian 13 package qualify. Another build with the same file name can still serve the preview. Depaper does not embed it.
+- Pages share a font program. Depaper checks the smaller subset again and keeps the checked WinAnsi set if trimming fails. It compares the rendered page and the words with the input as for other kept pages. If the checks fail, the usual rules for a picture or a missing letter apply.
 
 **Which letter is it?** Without the font, a code has a meaning only if the PDF or a public list gives it one. Before PDFium opens such a file, Depaper writes into its own copy what each code means:
 
@@ -498,6 +504,7 @@ This is a technical summary and not legal advice.
 | `uturis-picture`, `uturis-base` | the Uturis commit in crates/processing/Cargo.toml | MIT | linked, read picture files. They need `tiff` 0.11.3, `fax` 0.3.0 and `ruzstd` 0.9.1 under MIT, `lzma-rust2` 0.27.0 under Apache-2.0, and `weezl` 0.1.12 and `zune-jpeg` 0.5.19 under several permissive licenses. |
 | `fax` | 0.3.0 | MIT | linked, writes black and white pictures into PDF files |
 | `image`, `read-fonts` | 0.25.10, 0.47.0 | MIT or Apache-2.0 | linked |
+| `skera`, `write-fonts` | 0.10.0, 0.56.0 | MIT or Apache-2.0 | linked, prepare subsets of verified Liberation fonts for PDF/A |
 | `craft-heif`, `heic-rs` | commit c09cc994 of craft-libs, 0.1.4 | MIT or Apache-2.0 | linked, read HEIC pictures. The BSD notice of HM is with them, see [`xtask/origins.md`](../../xtask/origins.md#the-decoder-for-heic-pictures). |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
