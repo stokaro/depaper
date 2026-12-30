@@ -176,6 +176,39 @@ pub(super) fn is_at(
     Ok(matches!(found, Place::Right(_)))
 }
 
+/// The identity of a hard link left by competing moves. Check again before
+/// cleanup. If only that link remains, the usual recovery can give it back
+/// its name, provided that it is still the file we saw.
+pub(super) fn link(
+    lock: &MediaLock,
+    file: &NotedMove,
+    known: Option<&str>,
+    kept: &str,
+    extra: &str,
+    previous: Option<&str>,
+) -> Result<Option<String>, Error> {
+    let (media, folder) = (lock.media(), file.part.folder());
+    let other = identity(media, folder, extra)?;
+    match place(media, file, known, kept)? {
+        Place::Right(found) => {
+            if other.is_none() || !lock.has_second_name(folder, kept, extra, &found)? {
+                return Ok(None);
+            }
+            if previous.is_some_and(|link| link != found.as_str()) {
+                return Err(media.changed(folder, extra));
+            }
+            Ok(Some(found.as_str().into()))
+        }
+        Place::Nothing
+            if previous.is_some() && previous == other.as_ref().map(Identity::as_str) =>
+        {
+            Ok(previous.map(Into::into))
+        }
+        _ if previous.is_some() => Err(media.changed(folder, kept)),
+        _ => Ok(None),
+    }
+}
+
 /// Opens a file that has only its new name. It is not there if its move is over
 /// in the meantime, or if another file has this name.
 ///

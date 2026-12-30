@@ -33,6 +33,8 @@ struct Left {
     file: NotedMove,
     /// What the database says about the file.
     known: Option<String>,
+    /// A deferred hard link is never a possible copy.
+    link: Option<String>,
     way: Way,
 }
 
@@ -55,6 +57,8 @@ enum End {
     Done,
     /// The same, and somebody else can have the other name.
     GivenUp,
+    /// Release the claim, but remember the link that reached disk.
+    SharedLink(String),
     /// Somebody tries it again later. The text is for the administrator.
     Again(String),
     /// The old database names the file, or something else can have this name. The
@@ -92,6 +96,7 @@ impl Left {
                 was_there: false,
             },
             known: known.map(Into::into),
+            link: old.link.clone(),
             way: Way::Name,
         })
     }
@@ -101,6 +106,7 @@ impl Left {
             version: self.file.version,
             part: self.file.part,
             path: self.names().1.into(),
+            link: self.link.clone(),
         }
     }
 
@@ -128,6 +134,15 @@ impl Left {
                 )),
                 Err(error) => End::Again(reasons(&error)),
             };
+        }
+        if let Some(link) = &self.link {
+            // Somebody may have replaced the link while it waited. Even the
+            // same bytes do not make a separate file part of this move.
+            match files::link(lock, &self.file, known, kept, extra, Some(link)) {
+                Ok(Some(_)) => {}
+                Ok(None) => return End::Done,
+                Err(error) => return End::Again(reasons(&error)),
+            }
         }
         let place = (folder, extra.to_owned());
         // The note knows the file with the old name. If this one goes, and it is
@@ -186,6 +201,14 @@ impl Left {
             // The file does not need the new name anymore. Two documents that
             // wait for each other would wait forever.
             Settled::Both if self.way == Way::Back && !self.file.was_there => {
+                // Both moves can give up the same destination. Release both
+                // claims, but track the second link until the holders and
+                // the file have been checked again.
+                match files::link(lock, &self.file, known, kept, extra, None) {
+                    Ok(Some(link)) => return End::SharedLink(link),
+                    Ok(None) => {}
+                    Err(error) => return End::Again(reasons(&error)),
+                }
                 *stays = Some(format!(
                     "{} should get the name {}, and the file there perhaps belongs to somebody \
                      else, so both stay",
@@ -248,6 +271,11 @@ impl Row {
         for (left, end) in ends {
             match (&left.way, end) {
                 (_, End::Done | End::GivenUp) => {}
+                (_, End::SharedLink(link)) => {
+                    let mut name = left.other_name();
+                    name.link = Some(link.clone());
+                    self.old_names.push(name);
+                }
                 (Way::Name, _) | (_, End::Waits | End::PerhapsCopy) => {
                     self.old_names.push(left.other_name());
                 }
@@ -287,8 +315,13 @@ impl Inner {
             for (document, ends) in &ends {
                 let mut stay = ends.iter().map(|(_, end)| end);
                 let has_copy = stay.clone().any(|end| *end == End::PerhapsCopy);
-                self.know_copy(*document, has_copy && stay.all(|end| *end != End::Waits));
-                has_given_up |= ends.iter().any(|(_, end)| *end == End::GivenUp);
+                self.know_copy(
+                    *document,
+                    has_copy && stay.all(|end| !matches!(end, End::Waits | End::SharedLink(_))),
+                );
+                has_given_up |= ends
+                    .iter()
+                    .any(|(_, end)| matches!(end, End::GivenUp | End::SharedLink(_)));
                 let reasons = ends.iter().filter_map(|(_, end)| match end {
                     End::Again(reason) => Some(&**reason),
                     _ => None,
@@ -348,7 +381,15 @@ impl Inner {
                 };
                 let known = version.known(file.part).0.map(Into::into);
                 let file = file.clone();
-                open.push((*document, Left { file, known, way }));
+                open.push((
+                    *document,
+                    Left {
+                        file,
+                        known,
+                        link: None,
+                        way,
+                    },
+                ));
             }
             for old in row.old_names.iter().filter(|_| clean.old_names) {
                 let version = version(old.version);

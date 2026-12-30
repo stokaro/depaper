@@ -171,7 +171,7 @@ impl Note {
         let more = more_names.iter().filter(|name| name.version == row.id);
         let more = more.map(|name| {
             let (path, original) = (name.path.clone(), &row.original);
-            let file = match name.folder {
+            let mut file = match name.folder {
                 Folder::ArchiveFiles => {
                     let checksum = row.archive_checksum.clone();
                     file(Part::Archive, path, row.archive.clone(), checksum)
@@ -181,6 +181,12 @@ impl Note {
                     file(Part::Originals, path, original.clone(), checksum)
                 }
             };
+            if let Some(link) = &name.link {
+                // A competing move left a hard link. A checksum would also
+                // accept an independent replacement of it.
+                file.identity = Some(link.clone());
+                file.checksum = None;
+            }
             NotedFile {
                 is_extra: true,
                 ..file
@@ -606,6 +612,7 @@ mod tests {
             version,
             folder,
             path: path.into(),
+            link: None,
         };
         let names = [
             name(12, Folder::Originals, "2024/New.pdf"),

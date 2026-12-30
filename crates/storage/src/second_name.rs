@@ -82,6 +82,28 @@ impl MediaLock {
         added
     }
 
+    /// Whether the recorded file has two distinct directory entries. A move
+    /// can wait for another claim on the second name without taking it over.
+    pub fn has_second_name(
+        &self,
+        folder: Folder,
+        kept: &str,
+        extra: &str,
+        expected: &Identity,
+    ) -> Result<bool, Error> {
+        let root = self.media.folder(folder);
+        let kept = Place::new(&root, kept)?;
+        let extra = Place::new(&root, extra)?;
+        let kept_folder = kept.open_folder()?;
+        let extra_folder = extra.open_folder()?;
+        let file = kept.stat(&kept_folder)?;
+        let other = extra.stat(&extra_folder)?;
+        Ok(Identity::of_stat(&file) == *expected
+            && is_linked(&file, &other)
+            && other.st_nlink > 1
+            && has_two_entries([(&kept, &kept_folder), (&extra, &extra_folder)])?)
+    }
+
     /// Takes one of two names of a file away, and the folders that are empty
     /// then.
     ///
