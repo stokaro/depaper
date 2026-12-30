@@ -144,6 +144,19 @@ struct Traces {
     is_commit_unclear: bool,
 }
 
+tokio::task_local! {
+    /// A template, an engine report or a storage error can repeat a private name.
+    static DECRYPTED_MAIL: bool;
+}
+
+pub(super) fn for_log(value: impl std::fmt::Display) -> String {
+    if DECRYPTED_MAIL.try_with(|private| *private).unwrap_or(false) {
+        "[encrypted mail]".into()
+    } else {
+        escaped(value)
+    }
+}
+
 impl Work for Imports {
     fn kinds(&self) -> &[Kind] {
         &[Kind::ConsumeFile]
@@ -151,7 +164,8 @@ impl Work for Imports {
 
     async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
         let stop = Stop::new();
-        let mut attempt = pin!(self.attempt(&task, &stop));
+        let attempt = DECRYPTED_MAIL.scope(task.hides_details(), self.attempt(&task, &stop));
+        let mut attempt = pin!(attempt);
         tokio::select! {
             end = &mut attempt => return end,
             () = task.stopped() => stop.stop(),
@@ -619,7 +633,7 @@ impl Imports {
         if self.has_after_script() {
             traces.committed = Some(id);
         }
-        let file = escaped(&name);
+        let file = for_log(&name);
         match new {
             New::Document(_) => tracing::info!(document = id, %file, "imported a document"),
             New::Version(new) => {
@@ -787,12 +801,14 @@ impl Imports {
         text: String,
         stop: &Stop,
     ) -> Result<(String, Option<Date>), End> {
+        // The blocking thread does not inherit the task's logging scope.
+        let log_name = for_log(name);
         let (imports, name, own_stop) = (self.clone(), name.to_owned(), stop.clone());
         let found = blocking(move || {
             let settings = &imports.0.settings;
             let today = dates::day_of(SystemTime::now(), &settings.time_zone);
             let dates = &settings.printed_dates;
-            let date = dates.first(&name, &text, today, &own_stop);
+            let date = dates.first(&name, &log_name, &text, today, &own_stop);
             (text, date)
         });
         let found = found.await;
@@ -953,7 +969,7 @@ impl Imports {
             return Err(self.refuse_duplicate(task, name, file, &found).await);
         }
         tracing::warn!(
-            file = %escaped(name),
+            file = %for_log(name),
             document = found.id,
             "the archive has this file already, and gets it once more"
         );
@@ -1246,10 +1262,10 @@ impl Imports {
             Err(ProcessingError::Canceled) => Err(End::Stopped),
             Err(error) => {
                 tracing::warn!(
-                    file = %escaped(name),
+                    file = %for_log(name),
                     "the document gets a neutral thumbnail, because its first page cannot be \
                      drawn: {}",
-                    escaped(error)
+                    for_log(error)
                 );
                 Ok(neutral_thumbnail().webp)
             }
@@ -1295,9 +1311,9 @@ impl Imports {
         let (wanted, bases) = bases;
         if let Err(error) = wanted {
             tracing::warn!(
-                file = %escaped(name),
+                file = %for_log(name),
                 "the template gives no name for the files, so they get their default names: {}",
-                reasons(&error)
+                for_log(crate::causes(&error))
             );
         }
         let lock = Arc::new(self.lock_media(name, stop).await?);
@@ -1322,10 +1338,10 @@ impl Imports {
                 });
             }
             tracing::warn!(
-                file = %escaped(name),
+                file = %for_log(name),
                 "the files cannot have the name {}, so they get their default names: {}",
-                escaped(&base),
-                reasons(&error)
+                for_log(&base),
+                for_log(crate::causes(&error))
             );
         };
         new.take(id, version, stored);
@@ -1529,9 +1545,9 @@ impl Imports {
             return End::Stopped;
         }
         tracing::error!(
-            file = %escaped(name),
+            file = %for_log(name),
             "cannot store the files of a document: {}",
-            escaped(error)
+            for_log(error)
         );
         let reason = match error {
             depaper_storage::Error::DiskFull { .. } => "the disk of the media folder is full",
@@ -2483,9 +2499,9 @@ pub(crate) fn about_pixels(
 
 /// Writes what the engines say about a document into the log.
 pub(crate) fn tell_log(name: &str, processed: &Processed) {
-    let file = escaped(name);
+    let file = for_log(name);
     for line in processed.report.lines() {
-        let text = escaped(line.text);
+        let text = for_log(line.text);
         if line.is_warning {
             tracing::warn!(%file, "{text}");
         } else {
@@ -2493,7 +2509,7 @@ pub(crate) fn tell_log(name: &str, processed: &Processed) {
         }
     }
     for part in &processed.missing {
-        let text = escaped(depaper_processing::LogLine(part));
+        let text = for_log(depaper_processing::LogLine(part));
         if part.is_loss() {
             tracing::warn!(%file, "{text}");
         } else {
@@ -2892,9 +2908,9 @@ fn not_stored(name: &str, error: &Error) -> End {
     };
     // The debug form of the error can have the whole row, with the text of the document.
     tracing::error!(
-        file = %escaped(name),
+        file = %for_log(name),
         "the database refuses an import: {}",
-        reasons(error)
+        for_log(crate::causes(error))
     );
     broken(
         name,

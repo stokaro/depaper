@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 
-use crate::{Date, Month, escaped};
+use crate::{Date, Month};
 
 /// No program that writes these formats is older. An earlier date is the first
 /// day of a calendar, and stands for no date.
@@ -75,6 +75,7 @@ impl PrintedDates {
     pub(super) fn first(
         &self,
         file_name: &str,
+        log_name: &str,
         text: &str,
         today: Date,
         stop: &Stop,
@@ -88,9 +89,7 @@ impl PrintedDates {
             .or_else(|| self.in_text.letter_date(text, today, is_over));
         if date.is_none() && start.elapsed() >= LONGEST_SEARCH {
             tracing::warn!(
-                "the search for a date in {} took too long, so the document gets the date of its \
-                 file",
-                escaped(file_name)
+                "the search for a date in {log_name} took too long, so the document gets the date of its file"
             );
         }
         date

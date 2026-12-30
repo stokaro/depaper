@@ -75,6 +75,8 @@ pub enum FileError {
     OfficeNotReadable { reason: String },
     #[error("the mail has no sender, and a message always has one")]
     MailWithoutSender,
+    #[error("the encrypted mail has a damaged envelope or an unreadable message")]
+    EncryptedMail,
     #[error(
         "PDF/A does not allow the size of page {page}, which is {width} x {height} points; \
          set PAPERLESS_OCR_OUTPUT_TYPE=pdf or PAPERLESS_ARCHIVE_FILE_GENERATION=never \

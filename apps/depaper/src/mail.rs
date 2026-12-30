@@ -16,7 +16,12 @@ pub fn room(settings: &Settings, imports: &Imports) -> Mailroom {
         settings.mail.certificates.clone(),
         settings.allows_internal_mail_servers,
     );
-    Mailroom::new(imports.clone(), mailboxes)
+    let room = Mailroom::new(imports.clone(), mailboxes);
+    if settings.decrypt_mail {
+        room.with_decryption(settings.gnupg_home.clone())
+    } else {
+        room
+    }
 }
 
 /// When the server fetches mails by itself. Nothing else decides it.

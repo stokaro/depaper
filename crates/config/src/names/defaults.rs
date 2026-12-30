@@ -69,6 +69,7 @@ fn matches_default(name: &str, cell: &str, base: &Settings) -> bool {
         "REMOTE_OCR_ENGINE" => cell == "none" && !base.remote_ocr.azure,
         "REMOTE_OCR_API_KEY" => cell == "empty" && base.remote_ocr.api_key.is_none(),
         "REMOTE_OCR_ENDPOINT" => cell == "empty" && base.remote_ocr.endpoint.is_none(),
+        "EMAIL_GNUPG_HOME" => cell == "empty" && base.gnupg_home.is_none(),
         "FILENAME_FORMAT" => cell == "empty" && base.file_name_format.is_none(),
         "LOGOUT_REDIRECT_URL" => cell == "empty" && sign.logout_redirect_url.is_none(),
         "AUTO_LOGIN_USERNAME" => cell == "empty" && sign.auto_login.is_none(),
@@ -121,6 +122,7 @@ fn reads_as_default(name: &str, value: &str, base: &Settings) -> bool {
         "AI_LLM_ALLOW_INTERNAL_ENDPOINTS" => {
             s.allows_internal_model_servers == base.allows_internal_model_servers
         }
+        "ENABLE_GPG_DECRYPTOR" => s.decrypt_mail == base.decrypt_mail,
         "EMAIL_ALLOW_INTERNAL_HOSTS" => {
             s.allows_internal_mail_servers == base.allows_internal_mail_servers
         }

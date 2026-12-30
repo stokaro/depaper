@@ -25,9 +25,7 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_CONVERT_MEMORY_LIMIT` | The document worker has its own memory limit. |
 | `PAPERLESS_CONVERT_TMPDIR` | The document worker creates a private directory for each job. |
 | `PAPERLESS_DB_READ_CACHE_ENABLED` | Depaper has no database read cache. Restore scripts can still run [`invalidate_cachalot`](commands.md#commands-that-work). |
-| `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_FLOWER` | See running and finished tasks on the [tasks page](decisions/python-services.md) or at `/api/tasks/`. |
-| `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_FILENAME_PARSE_TRANSFORMS` | Depaper reads the input file name without applying these transformations. |
 | `PAPERLESS_GS_BINARY` | Depaper processes PDF files with PDFium and qpdf. |
 | `PAPERLESS_INDEX_TASK_CRON` | Depaper updates its search index as documents change. |

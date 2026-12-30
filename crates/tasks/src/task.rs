@@ -222,6 +222,19 @@ pub struct Task {
 }
 
 impl Task {
+    /// The private input can mark a file whose name and errors must stay out of logs.
+    pub const HIDE_DETAILS: &str = "hide_details_in_log";
+
+    pub fn hides_details(&self) -> bool {
+        if self.kind != Kind::ConsumeFile || self.trigger_source != Trigger::EmailConsume {
+            return false;
+        }
+        self.private_input
+            .as_deref()
+            .and_then(|input| serde_json::from_str::<Value>(input).ok())
+            .is_some_and(|input| input[Self::HIDE_DETAILS] == true)
+    }
+
     pub(crate) const COLUMNS: [&str; 10] = [
         "id",
         "task_id",

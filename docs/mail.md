@@ -97,6 +97,20 @@ After a database takeover, keep the same provider registrations and configure th
 - If the mail server cannot give one mail, the others still come in, and the next run tries this one again. If the process that reads a mail has no memory or no time left, Depaper tries this mail again after ten minutes, an hour, six hours and a day. Then the mail gets a record with the reason.
 - 100 mails or 1 GiB of files of an account wait for their import at most, so a mailbox with thousands of mails does not fill the disk, and an upload does not wait behind all of them.
 
+### Encrypted mail
+
+Depaper can open PGP/MIME messages during a mail fetch. This is off by default. It leaves inline encrypted text and individual encrypted attachments alone. Uploading an email file through the API also leaves it alone.
+
+Install GnuPG separately for the service account. The Depaper image does not include it. Check that the account can run `gpg` and reach only the keys you want to use for incoming mail. Set `PAPERLESS_ENABLE_GPG_DECRYPTOR=true` to enable it. `PAPERLESS_EMAIL_GNUPG_HOME` selects a directory. With no setting, GnuPG uses the default for the service account. If an explicit path does not name a directory at startup, Depaper warns and fetches mail without decryption.
+
+You can keep private keys outside the service. In that case provide the public keyring (`pubring.kbx` or `pubring.gpg`) and the socket of the GnuPG agent (`S.gpg-agent`). A typical location in a container is `/usr/src/paperless/.gnupg`. Access to that socket lets the service use the keys of the agent. Use a separate account and agent for mail. Depaper never asks for a passphrase. If a key needs one, the agent must already have it.
+
+Mail filters run on the server before decryption. They see the outer subject and addresses. The rules for documents see the decrypted message. Its headers take precedence over the outer ones. When the rule keeps the whole mail, **the file in the archive is readable without the key**. Check the owner, sharing rules, backups and any later delivery actions before enabling this setting.
+
+Depaper uses the outer headers to find a message again, mark it read or move it. The document keeps its real title and file name. Import logs hide names from the decrypted message.
+
+If decryption fails, `mail.log` identifies the mail by number. Depaper leaves it in the mailbox without a processed record and moves on to the next message. Check the key and agent before fetching again.
+
 ### Which files
 
 - With `attachment_type` 1, only the files count that the sender attached. With 2, the files in the text count too, for example pictures. Signatures and other parts for mail programs do not count.

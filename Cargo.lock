@@ -2431,6 +2431,7 @@ dependencies = [
  "heic-rs",
  "image",
  "jiff 1.0.3",
+ "mail-parser",
  "pdfium-render",
  "read-fonts 0.47.0",
  "roxmltree",
