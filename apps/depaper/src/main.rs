@@ -450,15 +450,15 @@ async fn run(
     // continues a migration that did not end.
     // Preparation can create a database or take over an old one. A bad backup
     // or a missing passphrase must stop the command before either change.
-    let data_only = if let Command::Maintenance(Chosen::Here(chosen)) = &mut command
+    let preparation = if let Command::Maintenance(Chosen::Here(chosen)) = &mut command
         && let Some(importer) = chosen.importer()
     {
         importer.stage(settings, &mut stop).await?
     } else {
-        false
+        Preparation::Ordinary
     };
     let prepared = tokio::select! {
-        prepared = prepare(settings, data_only) => prepared?,
+        prepared = prepare(settings, preparation) => prepared?,
         () = &mut stop => match command {
             Command::Serve => return Ok(()),
             // The next step of the caller needs the database.
@@ -693,14 +693,31 @@ fn is_without_ipv6(error: &io::Error) -> bool {
     errno.is_some_and(|errno| [Errno::AFNOSUPPORT, Errno::ADDRNOTAVAIL].contains(&errno))
 }
 
-async fn prepare(settings: &Settings, data_only: bool) -> anyhow::Result<Prepared> {
+enum Preparation {
+    Ordinary,
+    RecordsOnly,
+    Restore(std::path::PathBuf),
+}
+
+async fn prepare(settings: &Settings, preparation: Preparation) -> anyhow::Result<Prepared> {
     tracing::info!("the archive is in {}", settings.database);
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     let places = places(settings);
-    if data_only {
-        return Ok(depaper_takeover::prepare_for_data_only(&places, &ptah, VERSION).await?);
-    }
-    Ok(depaper_takeover::prepare(&places, &ptah, VERSION).await?)
+    let prepared = match preparation {
+        Preparation::Ordinary => depaper_takeover::prepare(&places, &ptah, VERSION).await?,
+        Preparation::RecordsOnly => {
+            depaper_takeover::prepare_for_data_only(&places, &ptah, VERSION).await?
+        }
+        Preparation::Restore(export) => {
+            let media = depaper_storage::MediaStore::find(&places.media_directory)?;
+            depaper_takeover::prepare_for_restore(&places, &ptah, VERSION, async |snapshot| {
+                depaper_core::InterruptedRestores::verified_originals(snapshot, &media, &export)
+                    .await
+            })
+            .await?
+        }
+    };
+    Ok(prepared)
 }
 
 /// The built web interface: the folder of the setting, or the folder `web` next

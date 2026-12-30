@@ -42,7 +42,7 @@ pub(super) type StoredFiles = Vec<OwnFile>;
 impl OwnFile {
     /// Whether the file with this name is this one. Nobody has it, or it is the
     /// file of somebody else: both are `false`.
-    fn is_there(&self, media: &MediaStore) -> Result<bool, StorageError> {
+    pub(crate) fn is_there(&self, media: &MediaStore) -> Result<bool, StorageError> {
         let file = match media.open_file(self.folder, &self.name) {
             Err(StorageError::Missing { .. }) => return Ok(false),
             file => file?,
@@ -59,6 +59,28 @@ impl OwnFile {
             );
         }
         Ok(is_ours)
+    }
+
+    /// A restore note records the digest too. An in-place edit can keep
+    /// the inode, length and modification time of the prepared copy.
+    pub fn delete_restored(
+        &self,
+        media: &MediaStore,
+        lock: &MediaLock,
+        known: &HashSet<FilePlace>,
+        checksum: &str,
+    ) -> Result<(), StorageError> {
+        if known.contains(&self.place()) || !self.is_there(media)? {
+            return Ok(());
+        }
+        if media.checksum(self.folder, &self.name)?.sha256 != checksum {
+            tracing::warn!(
+                "a file of an interrupted restore has changed, so it stays in the media folder"
+            );
+            return Ok(());
+        }
+        // Check the identity again after reading the file.
+        self.delete(media, lock, known)
     }
 
     /// Deletes the file, and never another one with its name. `known` has the
@@ -159,7 +181,7 @@ impl ExportNote {
         })
     }
 
-    fn read(text: &str) -> Option<Self> {
+    pub(crate) fn read(text: &str) -> Option<Self> {
         let note: Value = serde_json::from_str(text).ok()?;
         let files = note["files"].as_array()?.iter().map(|file| {
             let own = OwnFile {

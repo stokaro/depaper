@@ -40,7 +40,34 @@ pub fn is_temporary_name(name: &str) -> bool {
     })
 }
 
+fn publish_recorded(
+    mut files: Vec<PreparedFile>,
+    mut sync: impl FnMut(&Entry) -> Result<(), Error>,
+) -> Result<(), Error> {
+    // Keep the order and the exclusion of other writers, even on file
+    // systems where checking and renaming take two separate calls.
+    for file in &mut files {
+        file.entry.give_name()?;
+        // Only recovery can decide whether a named copy is safe to remove.
+        file.entry.is_kept = true;
+    }
+    // Give the file system all the changes before asking it to commit
+    // any directory. Check every open handle, even for repeated paths.
+    for file in &files {
+        sync(&file.entry)?;
+    }
+    Ok(())
+}
+
 impl MediaLock {
+    /// Publishes a batch whose files and identities are already in the recovery
+    /// journal. As with separate calls to [`PreparedFile::keep`], a failure
+    /// can leave a prefix under its final names. The journal must cover the
+    /// whole batch until this succeeds and the database owns the files.
+    pub fn keep_recorded(&self, files: Vec<PreparedFile>) -> Result<(), Error> {
+        publish_recorded(files, Entry::sync_name)
+    }
+
     /// Stores the bytes of `source` under a new name. The file keeps the time
     /// `modified` if the file system allows it.
     ///
@@ -397,13 +424,22 @@ impl Entry {
     }
 
     pub fn finish(&mut self) -> Result<(), Error> {
+        self.give_name()?;
+        self.sync_name()?;
+        self.is_kept = true;
+        Ok(())
+    }
+
+    fn give_name(&mut self) -> Result<(), Error> {
         let name = Place::new(&self.root, &self.name)?.file.to_owned();
         rename_new(&self.folder, &self.current, &self.folder, &name)
             .map_err(|errno| Error::at(self.path(), errno))?;
         self.current = name;
-        sync_folder(&self.folder).map_err(|source| Error::at(self.path(), source))?;
-        self.is_kept = true;
         Ok(())
+    }
+
+    fn sync_name(&self) -> Result<(), Error> {
+        sync_folder(&self.folder).map_err(|source| Error::at(self.path(), source))
     }
 }
 
@@ -629,6 +665,38 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn a_recorded_batch_has_all_its_names_before_sync_and_keeps_them_on_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let paths = ["first/a", "second/b", "first/c"];
+        for failure in [None, Some(0), Some(1), Some(2)] {
+            let root = directory.path();
+            let files = paths.map(|name| {
+                let place = Place::new(root, name).unwrap();
+                prepare(&place, &mut name.as_bytes(), None).unwrap()
+            });
+            let mut visits = Vec::new();
+            let result = publish_recorded(Vec::from(files), |entry| {
+                for name in paths {
+                    assert_eq!(fs::read(root.join(name)).unwrap(), name.as_bytes());
+                }
+                let index = visits.len();
+                visits.push(entry.name.clone());
+                if failure == Some(index) {
+                    return Err(Error::at(entry.path(), io::Error::other("sync failed")));
+                }
+                entry.sync_name()
+            });
+            assert_eq!(result.is_err(), failure.is_some());
+            assert_eq!(visits, paths[..failure.map_or(3, |index| index + 1)]);
+            for name in paths {
+                let file = root.join(name);
+                assert_eq!(fs::read(&file).unwrap(), name.as_bytes());
+                fs::remove_file(file).unwrap();
+            }
+        }
+    }
 
     /// On a file system that ignores the case, both names lead to one entry. To
     /// remove "the old one" would remove the only copy of the document. APFS
