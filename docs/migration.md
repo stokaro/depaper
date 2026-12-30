@@ -10,6 +10,7 @@ Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later
 - Set `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON=disable` in the Depaper trial. A database takeover keeps enabled schedules. [Review reminders](#workflows) before allowing the first run.
 - Set `PAPERLESS_EMAIL_TASK_CRON=disable` in the trial. Leave manual mail fetching off too, because the copy uses the same mailboxes as the original installation.
 - Remove live SMTP credentials from the trial. Use a test mail server with no external delivery. Disabling scheduled fetching still lets the application send mail.
+- Set `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES=` before starting a trial copy. The empty value blocks even [previously approved requests](#workflows) that are waiting for delivery. Blocked requests will not retry.
 - Set `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable` in the trial to keep entries past `PAPERLESS_EMPTY_TRASH_DELAY`, which defaults to 30 days. Without this setting the scheduled job removes the entries. Files still named by the old archive stay on disk.
 - Keep the old image, settings, and database for [rollback](#go-back-to-paperless-ngx). Also keep the backup. A Depaper export cannot be imported into paperless-ngx.
 

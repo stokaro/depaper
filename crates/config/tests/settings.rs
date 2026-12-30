@@ -44,6 +44,9 @@ fn limits_on_webhooks_never_turn_an_invalid_port_into_an_open_list() {
     assert!(defaults.webhook_ports.is_empty());
     assert!(!defaults.webhook_internal);
 
+    let trial = settings(&[("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", "")]);
+    assert!(trial.webhook_schemes.is_empty());
+
     let ports = "PAPERLESS_WEBHOOKS_ALLOWED_PORTS";
     let limits = settings(&[
         ("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", "HTTPS"),
