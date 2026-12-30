@@ -245,6 +245,39 @@ The time since a restore can make a large difference even with a
 complete index. This does not establish why the first build was faster
 for full text in the main 100,000-letter trial.
 
+### Read recent changes in one query
+
+We repeated the 100,000-row test above on a shared Linux arm64 machine.
+Each server had two CPUs and 4 GiB of memory. Both used the same SQLite
+database and release profile on Debian 13. The first build is
+`4068e8512`. The second is `df3339a16`. These measurements compare
+Depaper with itself. They use a different machine from the reference
+timings above.
+
+We set the change stamps with the server stopped. All rows had older
+edit times. We checked the index log, the status, the count and each
+answer as above. We ran the old build, the new one twice and the old
+one again, first with fresh stamps, then with stamps six minutes old.
+The table shows median times in milliseconds for 21 requests per run
+after three warm-ups. It includes decoding and checking the HTTP reply.
+
+| Request | Stamps | Old, run 1 | Run 2 | New, run 1 | Run 2 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Full text | Six minutes old | 11.67 | 9.98 | 8.71 | 8.86 |
+| Full text | Fresh | 140.05 | 115.38 | 39.15 | 38.77 |
+| Autocomplete | Six minutes old | 1.18 | 0.95 | 1.05 | 0.79 |
+| Autocomplete | Fresh | 107.17 | 95.28 | 30.65 | 29.08 |
+
+With fresh stamps the new build took about a third of the time for
+both requests. With older stamps the gap was smaller and the two pairs
+of completion times overlapped.
+
+The query now returns each document once, even if it has both
+a recent stamp and a recent edit. SQLite can send the results to the
+server in one value. If there are more than 131,072 changes, the server
+discards the partial result and runs the full query again. Neither
+the five-minute window nor the permission checks have changed.
+
 ### Looking up the tags of one file
 
 After the x86_64 comparison we changed the check for hidden names on
