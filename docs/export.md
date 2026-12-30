@@ -41,7 +41,7 @@ The [Compose installation](install.md) mounts the export volume at `/usr/src/pap
 Run this once from the installation directory. Replace `archive` with your Docker context. Use the same Compose project and environment as the running server. The `-T` option lets the command run without a terminal.
 
 ```sh
-docker --context archive compose exec -T webserver depaper document_exporter /usr/src/paperless/export -z --passphrase-file /run/secrets/backup
+docker --context archive compose exec -T webserver depaper document_exporter ../export -z --passphrase-file /run/secrets/backup
 ```
 
 For a standalone installation, create a private directory at `/srv/backups/depaper` for the ZIP files. Run this as the server account with its usual configuration.
@@ -53,7 +53,7 @@ depaper document_exporter /srv/backups/depaper -z --passphrase-file /run/secrets
 After a successful restore test, schedule one command. For example, this entry in the crontab of the user who runs Compose starts at 02:15 on the host. Adjust the installation path, Docker executable and context. Make sure that user can reach the engine from cron.
 
 ```cron
-15 2 * * * cd /srv/depaper && /usr/bin/docker --context archive compose exec -T webserver depaper document_exporter /usr/src/paperless/export -z --passphrase-file /run/secrets/backup
+15 2 * * * cd /srv/depaper && /usr/bin/docker --context archive compose exec -T webserver depaper document_exporter ../export -z --passphrase-file /run/secrets/backup
 ```
 
 The job writes `export-YYYY-MM-DD.zip` using the archive time zone. A second successful run on the same date can **replace that day's ZIP**. To keep both, give the second run a new [name](#write-one-zip-file). Keep an independent copy of the last verified backup. Monitor the exit status and available space. This job keeps earlier days. Allow room for those files, a full working copy and the new ZIP. Set a retention policy for the independent copies.
