@@ -64,6 +64,8 @@ jobs:
         run: tools/fetch-dependencies.sh
       - run: tools/test-disks.sh mount
       - run: cargo xtask check --part rules ${{ matrix.tests }}
+      - if: matrix.tests == 'l-z'
+        uses: ./.github/actions/guide
       # Without the tests, the dependencies have other features. The jobs that need
       # only the programs get their part of the cache from here.
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'

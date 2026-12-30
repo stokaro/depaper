@@ -2,6 +2,10 @@
 
 Start with [one scan in an empty archive](first-steps.md). To try an existing installation, make a backup first and follow the [migration guide](migration.md) on a copy. Depaper is in development. There is no published release yet.
 
+## Read the guide offline
+
+Open the CI run for your build and download the **guide** artifact within seven days. Extract it into an empty folder. Open its `README.md` in a Markdown reader with table support. Check the commit against your build and follow **Open the guide**. Keep the folders together so the pictures and links between pages work offline. For source files, other project files and external sites you need a network connection.
+
 ## Daily use
 
 | I want to… | Read |

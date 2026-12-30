@@ -117,13 +117,28 @@ fn documentation_links_reach_their_targets() {
     for dir in ["docs", "crates", "screenshots", "trials", "xtask"] {
         read_pages(&root.join(dir), &mut pages, true);
     }
+    check_links(&root, &pages);
+    if let Some(path) = std::env::var_os("DEPAPER_GUIDE_DIR") {
+        check_guide(&Path::new(&path).canonicalize().unwrap());
+    }
+}
+
+fn check_guide(root: &Path) {
+    let mut pages = BTreeMap::new();
+    read_pages(root, &mut pages, true);
+    assert!(pages.contains_key(&root.join("README.md")));
+    assert!(pages.contains_key(&root.join("docs/README.md")));
+    check_links(root, &pages);
+}
+
+fn check_links(root: &Path, pages: &BTreeMap<PathBuf, Page>) {
     let mut failures = Vec::new();
     let mut checked = 0;
-    for (source, page) in &pages {
+    for (source, page) in pages {
         for (line, link) in &page.links {
             checked += 1;
-            if !resolves(&root, &pages, source, link) {
-                let name = source.strip_prefix(&root).unwrap().display();
+            if !resolves(root, pages, source, link) {
+                let name = source.strip_prefix(root).unwrap().display();
                 failures.push(format!("{name}:{line} -> {link}"));
             }
         }
@@ -169,4 +184,114 @@ fn links_resolve_from_the_page_and_stay_inside_the_checkout() {
     assert!(!resolves(&root, &pages, &source, "../origins.md#gone"));
     assert!(!resolves(&root, &pages, &source, "missing.png"));
     assert!(!resolves(&root, &pages, &source, "../../README.md"));
+}
+
+// Use an independent checkout. The build job must see the files of the
+// tested commit even if another step writes into the working directory.
+#[test]
+fn the_guide_keeps_local_links_and_pins_other_files_to_the_commit() {
+    use std::process::Command;
+
+    let folder = std::env::temp_dir().join(format!("depaper-guide-{}", std::process::id()));
+    fs::create_dir(&folder).unwrap();
+    // A contributor may run the tests from a Git hook. Never use the
+    // hook's index, repository or signing settings for this fixture.
+    let command = |program: &str| {
+        let mut cmd = Command::new(program);
+        for key in std::env::vars_os().map(|(key, _)| key) {
+            if key.to_string_lossy().starts_with("GIT_") {
+                cmd.env_remove(key);
+            }
+        }
+        cmd.current_dir(&folder)
+            .env("HOME", &folder)
+            .env("XDG_CONFIG_HOME", &folder)
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        cmd
+    };
+    let git = |args: &[&str]| {
+        let output = command("git")
+            .args([
+                "-c",
+                "user.name=Guide",
+                "-c",
+                "user.email=guide@example.invalid",
+                "-c",
+                "commit.gpgSign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    let build = || {
+        command(env!("CARGO_BIN_EXE_xtask"))
+            .args(["guide", "out"])
+            .output()
+            .unwrap()
+    };
+    git(&["init", "-q"]);
+    fs::create_dir_all(folder.join("docs/decisions")).unwrap();
+    fs::create_dir(folder.join("screenshots")).unwrap();
+    fs::write(folder.join("LICENSE"), "Test license").unwrap();
+    fs::write(
+        folder.join("docs/README.md"),
+        "[Read](decisions/use.md#first-page)\n\n![Sample](../screenshots/view.png)",
+    )
+    .unwrap();
+    let page = "docs/decisions/use.md";
+    fs::write(folder.join(page), "# First page\n\n[Back](../README.md) [Code](../../source.txt#L1) [Folder](../../screenshots/)\n\n`[sample](missing)`").unwrap();
+    fs::write(folder.join("screenshots/view.png"), b"Invented").unwrap();
+    fs::write(folder.join("screenshots/other.png"), b"Unrelated").unwrap();
+    fs::write(folder.join("source.txt"), "").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "test"]);
+    let sha = git(&["rev-parse", "HEAD"]);
+    fs::write(folder.join("screenshots/view.png"), b"Local change").unwrap();
+    fs::write(folder.join("docs/notes.md"), "Untracked").unwrap();
+    let result = build();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let out = folder.join("out").canonicalize().unwrap();
+    assert!(
+        fs::read_to_string(out.join("README.md"))
+            .unwrap()
+            .contains(&sha)
+    );
+    assert_eq!(fs::read(out.join("LICENSE")).unwrap(), b"Test license");
+    assert_eq!(
+        fs::read(out.join("screenshots/view.png")).unwrap(),
+        b"Invented"
+    );
+    for path in ["screenshots/other.png", "source.txt", "docs/notes.md"] {
+        assert!(!out.join(path).exists());
+    }
+    let text = fs::read_to_string(out.join(page)).unwrap();
+    assert!(text.contains(&format!(
+        "https://github.com/stokaro/depaper/blob/{sha}/source.txt#L1"
+    )));
+    assert!(text.contains(&format!(
+        "https://github.com/stokaro/depaper/tree/{sha}/screenshots"
+    )));
+    assert!(text.contains("[Back](../README.md)"));
+    assert!(text.contains("`[sample](missing)`"));
+    check_guide(&out);
+    assert!(!build().status.success(), "reused an existing path");
+    fs::rename(&out, folder.join("saved")).unwrap();
+    for missing in ["screenshots/view.png", page] {
+        git(&["rm", "--cached", missing]);
+        git(&["commit", "-qm", "missing file"]);
+        assert!(!build().status.success(), "accepted missing {missing}");
+        assert!(!out.exists());
+        git(&["add", missing]);
+    }
+    fs::remove_dir_all(folder).unwrap();
 }
