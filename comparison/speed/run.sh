@@ -11,8 +11,8 @@ if [[ "$sample" = --* && $# = 4 ]]; then
     extra=$sample
     sample=
 fi
-if [[ $# -gt 5 || "$sample" = --* || (-n "$extra" && "$extra" != --bulk && "$extra" != --startup) ]]; then
-    echo "Expected a sample path or - followed by an optional --bulk or --startup" >&2
+if [[ $# -gt 5 || "$sample" = --* || (-n "$extra" && "$extra" != --bulk && "$extra" != --startup && "$extra" != --index) ]]; then
+    echo "Expected a sample path or - followed by an optional --bulk, --startup or --index" >&2
     exit 2
 fi
 case "$count" in
@@ -28,6 +28,7 @@ engine() { docker --context "$context" "$@"; }
 network=
 broker=
 importer=
+builder=
 server=
 client=
 sampler=
@@ -43,7 +44,7 @@ cleanup() {
     local id
     stop_sampler
     if [[ -n "$samples" ]]; then rm -f -- "$samples"; fi
-    for id in "$server" "$client" "$importer" "$broker"; do
+    for id in "$server" "$client" "$builder" "$importer" "$broker"; do
         if [[ -n "$id" ]]; then engine rm -fv "$id" >/dev/null || true; fi
     done
     if [[ -n "$network" ]]; then engine network rm "$network" >/dev/null; fi
@@ -135,8 +136,27 @@ if [[ "$extra" = --startup ]]; then
     exit 0
 fi
 
+if [[ "$extra" = --index ]]; then
+    builder=$(engine run -d --network "$network" "${args[@]}" --volumes-from "$importer" \
+        "$image" document_index reindex)
+    if [[ $(engine wait "$builder") != 0 ]]; then
+        echo "The search index rebuild failed" >&2
+        exit 1
+    fi
+    started=$(engine inspect --format '{{.State.StartedAt}}' "$builder")
+    finished=$(engine inspect --format '{{.State.FinishedAt}}' "$builder")
+fi
+
 server=$(engine run -d --network "$network" "${args[@]}" --volumes-from "$importer" \
     -e PAPERLESS_ADMIN_USER=sample-admin -e PAPERLESS_ADMIN_PASSWORD "$image")
+if [[ "$extra" = --index ]]; then
+    client=$(engine create --network "container:$server" -e TRIAL_PASSWORD node:24-trixie-slim \
+        node /tmp/speed/startup.mjs index "$count" rebuild "$started" "$finished")
+    engine cp comparison/speed "$client:/tmp/speed"
+    engine start -a "$client"
+    test "$(engine wait "$client")" = 0
+    exit 0
+fi
 client=$(engine create --network "container:$server" -e TRIAL_PASSWORD node:24-trixie-slim \
     sh -ec 'node --test /tmp/speed/*.test.mjs >&2 && exec node /tmp/speed/lists.mjs "$@"' \
     trial "$count" "$mode" "$extra")

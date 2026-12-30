@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { checkPage, signIn } from './lists.mjs';
+import { checkLetters, checkPage, signIn } from './lists.mjs';
 
 export function elapsed(started, end) {
   const ms = end - Date.parse(started);
@@ -54,6 +54,19 @@ export function restore(started, finished, samples) {
   return { ms, peak, count };
 }
 
+export async function rebuilt(request, token, count, started, finished) {
+  const ms = elapsed(started, Date.parse(finished));
+  if (!ms || !count) throw new Error('Invalid rebuild time or empty archive');
+  const get = (path) => request('documents/?' + path + '&page_size=25', 'GET', undefined, token);
+  checkPage(await get('ordering=id'), count, 'sample-admin');
+  for (const id of [1, count / 2, count]) {
+    const phrase = '"Reference ' + String(id).padStart(7, '0') + '"';
+    const matches = await get('query=' + encodeURIComponent(phrase));
+    checkLetters(matches, 1, () => id);
+  }
+  return ms;
+}
+
 export async function startupRequest(url, options, deadline) {
   for (;;) {
     const left = Math.ceil(deadline - performance.now());
@@ -78,12 +91,19 @@ if (import.meta.main) {
     console.log('\n| Documents | Restore (ms) | Highest reading (MiB) | Samples |');
     console.log('| ---: | ---: | ---: | ---: |');
     console.log('| %d | %d | %s | %d |', count, result.ms, result.peak.toFixed(2), result.count);
-  } else if (mode === 'start') {
-    await writeFile('/tmp/ready', '');
+  } else if (mode === 'start' || mode === 'index') {
+    if (mode === 'start') await writeFile('/tmp/ready', '');
     const deadline = performance.now() + 180000;
     const { request, token } = await signIn(25, (url, opts) => startupRequest(url, opts, deadline));
-    const page = await request('documents/?ordering=id&page_size=25', 'GET', undefined, token);
-    console.log(finish(page, count));
+    if (mode === 'index') {
+      const duration = await rebuilt(request, token, count, started, end);
+      console.log('| Documents | Rebuild (ms) |');
+      console.log('| ---: | ---: |');
+      console.log('| %d | %d |', count, duration);
+    } else {
+      const page = await request('documents/?ordering=id&page_size=25', 'GET', undefined, token);
+      console.log(finish(page, count));
+    }
   } else {
     throw new Error('Unknown trial mode');
   }

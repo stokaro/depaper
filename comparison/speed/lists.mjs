@@ -12,7 +12,7 @@ export function checkPage(page, count, user) {
   checkLetters(page, visible, (i) => (i + 1) * (restricted ? count / 10 : 1));
 }
 
-function checkLetters(page, count, idAt, size = 25) {
+export function checkLetters(page, count, idAt, size = 25) {
   if (page.count !== count || !Array.isArray(page.results) || page.results.length !== Math.min(size, count)) {
     throw new Error('Unexpected number of sample documents');
   }
