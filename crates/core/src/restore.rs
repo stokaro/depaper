@@ -20,6 +20,7 @@ use depaper_storage::{
     Error as StorageError, ExportSource, ExportedContent, Folder, Identity, LOCK_LIMIT, LOCK_RETRY,
     MediaLock, MediaStore, PreparedFile, free_space,
 };
+use futures_util::future::join_all;
 
 use crate::document::holders::{Asker, OldNames, Question};
 use crate::import::{ExportNote, OwnFile, blocking, delete_note};
@@ -31,6 +32,9 @@ const RESTORE: Purpose = Purpose(4, 0);
 
 /// So many versions get their files under one lock. Everybody else waits for it meanwhile.
 const PORTION: usize = 20;
+
+/// Bound the open source files and the blocking workers waiting for disk writes.
+const COPIES_AT_ONCE: usize = 16;
 
 /// After so much work, the others get a turn.
 const TURN: Duration = Duration::from_secs(5);
@@ -304,11 +308,37 @@ impl Restore {
         let lock = Arc::new(self.noted.lock().await?);
         let names: Vec<_> = files.iter().map(|(_, file)| file.clone()).collect();
         self.expect_free(&lock, &names, Some(restored)).await?;
-        let (this, own_lock) = (self.clone(), Arc::clone(&lock));
+        // A failed copy can remove an empty subfolder that another worker
+        // just opened. The media roots themselves always stay in place.
+        let limit = if files.iter().any(|(_, file)| file.to.contains('/')) {
+            1
+        } else {
+            COPIES_AT_ONCE
+        };
+        // Only the private copies can overlap. Wait for every worker in the
+        // group, even after an error, and examine its results in input order.
+        let mut copies = files.into_iter().map(|(version, file)| {
+            let (this, own_lock) = (self.clone(), Arc::clone(&lock));
+            blocking(move || {
+                this.prepare(&own_lock, &file)
+                    .map(|ready| (version, file, ready))
+            })
+        });
+        let mut done = Vec::with_capacity(copies.len());
+        while copies.len() > 0 {
+            let group = join_all(copies.by_ref().take(limit)).await;
+            let failed = group.iter().any(Result::is_err);
+            done.extend(group);
+            if failed {
+                break;
+            }
+        }
+        // On error, dropping temporary files also does disk I/O.
         let (prepared, without) = blocking(move || {
             let (mut prepared, mut without) = (Vec::new(), Vec::new());
-            for (version, file) in files {
-                match this.prepare(&own_lock, &file)? {
+            for result in done {
+                let (version, file, ready) = result?;
+                match ready {
                     Some(ready) => prepared.push((version, ready, file.from)),
                     None => without.extend(version.map(|version| (version, file.folder))),
                 }
