@@ -313,6 +313,59 @@ on_every_system! {
 }
 
 #[tokio::test]
+async fn the_note_of_an_earlier_restore_batch_keeps_a_missing_name() {
+    use depaper_core::{Restore, RestoreError, RestoredFile, RestoredFiles};
+    use depaper_storage::ExportSource;
+
+    let backup = Backup::on_sqlite().await;
+    fs::write(backup.path("manifest.json"), "[]").unwrap();
+    fs::write(backup.path("letter.txt"), "A letter").unwrap();
+    let restore = Restore::new(
+        &backup.test.archive,
+        backup.files.media.clone(),
+        files::OldDatabase::default().question(),
+        ExportSource::new(backup.target.path()),
+        backup.path("manifest.json"),
+        None,
+    );
+    let batch = |name: &str| {
+        [RestoredFiles {
+            files: vec![RestoredFile {
+                what: name.into(),
+                from: "letter.txt".into(),
+                folder: Folder::Originals,
+                to: name.into(),
+                checksum: None,
+            }],
+            ..RestoredFiles::default()
+        }]
+    };
+    let first = backup.files.path(Folder::Originals, "Letter.txt");
+    for (number, name) in ["Letter.txt", "LETTER.TXT"].into_iter().enumerate() {
+        let held = backup.files.root().join(format!("held-{number}.txt"));
+        let result = restore
+            .alone(async |restored| {
+                restore.store(restored, &batch("Letter.txt")).await?;
+                // A missing file still belongs to the first note. A disjoint
+                // batch can proceed before we encounter the same name again.
+                fs::rename(&first, &held).unwrap();
+                restore.store(restored, &batch("second.txt")).await?;
+                restore.store(restored, &batch(name)).await
+            })
+            .await;
+        assert!(
+            matches!(&result, Err(Error::Restore(RestoreError::Taken(what))) if what == name),
+            "{result:?}"
+        );
+        assert_eq!(fs::read(&held).unwrap(), b"A letter");
+        assert_eq!(fs::read(backup.path("letter.txt")).unwrap(), b"A letter");
+        assert!(!first.exists());
+        assert!(!backup.files.path(Folder::Originals, name).exists());
+        assert!(!backup.files.path(Folder::Originals, "second.txt").exists());
+    }
+}
+
+#[tokio::test]
 async fn a_missing_file_keeps_the_last_export() {
     let backup = Backup::on_sqlite().await;
     let first = backup.document("First", "First.pdf").await;

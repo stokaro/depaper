@@ -501,11 +501,26 @@ pub(super) async fn of_ended(
 /// that nobody can read, so it holds no name.
 pub(crate) async fn noted_places(
     connection: &mut Connection,
+    already_checked: Option<(uuid::Uuid, i64)>,
 ) -> Result<Vec<(i64, FilePlace)>, depaper_database::Error> {
-    let notes = Query::select()
+    let mut notes = Query::select()
         .columns(["task_id", "note"].map(Alias::new))
         .from(Alias::new(TABLE))
         .take();
+    // Restore notes are inserted once. A process can lose its database
+    // lock, so the numbers alone cannot identify its notes. The prefix
+    // comes from ExportNote::to_json. An unfamiliar spelling still goes
+    // through the normal reader. Other callers always read every note.
+    if let Some((attempt, first)) = already_checked {
+        let task = || Expr::col(Alias::new("task_id"));
+        let prefix = format!(r#"{{"attempt":"{attempt}",%"#);
+        notes.and_where(
+            task()
+                .lt(first)
+                .or(task().gte(0))
+                .or(Expr::col(Alias::new("note")).not_like(prefix)),
+        );
+    }
     let rows: Vec<Row> = connection.fetch_all(&notes).await?;
     let places = rows.iter().flat_map(|row| {
         let files = match Note::read(&row.note) {
@@ -558,6 +573,69 @@ mod tests {
         };
         assert_eq!(Note::read(&note.to_json().to_string()), Some(note));
         assert_eq!(Note::read("{}"), None);
+    }
+
+    #[tokio::test]
+    async fn a_restore_reads_other_attempts_and_ordinary_imports() {
+        use depaper_database::{Database, DatabaseSettings};
+        use sqlx::sqlite::SqliteConnectOptions;
+        use sqlx::{ConnectOptions, Connection as _};
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("notes.sqlite3");
+        let options = SqliteConnectOptions::new().filename(&path);
+        let mut empty = options.create_if_missing(true).connect().await.unwrap();
+        let table = include_str!(
+            "../../../database/layout/sqlite/0000000005_add_unfinished_imports.up.sql"
+        );
+        sqlx::raw_sql(table).execute(&mut empty).await.unwrap();
+        empty.close().await.unwrap();
+        let database = Database::connect(&DatabaseSettings::sqlite(path))
+            .await
+            .unwrap();
+        let mut connection = database.writer().await.unwrap();
+        let file = |name: &str| OwnFile {
+            folder: Folder::Originals,
+            name: name.into(),
+            identity: Identity::from_text("4-5-6.7"),
+        };
+        let own = uuid::Uuid::new_v4();
+        let other = uuid::Uuid::new_v4();
+        for (number, attempt, name) in [
+            (-1, own, "first.txt"),
+            (-2, other, "second.txt"),
+            (-3, own, "third.txt"),
+        ] {
+            ExportNote {
+                attempt,
+                export: "/backup".into(),
+                zip_checksum: None,
+                files: vec![(file(name), Some(-number), "ab".into(), name.into())],
+                left_out: Vec::new(),
+            }
+            .write(&mut connection, number)
+            .await
+            .unwrap();
+        }
+        let mut task = Note::new(Place::Area("0f".into()), Identity::from_text("2-3-4.5"));
+        task.files.push(file("ordinary.txt"));
+        task.write(&mut connection, 4).await.unwrap();
+
+        let numbers = |places: Vec<(i64, FilePlace)>| {
+            let mut ids: Vec<_> = places.into_iter().map(|(id, _)| id).collect();
+            ids.sort_unstable();
+            ids
+        };
+        let read = noted_places(&mut connection, None).await.unwrap();
+        assert_eq!(numbers(read), [-3, -2, -1, 4]);
+        let remaining = noted_places(&mut connection, Some((own, -3)))
+            .await
+            .unwrap();
+        assert_eq!(numbers(remaining), [-2, 4]);
+        let shorter = noted_places(&mut connection, Some((own, -1)))
+            .await
+            .unwrap();
+        assert_eq!(numbers(shorter), [-3, -2, 4]);
     }
 
     #[test]

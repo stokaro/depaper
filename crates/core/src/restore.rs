@@ -142,10 +142,39 @@ pub struct InterruptedRestores {
 pub struct Restored {
     attempt: uuid::Uuid,
     notes: usize,
+    names: HashSet<(Folder, i64)>,
     pub files: usize,
     /// The versions whose record names a thumbnail that is missing.
     pub without_thumbnail: usize,
     last_turn: Option<Instant>,
+}
+
+impl Restored {
+    /// Remember only keys for the names we actually wrote into our own notes.
+    /// A collision costs a full lookup and never makes a name look free.
+    fn recorded(&mut self, note: &ExportNote) {
+        self.notes += 1;
+        self.names.extend(
+            note.files
+                .iter()
+                .map(|(file, ..)| (file.folder, depaper_database::path_key(&file.name))),
+        );
+    }
+
+    fn asking(&self, places: &[FilePlace]) -> Asker {
+        let overlaps = |(folder, name): &FilePlace| {
+            self.names
+                .contains(&(*folder, depaper_database::path_key(name)))
+        };
+        if self.notes == 0 || self.attempt.is_nil() || places.iter().any(overlaps) {
+            Asker::Nobody
+        } else {
+            Asker::Restoring {
+                attempt: self.attempt,
+                first: -i64::try_from(self.notes).unwrap_or(i64::MAX),
+            }
+        }
+    }
 }
 
 impl Restore {
@@ -215,7 +244,7 @@ impl Restore {
         for portion in versions.chunks(PORTION) {
             let files: Vec<_> = portion.iter().flat_map(|one| &one.files).cloned().collect();
             let lock = Arc::new(self.noted.lock().await?);
-            self.expect_free(&lock, &files).await?;
+            self.expect_free(&lock, &files, None).await?;
             let this = self.clone();
             size += blocking(move || {
                 files.iter().try_fold(0, |size, file| {
@@ -274,7 +303,7 @@ impl Restore {
         }
         let lock = Arc::new(self.noted.lock().await?);
         let names: Vec<_> = files.iter().map(|(_, file)| file.clone()).collect();
-        self.expect_free(&lock, &names).await?;
+        self.expect_free(&lock, &names, Some(restored)).await?;
         let (this, own_lock) = (self.clone(), Arc::clone(&lock));
         let (prepared, without) = blocking(move || {
             let (mut prepared, mut without) = (Vec::new(), Vec::new());
@@ -309,7 +338,7 @@ impl Restore {
         let number = -i64::try_from(restored.notes + 1).unwrap_or(i64::MAX);
         note.write(&mut self.database().writer().await?, number)
             .await?;
-        restored.notes += 1;
+        restored.recorded(&note);
         restored.files += prepared.len();
         blocking(move || {
             let mut files = prepared.into_iter();
@@ -362,9 +391,11 @@ impl Restore {
         &self,
         lock: &Arc<MediaLock>,
         files: &[RestoredFile],
+        restored: Option<&Restored>,
     ) -> Result<(), Error> {
         let places: Vec<_> = files.iter().map(RestoredFile::place).collect();
-        let holders = self.noted.holders(lock, Asker::Nobody, &places).await?;
+        let asker = restored.map_or(Asker::Nobody, |saved| saved.asking(&places));
+        let holders = self.noted.holders(lock, asker, &places).await?;
         let Some(place) = holders.first() else {
             return Ok(());
         };
@@ -714,5 +745,47 @@ impl RestoreError {
             return Self::Bundle(what);
         }
         Self::Place { what, source }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_disjoint_batch_can_use_the_shorter_lookup() {
+        let attempt = uuid::Uuid::new_v4();
+        let mut restored = Restored {
+            attempt,
+            ..Restored::default()
+        };
+        let original = |name: &str| (Folder::Originals, name.to_owned());
+        let file = OwnFile {
+            folder: Folder::Originals,
+            name: "Résumé.pdf".into(),
+            identity: Identity::from_text("4-5-6.7"),
+        };
+        let note = ExportNote {
+            attempt,
+            export: "/backup".into(),
+            zip_checksum: None,
+            files: vec![(file, Some(1), "ab".into(), "1.pdf".into())],
+            left_out: Vec::new(),
+        };
+
+        assert_eq!(restored.asking(&[original("next.pdf")]), Asker::Nobody);
+        restored.recorded(&note);
+        let short = Asker::Restoring { attempt, first: -1 };
+        assert_eq!(restored.asking(&[original("next.pdf")]), short);
+        assert_eq!(
+            restored.asking(&[(Folder::ArchiveFiles, "Résumé.pdf".into())]),
+            short
+        );
+        for name in ["Résumé.pdf", "RÉSUMÉ.PDF", "re\u{301}sume\u{301}.pdf"] {
+            assert_eq!(
+                restored.asking(&[original("next.pdf"), original(name)]),
+                Asker::Nobody
+            );
+        }
     }
 }
