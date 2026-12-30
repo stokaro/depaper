@@ -74,6 +74,9 @@ pub(crate) enum Holder {
 /// Who asks. The own note is not in the answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Asker {
+    /// This restore checked the next names against all its own earlier
+    /// notes. Another attempt can have reused their numbers in the meantime.
+    Restoring { attempt: uuid::Uuid, first: i64 },
     /// The import of this task, which nobody else works on.
     Import(i64),
     /// Whoever removes the files of removed versions. The answer has none of
@@ -203,7 +206,11 @@ async fn in_database(
         }
     };
     let mut connection = database.connection().await?;
-    for (task, place) in import::noted_places(&mut connection).await? {
+    let checked = match asker {
+        Asker::Restoring { attempt, first } => Some((attempt, first)),
+        _ => None,
+    };
+    for (task, place) in import::noted_places(&mut connection, checked).await? {
         if asker != Asker::Import(task) {
             add(Holder::Import(task), place);
         }
