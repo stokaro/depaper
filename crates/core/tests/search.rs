@@ -835,6 +835,43 @@ async fn ready(count: usize) -> (Test, tempfile::TempDir, Server) {
     (test, folder, server)
 }
 
+// An older database can disagree with an otherwise healthy index even
+// before the next full comparison. Neither part of the stamp is optional.
+#[tokio::test]
+async fn a_single_suggestion_still_needs_a_current_document() {
+    let test = Test::new(TestDatabase::create(depaper_database::System::Sqlite).await).await;
+    let folder = tempfile::tempdir().unwrap();
+    letter(1).insert(&test.database).await;
+    test.sql("UPDATE depaper_documents SET modified_at = 17")
+        .await;
+    test.sql("INSERT OR REPLACE INTO depaper_search_stamps (document_id, stamp) VALUES (1, 23)")
+        .await;
+    let server = start(&test, folder.path(), ENGLISH);
+    server.ready().await;
+    server.keeper.abort();
+    let complete = || server.archive.complete_words(&test.system, "peli", 1);
+    assert_eq!(complete().await.unwrap(), ["pelican"]);
+    assert!(
+        server
+            .archive
+            .complete_words(&test.system, "peli", 0)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    test.sql("UPDATE depaper_search_stamps SET stamp = 22")
+        .await;
+    assert!(complete().await.unwrap().is_empty());
+    test.sql("UPDATE depaper_search_stamps SET stamp = 23")
+        .await;
+    test.sql("UPDATE depaper_documents SET modified_at = 16")
+        .await;
+    assert!(complete().await.unwrap().is_empty());
+    test.sql("UPDATE depaper_documents SET modified_at = 17, deleted_at = 19")
+        .await;
+    assert!(complete().await.unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn a_lost_folder_comes_back() {
     let (test, folder, server) = ready(50).await;

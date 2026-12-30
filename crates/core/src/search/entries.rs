@@ -39,12 +39,29 @@ pub(super) async fn visible_states(
     connection: &mut Connection,
     actor: &Actor,
 ) -> Result<Vec<State>, Error> {
-    let documents = with_stamp(visible::<Document>(actor))
+    states(connection, &visible_rows(actor)).await
+}
+
+fn visible_rows(actor: &Actor) -> SelectStatement {
+    with_stamp(visible::<Document>(actor))
         .expr(Kind::Document.column("id"))
         .expr(stamp())
         .expr(modified())
+        .take()
+}
+
+/// A word with no competition still needs a document that would
+/// survive the same check as the full ranking.
+pub(super) async fn current(
+    connection: &mut Connection,
+    actor: &Actor,
+    id: i64,
+    expected: Stamp,
+) -> Result<bool, Error> {
+    let rows = visible_rows(actor)
+        .and_where(Kind::Document.column("id").eq(id))
         .take();
-    states(connection, &documents).await
+    Ok(states(connection, &rows).await? == [(id, Some(expected))])
 }
 
 /// The documents with a stamp or a time that is not older than `since`.

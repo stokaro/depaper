@@ -190,8 +190,16 @@ pub(crate) fn column(table: &'static str, name: &'static str) -> Expr {
 const USER_GRANTS: &str = "depaper_object_user_grants";
 const GROUP_GRANTS: &str = "depaper_object_group_grants";
 
+/// A point lookup can use the grant's primary key. A whole list can
+/// instead start from the index on the user or group.
+#[derive(Clone, Copy)]
+enum GrantLookup {
+    ByObject,
+    ByHolder,
+}
+
 /// The rows for which a normal user has this right. A kind must have an owner.
-fn of_user(user: i64, access: Access, kind: Kind) -> Condition {
+fn of_user(user: i64, access: Access, kind: Kind, lookup: GrantLookup) -> Condition {
     let owner = kind.column("owner_id");
     if kind.needs_creator() {
         return Condition::any().add(owner.eq(user));
@@ -206,27 +214,38 @@ fn of_user(user: i64, access: Access, kind: Kind) -> Condition {
     Condition::any()
         .add(owner.clone().is_null())
         .add(owner.eq(user))
-        .add_option(granted(access, kind, USER_GRANTS, is_user))
-        .add_option(granted(access, kind, GROUP_GRANTS, is_member))
+        .add_option(granted(access, kind, USER_GRANTS, is_user, lookup))
+        .add_option(granted(access, kind, GROUP_GRANTS, is_member, lookup))
 }
 
 /// Whether a row has a grant of this right for one of the holders. It is
 /// nothing for a right that nobody can grant.
-fn granted(access: Access, kind: Kind, table: &'static str, holder: Expr) -> Option<Expr> {
-    let grants = Query::select()
-        .expr(Expr::val(1))
+fn granted(
+    access: Access,
+    kind: Kind,
+    table: &'static str,
+    holder: Expr,
+    lookup: GrantLookup,
+) -> Option<Expr> {
+    let mut grants = Query::select()
         .from(Alias::new(table))
         .and_where(column(table, "object_kind").eq(kind.place().grants()?))
-        .and_where(
-            column(table, "object_id").equals((Alias::new(kind.place().table), Alias::new("id"))),
-        )
         // Whoever may change an object or delete it, but not see it, gets the
         // same answer as for a missing one.
         .and_where(column(table, "can_view"))
         .and_where(column(table, access.column()?))
         .and_where(holder)
         .take();
-    Some(Expr::exists(grants))
+    let object = column(table, "object_id");
+    Some(match lookup {
+        GrantLookup::ByObject => {
+            grants
+                .expr(Expr::val(1))
+                .and_where(object.equals((Alias::new(kind.place().table), Alias::new("id"))));
+            Expr::exists(grants)
+        }
+        GrantLookup::ByHolder => kind.column("id").in_subquery(grants.expr(object).take()),
+    })
 }
 
 impl Actor {
@@ -234,9 +253,17 @@ impl Actor {
     /// use in this way. It does not ask for the global permission, because an
     /// actor without it gets an error and not an empty list.
     pub(crate) fn condition(&self, access: Access, kind: Kind) -> Condition {
+        self.with_grants(access, kind, GrantLookup::ByObject)
+    }
+
+    pub(crate) fn document_list_condition(&self) -> Condition {
+        self.with_grants(Access::See, Kind::Document, GrantLookup::ByHolder)
+    }
+
+    fn with_grants(&self, access: Access, kind: Kind, lookup: GrantLookup) -> Condition {
         let nobody = || Condition::all().add(Expr::val(1).eq(0));
         match (kind.place().rule, self.limited_user()) {
-            (Rule::Owner(_) | Rule::Creator, Some(user)) => of_user(user, access, kind),
+            (Rule::Owner(_) | Rule::Creator, Some(user)) => of_user(user, access, kind, lookup),
             (Rule::Owner(_) | Rule::Creator | Rule::OwnerAndStaff | Rule::OnlyOwner, None)
             | (Rule::Everybody, _) => Condition::all(),
             (Rule::OwnerAndStaff, Some(_)) if self.is_staff() => Condition::all(),
@@ -268,8 +295,10 @@ impl Actor {
         connection: &mut Connection,
         user: i64,
     ) -> Result<bool, Error> {
-        self.lacks(connection, |access, kind| of_user(user, access, kind))
-            .await
+        self.lacks(connection, |access, kind| {
+            of_user(user, access, kind, GrantLookup::ByObject)
+        })
+        .await
     }
 
     /// Whether the members of these groups have a right for a single object
@@ -282,7 +311,13 @@ impl Actor {
         let system = connection.system();
         self.lacks(connection, |access, kind| {
             let is_member = system.id_in_set(column(GROUP_GRANTS, "group_id"), groups);
-            Condition::any().add_option(granted(access, kind, GROUP_GRANTS, is_member))
+            Condition::any().add_option(granted(
+                access,
+                kind,
+                GROUP_GRANTS,
+                is_member,
+                GrantLookup::ByObject,
+            ))
         })
         .await
     }

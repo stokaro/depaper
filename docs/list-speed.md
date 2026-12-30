@@ -1,9 +1,10 @@
-# Time the first page of documents
+# Time document lists, search and thumbnails
 
-This measures one list request with three kinds of access. It is part of
+This measures the first page with three kinds of access, a filtered list,
+a full text search, autocomplete and a page of thumbnails. It is part of
 the [speed and memory checks](https://github.com/stokaro/depaper/issues/181).
-It does not measure import time, search, OCR or the time to draw a page in
-a browser.
+Import, initial indexing, OCR and drawing the page in a browser are outside
+the timed requests.
 
 ## Repeat the comparison
 
@@ -80,6 +81,28 @@ above were 4.95, 4.66 and 3.67 ms. At 20,000 they were 3.26, 4.67 and
 12.53 ms. The engine stopped during the larger import. The table keeps
 all nine results from the first revision. The effect of the change at
 100,000 documents is still unknown.
+
+## Filters, search and thumbnails
+
+The same command times four more requests as the administrator. The client
+uses the same warm-up, sample size and timing rules as for the first page.
+It checks every response before accepting the time.
+
+- **Five filters.** Select the owner with ID 1, any of tags 1 through 3,
+  dates on or after February 1, 2024, serial numbers above 100 and original
+  file names that contain `6`. The client works out the expected IDs from
+  the numbering and date cycles in the generator. The three sizes have
+  44, 1,507 and 9,437 matches. The first 25 must be in ID order.
+- **Full text.** The phrase `"Reference 0000427"` must find exactly one
+  letter, with ID 427. The client checks its title and text.
+- **Autocomplete.** The prefix `referen` must suggest `Reference`,
+  ignoring case, in a list of at most ten words.
+- **Thumbnails.** Request the first 25 WebP files with up to six requests
+  in flight. One sample covers the whole page, from the first request to
+  the last byte. The client checks the SHA-256 digest of the 25 original
+  thumbnails in ID order. A placeholder or a picture of another letter
+  fails the check. To verify the digest after changing the generator, run
+  `cat target/sample-1000/thumbnails/00000{01..25}.webp | sha256sum` in Bash.
 
 ## Regular check
 
