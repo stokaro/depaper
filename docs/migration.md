@@ -81,6 +81,15 @@ Even a [connection test](mail.md#the-test-of-an-account) with saved credentials 
 - **For the switch**, stop the old service first. Keep its [provider registrations](settings.md#gmail-and-outlook) and configure the matching credentials on the new server. Check the return address, including any installation prefix. Test the saved account before resuming the schedule. A working refresh token lets the account [continue without a new sign-in](mail.md#connect-gmail-or-outlook).
 - **If you switch back**, stop Depaper first. The old database has none of the tokens renewed in Depaper. Test access in the old installation and authorize it again if needed before resuming mail processing.
 
+If you use [encrypted mail](mail.md#encrypted-mail), review
+`PAPERLESS_ENABLE_GPG_DECRYPTOR` and `PAPERLESS_EMAIL_GNUPG_HOME`
+before the first fetch. Depaper honors the switch, but its image does
+not include GnuPG. Keep the production key directory and agent socket
+out of a trial. To test decryption, install GnuPG separately and use a
+test key and a new mailbox. Verify the document owner, the readable
+attachment or message and the mailbox action before enabling live
+fetches. A failed decryption leaves the message for the next fetch.
+
 ### Test startup scripts
 
 If you use `/custom-cont-init.d`, review the scripts before starting the trial. A script runs with the container user's rights and can read its settings. Use a copy of the scripts, separate test credentials and an empty archive for the [first test](image.md#own-scripts). Then start the trial with the backup copy. Check the log and verify each script's result, even if the server started. A warning does not stop the script, and a failed script need not stop the server.
