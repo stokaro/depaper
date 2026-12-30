@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use common::{NewDocument, Test, TestDatabase};
 use depaper_core::{Actor, Archive, Trash};
-use depaper_database::sea_query::{Alias, Query};
+use depaper_database::sea_query::{Alias, Expr, Query, UnionType};
 use depaper_database::{Database, System};
 use depaper_storage::{Folder, MediaStore};
 use files::Files;
@@ -108,10 +108,35 @@ impl World {
         rows.into_iter().map(|(id,)| id).collect()
     }
 
+    /// The database server can finish a commit after its client dies.
+    /// Two reads could see the document before that commit and its note
+    /// after it. Read both sets in one statement, including any overlap.
+    async fn inventory(&self) -> (BTreeSet<i64>, BTreeSet<i64>) {
+        let notes = Query::select()
+            .expr(Expr::null())
+            .column(Alias::new("file_id"))
+            .from(Alias::new("depaper_unfinished_removals"))
+            .take();
+        let read = Query::select()
+            .column(Alias::new("id"))
+            .expr(Expr::null())
+            .from(Alias::new("depaper_documents"))
+            .union(UnionType::All, notes)
+            .take();
+        let mut connection = self.test.database.connection().await.unwrap();
+        let rows: Vec<(Option<i64>, Option<i64>)> = connection.fetch_all(&read).await.unwrap();
+        let mut there = BTreeSet::new();
+        let mut notes = BTreeSet::new();
+        for (document, note) in rows {
+            there.extend(document);
+            notes.extend(note);
+        }
+        (there, notes)
+    }
+
     /// Returns the documents that are still in the database.
     async fn check(&mut self) -> BTreeSet<i64> {
-        let there = self.numbers("depaper_documents", "id").await;
-        let notes = self.numbers("depaper_unfinished_removals", "file_id").await;
+        let (there, notes) = self.inventory().await;
         let set_aside: Vec<_> = self.set_aside();
         for id in &self.given {
             let place = self.files.path(Folder::Originals, &original(*id));
