@@ -322,6 +322,11 @@ installation. The other sizes use a completed import.
 
 ```sh
 for count in 0 1000 20000 100000; do
+    if [ "$count" = 100000 ]; then
+        export DEPAPER_RESTORE_SAMPLING=poll
+    else
+        unset DEPAPER_RESTORE_SAMPLING
+    fi
     bash comparison/speed/run.sh "$context" reference "$count" --startup || break
     bash comparison/speed/run.sh "$context" "$image" "$count" --startup || break
 done
@@ -347,8 +352,8 @@ operating system caches are cleared.
 
 We used the x86_64 host and settings above on December 30, 2026. We ran
 v3.6.3 first at every size and used Depaper `55a6b674a`. Each row shows
-one start per server. We used the first complete memory trace for each
-import. During the first start the server can still be building its index
+one start per server from the accepted trials below. During the first
+start the server can still be building its index
 when we sample memory. Idle here means the client has stopped sending
 requests. The time target is at most the reference time.
 The memory target is at most a quarter of the reference memory use.
@@ -361,6 +366,14 @@ The memory target is at most a quarter of the reference memory use.
 | 1,000 | restart | 38925 | 604 | Reached | 575.60 | 17.02 | Reached |
 | 20,000 | first | 29486 | 671 | Reached | 581.00 | 157.20 | Missed |
 | 20,000 | restart | 23736 | 691 | Reached | 576.80 | 68.38 | Reached |
+| 100,000 | first | 26264 | 771 | Reached | 588.50 | 383.60 | Missed |
+| 100,000 | restart | 19545 | 523 | Reached | 582.50 | 79.80 | Reached |
+
+Depaper reached the time target for all eight starts. At 20,000 and
+100,000 documents it missed the memory target on the first start and
+reached it on restart. The two samples cannot isolate the cost of indexing.
+
+## Restore an export
 
 We also timed a full restore. This uses the documented
 `document_importer` command with the invented export in a private
@@ -370,7 +383,7 @@ the importer's own work. It excludes copying the sample to the host
 and starting the server. These times are for restoring an entire
 archive. They do not measure importing one PDF or recognizing a scan.
 
-The driver streams `docker stats` for the importer. It records the
+By default the driver streams `docker stats` for the importer. It records the
 highest memory reading in MiB and the number of readings, including
 repeated values. The client can miss short spikes and initial work
 before the first reading. The report excludes the separate broker and
@@ -380,10 +393,27 @@ The importer must exit successfully and the first page must pass on both
 starts before the driver reports the restore. For both columns, the
 goal is a result no higher than the reference.
 
+At 20,000 documents the first streams had four gaps for the reference
+and two for Depaper. We repeated both. At 100,000 the reference stream
+had one gap and the repeat had none. Depaper had 18 gaps and then 11.
+We repeated both servers with `DEPAPER_RESTORE_SAMPLING=poll`. This asks
+for one reading at a time with `docker stats --no-stream`, starting the
+next request as soon as the last one finishes. We used that pair for
+both starts and the restore at 100,000. Polling samples less often, so
+the peak estimate is less precise. The same gap and limit checks apply.
+
 | Documents | Reference (ms) | Depaper (ms) | Time target | Reference (MiB) | Readings | Depaper (MiB) | Readings | Memory target |
 | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
 | 1,000 | 50890 | 37172 | Reached | 743.30 | 102 | 74.83 | 74 | Reached |
 | 20,000 | 131273 | 914184 | Missed | 994.60 | 262 | 98.73 | 1828 | Reached |
+| 100,000 | 368408 | 2144607 | Missed | 2061.31 | 182 | 568.30 | 1058 | Reached |
+
+At 100,000 documents the restore took 35 minutes 45 seconds in Depaper
+and 6 minutes 8 seconds in the reference. Depaper missed the time target
+at both larger sizes and reached the memory target at all three sizes.
+These results predate the change to [file lookups during a restore](https://github.com/stokaro/depaper/pull/1070).
+Each row is a single comparison on a shared host. Repeat the same size
+on the same host to measure a change.
 
 ## Rebuild the search index
 
@@ -416,6 +446,7 @@ for one full rebuild. The target is at most the reference time.
 | ---: | ---: | ---: | --- |
 | 1,000 | 27330 | 692 | Reached |
 | 20,000 | 44423 | 2721 | Reached |
+| 100,000 | 92854 | 11911 | Reached |
 
 ## Import a text PDF and a scan
 
@@ -465,3 +496,12 @@ The target for each time is at most the reference time.
 | ---: | --- | ---: | ---: | --- | ---: | ---: | --- |
 | 1,000 | Text | 156.60 | 50.57 | Reached | 1693.28 | 373.04 | Reached |
 | 1,000 | Ten scans | 25.94 | 62.18 | Missed | 11260.52 | 5553.05 | Reached |
+| 20,000 | Text | 298.20 | 526.54 | Missed | 2118.48 | 965.07 | Reached |
+| 20,000 | Ten scans | 32.76 | 35.20 | Missed | 11960.90 | 3818.29 | Reached |
+| 100,000 | Text | 365.17 | 122.83 | Reached | 2188.71 | 917.94 | Reached |
+| 100,000 | Ten scans | 39.16 | 114.94 | Missed | 33672.86 | 7306.24 | Reached |
+
+The initial request took longer than the reference for four of the six
+uploads. All six finished sooner. At 100,000 documents, the ten-page scan
+took 7.31 seconds from upload to a successful task in Depaper and 33.67
+seconds in the reference. The checks of both originals passed at each size.

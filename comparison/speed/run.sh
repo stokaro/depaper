@@ -33,6 +33,20 @@ server=
 client=
 sampler=
 samples=
+case ${DEPAPER_RESTORE_SAMPLING:-stream} in
+    stream|poll) ;;
+    *) echo "Choose stream or poll for DEPAPER_RESTORE_SAMPLING" >&2; exit 2 ;;
+esac
+poll_memory() {
+    # One completed request per reading. Keep every line, including
+    # inactive readings, so the client can detect gaps in this mode too.
+    local usage
+    while true; do
+        usage=$(engine stats --no-stream --format '{{.MemUsage}}' "$importer") || return 1
+        [[ -n "$usage" ]] || return 1
+        printf '%s\n' "$usage"
+    done
+}
 stop_sampler() {
     if [[ -n "$sampler" ]]; then
         kill "$sampler" 2>/dev/null || true
@@ -98,7 +112,11 @@ if [[ "$count" != 0 ]]; then
     engine start "$importer" >/dev/null
     if [[ "$extra" = --startup ]]; then
         samples=$(mktemp)
-        docker --context "$context" stats --format '{{.MemUsage}}' "$importer" >"$samples" &
+        if [[ ${DEPAPER_RESTORE_SAMPLING:-stream} = poll ]]; then
+            poll_memory >"$samples" &
+        else
+            docker --context "$context" stats --format '{{.MemUsage}}' "$importer" >"$samples" &
+        fi
         sampler=$!
     fi
     if [[ $(engine wait "$importer") != 0 ]]; then
