@@ -53,10 +53,31 @@ chmod 755 trial/program/depaper trial/program/ptah &&
     trial/program/ptah --version
 ```
 
-Provide the [document tools](../CONTRIBUTING.md) and their data separately.
-For example, text recognition needs Tesseract and the languages of your
-documents. Install the fonts you need. Review startup warnings before
-testing an import.
+Install the [document tools](../CONTRIBUTING.md) on the host. A text
+upload can work while PDF imports fail because `qpdf` is missing.
+For example, on Debian 13 with English scans, run as root
+
+```sh
+apt-get update
+apt-get install file qpdf tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd \
+    zxing-cpp-tools fonts-liberation fonts-droid-fallback \
+    fonts-crosextra-carlito fonts-crosextra-caladea
+```
+
+Add a language package for each other [OCR language](settings.md#text-recognition),
+such as `tesseract-ocr-deu` for German. The fonts help with office files
+and PDFs that name a font without embedding it. Install fonts for other
+scripts as needed. Check the service account's search path and language
+data in the same environment that the unit uses.
+
+```sh
+command -v file && command -v qpdf && command -v ZXingReader &&
+    tesseract --list-langs
+```
+
+Review the startup warnings. Test a PDF with text and a scan in each
+language you use. Check the pages, search for a word on the scan and
+compare each downloaded original with the file you sent.
 
 Follow [Run one Linux service](../install/systemd/README.md) with the
 extracted `program/` directory and the two files in `systemd/`. When you
