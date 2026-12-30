@@ -306,6 +306,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::properties",
     "Imports::queue",
     "Imports::receive",
+    "Imports::remote_ocr_status",
     "Imports::reset_configuration",
     "Imports::run_zone_ocr",
     "Imports::start_job",

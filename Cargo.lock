@@ -2218,6 +2218,8 @@ dependencies = [
  "depaper-tasks",
  "depaper-texts",
  "futures-util",
+ "http-body-util",
+ "hyper",
  "jiff 1.0.3",
  "reqwest",
  "ring",

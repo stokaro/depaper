@@ -292,24 +292,74 @@ impl Renewals {
         let archive = self.imports.archive();
         // An administrator can change the settings while a server works.
         let saved = self.persist(caller, document, || archive.saved_configuration());
-        let effect = self.imports.effect_of(&saved.await?);
-        let effect = effect.map_err(|error| Trouble::of_processing(&error))?;
-        let (imports, stop) = (self.imports.clone(), caller.stop().clone());
-        let (path, media_type) = (copy.file.path().to_owned(), version.mime_type.clone());
+        let saved = saved.await?;
+        let choice = self.imports.remote_reading(&saved);
+        let (requester, service) = match caller {
+            Caller::Command(_) => (None, choice.for_document(false)),
+            Caller::Task(task, _) => match super::task::remote_request(task) {
+                Some((user, requested)) => (Some(user), choice.for_document(requested)),
+                None => (None, None),
+            },
+        };
+        let effect = self.imports.effect_of(&saved);
         let pixels_from = effect.pixels_from;
-        let settings = effect.into_settings(processor);
-        let layout = version.mail_layout;
-        let processed = blocking(move || {
-            let kind = (&*media_type, processor, layout);
-            read_file(&imports, &path, kind, &settings, &stop)
-        });
-        let processed =
-            processed
-                .await
-                .map_err(|error| match about_pixels(&error, pixels_from) {
-                    Some(message) => Trouble::of_document(message),
-                    None => Trouble::of_processing(&error),
-                })?;
+        let problem = |error| match about_pixels(&error, pixels_from) {
+            Some(message) => Trouble::of_document(message),
+            None => Trouble::of_processing(&error),
+        };
+        let scan = self
+            .imports
+            .remote_scan(copy.file.path(), processor, &effect, service, caller.stop())
+            .await
+            .map_err(problem)?;
+        if scan.is_some()
+            && let Caller::Task(task, _) = caller
+        {
+            // The parent checked the selection before it queued this job.
+            // The requester and the current version can change in between.
+            let allowed = self
+                .persist(caller, document, || async {
+                    let Some(user) = requester.filter(|user| task.owner_id == Some(*user)) else {
+                        return Ok(false);
+                    };
+                    let mut connection = archive.database().connection().await?;
+                    let Some(actor) = Actor::of_user(&mut connection, user).await? else {
+                        return Ok(false);
+                    };
+                    match actor
+                        .require_all(
+                            &mut connection,
+                            crate::Access::Change,
+                            crate::Kind::Document,
+                            &[document],
+                        )
+                        .await
+                    {
+                        Ok(()) => {
+                            Ok(current_version(&mut connection, document).await?
+                                == Some(version.id))
+                        }
+                        Err(Error::Forbidden(_) | Error::NotFound) => Ok(false),
+                        Err(error) => Err(error),
+                    }
+                })
+                .await?;
+            if !allowed {
+                return Err(Trouble::of_document(
+                    "The document changed or the requester can no longer change it.",
+                ));
+            }
+        }
+        let kind = (version.mime_type.clone(), processor, version.mail_layout);
+        let processed = read_file(
+            &self.imports,
+            copy.file.path(),
+            kind,
+            effect,
+            scan,
+            caller.stop(),
+        );
+        let processed = processed.await.map_err(problem)?;
         tell_log(&format!("the document {document}"), &processed.0);
         Ok(processed)
     }

@@ -21,6 +21,120 @@ async fn change(user: &User<'_>, changes: Value) -> Value {
 }
 
 #[tokio::test]
+async fn remote_ocr_uses_the_same_approval_for_the_configuration_and_the_client() {
+    let url = "https://ocr.example.org/base/";
+    let key = random_password();
+    let service = [
+        ("PAPERLESS_REMOTE_OCR_ENGINE", "azureai"),
+        ("PAPERLESS_REMOTE_OCR_ENDPOINT", url),
+        ("PAPERLESS_REMOTE_OCR_API_KEY", key.as_str()),
+        ("PAPERLESS_REMOTE_OCR_MODE", "workflow_only"),
+    ];
+    let old = server_with(&service).await;
+    let admin = old.superuser("ann").await;
+    let ui = "/api/ui_settings/";
+    let inactive = json!({"configured":false, "mode":"workflow_only"});
+    let active = json!({"configured":true, "mode":"workflow_only"});
+    assert_eq!(admin.get(ui).await.ok()["settings"]["remote_ocr"], inactive);
+    let report = admin.get(ONE).await.ok()[IN_USE].clone();
+    assert_eq!(
+        report["remote_ocr_engine"]["inactive_reason"],
+        "approval_required"
+    );
+    assert_eq!(report["remote_ocr_mode"]["source"], "environment");
+    assert_eq!(report["remote_ocr_mode"]["value"], "workflow_only");
+    assert!(report["remote_ocr_api_key"]["value"].is_null());
+    assert!(!report.to_string().contains(&key));
+
+    let mut local = service.to_vec();
+    local.push((
+        "DEPAPER_REMOTE_OCR_APPROVAL",
+        "workflow_only https://ocr.example.org/base/",
+    ));
+    let server = server_with(&local).await;
+    let admin = server.superuser("ann").await;
+    assert_eq!(admin.get(ui).await.ok()["settings"]["remote_ocr"], active);
+    let edited = change(&admin, json!({"remote_ocr_mode":"always"})).await;
+    assert_eq!(edited[IN_USE]["remote_ocr_mode"]["source"], "configuration");
+    assert_eq!(
+        edited[IN_USE]["remote_ocr_engine"]["inactive_reason"],
+        "approval_required"
+    );
+    assert_eq!(
+        admin.get(ui).await.ok()["settings"]["remote_ocr"]["configured"],
+        false
+    );
+    let edit =
+        json!({"remote_ocr_mode":null, "remote_ocr_endpoint":"https://ocr.example.org/changed"});
+    change(&admin, edit).await;
+    assert_eq!(admin.get(ui).await.ok()["settings"]["remote_ocr"], inactive);
+    let replacement = random_password();
+    let restored = change(
+        &admin,
+        json!({"remote_ocr_endpoint":null, "remote_ocr_api_key":replacement}),
+    )
+    .await;
+    assert!(
+        restored[IN_USE]["remote_ocr_engine"]
+            .get("inactive_reason")
+            .is_none()
+    );
+    assert!(!restored.to_string().contains(&replacement));
+    assert_eq!(admin.get(ui).await.ok()["settings"]["remote_ocr"], active);
+}
+
+#[tokio::test]
+async fn remote_ocr_does_not_activate_a_key_for_a_different_origin_after_a_restart() {
+    let mut server = server_with(&[
+        ("PAPERLESS_REMOTE_OCR_ENGINE", "azureai"),
+        (
+            "PAPERLESS_REMOTE_OCR_ENDPOINT",
+            "https://first.example.org/",
+        ),
+        (
+            "DEPAPER_REMOTE_OCR_APPROVAL",
+            "always https://second.example.org/",
+        ),
+    ])
+    .await;
+    let admin = server.superuser("ann").await;
+    change(&admin, json!({"remote_ocr_api_key":random_password()})).await;
+    server.change_imports(|settings| {
+        settings.remote_ocr = common::config(
+            &random_password(),
+            &[
+                ("PAPERLESS_REMOTE_OCR_ENGINE", "azureai"),
+                (
+                    "PAPERLESS_REMOTE_OCR_ENDPOINT",
+                    "https://second.example.org/",
+                ),
+                (
+                    "DEPAPER_REMOTE_OCR_APPROVAL",
+                    "always https://second.example.org/",
+                ),
+            ],
+        )
+        .remote_ocr;
+    });
+    let admin = server.superuser("tom").await;
+    let config = admin.get(ONE).await.ok().clone();
+    assert_eq!(
+        config[IN_USE]["remote_ocr_engine"]["inactive_reason"],
+        "key_required"
+    );
+    let ui = "/api/ui_settings/";
+    assert_eq!(
+        admin.get(ui).await.ok()["settings"]["remote_ocr"]["configured"],
+        false
+    );
+    change(&admin, json!({"remote_ocr_api_key":random_password()})).await;
+    assert_eq!(
+        admin.get(ui).await.ok()["settings"]["remote_ocr"]["configured"],
+        true
+    );
+}
+
+#[tokio::test]
 async fn remote_ocr_keeps_the_key_with_the_configured_service() {
     let server = server_with(&[]).await;
     let admin = server.superuser("ann").await;

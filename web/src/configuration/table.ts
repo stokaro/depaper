@@ -213,7 +213,6 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
     {
       title: 'config-remote',
       settings: ['remote_ocr_engine', 'remote_ocr_endpoint', 'remote_ocr_api_key', 'remote_ocr_mode'],
-      planned: [200],
       note: 'config-remote-note',
     },
   ],

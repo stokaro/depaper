@@ -136,7 +136,7 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
     let state = &call.request.state;
     let own = &state.settings;
     let appearance = state.archive.appearance().await?;
-    let ocr_mode = appearance.remote_ocr_mode.as_deref();
+    let (active, ocr_mode) = state.imports.remote_ocr_status().await?;
     let values = json!({
         "version": REFERENCE_VERSION,
         "depaper_version": env!("CARGO_PKG_VERSION"),
@@ -155,8 +155,7 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         // For the addresses that users give to others. The one in the browser of a
         // user can be good only at home.
         "public_address": public_address(&own.proxy),
-        // Remote OCR is still planned (#200).
-        "remote_ocr": { "configured": false, "mode": ocr_mode.unwrap_or("always") },
+        "remote_ocr": { "configured": active, "mode": ocr_mode },
         "ai_enabled": own.models.enabled(&state.archive).await?,
     });
     if let Value::Object(values) = values {

@@ -150,9 +150,11 @@ x86_64 host with 16 logical CPUs and about 58.6 GiB of RAM. Both servers
 used the limits, settings, accounts and client above. We measured the
 reference first at each size. The two Depaper builds used the Rust
 release profile on Debian 13 with glibc. The test image included the
-server and Ptah, without a separate web build. OCR was off. The allocator
-settings were the same as in the [regular image](image.md). Both builds
-used the same SQLite database, media files and search index at each size. We stopped the first server
+server and Ptah, without a separate web build. OCR was off. We set the
+same memory variables as in the [regular image](image.md). These builds
+used the allocator of glibc, which ignores the mimalloc settings.
+Both builds used the same SQLite database, media files and search index
+at each size. We stopped the first server
 before starting the second. The browser and the time to import the
 sample were outside these measurements.
 
@@ -430,6 +432,56 @@ The memory target is at most a quarter of the reference memory use.
 Depaper reached the time target for all eight starts. At 20,000 and
 100,000 documents it missed the memory target on the first start and
 reached it on restart. The two samples cannot isolate the cost of indexing.
+
+### Memory after indexing on Linux with glibc
+
+A native Linux build with glibc can keep memory after its first large
+index build. For a server with little free memory, try the optional
+allocator when building the program from source.
+
+```sh
+cargo build --locked --release -p depaper --features mimalloc
+MIMALLOC_PURGE_DELAY=0 MIMALLOC_ALLOW_THP=0 target/release/depaper serve
+```
+
+The switch selects mimalloc for the server process.
+The default build with glibc still uses its system allocator. The
+[container image](image.md) already uses mimalloc 2 with musl and
+additional C compiler settings. It needs no change.
+
+On December 30, 2026 we tested release builds on Debian 13, Linux
+arm64, with two CPUs and 4 GiB. We set both variables above for
+both builds. The default build was `767beec37`. The second was
+`25afdf41b` with the feature enabled. Each run started with a fresh copy
+of the same SQLite database and media for 100,000 invented letters,
+without a search index. OCR was off. We signed in and requested the first
+page of 25 documents. We then stopped making requests for 50 seconds. We
+checked index completion in the log, the index status in the API,
+one exact search hit and the expected autocomplete result.
+
+The memory column is the server process's anonymous resident memory
+(`RssAnon` in Linux) after that wait. It excludes file-backed pages.
+The quarter-memory target above uses Docker readings for the whole
+container. These measurements cannot establish that target. The index
+column shows the first sample with a completed index, measured from
+process start. The last two columns give median request times over
+21 requests each, after three warmups.
+
+| Allocator | Index complete by (s) | Anonymous memory (MiB) | Full text (ms) | Autocomplete (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| glibc | 6.632 | 381.72 | 6.59 | 0.56 |
+| mimalloc | 8.818 | 53.59 | 14.44 | 2.08 |
+| mimalloc | 8.558 | 41.38 | 9.65 | 1.14 |
+| glibc | 8.506 | 378.95 | 8.49 | 1.17 |
+
+The table shows the order of the runs on a shared host. All four
+used the same four index threads and 128 MiB writer budget.
+Changing only the allocator reduced the memory left after indexing
+by at least 85% in these runs. This points to memory retained by
+the allocator. The measurements do not identify individual allocations.
+Full text requests were slower in both runs with mimalloc. Index
+completion and autocomplete times also varied. Check both memory and
+response times on your own workload before choosing this build.
 
 ## Restore an export
 

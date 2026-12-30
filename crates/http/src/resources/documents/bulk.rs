@@ -432,8 +432,8 @@ impl Input for ReprocessRequest {
 }
 
 fn remote_ocr(fields: &mut Fields<'_>) -> bool {
-    let about = "Whether a service outside of this server reads the scans. Depaper has none \
-                 yet, so its own engine does the work, and the log says so.";
+    let about = "Request external OCR for eligible files in workflow_only mode. The service \
+                 needs local approval. Without it, the worker reads the document locally.";
     fields.field("remote_ocr").about(about).boolean() == Some(true)
 }
 

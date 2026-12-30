@@ -10,6 +10,7 @@ mod fields;
 mod in_use;
 mod logo;
 mod models;
+mod ocr;
 mod remote;
 
 use std::collections::BTreeMap;
@@ -32,6 +33,7 @@ use fields::{LOGO, New};
 pub use in_use::{ConfigurationSnapshot, InUse, ValueSource, rejects_all_options};
 use logo::OwnLogo;
 pub use models::{AiError, Models};
+pub(crate) use ocr::OcrService;
 
 const TABLE: &str = "depaper_configuration";
 

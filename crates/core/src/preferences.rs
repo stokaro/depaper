@@ -19,7 +19,6 @@ pub struct Appearance {
     pub title: Option<String>,
     /// A path below the media folder, for example `logo/logo.png`.
     pub logo: Option<String>,
-    pub remote_ocr_mode: Option<String>,
 }
 
 impl Archive {
@@ -71,7 +70,7 @@ impl Archive {
 
     pub async fn appearance(&self) -> Result<Appearance, Error> {
         let mut connection = self.database().connection().await?;
-        let names = ["app_title", "app_logo", "remote_ocr_mode"];
+        let names = ["app_title", "app_logo"];
         let stored = Query::select()
             .columns(["name", "value"].map(Alias::new))
             .from(Alias::new("depaper_configuration"))
@@ -83,10 +82,10 @@ impl Archive {
                 Ok(Value::String(text)) if !text.is_empty() => Some(text),
                 _ => None,
             };
-            match name.as_str() {
-                "app_title" => appearance.title = text,
-                "app_logo" => appearance.logo = text,
-                _ => appearance.remote_ocr_mode = text,
+            if name == "app_title" {
+                appearance.title = text;
+            } else {
+                appearance.logo = text;
             }
         }
         Ok(appearance)

@@ -71,6 +71,7 @@ pub(super) fn values() -> Index {
             "DEPAPER_PTAH",
             "next to the program, then on the search path".into(),
         ),
+        ("DEPAPER_REMOTE_OCR_APPROVAL", "unset".into()),
         ("DEPAPER_WEB_DIR", "`web` next to the program".into()),
         ("DJANGO_SUPERUSER_PASSWORD", "unset".into()),
         ("GRANIAN_HOST", "use `PAPERLESS_BIND_ADDR`".into()),

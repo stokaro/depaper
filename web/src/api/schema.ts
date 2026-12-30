@@ -2020,7 +2020,7 @@ export interface components {
                 pages?: unknown;
                 /** @description For `remove_password`. Depaper does not store it. */
                 password?: string;
-                /** @description Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so. */
+                /** @description Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally. */
                 remote_ocr?: boolean;
                 /** @description For `modify_custom_fields` */
                 remove_custom_fields?: number[];
@@ -4349,7 +4349,7 @@ export interface components {
             };
             /** @description Whether a user has started this in the web interface. The record of the task shows it. */
             from_webui?: boolean;
-            /** @description Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so. */
+            /** @description Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally. */
             remote_ocr?: boolean;
         };
         RestoreFromTrashRequest: {
@@ -4601,6 +4601,8 @@ export interface components {
              *     fields below are null then
              */
             has_effect: boolean;
+            /** @description Why the worker uses local OCR. Present only for an inactive remote OCR engine. */
+            inactive_reason?: string | null;
             /**
              * @description `configuration` for a value that is saved here, `environment`, `default`, or `user_args`
              *     for an option in `user_args`, which wins over the setting

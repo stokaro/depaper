@@ -306,7 +306,7 @@ function Waiting({ workflow }: { workflow: Workflow }) {
       .filter(({ type }) => !isRunning(settings, 'triggers', type))
       .map(({ type }) => text(triggerNames[type as TriggerType])),
     ...workflow.actions
-      .filter(({ type }) => !isRunning(settings, 'actions', type))
+      .filter(({ type }) => !isRunning(settings, 'actions', type, workflow.triggers))
       .map(({ type }) => text(actionNames[type as ActionType])),
   ];
   const trash = trashNotice(settings, workflow);

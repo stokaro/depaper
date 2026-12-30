@@ -2487,6 +2487,8 @@ config-now-default = Now: { $value }, the default.
 config-now-options = Now: { $value }. An entry in “{ $field }” decides this, and not this field.
 # The name of the variable must not be translated.
 config-now-options-outside = Now: { $value }. An entry in PAPERLESS_OCR_USER_ARGS decides this, and not this field.
+config-hidden-here = Hidden value saved here.
+config-hidden-outside = The server uses a hidden value from { $variable }.
 config-options-here = The options here count.
 config-options-outside = The options in { $variable } count. This page does not show them, because they can contain a password.
 config-ignored = The saved value has no effect, because Depaper does not know it.
@@ -2560,7 +2562,11 @@ config-options-hint = Use OCRmyPDF option names. Options override individual set
 
 # A service on the internet that reads the text of scans.
 config-remote = External text recognition
-config-remote-note = Depaper does not send documents to this service yet. When enabled, external text recognition would send entire documents.
+config-remote-note = When active, Azure receives the entire file. Depaper keeps the original and uses the returned text and PDF.
+config-remote-approval = Depaper uses local OCR. To send files, a server administrator must approve this address and mode with DEPAPER_REMOTE_OCR_APPROVAL.
+config-remote-incomplete = Depaper uses local OCR. Check the service, address and API key.
+config-remote-key = Depaper uses local OCR. Enter a key for this service address.
+config-remote-off = External recognition is off. Depaper uses local OCR.
 config-service = Service
 config-address = Address
 config-key = API key
@@ -2568,9 +2574,9 @@ config-key-stored = A key is saved, and nobody can read it again. Type another o
 config-key-goes = The saved key goes away when you save.
 config-key-hidden = A key needs something else than asterisks.
 config-remote-mode = Send documents
-config-remote-mode-hint = With “Only for a workflow”, nothing leaves the server until a workflow asks for it.
-config-remote-always = All that need text recognition
-config-remote-workflow = Only for a workflow
+config-remote-mode-hint = A workflow can request recognition when an import starts. Users can also request it when reading a document again.
+config-remote-always = All supported pictures and PDFs that need an archive copy
+config-remote-workflow = Only on request
 
 config-separators = Separate documents in a stack
 config-separator = Begin a new document at each separator page

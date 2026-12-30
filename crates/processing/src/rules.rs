@@ -127,7 +127,8 @@ pub(crate) fn allows_remote(
 ) -> crate::Result<bool> {
     match media_type {
         crate::media_type::PDF if settings.archive_files != ArchiveFiles::Never => {
-            Ok(plan_pdf(&facts()?, settings).archive)
+            let facts = facts()?;
+            Ok(!facts.is_signed && plan_pdf(&facts, settings).archive)
         }
         "image/png" | "image/jpeg" | "image/tiff" | "image/bmp" | "image/gif" | "image/webp" => {
             Ok(true)
@@ -312,6 +313,8 @@ mod tests {
                 let settings = Settings {
                     mode,
                     archive_files,
+                    // A local conversion option cannot authorize sending a signed original.
+                    ignore_signatures: true,
                     ..Settings::default()
                 };
                 allows_remote("application/pdf", &settings, || Ok(pdf.clone())).unwrap()

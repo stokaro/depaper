@@ -139,6 +139,50 @@ fn remote_ocr_reads_only_the_requested_service_and_keeps_the_key_private() {
 }
 
 #[test]
+fn remote_ocr_requires_local_approval_for_the_actual_destination_and_mode() {
+    let variable = "DEPAPER_REMOTE_OCR_APPROVAL";
+    let url = "https://ocr.example.org/base/";
+    let service = [
+        ("PAPERLESS_REMOTE_OCR_ENGINE", "azureai"),
+        ("PAPERLESS_REMOTE_OCR_ENDPOINT", url),
+        ("PAPERLESS_REMOTE_OCR_API_KEY", "example-service-key"),
+    ];
+    let destination = url.parse().unwrap();
+    let configured = settings(&service).remote_ocr;
+    assert!(!configured.approves(&destination, false));
+    assert!(!configured.approves(&destination, true));
+
+    let approval = "workflow_only https://ocr.example.org/base/";
+    let local = settings(&[(variable, approval)]).remote_ocr;
+    assert!(local.approves(&destination, true));
+    assert!(!local.approves(&destination, false));
+    let all = settings(&[(variable, "always https://ocr.example.org/base/")]).remote_ocr;
+    assert!(all.approves(&destination, false));
+    assert!(!all.approves(&destination, true));
+    for changed in [
+        "http://ocr.example.org/base/",
+        "https://ocr.example.org/other/",
+        "https://elsewhere.example.org/base/",
+        "https://ocr.example.org:8888/base/",
+    ] {
+        assert!(!local.approves(&changed.parse().unwrap(), true));
+    }
+    for invalid in [
+        "true",
+        "https://ocr.example.org/",
+        "auto https://ocr.example.org/",
+        "always https://user:example-key@ocr.example.org/",
+        "always https://ocr.example.org/?info=example-key",
+        "always https://ocr.example.org/ more",
+        "always file:///tmp/",
+    ] {
+        let error = problem(&[(variable, invalid)]);
+        assert!(error.contains(variable));
+        assert!(!error.contains("example-key"));
+    }
+}
+
+#[test]
 fn two_sided_scans_require_recursive_watching_and_an_explicit_switch() {
     let enabled = "PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED";
     let recursive = "PAPERLESS_CONSUMER_RECURSIVE";

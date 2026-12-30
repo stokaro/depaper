@@ -16,6 +16,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS` | half the connection limit | [Connections](settings.md#connections) |
 | `DEPAPER_MAX_UPLOAD_SIZE` | no upload size limit | [Imports](settings.md#imports) |
 | `DEPAPER_PTAH` | next to the program, then on the search path | [Database](settings.md#database) |
+| `DEPAPER_REMOTE_OCR_APPROVAL` | unset | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_WEB_DIR` | `web` next to the program | [Checks at the start](settings.md#checks-at-the-start) |
 | `DJANGO_SUPERUSER_PASSWORD` | unset | [First administrator](settings.md#first-administrator) |
 | `GRANIAN_HOST` | use `PAPERLESS_BIND_ADDR` | [Address and proxy](settings.md#address-and-proxy) |

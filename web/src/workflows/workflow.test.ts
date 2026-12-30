@@ -228,6 +228,27 @@ describe('trash notices', () => {
     actions: [{ type: actions.trash }],
   });
 
+  it('only counts remote reading at import with an active service', () => {
+    const active = {
+      workflow_parts: { triggers: [1, 2], actions: [6, 7] },
+      remote_ocr: { configured: true },
+    };
+    const start = { ...rule(triggers.started), actions: [{ type: actions.remoteOcr }] };
+    expect(runningOf({ ...active, remote_ocr: { configured: false } }, start)).toBe('none');
+    expect(runningOf(active, start)).toBe('all');
+    const added = {
+      ...rule(triggers.added),
+      actions: [...start.actions, { type: actions.trash }],
+    };
+    expect(runningOf(active, added)).toBe('none');
+    expect(trashNotice(active, added)).toBe('workflow-trash-waits');
+    const both = { ...rule(triggers.started, triggers.added), actions: start.actions };
+    expect(runningOf(active, both)).toBe('some');
+    const trash = { ...both, actions: added.actions };
+    expect(runningOf(active, trash)).toBe('some');
+    expect(trashNotice(active, trash)).toBe('workflow-trash-waits');
+  });
+
   it('does not throw away the incoming file before import', () => {
     const start = rule(triggers.started);
     expect(runningOf(settings, start)).toBe('none');
