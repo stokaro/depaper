@@ -109,6 +109,8 @@ pub struct Settings {
     pub allows_internal_mail_servers: bool,
     /// Whether an administrator may save a local model service address.
     pub allows_internal_model_servers: bool,
+    /// Only for the offline preview in `check --ai`.
+    pub model_defaults: crate::ModelDefaults,
     pub webhook_schemes: Vec<String>,
     pub webhook_ports: Vec<u16>,
     pub webhook_internal: bool,
@@ -556,6 +558,7 @@ impl Settings {
             allows_internal_model_servers: values
                 .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
                 .unwrap_or(true),
+            model_defaults: values.model_defaults(),
             webhook_schemes: values
                 .get::<Vec<String>>("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES")
                 .unwrap_or_else(|| vec!["http".into(), "https".into()])
