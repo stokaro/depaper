@@ -850,7 +850,7 @@
                 "type": "string"
               },
               "remote_ocr": {
-                "description": "Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so.",
+                "description": "Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally.",
                 "type": "boolean"
               },
               "remove_custom_fields": {
@@ -7903,7 +7903,7 @@
             "type": "boolean"
           },
           "remote_ocr": {
-            "description": "Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so.",
+            "description": "Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally.",
             "type": "boolean"
           }
         },
@@ -8575,6 +8575,11 @@
           "has_effect": {
             "description": "False if Depaper only stores the setting, for a function that comes later. The two\nfields below are null then",
             "type": "boolean"
+          },
+          "inactive_reason": {
+            "description": "Why the worker uses local OCR. Present only for an inactive remote OCR engine.",
+            "nullable": true,
+            "type": "string"
           },
           "source": {
             "anyOf": [

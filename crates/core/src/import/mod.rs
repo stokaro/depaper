@@ -19,6 +19,7 @@ mod place;
 mod places_by_id;
 mod progress;
 mod removals;
+mod service;
 mod shares;
 mod target;
 mod values;

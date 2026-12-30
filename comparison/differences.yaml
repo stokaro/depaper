@@ -287,7 +287,7 @@
   reason: Clients need to know whether the server can run a template on stored documents. Earlier versions could only store templates.
 - case: ui_settings/*
   field: body.settings.workflow_parts
-  depaper: {triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 4, 6]}
+  depaper: {triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 4, 6, 7]}
   issue: 168
   reason: The workflow editor needs to distinguish the triggers and actions this server runs from the ones it only stores.
 - case: ui_settings/*
@@ -1903,10 +1903,10 @@
     mode: {variable: PAPERLESS_OCR_MODE, has_effect: true, source: default, value: "auto"}
     output_type: {variable: PAPERLESS_OCR_OUTPUT_TYPE, has_effect: true, source: default, value: "pdfa-2"}
     pages: {variable: PAPERLESS_OCR_PAGES, has_effect: true, source: default, value: null}
-    remote_ocr_api_key: &cfg_remote_ocr_api_key {variable: PAPERLESS_REMOTE_OCR_API_KEY, has_effect: false, source: null, value: null}
-    remote_ocr_endpoint: &cfg_remote_ocr_endpoint {variable: PAPERLESS_REMOTE_OCR_ENDPOINT, has_effect: false, source: null, value: null}
-    remote_ocr_engine: &cfg_remote_ocr_engine {variable: PAPERLESS_REMOTE_OCR_ENGINE, has_effect: false, source: null, value: null}
-    remote_ocr_mode: &cfg_remote_ocr_mode {variable: PAPERLESS_REMOTE_OCR_MODE, has_effect: false, source: null, value: null}
+    remote_ocr_api_key: &cfg_remote_ocr_api_key {variable: PAPERLESS_REMOTE_OCR_API_KEY, has_effect: true, source: default, value: null}
+    remote_ocr_endpoint: &cfg_remote_ocr_endpoint {variable: PAPERLESS_REMOTE_OCR_ENDPOINT, has_effect: true, source: default, value: null}
+    remote_ocr_engine: &cfg_remote_ocr_engine {variable: PAPERLESS_REMOTE_OCR_ENGINE, has_effect: true, source: default, value: null, inactive_reason: disabled}
+    remote_ocr_mode: &cfg_remote_ocr_mode {variable: PAPERLESS_REMOTE_OCR_MODE, has_effect: true, source: default, value: always}
     rotate_pages: {variable: PAPERLESS_OCR_ROTATE_PAGES, has_effect: true, source: default, value: true}
     rotate_pages_threshold: {variable: PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD, has_effect: true, source: default, value: 12.0}
     unpaper_clean: {variable: PAPERLESS_OCR_CLEAN, has_effect: true, source: default, value: "clean"}

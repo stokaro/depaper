@@ -10,11 +10,14 @@ mod common;
 mod files;
 mod importer;
 #[allow(dead_code)]
+mod installation;
+#[allow(dead_code)]
 mod killed;
 mod mailroom;
 mod page_edits;
 #[allow(dead_code)]
 mod program;
+mod remote_ocr;
 mod renewals;
 mod signed;
 

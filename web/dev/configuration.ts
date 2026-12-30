@@ -62,17 +62,27 @@ function variableOf(name: string): string {
   return `PAPERLESS_${prefix}${name.toUpperCase()}`;
 }
 
-const isLater = (name: string) => /^(remote_ocr_|ai_|llm_)/.test(name);
+const isLater = (name: string) => /^(ai_|llm_)/.test(name);
 
 type Saved = Partial<Record<Setting, unknown>> & { app_logo?: string | null };
 
 function inUse(saved: Saved, name: Setting | 'app_logo') {
   const variable = variableOf(name);
   if (isLater(name)) return { variable, has_effect: false, source: null, value: null };
+  if (name === 'remote_ocr_engine') {
+    const value = saved[name] ?? null;
+    return {
+      variable,
+      has_effect: true,
+      source: value ? 'configuration' : 'default',
+      value,
+      inactive_reason: value ? 'approval_required' : 'disabled',
+    };
+  }
   const set = outside[variable as keyof typeof outside];
   const options = saved.user_args ? (JSON.parse(String(saved.user_args)) as Record<string, unknown>) : {};
   if (name in options) return { variable, has_effect: true, source: 'user_args', value: options[name] };
-  const isSecretValue = name === 'user_args' || name === 'app_logo';
+  const isSecretValue = name === 'user_args' || name === 'app_logo' || name === 'remote_ocr_api_key';
   if (saved[name] != null) {
     const value = isSecretValue ? null : saved[name];
     return { variable, has_effect: true, source: 'configuration', value };
