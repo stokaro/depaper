@@ -67,6 +67,32 @@ configuration, database, media and incoming files outside the program
 directory. Do not unpack over a running installation. A production upgrade
 and the checks for a signed release are still planned.
 
+## Replace the program in a trial
+
+1. Use an isolated copy. Stop both the socket and the service as described
+   in [Check and start](../install/systemd/README.md#check-and-start).
+   Stop any other writer. Back up the configuration, database and files
+   together. Save the original of one test document for comparison.
+2. Verify and extract the next package in a fresh directory. On the same
+   file system as the current program, prepare a new directory with the
+   ownership and permissions above. Check the unit files for changes.
+   Keep any local paths, port settings and write permissions you need.
+3. Check that the old program directory holds no configuration or archive
+   data. Rename it to an unused name and keep it. Rename the new program
+   directory to `program`. If this fails, put the old directory back before
+   starting anything. Copying files on top of the old version can leave
+   obsolete scripts in the site.
+4. Follow the service checks again. Verify the document count, open the
+   site and compare the downloaded original with the saved file. If you
+   need to go back after starting the new version, stop both units and
+   restore the matching backup too. An older program may be unable to
+   read an updated database.
+
+The service has a private temporary directory. When testing outside the
+unit, give the service account its own writable `PAPERLESS_SCRATCH_DIR`.
+Another account may already own the default folder in `/tmp`. A server can
+pass the health check and still fail to import in that case.
+
 ## Build the trial ZIP
 
 From a clean checkout, build the image from the same commit with
@@ -84,3 +110,24 @@ It checks the platform and revision and reads the units from that commit.
 The packer compares program paths with the image inventory, checks for
 required files and refuses links. It writes and checks the ZIP with
 ArcForge before making the file available.
+
+## Repeat the installation check
+
+Each native Linux job runs [the installation test](../install/test-linux.py)
+before uploading the ZIP. To repeat it after the build above, keep the
+build outputs and use a new directory for the sample letters. Run as
+an ordinary user on Linux with Python 3, `musl` and `file` installed.
+Only test a ZIP from your trusted build. The test runs both programs.
+
+```sh
+cargo run --locked -p depaper-test-documents --example sample_archive -- 1000 target/trial-letters &&
+    python3 -I install/test-linux.py target/debug/examples/linux_bundle \
+      "target/trial-linux/depaper-linux-$arch.zip" target/trial-letters/originals/0000001.txt
+```
+
+ArcForge extracts the package twice. The test passes a local listening
+socket to the service on each start, reads a packaged site file over HTTP
+and checks an invented letter after each stop. The second start uses the
+same build with a fresh program directory. This exercises the replacement
+steps. Testing systemd itself and migrating a database between two
+different releases are separate checks.

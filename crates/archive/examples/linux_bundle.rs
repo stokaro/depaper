@@ -40,10 +40,23 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if let [option, package, folder] = &args[..]
+        && option == "--unpack"
+    {
+        return unpack(Path::new(package), Path::new(folder));
+    }
     let [folder, output] = args.as_slice() else {
         return Err("expected staging folder and destination ZIP".into());
     };
     pack(Path::new(folder), Path::new(output))
+}
+
+// For the native installation test only. Its temporary parent is private.
+fn unpack(package: &Path, folder: &Path) -> Result<()> {
+    depaper_archive::unpack_export(package, folder, 2 << 30, Job::new())
+        .map_err(|code| format!("cannot unpack the Linux package: {code:?}"))?;
+    files(folder)?;
+    Ok(())
 }
 
 // The image build has already checked each program file against its
@@ -190,7 +203,12 @@ mod tests {
         fs::remove_file(folder.join("paperless.conf")).unwrap();
         pack(folder, &zip).unwrap();
         let restored = target.path().join("restored");
-        depaper_archive::unpack_export(&zip, &restored, 1 << 30, Job::new()).unwrap();
+        unpack(&zip, &restored).unwrap();
+        assert!(unpack(&zip, &restored).is_err());
+        let occupied = target.path().join("existing");
+        fs::create_dir(&occupied).unwrap();
+        assert!(unpack(&zip, &occupied).is_err());
+        assert_eq!(fs::read_dir(occupied).unwrap().count(), 0);
         assert_eq!(
             fs::read(restored.join("program/ptah")).unwrap(),
             b"program/ptah"

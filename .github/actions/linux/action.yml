@@ -22,6 +22,10 @@ runs:
         sh install/test.sh "$context"
         cargo test --locked -p depaper-archive --example linux_bundle
         bash install/linux.sh "$context" depaper:test "$PLATFORM" "$RUNNER_TEMP/linux"
+        sudo tools/retry-apt.sh apt-get update --quiet
+        sudo tools/retry-apt.sh apt-get install --yes --no-install-recommends musl file
+        python3 -I install/test-linux.py target/debug/examples/linux_bundle \
+          "$RUNNER_TEMP/linux/depaper-linux-$PLATFORM.zip" target/sample-1000/originals/0000001.txt
         image/test/run.sh depaper:test
         bash comparison/speed/run.sh "$context" depaper:test 1000
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
