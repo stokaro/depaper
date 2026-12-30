@@ -236,6 +236,20 @@ impl Value for IpAddr {
     }
 }
 
+/// An empty list means all ports. Reject a bad entry instead of losing the limit.
+impl Value for Vec<u16> {
+    const EMPTY_IS_UNSET: bool = true;
+
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        text.split(',')
+            .map(|entry| match Port::parse(entry) {
+                Ok(Port(number)) if number > 0 => Ok(number),
+                _ => Refusal::expected("a comma-separated list of ports from 1 to 65535"),
+            })
+            .collect()
+    }
+}
+
 /// A list, separated by commas.
 impl Value for Vec<String> {
     fn shown(text: &str) -> Vec<String> {

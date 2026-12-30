@@ -31,6 +31,9 @@ pub(crate) struct WorkflowJson {
     /// A local administrator must save the mail actions before they can send.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     mail_needs_review: bool,
+    /// A local administrator must confirm these webhooks before delivery.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    webhook_needs_review: bool,
     triggers: Vec<Shown<WorkflowTrigger>>,
     /// In the order in which they run
     actions: Vec<Shown<WorkflowAction>>,
@@ -296,6 +299,7 @@ impl Resource for Workflow {
     fn json(self, call: &Call) -> Result<WorkflowJson, Failure> {
         Ok(WorkflowJson {
             mail_needs_review: self.mail_needs_review(),
+            webhook_needs_review: self.webhook_needs_review(),
             id: self.id,
             name: self.name,
             order: self.position,
@@ -355,8 +359,17 @@ fn leave_out_same(sent: &mut Map<String, Value>, current: &Value, needed: &[&str
     });
 }
 
+/// A client can submit a whole action, including a dormant destination.
+/// A port that is no longer allowed must not prevent turning off a webhook.
+fn confirm_hook(sent: &Map<String, Value>, old: &Value, approve: bool) -> bool {
+    let webhook = |kind: &Value| kind == 4 || kind == "4";
+    webhook(sent.get("type").unwrap_or(&old["type"])) && (approve || !webhook(&old["type"]))
+}
+
 /// The same for the entries of a list with a known ID.
 fn leave_out_same_in(sent: &mut Map<String, Value>, current: &Value, list: &str) {
+    let approve = list == "actions"
+        && sent.get("approve_webhooks").and_then(Fields::boolean_value) == Some(true);
     let entries = sent.get_mut(list).and_then(Value::as_array_mut);
     let known = current[list]
         .as_array()
@@ -372,7 +385,12 @@ fn leave_out_same_in(sent: &mut Map<String, Value>, current: &Value, list: &str)
             .iter()
             .find(|old| id.is_some() && old.get("id") == id.as_ref());
         if let Some(old) = old {
-            leave_out_same(entry, old, &["id"]);
+            let needed: &[&str] = if list == "actions" && confirm_hook(entry, old, approve) {
+                &["id", "webhook"]
+            } else {
+                &["id"]
+            };
+            leave_out_same(entry, old, needed);
         }
     }
 }
@@ -397,14 +415,16 @@ impl EditableResource for Workflow {
         });
         let about = "The complete list, in the order in which they run. The IDs count as for the \
                      triggers. In a new workflow, all actions are new.";
+        let approve_webhooks = fields.field("approve_webhooks").boolean().unwrap_or(false);
         let actions = fields.field("actions").required().about(about);
         let actions = actions.objects(|fields| {
             let id = fields.field("id").or_null(|field| field.id()).flatten();
-            let mut input = action(fields);
+            let mut input = action(fields, approve_webhooks);
             input.id = id;
             input
         });
         WorkflowInput {
+            approve_webhooks,
             name: fields.field("name").required().text(Self::LONGEST_NAME),
             position: fields.field("order").number_in(i32::MIN..=i32::MAX),
             is_enabled: fields.field("enabled").boolean(),
@@ -492,11 +512,12 @@ impl EditableResource for WorkflowAction {
     const LEAVES_OUT_SAME: bool = true;
 
     fn leave_out_same(sent: &mut Map<String, Value>, current: &Value) {
-        leave_out_same(sent, current, &[]);
+        let activate = confirm_hook(sent, current, false);
+        leave_out_same(sent, current, if activate { &["webhook"] } else { &[] });
     }
 
     fn input(fields: &mut Fields<'_>) -> WorkflowActionInput {
-        action(fields)
+        action(fields, false)
     }
 }
 
@@ -565,7 +586,7 @@ fn trigger(fields: &mut Fields<'_>, needs_kind: bool) -> WorkflowTriggerInput {
     input
 }
 
-fn action(fields: &mut Fields<'_>) -> WorkflowActionInput {
+fn action(fields: &mut Fields<'_>, approve_webhooks: bool) -> WorkflowActionInput {
     let title = fields
         .field("assign_title")
         .about("A template with placeholders");
@@ -586,7 +607,7 @@ fn action(fields: &mut Fields<'_>) -> WorkflowActionInput {
     let email = email.or_null(|field| field.object(email_input)).flatten();
     let webhook = fields.field("webhook").about(KEEPS);
     let webhook = webhook
-        .or_null(|field| field.object(webhook_input))
+        .or_null(|field| field.object(|fields| webhook_input(fields, approve_webhooks)))
         .flatten();
     let references = references(fields, &WorkflowAction::REFERENCES);
     let kind = fields.field("type").one_of(&WorkflowAction::KINDS);
@@ -630,19 +651,24 @@ fn email_input(fields: &mut Fields<'_>) -> WorkflowEmailInput {
     }
 }
 
-fn webhook_input(fields: &mut Fields<'_>) -> WorkflowWebhookInput {
+fn webhook_input(fields: &mut Fields<'_>, approve: bool) -> WorkflowWebhookInput {
     let url = fields.field("url").required().text(WorkflowAction::LONGEST);
-    let headers = fields.field("headers").about(
+    let headers = fields.field("headers").required_if(approve).about(
         "An object with names and values. Ten asterisks in each place stand for the stored \
          values, as long as the address is the same.",
     );
     let headers = InputSecret::new(headers.any().unwrap_or_default());
     let params = fields
         .field("params")
+        .required_if(approve)
         .about("An object with names and values");
     let params = params.any().unwrap_or_default();
-    let body = fields.field("body").long_text_or_null().flatten();
-    let mut flag = |name| fields.field(name).boolean();
+    let body = fields
+        .field("body")
+        .required_if(approve)
+        .long_text_or_null()
+        .flatten();
+    let mut flag = |name| fields.field(name).required_if(approve).boolean();
     WorkflowWebhookInput {
         url: url.unwrap_or_default(),
         use_params: flag("use_params").unwrap_or(true),
@@ -651,5 +677,35 @@ fn webhook_input(fields: &mut Fields<'_>) -> WorkflowWebhookInput {
         body,
         headers,
         include_document: flag("include_document").unwrap_or(false),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_old_destination_only_needs_checking_when_it_will_be_used() {
+        let hook = json!({"url":"https://receiver.example.test:8443/hook"});
+        for (old, new, approval, needed) in [
+            (4, "1", false, false),
+            (1, "4", false, true),
+            (4, "4", false, false),
+            (4, "4", true, true),
+            (4, "1", true, false),
+        ] {
+            let before = json!({"id":9, "type":old, "webhook":hook});
+            let next = json!({"id":9, "type":new, "webhook":hook});
+            let mut workflow = json!({"actions":[next], "approve_webhooks":approval});
+            let current = json!({"actions":[before]});
+            Workflow::leave_out_same(workflow.as_object_mut().unwrap(), &current);
+            assert_eq!(workflow["actions"][0].get("webhook").is_some(), needed);
+            if !approval {
+                let mut action = next;
+                WorkflowAction::leave_out_same(action.as_object_mut().unwrap(), &before);
+                assert_eq!(action.get("webhook").is_some(), needed);
+            }
+        }
     }
 }

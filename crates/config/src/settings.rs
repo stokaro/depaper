@@ -104,6 +104,9 @@ pub struct Settings {
     /// Whether the mail server of a mail account can be in a home network or on
     /// this computer.
     pub allows_internal_mail_servers: bool,
+    pub webhook_schemes: Vec<String>,
+    pub webhook_ports: Vec<u16>,
+    pub webhook_internal: bool,
 }
 
 /// Where the server accepts connections.
@@ -450,6 +453,18 @@ impl Settings {
             allows_internal_mail_servers: values
                 .get("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS")
                 .unwrap_or(true),
+            webhook_schemes: values
+                .get::<Vec<String>>("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES")
+                .unwrap_or_else(|| vec!["http".into(), "https".into()])
+                .into_iter()
+                .map(|scheme| scheme.to_ascii_lowercase())
+                .collect(),
+            webhook_ports: values
+                .get("PAPERLESS_WEBHOOKS_ALLOWED_PORTS")
+                .unwrap_or_default(),
+            webhook_internal: values
+                .get("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS")
+                .unwrap_or(false),
         }
     }
 

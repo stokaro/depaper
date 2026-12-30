@@ -165,6 +165,101 @@ async fn ready_for_mail(database: TestDatabase, server: &smtp::Server) -> Import
     importer
 }
 
+/// Stand in for a receiver without opening a network connection.
+#[derive(Clone, Debug, Default)]
+struct Receiver(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Receiver {
+    fn count(&self) -> usize {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl depaper_core::WebhookSender for Receiver {
+    fn accepts(&self, _: &str) -> bool {
+        true
+    }
+
+    fn send(
+        &self,
+        request: depaper_core::WebhookRequest,
+        file: Option<depaper_mail::Attachment>,
+    ) -> futures_util::future::BoxFuture<'_, depaper_core::WebhookResult> {
+        use depaper_core::{WebhookContent, WebhookResult};
+        Box::pin(async move {
+            let WebhookContent::Fields(fields) = request.content else {
+                panic!("expected fields");
+            };
+            assert_eq!(fields["subject"], "First");
+            assert_eq!(request.headers["X-Team"], "{{ doc_title }}");
+            let file = file.unwrap();
+            assert_eq!(file.name, "sample.txt");
+            assert_eq!(file.content, b"The letter sample.txt");
+            match self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                3 => std::future::pending().await,
+                _ => WebhookResult::Rejected,
+            }
+        })
+    }
+}
+
+fn original_webhook() -> WorkflowActionInput {
+    let mut hook = action(4, &[]);
+    hook.webhook = Some(depaper_core::WorkflowWebhookInput {
+        url: "https://receiver.example.test/events".into(),
+        params: json!({"subject": "{{ doc_title }}"}),
+        use_params: true,
+        as_json: true,
+        include_document: true,
+        headers: depaper_core::InputSecret::new(json!({"X-Team": "{{ doc_title }}"})),
+        ..Default::default()
+    });
+    hook
+}
+
+#[tokio::test]
+async fn a_crash_on_the_last_attempt_cannot_send_a_fifth_request() {
+    let db = TestDatabase::create(System::Sqlite).await;
+    let mut importer = Importer::new(db).await;
+    let receiver = Receiver::default();
+    importer.test.archive = importer
+        .test
+        .archive
+        .clone()
+        .with_secret_key(&common::random_password())
+        .with_workflow_webhooks(receiver.clone());
+    let test = &importer.test;
+    let working = importer.start().await;
+    workflow(
+        test,
+        ("Letter", 1),
+        on_file(ADDED, "sample"),
+        vec![title("First"), original_webhook(), title("Second")],
+    )
+    .await;
+    let document = import(&importer, &working, "sample.txt", ImportValues::default()).await;
+    assert_eq!(document.title, "Second");
+    let worker = depaper_core::WorkflowRuns::new(working.imports.clone());
+    working.stop().await;
+    for attempt in 1..=3 {
+        assert_eq!(worker.deliver_waiting().await.unwrap(), 1);
+        assert_eq!(receiver.count(), attempt);
+        assert_eq!(worker.deliver_waiting().await.unwrap(), 0);
+        test.sql("UPDATE depaper_workflow_deliveries SET try_at=0")
+            .await;
+    }
+    let fourth = worker.deliver_waiting();
+    tokio::select! {
+        result = fourth => panic!("the receiver should be waiting: {result:?}"),
+        () = tokio::time::sleep(Duration::from_secs(2)) => {}
+    }
+    assert_eq!(receiver.count(), 4);
+    test.sql("UPDATE depaper_workflow_deliveries SET try_at=0")
+        .await;
+    worker.deliver_waiting().await.unwrap();
+    assert_eq!(receiver.count(), 4);
+}
+
 on_every_system! {
     async fn a_workflow_mail_waits_for_the_document_and_survives_a_restart(database: TestDatabase) {
         let log = Log::start();

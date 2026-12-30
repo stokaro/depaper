@@ -21,12 +21,15 @@ export type Running = 'all' | 'some' | 'none';
 
 interface Parts {
   mail_needs_review?: boolean;
+  webhook_needs_review?: boolean;
   triggers: readonly { type: number }[];
   actions: readonly { type: number }[];
 }
 
 function runsAction(settings: Settings, parts: Parts, type: number) {
-  return !(type === actions.mail && parts.mail_needs_review) && isRunning(settings, 'actions', type);
+  if (type === actions.mail && parts.mail_needs_review) return false;
+  if (type === actions.webhook && parts.webhook_needs_review) return false;
+  return isRunning(settings, 'actions', type);
 }
 
 export function trashNotice(settings: Settings, parts: Parts) {

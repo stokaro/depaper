@@ -78,6 +78,7 @@ fn matches_default(name: &str, cell: &str, base: &Settings) -> bool {
         "EMAIL_HOST_PASSWORD" => cell == "empty" && mail.password == Default::default(),
         "EMAIL_FROM" => cell == "the user name" && mail.sender.is_none(),
         "EMAIL_CERTIFICATE_LOCATION" => cell == "empty" && mail.certificates.is_none(),
+        "WEBHOOKS_ALLOWED_PORTS" => cell == "Empty" && base.webhook_ports.is_empty(),
         _ => literal(cell).is_some_and(|value| reads_as_default(name, value, base)),
     }
 }
@@ -105,6 +106,8 @@ fn reads_as_default(name: &str, value: &str, base: &Settings) -> bool {
         "EMAIL_ALLOW_INTERNAL_HOSTS" => {
             s.allows_internal_mail_servers == base.allows_internal_mail_servers
         }
+        "WEBHOOKS_ALLOWED_SCHEMES" => s.webhook_schemes == base.webhook_schemes,
+        "WEBHOOKS_ALLOW_INTERNAL_REQUESTS" => s.webhook_internal == base.webhook_internal,
         "SESSION_CLEANUP_TASK_CRON"
         | "SESSION_COOKIE_AGE"
         | "ACCOUNT_SESSION_REMEMBER"

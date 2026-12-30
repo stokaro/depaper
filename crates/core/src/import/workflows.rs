@@ -76,7 +76,7 @@ impl Imports {
         let title = super::values::title(values.title.as_deref(), name);
         let messages = self
             .persist(task, name, || {
-                self.prepare_mail(&outcome, &about, &title, Some(task.id))
+                self.prepare_deliveries(&outcome, &about, &title, Some(task.id))
             })
             .await?;
         let (deliveries, immediate): (Vec<_>, Vec<_>) = messages
@@ -209,7 +209,7 @@ impl Imports {
         };
         let messages = self
             .persist(task, name, || {
-                self.prepare_mail(&outcome, &about, &new.title, None)
+                self.prepare_deliveries(&outcome, &about, &new.title, None)
             })
             .await?;
         let ready = messages.len() == outcome.messages.len();

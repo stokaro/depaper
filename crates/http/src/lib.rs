@@ -28,6 +28,7 @@ mod sign_in;
 mod sign_up;
 mod texts;
 mod web;
+mod webhooks;
 
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -67,6 +68,7 @@ use resources::mail_accounts::MailTests;
 pub use resources::status::InstallType;
 use web::Web;
 pub use web::WebFiles;
+pub use webhooks::Webhooks;
 
 /// How long the database may take before the server calls itself unavailable.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);

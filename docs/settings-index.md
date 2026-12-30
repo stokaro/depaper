@@ -164,6 +164,9 @@ The default column covers the tables in the guide. A dash means you need the lin
 | `PAPERLESS_URL` | — | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_USE_X_FORWARD_HOST` | — | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_USE_X_FORWARD_PORT` | — | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Empty | [Webhooks](settings.md#webhooks) |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | `http,https` | [Webhooks](settings.md#webhooks) |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | `false` | [Webhooks](settings.md#webhooks) |
 | `PAPERLESS_WORKER_TIMEOUT` | — | [Imports](settings.md#imports) |
 | `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | `5 * * * *` | [Regular jobs](settings.md#regular-jobs) |
 | `USERMAP_GID` | — | [Container](settings.md#container) |

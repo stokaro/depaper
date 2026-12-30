@@ -488,7 +488,7 @@ const OTHER_COLUMNS: &[(&str, &[&str])] = &[
     // from the triggers because the export has no run history.
     (
         "depaper_workflows",
-        &["mail_revision", "schedule_needs_review"],
+        &["mail_revision", "webhook_revision", "schedule_needs_review"],
     ),
 ];
 
