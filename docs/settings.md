@@ -570,7 +570,7 @@ Increasing the number of workers can use more memory and temporary storage. The 
 | `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` | How many dates of its text a document has as [suggestions](documents.md#suggestions) at most, 3 by default. 0 turns them off. |
 | `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | How certain the [automatic matching](automatic-matching.md#what-a-new-document-gets) must be of a correspondent, a type or a storage path, 0.3 by default. 0 is no limit. |
 | `PAPERLESS_MODEL_FILE` | Where the server keeps [what it has learned](automatic-matching.md#the-files), `classification_model.pickle` in the data directory by default. Depaper replaces the ending with `.depaper` and makes a folder with this name, so that the old file stays as it is. |
-| `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
+| `PAPERLESS_THUMBNAIL_FONT_NAME` | Font file for text thumbnails. Without this setting, Depaper tries `/usr/share/fonts/liberation/LiberationSerif-Regular.ttf`. If the file is missing or unusable, it uses its built-in font. It logs a warning only if you chose the file. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 
 ### Consumption folder
