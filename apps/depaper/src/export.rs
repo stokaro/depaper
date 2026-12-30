@@ -21,7 +21,8 @@ const PAUSE: Duration = Duration::from_secs(10);
 ///
 /// By default, the export includes originals, archive copies, thumbnails and
 /// JSON records. It omits API tokens, task history and server settings. Save
-/// the settings and secret key separately. Restore into an empty Depaper archive.
+/// the settings and secret key separately. Restore the export into an empty
+/// Depaper archive. paperless-ngx cannot import it.
 ///
 /// Use a new empty folder for each folder export. An interrupted update can mix
 /// two backups. Keep a separate verified copy. In folder mode, -d can delete

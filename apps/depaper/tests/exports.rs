@@ -702,7 +702,17 @@ async fn a_wrong_call_changes_nothing() {
     assert_eq!(files(), before);
     let help = backup.command(&["--help"]).output().unwrap();
     let help = String::from_utf8(help.stdout).unwrap();
-    for text in ["paperless-ngx cannot import it", "-cj", "-sm", "--delete"] {
+    for text in [
+        "paperless-ngx cannot import it",
+        "API tokens",
+        "task history",
+        "server settings",
+        "new empty folder",
+        "separate verified copy",
+        "-cj",
+        "-sm",
+        "--delete",
+    ] {
         assert!(help.contains(text), "{help}");
     }
 }
