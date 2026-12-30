@@ -698,9 +698,15 @@ test_runs_commands() {
             fail "$name has no help"
         contains "$output" "Usage: depaper $name"
     done
-    output=$(docker exec --workdir / "$run-commands" document_llmindex 2>&1) &&
-        fail "a missing command succeeded"
-    contains "$output" "issues/211"
+    if output=$(docker exec --workdir / "$run-commands" document_llmindex 2>&1); then
+        fail "document_llmindex succeeded without an action"
+    else
+        equal "missing index action" 2 "$?"
+    fi
+    contains "$output" "Usage: depaper document_llmindex <ACTION>"
+    output=$(docker exec --workdir / "$run-commands" document_llmindex update --no-progress-bar 2>&1) ||
+        fail "$output"
+    contains "$output" "the model index is disabled"
     contains "$(docker exec --workdir / "$run-commands" document_exporter ../export 2>&1)" \
         "is complete"
     equal "the files of an export" "1000 600 $home/export/manifest.json

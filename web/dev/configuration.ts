@@ -9,6 +9,7 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 const outside = {
   PAPERLESS_OCR_LANGUAGE: 'deu+eng',
   PAPERLESS_CONSUMER_ENABLE_BARCODES: true,
+  PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT: 'https://models.invalid/fixture',
   PAPERLESS_OCR_IMAGE_DPI: undefined,
 } as const;
 
@@ -34,6 +35,7 @@ const defaults: Partial<Record<Setting, unknown>> = {
   ai_enabled: false,
   llm_context_size: 8192,
   llm_request_timeout: 120,
+  llm_embedding_chunk_size: 1024,
   barcode_max_pages: 0,
   barcode_dpi: 300,
   barcode_upscale: 0,
@@ -65,13 +67,10 @@ function variableOf(name: string): string {
   return `PAPERLESS_${prefix}${name.toUpperCase()}`;
 }
 
-const isLater = (name: string) => name.startsWith('llm_embedding_');
-
 type Saved = Partial<Record<Setting, unknown>> & { app_logo?: string | null };
 
 function inUse(saved: Saved, name: Setting | 'app_logo') {
   const variable = variableOf(name);
-  if (isLater(name)) return { variable, has_effect: false, source: null, value: null };
   if (name === 'remote_ocr_engine') {
     const value = saved[name] ?? null;
     return {
@@ -90,7 +89,8 @@ function inUse(saved: Saved, name: Setting | 'app_logo') {
     const value = isSecretValue ? null : saved[name];
     return { variable, has_effect: true, source: 'configuration', value };
   }
-  const value = set ?? (name === 'app_logo' ? null : defaults[name]) ?? null;
+  const value =
+    set && name.startsWith('llm_') ? null : (set ?? (name === 'app_logo' ? null : defaults[name]) ?? null);
   return { variable, has_effect: true, source: set ? 'environment' : 'default', value };
 }
 

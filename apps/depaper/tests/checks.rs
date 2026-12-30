@@ -368,6 +368,12 @@ async fn the_ai_preview_follows_blank_addresses_without_contacting_the_model() {
     let (code, log) = output(&mut check);
     assert_eq!(code, Some(0), "{log}");
     contains(&log, &[&format!("Embeddings: ollama {address}")]);
+    contains(
+        &log,
+        &[&format!(
+            "DEPAPER_AI_EMBEDDING_APPROVAL: ollama {address} 0-"
+        )],
+    );
     assert_eq!(
         recorder.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
@@ -475,7 +481,7 @@ on_every_system! {
         check.env("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT","https://separate.invalid/embedding");
         preview(&mut check, &["Embeddings: openai-like https://separate.invalid/embedding"]);
         test.run_sql(r#"UPDATE depaper_configuration SET value = '"huggingface"' WHERE name = 'llm_embedding_backend'"#).await;
-        let text = preview(&mut check, &["Embeddings: huggingface (local)"]);
+        let text = preview(&mut check, &["Embeddings: huggingface (unavailable", "Ollama"]);
         assert!(!text.contains("separate.invalid"));
     }
 }

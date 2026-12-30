@@ -55,7 +55,7 @@ async fn ai(call: Call) -> Result<Json<AiJson>, Failure> {
         .map_err(|error| match error {
             AiError::Disabled => Failure::Plain(StatusCode::BAD_REQUEST, Text::AiDisabled),
             AiError::Settings => Failure::invalid("ai", Text::AiSettings),
-            AiError::Failed => {
+            AiError::Failed | AiError::Unavailable => {
                 Failure::Service(StatusCode::BAD_GATEWAY, "ai", Text::AiServiceFailed)
             }
             AiError::Timeout => Failure::Service(

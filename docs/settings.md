@@ -210,8 +210,8 @@ The following options work independently of barcode storage. They are off by def
 AI is off by default. An authorized client can request metadata suggestions
 with `GET /api/documents/{id}/ai_suggestions/`. The user must be able to
 view and change the document. The response proposes values. It does not
-save changes. The ordinary `suggestions/` endpoint stays local. Chat,
-automatic workflow actions and an embedding index are still planned.
+save changes. The ordinary `suggestions/` endpoint stays local. Chat
+and automatic workflow actions are still planned.
 
 Run `depaper check --ai` on the server to inspect an existing Depaper
 archive before you plan a transfer. After the usual checks, the command
@@ -228,8 +228,9 @@ preview uses the language model address. With neither address set, it uses
 the default for the language backend, or for the embedding backend if
 that is the only one configured. The defaults are
 `https://api.openai.com/v1` for `openai-like` and
-`http://localhost:11434` for `ollama`. A `huggingface` embedding model
-would run locally.
+`http://localhost:11434` for `ollama`. Depaper accepts `huggingface` but
+has no built-in runner. The preview explains that it is unavailable.
+For local embeddings, run Ollama and configure its address explicitly.
 
 The preview reads no keys from the application configuration. If it needs
 a setting from a secret file, even one it cannot read, it stops without
@@ -278,6 +279,46 @@ redirects, configure its final base address and confirm it locally.
 Results can stay in memory for 50 minutes. They are private to the
 user. Access and the data for the question are checked on each request.
 
+#### Index document passages
+
+Indexing has its own approval, even when both services have the same
+address. Choose the embedding backend and model. Run `depaper check --ai`
+and review the address and active document count. To allow this transfer
+and future updates, set `DEPAPER_AI_EMBEDDING_APPROVAL` to the complete
+value after that name in the preview. Keep the spaces. Set it locally on
+each server and worker that uses the index. Restart those processes.
+To withdraw permission, remove the value and restart them.
+
+The value identifies this installation, the last database takeover, the
+backend, the base address and the initial active count. If the count has
+changed before the first run, repeat the preview and confirmation. A new
+address or backend requires a new confirmation. Keep the approval out of
+trial copies. No approval comes from the application settings or an export.
+
+With AI on and approval in place, the server queues an initial build.
+It sends text from the current version of every active document, including
+notes and custom fields. This can incur a charge. A change to the model,
+chunk size or context size rebuilds the index at the approved service.
+The application can reuse a language model key only for the same backend
+and full base address. Enter a separate key for a different destination.
+
+Depaper sends up to 16 pieces per request. Models have different tokenizers.
+To bound the text before sending it, Depaper counts groups of up to three
+ASCII letters or digits and counts each other character separately.
+The default budget is 1,024 units per piece. It must fit the configured
+context. If the model rejects a piece, the task reports a failure. Reduce
+the chunk size if needed. The next update retries missing documents.
+
+The private `depaper-llm` directory under the data directory contains text,
+metadata and the numerical vectors. Protect it like the database. Suggestions
+use body text from visible documents only. If the index is unavailable,
+suggestions can still use the local similarity search. A trashed document
+stays in the index but cannot supply an example. The server removes its
+passages after final deletion even if AI is off. See the
+[maintenance commands](commands.md#maintain-the-passage-index).
+
+#### Model connections
+
 The network setting below applies when an administrator saves a new
 address for either model in the application configuration. Set it on
 the server. With `false`, a name must resolve and every address must be
@@ -309,7 +350,7 @@ when AI is off.
 | `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | Address of that service. |
 | `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | Key for access to that service. |
 | `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | Name of the model that represents text as numbers. |
-| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Length of each section of text in tokens, at least 1. |
+| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | [Estimated token budget](#index-document-passages) per piece, at least 1. |
 
 ## Values
 
@@ -323,7 +364,7 @@ when AI is off.
 | Schedule | a [cron expression](#regular-jobs) with five fields, or `disable` |
 | JSON | an object or an array, or for `PAPERLESS_OCR_USER_ARGS` any JSON text |
 
-A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
+An invalid value can stop startup even for a setting without an effect. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
 
 An empty value is a wrong truth value, number, choice or JSON text. For addresses, ports, paths and texts it means that the setting is not set. There are some exceptions:
 
@@ -427,6 +468,7 @@ A mistake in the template does not stop the start. The log names it, and files g
 | Setting | Default | Job |
 | --- | --- | --- |
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
+| `PAPERLESS_LLM_INDEX_TASK_CRON` | `10 2 * * *` | Update the [passage index](#index-document-passages) and retry failures. Use `disable` to stop the daily run. Updates after changes continue. |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | Remove documents for good that have been in the [trash](trash.md) for too long |
 | `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | Look for damaged and missing files, see [the check of the files](file-check.md) |
 | `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | Learn from the documents which labels new ones need, see [automatic-matching.md](automatic-matching.md) |
@@ -826,7 +868,6 @@ See [settings without an effect](settings-without-effect.md) for all settings th
 | Message | Meaning |
 | --- | --- |
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |
-| `this version of Depaper does not use these settings yet` | The names and the values are correct, but the function does not exist yet. Do not rely on it. |
 | `Depaper works without a message broker` | `PAPERLESS_REDIS` or another setting of the broker is set. Depaper connects to no broker. If no other program uses it, you can remove its service, and the settings `PAPERLESS_REDIS`, `PAPERLESS_REDIS_PREFIX`, `PAPERLESS_CHANNELS_BACKEND` and `PAPERLESS_CACHE_BACKEND`. |
 | `Depaper reads office files itself` | `PAPERLESS_TIKA_ENDPOINT` or `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` is set. Depaper connects to neither of the two. If no other program uses them, you can [remove both services](migration.md#tika-and-gotenberg) and the settings. |
 | `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the folder for the files of the old web interface. You can remove them. |

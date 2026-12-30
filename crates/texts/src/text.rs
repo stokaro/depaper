@@ -504,6 +504,8 @@ texts! {
     "ai-service-failed" => AiServiceFailed,
     "ai-service-timeout" => AiServiceTimeout,
     "status-no-ai" => StatusNoAi,
+    "status-model-waiting" => StatusModelWaiting,
+    "status-model-failed" => StatusModelFailed,
     "status-no-index" => StatusNoIndex,
     "status-no-schedule" => StatusNoSchedule,
     "status-job-off" => StatusJobOff,

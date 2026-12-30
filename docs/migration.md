@@ -223,7 +223,7 @@ You need no tables for time zones, and you do not have to run `convert_mariadb_u
 4. Run `docker compose -f compose.trial.yaml -p depaper-trial exec webserver depaper check` to check the installation. Then run `docker compose -f compose.trial.yaml -p depaper-trial exec webserver document_sanity_checker --fail-on-errors`. The [file check](file-check.md) compares stored files with the database and reports damage without changing the files. Review any problems before switching.
 5. Upload a test document. Wait for the import result and confirm you can find and download it. If you also test the consumption folder, give it a disposable copy.
 
-Depaper builds its own [search index](search.md#a-new-index) in the data folder and trains its [classifier](automatic-matching.md) after indexing. Large archives can need time before search and automatic matching give their full results. AI indexing is [planned](https://github.com/stokaro/depaper/issues/211).
+Depaper builds its own [search index](search.md#a-new-index) in the data folder and trains its [classifier](automatic-matching.md) after indexing. Large archives can need time before search and automatic matching give their full results. Depaper does not import an existing AI index. [Building a new passage index](settings.md#index-document-passages) can send the entire active archive to the embedding service. After migration, review the destination and document count and confirm locally before enabling it.
 
 Review [metadata suggestions](settings.md#ai) before allowing requests to a language model. Run `depaper check --ai` to see the service address and document count. A saved switch does not approve any transfer. After checking the destination, enter its key again if the existing key has no recorded service. Keep the local approval out of trial copies.
 
@@ -295,7 +295,7 @@ When you [send documents by mail](documents.md#send-documents-by-mail), each use
 
 For a [reverse proxy](reverse-proxy.md), allow browser origins as needed. `http://localhost:8000` is no allowed origin by default. `X-Forwarded-For` counts only from `PAPERLESS_TRUSTED_PROXIES`. The list accepts IP addresses or networks and does not have to match the proxy count. `PAPERLESS_FORCE_SCRIPT_NAME` cannot start with a Depaper route such as `/documents`, and `PAPERLESS_STATIC_URL` cannot serve assets from another host.
 
-See [commands still planned](commands.md#commands-that-do-not-work-yet) and the [settings catalog](settings-without-effect.md) for missing functions. Depaper can [restore an export](export.md#import-an-export) into an empty archive. Keep the pre-switch backup for rollback because paperless-ngx cannot import a Depaper export.
+Review the [maintenance commands](commands.md) and [settings without an effect](settings-without-effect.md) before the switch. Depaper can [restore an export](export.md#import-an-export) into an empty archive. Keep the pre-switch backup for rollback because paperless-ngx cannot import a Depaper export.
 
 ### Notifications
 

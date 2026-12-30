@@ -365,6 +365,24 @@ async fn the_search_checks_recent_changes_by_time_even_without_statistics() {
     }
 }
 
+/// A trashed document also has no active search state. For private
+/// passage cleanup require the absence of the document row itself.
+pub(super) async fn removals(
+    connection: &mut Connection,
+    since: i64,
+) -> Result<Vec<(i64, i64)>, Error> {
+    let is_same = Kind::Document.column("id").equals((STAMPS, "document_id"));
+    let deleted = Query::select()
+        .expr(column(STAMPS, "document_id"))
+        .expr(column(STAMPS, "stamp"))
+        .from(Alias::new(STAMPS))
+        .left_join(Alias::new(Kind::Document.place().table), is_same)
+        .and_where(column(STAMPS, "stamp").gte(since))
+        .and_where(Kind::Document.column("id").is_null())
+        .take();
+    Ok(connection.fetch_all(&deleted).await?)
+}
+
 /// The highest stamp of a document or version that is gone for good, or 0.
 pub(super) async fn last_removal(connection: &mut Connection) -> Result<i64, Error> {
     let documents = Kind::Document.place().table;

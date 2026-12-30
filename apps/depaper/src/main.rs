@@ -229,13 +229,8 @@ fn main() -> ExitCode {
         }
     };
     let command = Command::parse(&words);
-    match &command {
-        Command::Other(words) => unknown(words),
-        Command::Maintenance(Chosen::Missing(explanation)) => {
-            eprintln!("error: {explanation}");
-            return ExitCode::FAILURE;
-        }
-        _ => {}
+    if let Command::Other(words) = &command {
+        unknown(words);
     }
     let environment = Environment::new(std::env::vars_os());
     let container = environment.container();

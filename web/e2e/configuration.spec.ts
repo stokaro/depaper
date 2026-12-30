@@ -214,6 +214,8 @@ test('a key is never in the page again, and stays when something else is saved',
   await expect(saved(page)).toBeVisible();
   await page.reload();
   await says(setting(page, 'llm_api_key'), 'A key is saved, and nobody can read it again.');
+  await says(setting(page, 'llm_api_key'), 'Hidden value saved here.');
+  await expect(setting(page, 'llm_api_key')).not.toContainText('nothing');
   await expect(key).toHaveValue('');
   await expect(key).toHaveAttribute('placeholder', /^•+$/);
   // The field is empty for a new key, and an empty one changes nothing.
@@ -388,7 +390,15 @@ test('functions that do not exist yet say so, with their tasks', async ({ page }
   await expect(language.getByText('Depaper does not have this function yet.')).toHaveCount(0);
   await expect(language.getByText(/DEPAPER_AI_LLM_APPROVAL/)).toBeVisible();
   await expect(language.getByText(/up to five similar documents/)).toBeVisible();
-  await expect(page.getByText(/does not build a search index with this model/)).toBeVisible();
+  const index = page.getByRole('region', { name: 'Search by meaning', exact: true });
+  await expect(index.getByText('Depaper does not have this function yet.')).toHaveCount(0);
+  await expect(index.getByText(/DEPAPER_AI_EMBEDDING_APPROVAL/)).toBeVisible();
+  await expect(index.getByText(/notes and custom fields/)).toBeVisible();
+  await expect(index.getByText(/document count/)).toBeVisible();
+  await says(setting(page, 'llm_embedding_endpoint'), 'The server uses a hidden value from');
+  await expect(index).not.toContainText('models.invalid');
+  await says(setting(page, 'llm_embedding_api_key'), 'Now: nothing, the default.');
+  await says(setting(page, 'llm_embedding_chunk_size'), '1,024');
 });
 
 test('without the right to change, everything is readable and nothing can be saved', async ({ page }) => {

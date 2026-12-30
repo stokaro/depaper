@@ -2,8 +2,7 @@
 //!
 //! A new setting, or a setting that gets its effect, needs these checks:
 //!
-//! 1. Here: write `used` in place of `planned`, without the issue number and
-//!    without `.checked` or `.one_of`.
+//! 1. Register the name with `used`. Keep any validation that runs on startup.
 //! 2. In `Settings`: a field with the type and the default, and in
 //!    `Settings::read` the line that reads it. Many fields exist already.
 //!    `database.rs` does the same for the database.
@@ -14,7 +13,6 @@
 //!
 //! The tests of this crate fail when one of the two is missing.
 
-use crate::Schedule;
 use crate::value::{JsonObject, Refusal, Value, unknown_choice};
 
 pub(crate) struct Setting {
@@ -29,9 +27,6 @@ pub(crate) struct Setting {
 pub(crate) enum State {
     /// Depaper does what the setting says.
     Used,
-    /// Depaper has no function for the setting yet. A warning says so when a
-    /// user has set it. The number is the issue that will use it.
-    Planned(#[allow(dead_code, reason = "it is for the reader of this file")] u16),
     /// The setting never has an effect, because Depaper has no such part.
     NotNeeded,
     /// The same. The setting is about the message broker, which is a service of
@@ -116,10 +111,6 @@ impl Value for PositiveInteger {
 
 const fn used(name: &'static str) -> Setting {
     Setting::new(name, State::Used)
-}
-
-const fn planned(name: &'static str, issue: u16) -> Setting {
-    Setting::new(name, State::Planned(issue))
 }
 
 const fn not_needed(name: &'static str) -> Setting {
@@ -286,7 +277,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_SANITY_TASK_CRON"),
     used("PAPERLESS_EMPTY_TRASH_TASK_CRON"),
     used("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON"),
-    planned("PAPERLESS_LLM_INDEX_TASK_CRON", 211).checked::<Schedule>(),
+    used("PAPERLESS_LLM_INDEX_TASK_CRON"),
     // The search index of Depaper needs no regular care.
     not_needed("PAPERLESS_INDEX_TASK_CRON"),
     // OCR and archive files
@@ -400,15 +391,12 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"),
     used("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS"),
     used("PAPERLESS_AI_LLM_EXTRA_PARAMS").checked::<JsonObject>(),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_BACKEND", 209).one_of(&[
-        "openai-like",
-        "ollama",
-        "huggingface",
-    ]),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_MODEL", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_API_KEY", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE", 211).checked::<PositiveInteger>(),
+    used("DEPAPER_AI_EMBEDDING_APPROVAL"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_BACKEND").one_of(&["openai-like", "ollama", "huggingface"]),
+    used("PAPERLESS_AI_LLM_EMBEDDING_MODEL"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_API_KEY"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE").checked::<PositiveInteger>(),
 ];
 
 #[cfg(test)]

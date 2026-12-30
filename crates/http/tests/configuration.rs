@@ -502,7 +502,26 @@ async fn each_setting_says_which_value_counts() {
     assert_eq!(model["llm_model"]["value"], "llama3.1");
     assert_eq!(model["llm_context_size"]["value"], 512);
     assert_eq!(model["llm_context_size"]["source"], "configuration");
-    assert_eq!(model["llm_embedding_endpoint"]["has_effect"], false);
+    assert_eq!(model["llm_embedding_endpoint"]["has_effect"], true);
+    let updated = change(
+        &anna,
+        json!({
+            "llm_embedding_backend":"ollama", "llm_embedding_chunk_size":256
+        }),
+    )
+    .await;
+    let embeddings = &updated[IN_USE];
+    assert_eq!(
+        embeddings["llm_embedding_endpoint"]["value"],
+        "http://localhost:11434"
+    );
+    assert_eq!(embeddings["llm_embedding_model"]["value"], "embeddinggemma");
+    assert_eq!(embeddings["llm_embedding_chunk_size"]["value"], 256);
+    assert_eq!(embeddings["llm_embedding_api_key"]["value"], Value::Null);
+    assert_eq!(
+        embeddings["llm_embedding_api_key"]["source"],
+        "configuration"
+    );
     assert_eq!(
         saved["barcode_dpi"],
         json!({

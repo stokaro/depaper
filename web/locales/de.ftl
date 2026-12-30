@@ -2299,8 +2299,8 @@ config-context = Längster Text für das Modell, in Tokens
 config-timeout = Sekunden, bis eine Anfrage endet
 config-answer-language = Sprache der Antworten
 config-embedding = Suche nach Bedeutung
-config-embedding-note = Depaper erstellt noch keinen Suchindex mit diesem Modell. Ein Modellwechsel würde einen Neuaufbau des Index erfordern. Ein externes Modell würde Dokumenttext erhalten.
-config-chunk = Länge eines Textteils, in Tokens
+config-embedding-note = Die Indexierung sendet Text, Notizen und eigene Felder aller aktiven Dokumente an diesen Dienst. Ein Modellwechsel kann sie erneut senden. Prüfen Sie Adresse und Dokumentanzahl mit depaper check --ai und setzen Sie DEPAPER_AI_EMBEDDING_APPROVAL auf dem Server. Eine neue Adresse erfordert eine neue Freigabe. Verwenden Sie für die lokale Indexierung Ollama. Das integrierte Modell von Hugging Face ist nicht verfügbar.
+config-chunk = Geschätzte Token pro Textabschnitt
 
 ## Preview
 

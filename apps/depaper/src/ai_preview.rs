@@ -49,13 +49,32 @@ pub async fn show(settings: &Settings) -> Result<()> {
         bail!("cannot count documents")
     };
     let active = total - trash;
+    let approval = if embeddings.starts_with("openai-like ") || embeddings.starts_with("ollama ") {
+        let ids: Vec<(String, Option<i64>)> = snapshot
+            .all("SELECT uuid, takeover_finished_at FROM depaper_installation".into())
+            .await?;
+        let [(uuid, takeover)] = ids.as_slice() else {
+            bail!("cannot identify the archive")
+        };
+        let confirmation = depaper_core::Embeddings::approval(
+            &embeddings,
+            uuid,
+            *takeover,
+            u64::try_from(active)?,
+        );
+        format!(
+            "\nTo allow indexing these documents and future changes, set the following local value.\nDEPAPER_AI_EMBEDDING_APPROVAL: {confirmation}"
+        )
+    } else {
+        String::new()
+    };
     writeln!(
         io::stdout().lock(),
         "AI preview\nAI setting: {enabled}\nLanguage model: {language}\nEmbeddings: {embeddings}\n\
          Documents: {total} total, {active} active, {trash} in the trash\n\
          With approval, opening an inbox document can request suggestions.\n\
          This can send its file name and text, plus excerpts, titles and labels from up to five similar documents.\n\
-         An index rebuild can include text, notes and custom fields.\n\
+         An index rebuild can include text, notes and custom fields.{approval}\n\
          Preview only. No data sent to a model. No permission granted."
     )?;
     Ok(())
@@ -94,7 +113,9 @@ impl Models<'_> {
             return Ok("off".into());
         };
         match backend {
-            "huggingface" if embeddings => return Ok("huggingface (local)".into()),
+            "huggingface" if embeddings => {
+                return Ok("huggingface (unavailable, use Ollama for local embeddings)".into());
+            }
             "openai-like" | "ollama" => (),
             _ => bail!("invalid {field} setting"),
         }

@@ -112,6 +112,7 @@ fn reads_as_default(name: &str, value: &str, base: &Settings) -> bool {
         }
         "EMPTY_TRASH_TASK_CRON" => s.trash_schedule == base.trash_schedule,
         "SANITY_TASK_CRON" => s.sanity_schedule == base.sanity_schedule,
+        "LLM_INDEX_TASK_CRON" => s.embedding_schedule == base.embedding_schedule,
         "TRAIN_TASK_CRON" => s.automatic.schedule == base.automatic.schedule,
         "WORKFLOW_SCHEDULED_TASK_CRON" => s.workflow_schedule == base.workflow_schedule,
         "SHARE_LINK_BUNDLE_CLEANUP_CRON" => s.bundle_schedule == base.bundle_schedule,

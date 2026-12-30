@@ -39,6 +39,12 @@ pub struct LanguageModel {
     pub timeout: Option<i64>,
     pub extra: serde_json::Map<String, serde_json::Value>,
     pub approval: Option<String>,
+    pub embedding_backend: Option<String>,
+    pub embedding_model: Option<String>,
+    pub embedding_endpoint: Option<Result<String, &'static str>>,
+    pub embedding_key: Option<Result<String, &'static str>>,
+    pub embedding_approval: Option<String>,
+    pub chunk_size: Option<i64>,
     pub internal: bool,
 }
 
@@ -73,6 +79,12 @@ impl LanguageModel {
             timeout: values.get("PAPERLESS_AI_LLM_REQUEST_TIMEOUT"),
             extra,
             approval: values.get_filled("DEPAPER_AI_LLM_APPROVAL"),
+            embedding_backend: values.get_filled("PAPERLESS_AI_LLM_EMBEDDING_BACKEND"),
+            embedding_model: values.get_filled("PAPERLESS_AI_LLM_EMBEDDING_MODEL"),
+            embedding_endpoint: setting(values, "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT"),
+            embedding_key: setting(values, "PAPERLESS_AI_LLM_EMBEDDING_API_KEY"),
+            embedding_approval: values.get_filled("DEPAPER_AI_EMBEDDING_APPROVAL"),
+            chunk_size: values.get("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE"),
             internal: values
                 .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
                 .unwrap_or(true),
@@ -120,6 +132,8 @@ pub struct Settings {
     pub mail_schedule: Option<Schedule>,
     /// When the server looks for damaged and missing files.
     pub sanity_schedule: Schedule,
+    /// Full comparison with the approved embedding index.
+    pub embedding_schedule: Schedule,
     /// When the server removes the bundles whose links have ended.
     pub bundle_schedule: Schedule,
     pub ocr: Ocr,
@@ -625,6 +639,7 @@ impl Settings {
             trash_schedule: values.get_or("PAPERLESS_EMPTY_TRASH_TASK_CRON", "0 1 * * *"),
             mail_schedule: values.get("PAPERLESS_EMAIL_TASK_CRON"),
             sanity_schedule: values.get_or("PAPERLESS_SANITY_TASK_CRON", "30 0 * * sun"),
+            embedding_schedule: values.get_or("PAPERLESS_LLM_INDEX_TASK_CRON", "10 2 * * *"),
             bundle_schedule: values.get_or("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON", "0 2 * * *"),
             workflow_schedule: values.get_or("PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON", "5 * * * *"),
             search_language: values

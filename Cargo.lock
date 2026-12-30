@@ -2300,6 +2300,7 @@ dependencies = [
  "depaper-log",
  "depaper-mail",
  "depaper-processing",
+ "depaper-search",
  "depaper-storage",
  "depaper-tasks",
  "depaper-texts",
