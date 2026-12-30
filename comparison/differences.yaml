@@ -1591,6 +1591,30 @@
   reference: {type: documents_deleted, data: {documents: ["{document.listed}"]}}
   issue: 83
   reason: Only users who could see a document hear that it is gone. The reference tells everybody.
+- case: 'mail/sign-in at a mail provider: GET /api/oauth/callback/'
+  field: headers.content-type
+  reference: 'text/html; charset=utf-8'
+  depaper: 'text/plain; charset=utf-8'
+  issue: 205
+  reason: A failed return from a mail provider gives the browser a plain text error.
+- case: 'mail/sign-in at a mail provider: GET /api/oauth/callback/'
+  field: body
+  reference: '<page>'
+  depaper: '<text>'
+  issue: 205
+  reason: A failed return from a mail provider gives the browser a plain text error.
+- case: 'mail/sign-in at a mail provider: GET /api/oauth/callback/?code=x&state=y&scope=z'
+  field: headers.content-type
+  reference: 'text/html; charset=utf-8'
+  depaper: 'text/plain; charset=utf-8'
+  issue: 205
+  reason: A failed return from a mail provider gives the browser a plain text error.
+- case: 'mail/sign-in at a mail provider: GET /api/oauth/callback/?code=x&state=y&scope=z'
+  field: body
+  reference: '<page>'
+  depaper: '<text>'
+  issue: 205
+  reason: A failed return from a mail provider gives the browser a plain text error.
 - case: mail/account with a port that cannot be
   field: status
   reference: 200
