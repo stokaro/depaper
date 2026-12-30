@@ -345,6 +345,15 @@ impl Processing {
         }
     }
 
+    /// Check the type of the working copy before considering external OCR.
+    /// A file name or a media type from an older database is not enough.
+    /// This checks the document only. The caller must also check approval
+    /// and the service settings.
+    pub fn allows_remote_ocr(&self, file: &Path, settings: &Settings, stop: &Stop) -> Result<bool> {
+        let media_type = self.media_type(file, "", false, stop)?;
+        rules::allows_remote(&media_type, settings, || self.facts(file, stop))
+    }
+
     /// What a PDF says about itself. No text recognition runs.
     pub fn facts(&self, file: &Path, stop: &Stop) -> Result<Facts> {
         let _place = enter(&self.short_gate, 1, stop)?;

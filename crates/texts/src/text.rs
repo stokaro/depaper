@@ -318,6 +318,11 @@ texts! {
     // The application configuration.
     "number-too-small" => NumberTooSmall { first: i64 },
     "no-web-address" => NoWebAddress,
+    "model-public-address" => ModelPublicAddress,
+    "ocr-base-address" => OcrBaseAddress,
+    "ocr-public-address" => OcrPublicAddress,
+    "ocr-key-for-service" => OcrKeyForService,
+    "ocr-service-changed" => OcrServiceChanged,
     "no-object-with-texts" => NoObjectWithTexts,
     "wrong-recognition-language" => WrongRecognitionLanguage { language: String },
     "wrong-option" => WrongOption { option: String, reason: String },

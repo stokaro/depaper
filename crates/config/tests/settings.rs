@@ -63,6 +63,55 @@ fn limits_on_webhooks_never_turn_an_invalid_port_into_an_open_list() {
 }
 
 #[test]
+fn remote_ocr_reads_only_the_requested_service_and_keeps_the_key_private() {
+    let engine = "PAPERLESS_REMOTE_OCR_ENGINE";
+    let endpoint = "PAPERLESS_REMOTE_OCR_ENDPOINT";
+    let key = "PAPERLESS_REMOTE_OCR_API_KEY";
+    let mode = "PAPERLESS_REMOTE_OCR_MODE";
+    let allow = "PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS";
+    let defaults = settings(&[]).remote_ocr;
+    assert!(!defaults.azure);
+    assert!(defaults.endpoint.is_none());
+    assert!(defaults.api_key.is_none());
+    assert!(!defaults.workflow_only);
+    assert!(defaults.allow_internal);
+    let address = "https://ocr.example.org/base/";
+    let complete = settings(&[
+        (engine, "azureai"),
+        (endpoint, address),
+        (key, "example-service-key"),
+        (mode, "workflow_only"),
+        (allow, "false"),
+    ]);
+    assert!(!format!("{complete:?}").contains("example-service-key"));
+    let service = complete.remote_ocr;
+    assert!(service.azure);
+    assert!(service.workflow_only);
+    assert!(!service.allow_internal);
+    assert_eq!(service.endpoint.unwrap().as_str(), address);
+    assert_eq!(service.api_key.unwrap().expose(), "example-service-key");
+    assert!(problem(&[(mode, "sometimes")]).contains(mode));
+    assert!(problem(&[(allow, "sometimes")]).contains(allow));
+    assert!(
+        !settings(&[(engine, ""), (key, ""), (endpoint, "")])
+            .remote_ocr
+            .azure
+    );
+    let partial = settings(&[(engine, "azureai"), (endpoint, address)]);
+    assert!(partial.remote_ocr.api_key.is_none());
+    for bad in [
+        "ftp://host.example",
+        "https://user:example-key@host.example",
+        "https://host.example/?data=example-key",
+        "https://host.example/#example-key",
+    ] {
+        let error = problem(&[(endpoint, bad)]);
+        assert!(error.contains(endpoint));
+        assert!(!error.contains("example-key"));
+    }
+}
+
+#[test]
 fn two_sided_scans_require_recursive_watching_and_an_explicit_switch() {
     let enabled = "PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED";
     let recursive = "PAPERLESS_CONSUMER_RECURSIVE";
@@ -632,6 +681,7 @@ fn a_secret_file_that_cannot_be_read_does_not_become_the_default() {
         "PAPERLESS_ALLOWED_HOSTS",
         "PAPERLESS_APP_TITLE",
         "PAPERLESS_EMAIL_HOST_PASSWORD",
+        "PAPERLESS_REMOTE_OCR_API_KEY",
     ] {
         let variable = format!("{name}_FILE");
         for path in ["/nonexistent", directory] {
@@ -660,7 +710,7 @@ fn a_secret_file_that_cannot_be_read_does_not_become_the_default() {
 fn some_secret_files_can_be_missing() {
     for name in [
         "PAPERLESS_ADMIN_PASSWORD_FILE",
-        "PAPERLESS_REMOTE_OCR_API_KEY_FILE",
+        "PAPERLESS_AI_LLM_API_KEY_FILE",
     ] {
         let loaded = load_text(&[(name, "/nonexistent")]);
         assert!(loaded.settings.is_ok());
@@ -1274,6 +1324,32 @@ fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it
         let start = format!("{name} has no effect, because it must be ");
         assert!(warning.starts_with(&start), "{warning}");
         assert_eq!(loaded.settings.unwrap().ocr, defaults, "{name}={value}");
+    }
+}
+
+#[test]
+fn ai_sizes_and_timeout_must_be_positive_even_before_ai_is_enabled() {
+    let names = [
+        "PAPERLESS_AI_LLM_CONTEXT_SIZE",
+        "PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE",
+        "PAPERLESS_AI_LLM_REQUEST_TIMEOUT",
+    ];
+    for bad in ["0", "-1", " -5 ", "1.5"] {
+        let loaded = load_text(&names.map(|name| (name, bad)));
+        let Err(error) = loaded.settings else {
+            panic!("accepted {bad} for all three settings");
+        };
+        let message = error.to_string();
+        for name in names {
+            assert!(message.contains(name), "{message}");
+        }
+    }
+    for good in ["1", " 60 ", "9223372036854775807"] {
+        let loaded = load_text(&names.map(|name| (name, good)));
+        loaded.settings.unwrap();
+        for name in names {
+            assert!(loaded.warnings.iter().any(|line| line.contains(name)));
+        }
     }
 }
 

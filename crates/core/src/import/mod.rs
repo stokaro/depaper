@@ -100,6 +100,10 @@ pub struct ImportSettings {
     /// A value that an administrator saved in the application configuration
     /// wins over the one here.
     pub processing: depaper_processing::Settings,
+    /// The external service and network policy set by the administrator.
+    pub remote_ocr: depaper_config::RemoteOcr,
+    /// Applies to both addresses in the application configuration.
+    pub allows_internal_model_servers: bool,
     /// More options for the text recognition, unless others are saved.
     pub arguments: depaper_processing::UserArguments,
     /// For the date of a document that has no other one, and for the times on

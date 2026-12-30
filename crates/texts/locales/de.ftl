@@ -390,6 +390,11 @@ choice-id-twice = Zwei Auswahlmöglichkeiten haben die ID { $id }.
 
 number-too-small = Das muss eine Zahl sein, und mindestens { $first }.
 no-web-address = Das muss eine Adresse mit http oder https und einem Host sein, zum Beispiel https://ai.example.test/v1.
+model-public-address = Die Adresse des Modelldienstes muss ausschließlich auf öffentliche IP-Adressen verweisen.
+ocr-base-address = Geben Sie die Basisadresse des OCR-Dienstes ohne Zugangsdaten, Abfrage oder Fragment ein.
+ocr-public-address = Die Adresse des OCR-Dienstes muss ausschließlich auf öffentliche IP-Adressen verweisen.
+ocr-key-for-service = Geben Sie den Schlüssel für diesen OCR-Dienst ein. Der bisherige Schlüssel gehört zu einer anderen Adresse.
+ocr-service-changed = Der OCR-Dienst oder sein Schlüssel wurde geändert. Laden Sie die Einstellungen neu und versuchen Sie es erneut.
 no-object-with-texts = Das muss ein Objekt sein, und alle seine Werte müssen Texte sein.
 wrong-recognition-language = „{ $language }“ nennt keine Sprachen von Tesseract. Schreiben Sie zum Beispiel deu, oder deu+eng für zwei Sprachen.
 wrong-option = Die Option { $option } ist nicht möglich: { $reason }.

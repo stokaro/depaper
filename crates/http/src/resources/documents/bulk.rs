@@ -439,12 +439,10 @@ fn remote_ocr(fields: &mut Fields<'_>) -> bool {
 
 fn reprocess_action(wants_remote: bool) -> BulkAction {
     if wants_remote {
-        tracing::warn!(
-            "a client wants another service to read documents again, but Depaper has none yet, so \
-             it reads them itself"
-        );
+        BulkAction::ReadRemotely
+    } else {
+        BulkAction::ReadAgain
     }
-    BulkAction::ReadAgain
 }
 
 async fn reprocess(call: Call, body: Body<ReprocessRequest>) -> Result<Json<StartedJson>, Failure> {

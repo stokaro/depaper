@@ -14,6 +14,7 @@ argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "pa
 base64 = "0.22.1"
 cbc = "0.2.1"
 depaper-archive = { path = "../archive" }
+depaper-config = { path = "../config" }
 depaper-database = { path = "../database" }
 depaper-dates = { path = "../dates" }
 depaper-file-names = { path = "../file-names" }
@@ -34,7 +35,7 @@ sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
 tempfile = "3.23.0"
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "macros"] }
-tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["macros", "net", "rt", "sync", "time"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
 url = "2.5.9"

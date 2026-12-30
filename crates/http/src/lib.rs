@@ -521,6 +521,8 @@ mod tests {
         let import_settings = ImportSettings {
             processing: depaper_processing::Settings::default(),
             arguments: depaper_processing::UserArguments::default(),
+            remote_ocr: Default::default(),
+            allows_internal_model_servers: true,
             time_zone: TimeZone::UTC,
             deletes_duplicates: false,
             largest_upload: None,

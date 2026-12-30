@@ -6,7 +6,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | --- | --- |
 | `GRANIAN_WORKERS` | Depaper serves requests in one process with a thread for each processor. |
 | `PAPERLESS_AI_ENABLED` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_API_KEY` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_BACKEND` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
@@ -41,11 +40,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_READ_CACHE_TTL` | A whole number from 1 to 31536000 seconds. Depaper checks the value at startup and keeps no database read cache. |
 | `PAPERLESS_REDIS` | Depaper runs without a message broker. |
 | `PAPERLESS_REDIS_PREFIX` | Depaper runs without a message broker. |
-| `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_API_KEY` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_ENDPOINT` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_ENGINE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_MODE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_SRC_DIR` | The compiled server runs without a directory of source files. |
 | `PAPERLESS_START_TIME_S` | Depaper starts without a timestamp from the launcher. |
 | `PAPERLESS_STATICDIR` | Use `DEPAPER_WEB_DIR` for the built web interface. |
