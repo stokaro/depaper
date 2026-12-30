@@ -131,3 +131,22 @@ and checks an invented letter after each stop. The second start uses the
 same build with a fresh program directory. This exercises the replacement
 steps. Testing systemd itself and migrating a database between two
 different releases are separate checks.
+
+## Check the installed program size
+
+The installation test reports the size of `program/depaper` in bytes
+after extraction and before startup. These measurements come from the
+[two native jobs](https://github.com/stokaro/depaper/actions/runs/52680856729)
+at revision `9064697c6`. They exclude Ptah, PDFium, the site and the rest of
+the ZIP.
+
+| Platform | Installed bytes | Limit in MiB |
+| --- | ---: | ---: |
+| linux/amd64 | 228,953,464 | 230 |
+| linux/arm64 | 218,213,512 | 219 |
+
+Each limit allows 5% growth over this build, rounded up to the next
+whole MiB (1,048,576 bytes). The job fails above the limit. For a change
+that needs more room, compare both platforms on the same revision,
+explain what grew in the pull request and update this table and the
+[limits in the packer](../crates/archive/examples/linux_bundle.rs) together.
