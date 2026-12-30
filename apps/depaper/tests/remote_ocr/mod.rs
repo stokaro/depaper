@@ -278,6 +278,33 @@ async fn errors_and_redirects_neither_trigger_local_ocr_nor_expose_the_key() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_saved_without_the_requester_stays_local_with_a_warning() {
+    let (endpoint, calls) = service().await;
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = setup(&database, &endpoint, "workflow_only", true);
+    let mut server = installation.start();
+    let user = installation.client(&server);
+    let id = upload(&user, "scan-gray.pdf");
+    database
+        .run_sql(
+            "CREATE TRIGGER older_request AFTER INSERT ON depaper_tasks
+             WHEN NEW.kind = 'reprocess_document' BEGIN
+             UPDATE depaper_tasks SET private_input=json_remove(NEW.private_input, '$.requester')
+             WHERE id=NEW.id;
+             END",
+        )
+        .await;
+    let done = again(&user, id);
+    assert_eq!(calls.count(), 0);
+    assert_eq!(done["status"], "SUCCESS", "{done}");
+    server.signal("-TERM");
+    server.wait_for_end();
+    let log = server.rest_of_log();
+    assert!(log.contains("the original requester was not recorded"));
+    assert!(!log.contains(KEY));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn losing_the_requester_before_the_child_starts_cancels_the_transfer() {
     let (endpoint, calls) = service().await;
     let database = TestDatabase::create(System::Sqlite).await;
@@ -305,6 +332,63 @@ async fn losing_the_requester_before_the_child_starts_cancels_the_transfer() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reassigning_the_task_does_not_transfer_an_ocr_request() {
+    for administrator in [false, true] {
+        let (endpoint, calls) = service().await;
+        let database = TestDatabase::create(System::Sqlite).await;
+        let mut installation = setup(&database, &endpoint, "workflow_only", true);
+        let server = installation.start();
+        let user = installation.client(&server);
+        let id = upload(&user, "scan-gray.pdf");
+        user.create(
+            "/api/users/",
+            &json!({
+                "username": "reader", "password": crate::common::random_password(),
+                "user_permissions": ["view_document"], "is_superuser": administrator
+            }),
+        );
+        database
+        .run_sql(
+            "CREATE TRIGGER reader AFTER INSERT ON depaper_tasks
+             WHEN NEW.kind = 'reprocess_document' BEGIN
+             UPDATE depaper_tasks SET owner_id=(SELECT id FROM depaper_users WHERE username='reader')
+             WHERE id=NEW.id;
+             END",
+        )
+        .await;
+        let done = again(&user, id);
+        assert_eq!(calls.count(), 0);
+        assert_eq!(done["status"], "FAILURE", "{done}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_version_must_still_be_current_after_the_worker_copies_it() {
+    let (endpoint, calls) = service().await;
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = setup(&database, &endpoint, "workflow_only", true);
+    let server = installation.start();
+    let user = installation.client(&server);
+    let id = upload(&user, "scan-gray.pdf");
+    // The worker records the attempt after copying the original.
+    database
+        .run_sql(
+            "CREATE TRIGGER newer AFTER UPDATE OF private_input ON depaper_tasks
+             WHEN NEW.kind = 'reprocess_document' AND NEW.private_input IS NOT NULL BEGIN
+             INSERT INTO depaper_document_files
+               (id, document_id, version_number, added_at, mime_type, checksum)
+               SELECT 987, document_id, 1, added_at+1, mime_type, checksum
+               FROM depaper_document_files WHERE version_number=0;
+             UPDATE depaper_documents SET current_file_id=987;
+             END",
+        )
+        .await;
+    let done = again(&user, id);
+    assert_eq!(calls.count(), 0);
+    assert_eq!(done["status"], "FAILURE", "{done}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_short_or_damaged_service_copy_does_not_replace_an_existing_archive() {
     for answer in ["text-51-letters.pdf", "damaged-end.pdf"] {
         let (endpoint, calls) = returning(answer).await;
@@ -327,6 +411,36 @@ async fn a_short_or_damaged_service_copy_does_not_replace_an_existing_archive() 
         assert!(user.get(&url, &[]) == old);
         assert!(user.get(&format!("{url}?original=true"), &[]) == (200, sample(name)));
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_readable_service_pdf_does_not_hide_a_damaged_picture() {
+    let (endpoint, calls) = service().await;
+    let database = TestDatabase::create(System::Sqlite).await;
+    let mut installation = setup(&database, &endpoint, "always", true);
+    let server = installation.start();
+    let user = installation.client(&server);
+    let mut scan = sample("page.png");
+    scan.truncate(scan.len() * 6 / 10);
+    let task = user.upload("cut-scan.png", &scan).unwrap();
+    let done = user.end_of(&task, SOON);
+    calls.check(&scan);
+    assert_eq!(done["status"], "SUCCESS", "{done}");
+    let jobs = user.json(&format!("/api/tasks/?task_id={task}"), &[]);
+    let warnings = &jobs["results"][0]["result_data"]["missing"];
+    assert_eq!(
+        warnings,
+        &json!([concat!(
+            "The file is damaged. A part of page 1 is missing or can be wrong, ",
+            "for example a number. Compare it with the original."
+        )]),
+        "{jobs}"
+    );
+    let id = done["related_document"].as_i64().unwrap();
+    assert_eq!(
+        user.get(&format!("/api/documents/{id}/download/?original=true"), &[]),
+        (200, scan)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

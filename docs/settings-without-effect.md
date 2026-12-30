@@ -34,8 +34,6 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_LLM_INDEX_TASK_CRON` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
 | `PAPERLESS_NLTK_DIR` | Depaper processes text without NLTK data files. |
 | `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` | `PAPERLESS_ARCHIVE_FILE_GENERATION` replaces it. |
-| `PAPERLESS_POST_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
-| `PAPERLESS_PRE_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
 | `PAPERLESS_READ_CACHE_REDIS_URL` | Depaper does not connect to a cache service. |
 | `PAPERLESS_READ_CACHE_TTL` | A whole number from 1 to 31536000 seconds. Depaper checks the value at startup and keeps no database read cache. |
 | `PAPERLESS_REDIS` | Depaper runs without a message broker. |

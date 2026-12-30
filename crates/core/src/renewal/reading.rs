@@ -293,18 +293,33 @@ impl Renewals {
         // An administrator can change the settings while a server works.
         let saved = self.persist(caller, document, || archive.saved_configuration());
         let saved = saved.await?;
-        let requested =
-            matches!(caller, Caller::Task(task, _) if super::task::remote_requested(task));
-        let service = self.imports.remote_reading(&saved).for_document(requested);
-        if service.is_some()
-            && matches!(processor, Processor::Depaper(Source::Pdf | Source::Picture))
+        let choice = self.imports.remote_reading(&saved);
+        let (requester, service) = match caller {
+            Caller::Command(_) => (None, choice.for_document(false)),
+            Caller::Task(task, _) => match super::task::remote_request(task) {
+                Some((user, requested)) => (Some(user), choice.for_document(requested)),
+                None => (None, None),
+            },
+        };
+        let effect = self.imports.effect_of(&saved);
+        let pixels_from = effect.pixels_from;
+        let problem = |error| match about_pixels(&error, pixels_from) {
+            Some(message) => Trouble::of_document(message),
+            None => Trouble::of_processing(&error),
+        };
+        let scan = self
+            .imports
+            .remote_scan(copy.file.path(), processor, &effect, service, caller.stop())
+            .await
+            .map_err(problem)?;
+        if scan.is_some()
             && let Caller::Task(task, _) = caller
         {
             // The parent checked the selection before it queued this job.
             // The requester and the current version can change in between.
             let allowed = self
                 .persist(caller, document, || async {
-                    let Some(user) = task.owner_id else {
+                    let Some(user) = requester.filter(|user| task.owner_id == Some(*user)) else {
                         return Ok(false);
                     };
                     let mut connection = archive.database().connection().await?;
@@ -335,24 +350,16 @@ impl Renewals {
                 ));
             }
         }
-        let effect = self.imports.effect_of(&saved);
-        let pixels_from = effect.pixels_from;
         let kind = (version.mime_type.clone(), processor, version.mail_layout);
         let processed = read_file(
             &self.imports,
             copy.file.path(),
             kind,
             effect,
-            service,
+            scan,
             caller.stop(),
         );
-        let processed =
-            processed
-                .await
-                .map_err(|error| match about_pixels(&error, pixels_from) {
-                    Some(message) => Trouble::of_document(message),
-                    None => Trouble::of_processing(&error),
-                })?;
+        let processed = processed.await.map_err(problem)?;
         tell_log(&format!("the document {document}"), &processed.0);
         Ok(processed)
     }

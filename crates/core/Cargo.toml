@@ -14,6 +14,7 @@ argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "pa
 base64 = "0.22.1"
 cbc = "0.2.1"
 depaper-archive = { path = "../archive" }
+depaper-child = { path = "../child" }
 depaper-config = { path = "../config" }
 depaper-database = { path = "../database" }
 depaper-dates = { path = "../dates" }

@@ -95,9 +95,29 @@ const LONGEST_WAIT: Duration = Duration::from_secs(20);
 /// How much of an incoming file is kept in memory before it goes to the disk.
 const BLOCK: usize = 1 << 20;
 
+/// Only created after the administrator has enabled scripts locally.
+#[derive(Clone)]
+pub struct ImportScripts {
+    pub before: Option<Result<PathBuf, &'static str>>,
+    pub after: Option<Result<PathBuf, &'static str>>,
+    pub environment: Vec<(String, std::ffi::OsString)>,
+    pub scratch: PathBuf,
+    pub base: String,
+}
+
+impl std::fmt::Debug for ImportScripts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImportScripts")
+            .field("before", &self.before.is_some())
+            .field("after", &self.after.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 /// What decides how files are imported.
 #[derive(Clone, Debug)]
 pub struct ImportSettings {
+    pub scripts: Option<ImportScripts>,
     /// A value that an administrator saved in the application configuration
     /// wins over the one here.
     pub processing: depaper_processing::Settings,

@@ -379,9 +379,24 @@ impl Processing {
             Some(count) => count,
             None => {
                 let _place = self.place(stop)?;
-                let task = Task::CheckPicture(settings.input_pixels.unwrap_or(u64::MAX));
+                // Decode one frame at a time in the isolated worker. The
+                // dimensions alone cannot reveal lost rows in a readable
+                // picture. Do not run OCR or produce a local archive.
+                let task = Task::Convert {
+                    source: Source::Picture,
+                    reading: Reading::Own,
+                    archive: false,
+                    settings: Box::new(Settings {
+                        input_pixels: settings.input_pixels,
+                        max_image_pixels: Some(0.0),
+                        ..Settings::default()
+                    }),
+                };
                 match self.work(file, folder.path(), task, 1, self.usual_end(), stop)? {
-                    Answer::PictureChecked(count) => count,
+                    Answer::Converted(picture) => {
+                        missing = picture.missing;
+                        picture.pages.len()
+                    }
                     _ => return Err(unexpected()),
                 }
             }
@@ -595,7 +610,7 @@ impl Processing {
                 let folder = self.folder()?;
                 let task = Task::CheckPicture(limit);
                 let answer = clock.run(|end| self.work(file, folder.path(), task, 1, end, stop))?;
-                if !matches!(answer, Answer::PictureChecked(_)) {
+                if !matches!(answer, Answer::PictureChecked) {
                     return Err(unexpected());
                 }
             }

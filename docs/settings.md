@@ -146,6 +146,11 @@ when the archive rules call for a copy. With `auto`, a PDF with usable
 text stays local. With `never`, all PDFs stay local. Eligible pictures
 (JPEG, PNG, TIFF, BMP, GIF and WebP) get a service PDF even with `never`.
 HEIC, office documents, mail and plain text stay local.
+Signed PDFs stay local even when local processing allows signature invalidation.
+For a queued request to read again, the original requester must still
+own the task and have permission to change the current document.
+An earlier task without a recorded requester stays local. If it asked
+for remote OCR, the log explains why.
 
 The worker requests `prebuilt-read` with API version `2024-11-30`.
 It keeps the original, the returned text and the service PDF. Local OCR
@@ -658,6 +663,30 @@ Increasing the number of workers can use more memory and temporary storage. The 
 | `PAPERLESS_CONSUMER_IGNORE_DIRS` | A JSON array of names, for example `["private"]`. Depaper does not look into a folder below the consumption folder that has exactly one of these names. |
 
 A wrong value or a pattern with a mistake stops the start, because Depaper would otherwise import what you want to keep out.
+
+## Import scripts
+
+`PAPERLESS_PRE_CONSUME_SCRIPT` and `PAPERLESS_POST_CONSUME_SCRIPT` each name
+one executable file. Leave the path empty to skip that step. On an upgrade
+or a migration, Depaper keeps the paths and warns about each inactive
+script. Review both files on every worker before setting
+`DEPAPER_ENABLE_CONSUME_SCRIPTS` to `true` in the local server configuration.
+Restart the workers after a change. The setting is off by default.
+
+Scripts run as the server user. They can read stored documents, change
+files and contact other systems. Keep them outside the consumption and
+media folders and outside data, scratch and trash. Only the administrator should be able to change the scripts
+or their parent directories.
+
+The script receives `PATH`, `TZ`, the public server URL when configured
+and variables for the document. Use `DEPAPER_CONSUME_SCRIPT_ENV` for a
+comma-separated list of extra environment variable names your scripts
+need. List only nonsecret values. Review this list when migrating.
+Depaper leaves other variables out so a script cannot accidentally
+print a database password, a service token or a secret key.
+
+See the [variables and recovery steps](imports.md#import-scripts) and
+[migration checklist](migration.md#review-import-scripts).
 
 ## Trash
 

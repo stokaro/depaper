@@ -2,6 +2,20 @@
 # values, the issue with the decision and a reason for readers of the migration
 # guide. docs/comparison.md explains the fields.
 
+- case: scripts/variables
+  field: body.DOCUMENT_SOURCE_PATH
+  reference: "<media>/documents/originals/<number with seven digits>.txt"
+  depaper: "<private>/documents/originals/<number with seven digits>.txt"
+  issue: 198
+  reason: A post-import script receives a verified copy to protect the saved original from accidental edits.
+
+- case: scripts/variables
+  field: body.DOCUMENT_THUMBNAIL_PATH
+  reference: "<media>/documents/thumbnails/<number with seven digits>.webp"
+  depaper: "<private>/documents/depaper-thumbnails/<number with seven digits>.webp"
+  issue: 198
+  reason: A post-import script receives a verified copy of the thumbnail from Depaper's own folder.
+
 - case: tasks/*
   field: body.**.traceback
   reference: <error trace>

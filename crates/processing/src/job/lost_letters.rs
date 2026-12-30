@@ -94,6 +94,50 @@ pub fn lost_letters(
 
 const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
+/// PDFium can draw and read characters in the previous font after a gs.
+/// Finding an object's characters scans the page. If there are many
+/// affected objects, identify the unaffected ones instead. Never treat
+/// the remaining characters as reliable when the budget runs out.
+pub fn indirect_letters(
+    page: &PdfPage<'_>,
+    text: &PdfPageText<'_>,
+    pieces: &[Piece],
+) -> BTreeSet<usize> {
+    let mut indices = BTreeSet::new();
+    if !pieces.contains(&Piece::Indirect) {
+        return indices;
+    }
+    let indirect = pieces.iter().filter(|p| **p == Piece::Indirect).count();
+    let mut remaining = (1_000_000 / text.chars().len().max(1)).max(32);
+    let ordinary = indirect > remaining || indirect > pieces.len() - indirect;
+    let mut count = 0;
+    let mut failed = false;
+    for_each_text(page.objects().iter(), IDENTITY, &mut |object, _, _| {
+        let selected = pieces.get(count) == Some(&Piece::Indirect);
+        if remaining > 0 && selected != ordinary {
+            remaining -= 1;
+            if let Ok(chars) = text.chars_for_object(object) {
+                indices.extend(chars.iter().map(|letter| letter.index()));
+            } else {
+                failed = true;
+            }
+        }
+        count += 1;
+    });
+    if count != pieces.len() || failed {
+        return text.chars().iter().map(|letter| letter.index()).collect();
+    }
+    if ordinary {
+        return text
+            .chars()
+            .iter()
+            .map(|letter| letter.index())
+            .filter(|index| !indices.contains(index))
+            .collect();
+    }
+    indices
+}
+
 /// Calls `found` for each text in the order of the content, also inside of
 /// drawings: whether it has no ink, and its way to the page.
 fn for_each_text<'a>(

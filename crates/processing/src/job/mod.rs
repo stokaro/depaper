@@ -185,7 +185,7 @@ pub enum Task {
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Answer {
     Facts(Facts),
-    PictureChecked(usize),
+    PictureChecked,
     Converted(Converted),
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
@@ -372,7 +372,8 @@ fn work() -> Result<Answer> {
     match request.task {
         Task::Facts => document::facts(&viewer()?, &context, input).map(Answer::Facts),
         Task::CheckPicture(limit) => {
-            picture_file::check_dimensions(input, limit).map(Answer::PictureChecked)
+            picture_file::check_dimensions(input, limit)?;
+            Ok(Answer::PictureChecked)
         }
         Task::FormPage(page) => zone::preview(&context, input, page),
         Task::Barcodes { source, settings } => barcodes::read(&context, input, source, settings),

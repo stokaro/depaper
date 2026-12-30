@@ -241,6 +241,12 @@ impl SearchIndex {
         Ok(Text::IndexChecked)
     }
 
+    /// A post-import script can search for the new document immediately.
+    pub(crate) async fn ready_for_script(&self, archive: &Archive) -> Result<bool, Error> {
+        let (index, warning) = self.settle(archive).await?;
+        Ok(index.is_some() && warning.is_none())
+    }
+
     /// Waits until the index has all changes that ended before this call, and
     /// returns that index. If it takes too long, the text says what a search can
     /// miss.

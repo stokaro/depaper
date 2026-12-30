@@ -2162,6 +2162,7 @@ saved_views/values that are refused: POST /api/saved_views/ {"display_mode":"lis
 saved_views/values that are refused: POST /api/saved_views/ {"filter_rules":[],"icon":"dragon","name":"x"} (admin, v10)
 saved_views/values that are refused: POST /api/saved_views/ {"filter_rules":[{"rule_type":99,"value":"x"}],"name":"x"} (admin, v10)
 saved_views/values that are refused: POST /api/saved_views/ {} (admin, v10)
+scripts/variables (admin, v10)
 search/broken query: GET /api/documents/?query= (admin, v10)
 search/broken query: GET /api/documents/?query=asn:-5 (admin, v10)
 search/broken query: GET /api/documents/?query=asn:100..200 (admin, v10)

@@ -361,6 +361,45 @@ async fn a_stack_reports_a_refused_part_and_keeps_the_other_labels_local() {
     working.stop().await;
 }
 #[tokio::test(flavor = "multi_thread")]
+async fn a_stack_does_not_repeat_saved_parts_when_a_post_script_fails() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    importer.scripts(
+        None,
+        Some(
+            r#"
+test -s "$DOCUMENT_SOURCE_PATH"
+case "$DOCUMENT_ORIGINAL_FILENAME" in
+    *_document_1.pdf) exit 4 ;;
+esac"#,
+        ),
+    );
+    let working = importer.start().await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    let [stack, ..] = samples();
+    let path = importer.file("watch.pdf", &stack.content);
+    let task = working.consume(&path).await;
+    let done = importer.end_of(&task).await;
+    let records = importer.records().await;
+    let failed: Vec<_> = records
+        .iter()
+        .filter(|(id, record)| *id != task && record.status == "failure")
+        .collect();
+    assert_eq!(failed.len(), 1, "{records:?}");
+    assert_eq!(failed[0].1.result["stored"], true);
+    assert_eq!(done.status, "success", "{done:?}");
+    assert_eq!(done.result["imported"], 3);
+    assert!(crate::importer::is_gone(&path).await);
+    let ids = importer.document_ids().await;
+    assert_eq!(ids.len(), 3);
+    working.stop().await;
+    let restarted = importer.start().await;
+    assert_eq!(importer.document_ids().await, ids);
+    assert_eq!(importer.records().await.len(), 4);
+    restarted.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_stack_only_releases_its_input_after_success() {
     let mut importer = importer().await;
     importer.settings.processing.mode = Mode::Off;

@@ -204,7 +204,7 @@ impl PictureFile {
 
 /// An import without OCR or an archive still needs the dimensions of
 /// every input page. A thumbnail visits only the first one.
-pub(super) fn check_dimensions(path: &Path, limit: u64) -> Result<usize> {
+pub(super) fn check_dimensions(path: &Path, limit: u64) -> Result<()> {
     let rules = Rules {
         input_pixels: Some(limit),
         pixels: None,
@@ -222,20 +222,21 @@ pub(super) fn check_dimensions(path: &Path, limit: u64) -> Result<usize> {
                 let info = file.info(index, &Stop::new()).map_err(picture_error)?;
                 rules.check(info.width, info.height)?;
             }
-            Ok(count as usize)
         }
         #[cfg(feature = "heic")]
         Content::Heic(data) => {
             let head = craft_heif::probe(&data).map_err(heic_error)?;
             rules.check(head.width, head.height)?;
-            Ok(1)
         }
         #[cfg(not(feature = "heic"))]
-        Content::Heic(_) => Err(FileError::Unsupported {
-            media_type: "image/heic".into(),
+        Content::Heic(_) => {
+            return Err(FileError::Unsupported {
+                media_type: "image/heic".into(),
+            }
+            .into());
         }
-        .into()),
     }
+    Ok(())
 }
 
 fn unknown_format() -> Error {

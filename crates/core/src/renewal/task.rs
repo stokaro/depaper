@@ -19,6 +19,10 @@ use crate::Error;
 #[serde(deny_unknown_fields)]
 struct Assignment {
     document: i64,
+    /// The queue can transfer an orphaned task to an administrator.
+    /// A task saved before we recorded the requester stays local.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requester: Option<i64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     remote_ocr: bool,
     /// The last attempt that has read the original.
@@ -36,14 +40,16 @@ fn assignment(task: &Task) -> Option<Assignment> {
     serde_json::from_str(task.private_input.as_deref()?).ok()
 }
 
-pub(super) fn remote_requested(task: &Task) -> bool {
-    assignment(task).is_some_and(|job| job.remote_ocr)
+pub(super) fn remote_request(task: &Task) -> Option<(i64, bool)> {
+    let job = assignment(task)?;
+    Some((job.requester?, job.remote_ocr))
 }
 
 /// A reading that the user who requested it can take back while it waits.
 pub(crate) fn new_task(document: i64, user: i64, parent: &str, remote_ocr: bool) -> NewTask {
     let assignment = Assignment {
         document,
+        requester: Some(user),
         remote_ocr,
         read_by: None,
     };
@@ -79,7 +85,13 @@ pub(crate) fn counts(task: &Task) -> bool {
 /// task waits for the next one, and this attempt does not count: the document is not
 /// the reason. If the time is over, the queue has written that already.
 pub(crate) async fn run(renewals: &Renewals, task: Running) -> Result<Outcome, Unfinished> {
-    let Some(Assignment { document, .. }) = assignment(&task) else {
+    let Some(Assignment {
+        document,
+        requester,
+        remote_ocr,
+        ..
+    }) = assignment(&task)
+    else {
         return Err(Failure::new(
             "InvalidInput",
             "The document stays as it was. This version of Depaper cannot read the task, perhaps \
@@ -87,6 +99,12 @@ pub(crate) async fn run(renewals: &Renewals, task: Running) -> Result<Outcome, U
         )
         .into());
     };
+    if remote_ocr && requester.is_none() {
+        tracing::warn!(
+            document,
+            "reading locally because the original requester was not recorded"
+        );
+    }
     let stop = Stop::new();
     let caller = Caller::Task(&task, &stop);
     let mut work = pin!(renewals.renew(caller, document, WhatAgain::Everything));
@@ -134,6 +152,7 @@ mod tests {
         let old = r#"{"document":37,"read_by":2}"#;
         let earlier: Assignment = serde_json::from_str(old).unwrap();
         assert!(!earlier.remote_ocr);
+        assert_eq!(earlier.requester, None);
         assert_eq!(earlier.to_json(), old);
         for requested in [false, true] {
             let job = new_task(37, 1, "parent", requested);
@@ -144,7 +163,7 @@ mod tests {
             work.read_by = Some(2);
             let restarted: Assignment = serde_json::from_str(&work.to_json()).unwrap();
             assert_eq!(restarted, work);
-            assert_eq!(restarted.to_json() == old, !requested);
+            assert_eq!(restarted.requester, Some(1));
         }
     }
 }

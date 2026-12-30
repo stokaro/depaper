@@ -62,6 +62,30 @@ impl World {
 }
 
 on_every_system! {
+    async fn an_edited_attachment_requires_the_input_and_the_document(raw: TestDatabase) {
+        let world = World::with(raw, |importer| {
+            importer.scripts(Some("printf ' revised' >> \"$DOCUMENT_WORKING_PATH\""), None);
+        }).await;
+        world.rule("All", with_action(1)).await;
+        world.server.put("INBOX", &mail("Changed", &[("item.txt", "attachment", "Start")]));
+        assert_eq!(world.handle().await, ONE);
+        assert_eq!(world.inbox(), Vec::<u32>::new());
+        assert_eq!(world.titles().await.len(), 1);
+        assert_eq!(world.last().await, ("SUCCESS".into(), String::new()));
+
+        world.server.put("INBOX", &mail("Missing input", &[("second.txt", "attachment", "Another")]));
+        world.fetch_all().await;
+        let mut files = world.importer.records().await;
+        assert_eq!(files.len(), 2);
+        for (task, _) in files.drain(..) {
+            let path = world.importer.path("media/documents/depaper-scans").join(task);
+            std::fs::write(path, "A different file").unwrap();
+        }
+        world.act().await;
+        assert_eq!(world.inbox(), [2]);
+        assert_eq!(world.last().await.0, "FAILED");
+    }
+
     async fn a_mail_goes_after_all_its_files_are_stored(raw: TestDatabase) {
         let world = World::new(raw).await;
         world.rule("All", with_action(1)).await;

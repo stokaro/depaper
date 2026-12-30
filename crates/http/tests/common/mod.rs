@@ -73,6 +73,7 @@ fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSetti
         allows_internal_model_servers: true,
         time_zone: depaper_config::TimeZone::UTC,
         deletes_duplicates: false,
+        scripts: None,
         largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,

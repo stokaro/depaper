@@ -125,6 +125,17 @@ impl Page {
     pub fn missing_letters(&self) -> Option<String> {
         self.picture.as_ref()?;
         let undrawn = self.undrawn.as_ref()?;
+        if !undrawn.indirect.is_empty() {
+            let reasons = undrawn
+                .indirect
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(". ");
+            return Some(format!(
+                "the picture may show the wrong letters because {reasons}"
+            ));
+        }
         let count = undrawn.count();
         if count == 0 {
             return None;

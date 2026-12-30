@@ -105,14 +105,23 @@ impl Related {
         }
     }
 
+    /// Check just the pairs of the current document. A file lookup already
+    /// has its ID, so a list of all matching documents would waste a scan.
+    pub(super) fn any_here(self, is_one: Expr) -> Expr {
+        if self.is_single() {
+            return is_one;
+        }
+        let (table, document, _) = self.place();
+        let of_document = column(table, document).equals((Alias::new(DOCUMENTS), Alias::new("id")));
+        Expr::exists(self.pairs(is_one).and_where(of_document).take())
+    }
+
     /// The condition for a document that has none of the objects.
     fn none(self, is_one: Expr) -> Expr {
         if self.is_single() {
             return self.id().is_null().or(is_one.not());
         }
-        let (table, document, _) = self.place();
-        let of_document = column(table, document).equals((Alias::new(DOCUMENTS), Alias::new("id")));
-        Expr::exists(self.pairs(is_one).and_where(of_document).take()).not()
+        self.any_here(is_one).not()
     }
 }
 

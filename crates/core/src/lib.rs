@@ -103,8 +103,9 @@ pub use export::{Export, ExportChoices, Exported, PreparedExport};
 pub use group::{Group, GroupInput};
 pub use history::{HistoryActor, HistoryEntry, Pruned};
 pub use import::{
-    FolderFile, FolderFiles, IMPORT_AREA, Import, ImportSettings, ImportTarget, ImportValues,
-    Imports, Known, Leftover, MOST_WAITING, Offered, PlacesById, PrintedDates, Received,
+    FolderFile, FolderFiles, IMPORT_AREA, Import, ImportScripts, ImportSettings, ImportTarget,
+    ImportValues, Imports, Known, Leftover, MOST_WAITING, Offered, PlacesById, PrintedDates,
+    Received,
 };
 pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{

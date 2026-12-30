@@ -230,6 +230,46 @@ impl std::ops::Deref for Running {
 }
 
 impl Running {
+    /// Commit the file and its result before an import script uses the API.
+    /// Retain the audience until the task ends. No second worker should
+    /// repeat an external action when its result is uncertain.
+    pub async fn await_import_script(
+        &self,
+        connection: &mut Connection,
+        result: &Outcome,
+    ) -> Result<(), Error> {
+        if self.kind != Kind::ConsumeFile || !self.hold_for_step(connection).await? {
+            return Err(Error::Lost);
+        }
+        let input = private_input(connection, self.id).await?;
+        let mut input: serde_json::Value = input
+            .and_then(|input| serde_json::from_str(&input).ok())
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| serde_json::json!({}));
+        input["committed_import"] = serde_json::Value::Object(result.fields.clone());
+        crate::write_private_input(connection, self.id, Some(&input.to_string())).await?;
+        Ok(())
+    }
+
+    /// A lost reply to the commit must not cause another insertion.
+    pub async fn committed_import(
+        &self,
+        connection: &mut Connection,
+    ) -> Result<Option<Outcome>, depaper_database::Error> {
+        let input = private_input(connection, self.id).await?;
+        let object = input.and_then(|input| serde_json::from_str::<serde_json::Value>(&input).ok());
+        let Some(result) = object
+            .as_ref()
+            .and_then(|value| value.get("committed_import"))
+            .and_then(serde_json::Value::as_object)
+        else {
+            return Ok(None);
+        };
+        let mut outcome = Outcome::default();
+        outcome.fields.clone_from(result);
+        Ok(Some(outcome))
+    }
+
     /// Is ready when the work must end: its time is over, the server stops, or
     /// another server could take the work.
     pub async fn stopped(&self) {
@@ -639,8 +679,12 @@ impl<W: Work> Supervisor<W> {
                 if cause == time_limit {
                     // The record comes first, so that the work cannot succeed
                     // anymore.
-                    let mut end = Err(self.work.explain(&self.running, cause));
-                    let (is_written, own_end) = tokio::join!(self.write(&mut end), run);
+                    let mut end = Err(Failure::new(
+                        cause.error_type(),
+                        cause.message(&self.running),
+                    ));
+                    let (is_written, own_end) =
+                        tokio::join!(self.write(&mut end, Some(cause)), run);
                     self.work.clean_up();
                     // The work can have written its end just before.
                     let end = match own_end {
@@ -675,6 +719,7 @@ impl<W: Work> Supervisor<W> {
     }
 
     async fn finish(&self, start: Instant, end: Result<Result<Outcome, Failure>, JoinError>) {
+        let cause = end.is_err().then_some(Cause::Defect);
         let mut end = match end {
             Ok(end) => end,
             Err(error) => {
@@ -683,10 +728,13 @@ impl<W: Work> Supervisor<W> {
                     "a task ended with a defect: {}",
                     escaped(error)
                 );
-                Err(self.work.explain(&self.running, Cause::Defect))
+                Err(Failure::new(
+                    Cause::Defect.error_type(),
+                    Cause::Defect.message(&self.running),
+                ))
             }
         };
-        let is_written = self.write(&mut end).await;
+        let is_written = self.write(&mut end, cause).await;
         if is_written && end.is_err() {
             self.work.clean_up();
         }
@@ -696,29 +744,44 @@ impl<W: Work> Supervisor<W> {
     /// Changes nothing when the record has its end already, and then the result is
     /// `false`. Without a database it waits, because a record must not stay in the
     /// status `started`.
-    async fn write(&self, end: &mut Result<Outcome, Failure>) -> bool {
+    async fn write(&self, end: &mut Result<Outcome, Failure>, cause: Option<Cause>) -> bool {
         let mut is_failing = false;
         loop {
-            let (status, outcome) = match &*end {
-                Ok(outcome) => (Status::Success, outcome),
-                Err(Failure(outcome)) => (Status::Failure, outcome),
-            };
             let written = async {
                 let mut transaction = self.database.begin().await?;
-                // The end clears it, and the work can have changed it since it began.
-                let private_input = private_input(&mut transaction, self.running.id).await?;
-                let is_written = self.running.end(&mut transaction, status, outcome).await?;
-                if let Err(failure) = &*end
-                    && is_written
-                {
-                    let task = Task {
-                        private_input,
-                        ..self.running.task.clone()
-                    };
-                    self.work
-                        .failed(&mut transaction, &task, failure.message(), false)
-                        .await?;
-                }
+                let is_written = match end {
+                    Ok(outcome) => {
+                        self.running
+                            .end(&mut transaction, Status::Success, outcome)
+                            .await?
+                    }
+                    Err(failure) => {
+                        // The end clears the input. An import can commit a document
+                        // between the stop signal and this transaction.
+                        let private_input = if self.running.kind == Kind::ConsumeFile {
+                            crate::hold_private_input(&mut transaction, self.running.id).await?
+                        } else {
+                            private_input(&mut transaction, self.running.id).await?
+                        };
+                        let task = Task {
+                            private_input,
+                            ..self.running.task.clone()
+                        };
+                        if let Some(cause) = cause {
+                            *failure = self.work.explain(&task, cause);
+                        }
+                        let written = self
+                            .running
+                            .end(&mut transaction, Status::Failure, &failure.0)
+                            .await?;
+                        if written {
+                            self.work
+                                .failed(&mut transaction, &task, failure.message(), false)
+                                .await?;
+                        }
+                        written
+                    }
+                };
                 transaction.commit().await?;
                 Ok::<_, depaper_database::Error>(is_written)
             };
