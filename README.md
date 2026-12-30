@@ -6,21 +6,25 @@ The functional target is [paperless-ngx](https://docs.paperless-ngx.com): the sa
 
 [Install with Docker Compose](docs/install.md) · [Try your first scan](docs/first-steps.md) · [User and administrator guide](docs/README.md) · [Troubleshooting](docs/README.md#troubleshooting)
 
-**Status: early development.** The server starts, prepares its database, and has an API for users, groups, documents, tags, correspondents, document types, custom fields, [saved views](docs/saved-views.md), [workflows](docs/workflows.md) for imports and document changes, [settings](docs/settings.md#application-configuration) and the [status of the server](docs/system-status.md). It finds documents [by their words](docs/search.md). A deleted document goes to a [trash](docs/trash.md) first. Once a week, the server [checks all files](docs/file-check.md) for damage. You can sign in with a browser, also behind a [reverse proxy](docs/reverse-proxy.md). The [web interface](web/README.md) takes PDF files, pictures and texts, which Depaper reads and stores, see [imports](docs/imports.md). A scanner can put its files into a [folder of the server](docs/imports.md#the-consumption-folder). The web interface lists, filters and searches the documents, changes their fields, their custom fields and who may see them, one by one or many at once, and shows and prints their files. New documents get their tags, correspondent, type and storage path by [rules for their text](docs/matching.md), or as [similar documents](docs/automatic-matching.md) have them. A template can give new files [names that people can read](docs/file-names.md). Tags, correspondents and document types have lists with dialogs to change, share and delete them. Custom fields have a list too, with a dialog that also changes the choices of a selection. The list can be kept as a [saved view](docs/saved-views.md), and all views have a page. Use a [share link](docs/share-links.md) to give someone without an account a single file or several files in one ZIP. The share links page lists the links and lets you end them. The trash has a page too, and each user has one for the own settings. An administrator creates users and groups on a page, and gives them rights in one table. Another page shows the work in the background, and why an import has failed. The [workflow editor](docs/workflows.md#set-up-a-workflow) shows which triggers and actions the server runs. Staff can read the [log files](docs/logs.md) on a page too. Most other pages only say that they are planned. A command writes [all documents and all data](docs/export.md) into a folder as a backup, and another [reads it back](docs/export.md#import-an-export) into an empty archive. There is no release yet. The [container image](docs/image.md) can be built and tried.
+**Depaper is in development.** You can [build the container image](docs/image.md) and try it with sample files. There is no published release yet. Before moving an existing archive, [test the migration on a copy](docs/migration.md).
 
-[docs/decisions](docs/decisions) explains how it is built.
+## What you can do today
 
-## What it will do
+- [Upload a file](docs/imports.md), [watch a scanner folder](docs/imports.md#the-consumption-folder) or [collect mail attachments](docs/mail.md). Depaper keeps the original and can create a searchable copy of a scan.
+- [Search the text](docs/search.md), filter by tags, dates and custom fields, and keep the result as a [saved view](docs/saved-views.md).
+- [Edit documents](docs/documents.md) in the browser, individually or in bulk. You can add versions, [edit a PDF](docs/documents.md#editing-a-pdf) and [restore a document from the trash](docs/trash.md).
+- Sort new documents with [text rules](docs/matching.md) or [examples from the archive](docs/automatic-matching.md). [Workflows](docs/workflows.md) can run on import, after a change, on a schedule or on request.
+- Give users and groups access to individual documents. A [share link](docs/share-links.md) gives a visitor access to one file or a ZIP without an account.
 
-- Import documents from a watched folder, a mailbox, a browser upload or an API call.
-- Recognize the text of scanned pages, and keep the original file next to a searchable copy.
-- Sort documents by tag, correspondent, document type, storage path and custom fields.
-- Fill in those fields by rules, or by learning from the documents you have already sorted.
-- Search the full text, narrow the results with filters, and save a search as a view.
-- Run workflows when a document arrives or changes.
-- Serve several users, with permissions per document and links for sharing outside the archive.
+For administration, start with [server settings](docs/settings.md#application-configuration), [reverse proxy setup](docs/reverse-proxy.md) and [file names](docs/file-names.md). Check [system status](docs/system-status.md), [logs](docs/logs.md) and [file integrity](docs/file-check.md) when an import fails.
 
-The first target is the server with its web interface. Desktop and mobile applications are planned for later, as clients of the same API.
+The server and the [web interface](web/README.md) come first. Desktop and mobile clients are planned for later. They will use the same HTTP API. The [design decisions](docs/decisions) explain how the server works.
+
+## Back up the archive
+
+An [export](docs/export.md) saves documents and records for an [empty archive](docs/export.md#import-an-export). It [leaves out](docs/export.md#what-is-not-in-it) API tokens, task history and server settings. Save the settings and secret key separately. To keep tokens and pending tasks, [back up the stopped installation](docs/restore.md#save-the-stopped-installation).
+
+Use a new empty directory for each folder export. Keep the last verified backup separate until you have [tested the restore](docs/restore.md). Protect every copy like the original archive. Even with a passphrase, the documents and their text remain readable.
 
 ## Compatibility
 
