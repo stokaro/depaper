@@ -442,6 +442,32 @@ subdirectory, preparation stays serial. This avoids removing an empty
 directory while another worker opens a file there. These letters use
 flat names.
 
+### Syncing directory entries after each restore batch
+
+On December 30, 2026 we tested [#1082](https://github.com/stokaro/depaper/issues/1082)
+on a shared Linux arm64 host. A release build of `3860f161c` ran before
+and after two runs of the same build with grouped directory syncs and
+the recovery checksum check from [#1084](https://github.com/stokaro/depaper/issues/1084).
+These runs predate the change to startup after an interruption.
+
+Each run used a new SQLite installation in the same Docker volume,
+two CPUs, 4 GiB, OCR off and the same export of 100,000 letters. The
+timer covered the whole `document_importer` process. After each run
+we checked SQLite, the document and file counts, the original checksums
+and the empty recovery journal. All 100,000 originals and 100,000
+thumbnails matched the export byte for byte.
+
+| Run order | Separate syncs (ms) | Grouped syncs (ms) | Time saved |
+| --- | ---: | ---: | ---: |
+| Separate first | 554248 | 233215 | 58% |
+| Grouped first | 566854 | 220951 | 61% |
+
+The importer still syncs each file before recording the batch. It
+then gives the files their names in order and syncs each directory
+handle before continuing. This changes the order of the calls and
+keeps their count. Other builds ran on the same host. Compare within
+each pair, separately from the x86_64 runs above.
+
 ## Rebuild the search index
 
 Use `--index` for a separate, full rebuild of an imported archive.

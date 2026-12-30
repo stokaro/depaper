@@ -1,12 +1,13 @@
 //! What the takeover needs to know about files and directories. It only reads.
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use depaper_storage::Identity;
 
-use crate::Error;
+use crate::{Error, RestoredOriginals};
 
 pub async fn exists(path: &Path) -> Result<bool, Error> {
     blocking(path, |path| path.try_exists()).await
@@ -43,7 +44,14 @@ pub async fn identity(path: &Path) -> Result<Option<Identity>, Error> {
 
 /// Whether a media directory has the original of any document.
 pub async fn has_documents(media: &Path) -> Result<bool, Error> {
-    blocking(&media.join("documents/originals"), has_file).await
+    other_originals(media, HashSet::new()).await
+}
+
+pub async fn other_originals(media: &Path, mut copies: RestoredOriginals) -> Result<bool, Error> {
+    blocking(&media.join("documents/originals"), move |path| {
+        has_file(path, path, &mut copies)
+    })
+    .await
 }
 
 /// The numbers of the documents and versions whose original is not in a media
@@ -83,7 +91,7 @@ fn is_file(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn has_file(directory: &Path) -> io::Result<bool> {
+fn has_file(root: &Path, directory: &Path, copies: &mut RestoredOriginals) -> io::Result<bool> {
     let entries = match fs::read_dir(directory) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
         // Every ext4 disk has this folder, and only the administrator can read
@@ -97,8 +105,21 @@ fn has_file(directory: &Path) -> io::Result<bool> {
     };
     for entry in entries {
         let entry = entry?;
-        let found = if entry.file_type()?.is_dir() {
-            has_file(&entry.path())?
+        let kind = entry.file_type()?;
+        let found = if kind.is_dir() {
+            has_file(root, &entry.path(), copies)?
+        } else if !copies.is_empty()
+            && kind.is_file()
+            && let Ok(relative) = entry.path().strip_prefix(root)
+            && let Some(name) = relative.to_str()
+            && copies.remove(&(
+                depaper_database::folded_path(name),
+                Identity::of(&entry.metadata()?),
+            ))
+        {
+            // A case-insensitive disk can spell a directory differently.
+            // Each verified copy accounts for at most one entry.
+            false
         } else {
             let name = entry.file_name();
             let is_of_depaper = |name| {
@@ -166,4 +187,25 @@ async fn blocking<T: Send + 'static>(
         read(&path).map_err(|source| Error::Read { path, source })
     });
     task.await.expect("the function does not panic")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verified_original_can_have_a_different_spelling_on_disk() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let folder = root.join("Bills");
+        fs::create_dir(&folder).unwrap();
+        let file = folder.join("two.txt");
+        fs::write(&file, "letter").unwrap();
+        let identity = Identity::of(&file.metadata().unwrap());
+        let copies = || HashSet::from([("bills/two.txt".to_owned(), identity.clone())]);
+        assert!(!has_file(root, root, &mut copies()).unwrap());
+
+        fs::write(&file, "another letter").unwrap();
+        assert!(has_file(root, root, &mut copies()).unwrap());
+    }
 }
