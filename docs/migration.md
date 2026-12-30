@@ -253,6 +253,8 @@ See [commands still planned](commands.md#commands-that-do-not-work-yet) and the 
 
 ### Notifications
 
+Before enabling outgoing mail, check the saved addresses of imported accounts. Depaper sends [account change notices](settings.md#account-change-notices) after a password or address change, creation of an API token or removal of the second factor. A notice includes the time and the client's IP address when available. It goes to the address on file before the change, even if nobody confirmed it. Keep a trial disconnected from real mail servers.
+
 The bell keeps errors and the results of imports and bulk work during the current page session. Short confirmations disappear with their popup. If the live connection drops, Depaper reconnects and reloads the visible archive data. The upload panel receives progress and task results through the live connection. It asks the HTTP API for tasks while the connection is down or if the proxy drops the `imports=1` query.
 
 ## File names

@@ -133,6 +133,8 @@ const OTHER_TABLES: &[&str] = &[
 /// their stamps, including manual and scheduled changes written through `StoredRuns`.
 /// The retagger also has a live index test in `apps/depaper/tests/search.rs`.
 const OTHER_FUNCTIONS: &[&str] = &[
+    "AccountNotice::collect",
+    "AccountNotice::language",
     "Actor::require_all",
     "Archive::account_of_link",
     "Archive::acknowledge_tasks",

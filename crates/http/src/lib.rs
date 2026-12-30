@@ -414,6 +414,7 @@ fn router_for(state: &Arc<State>) -> Router {
         .merge(share::router(state))
         .merge(resources::router(Arc::clone(state)))
         .fallback(any(others));
+    let server = account_mail::notice::around(server, state);
     let server = remote::around(server, state);
     front::around(state.requests.around(server), Arc::clone(state))
 }

@@ -164,6 +164,19 @@ mail-no-account =
     Somebody entered this mail address to get a new password in { $title }. No active account there has this address.
 
     If this was you, try another address, or ask your administrator. If not, you can ignore this mail.
+mail-address-changed = Your email address changed
+mail-password-changed = Your password changed
+mail-token-created = Someone created a new API token for your account
+mail-second-factor-off = Someone turned off the second factor for your account
+mail-unknown-address = unknown
+# $event is also the subject. $address is the IP address of the visitor.
+mail-account-change =
+    { $event }.
+    Time: { $time }
+    IP address: { $address }
+
+    If you did not make this change, use the forgotten password link on the sign-in page to set a new password, or ask your administrator for help. Create a new API token to disconnect other apps.
+
 # After signing up, and after a user has changed the address.
 mail-confirm-subject = Confirm your mail address
 mail-confirm =

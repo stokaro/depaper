@@ -72,7 +72,7 @@ pub use account::{
     CONFIRMATION_LINK, Confirmation, NEW_PASSWORD_LINK, NewAccount, NewPasswordLink, Renewed,
     SignUp, SignUpRules,
 };
-pub use account_log::name_in_log;
+pub use account_log::{AccountChange, AccountNotice, name_in_log};
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
