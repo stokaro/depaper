@@ -163,15 +163,36 @@ pub(super) async fn current(
 
 /// The documents with a stamp or a time that is not older than `since`.
 pub(super) async fn changed(connection: &mut Connection, since: i64) -> Result<Vec<State>, Error> {
+    let rows = recent_changes(connection.system(), since);
+    let mut states = states(connection, &rows).await?;
+    states.sort_unstable();
+    Ok(states)
+}
+
+fn recent_changes(system: System, since: i64) -> SelectStatement {
     let is_same = Kind::Document.column("id").equals((STAMPS, "document_id"));
+    let recent = modified().gte(since);
+    let recent = if system == System::Sqlite {
+        // Without statistics, SQLite prefers the index on deleted_at
+        // and visits every active document on each search. Get the IDs
+        // from the time range first. The outer query still checks trash.
+        let ids = Query::select()
+            .expr(Kind::Document.column("id"))
+            .from(Alias::new(Kind::Document.place().table))
+            .and_where(recent)
+            .take();
+        Kind::Document.column("id").in_subquery(ids)
+    } else {
+        recent
+    };
     let modified_since = with_stamp(existing::<Document>())
         .expr(Kind::Document.column("id"))
         .expr(stamp())
         .expr(modified())
-        .and_where(modified().gte(since))
+        .and_where(recent)
         .take();
     // Without a time, the document is gone.
-    let changed = Query::select()
+    Query::select()
         .expr(column(STAMPS, "document_id"))
         .expr(column(STAMPS, "stamp"))
         .expr(modified())
@@ -182,10 +203,62 @@ pub(super) async fn changed(connection: &mut Connection, since: i64) -> Result<V
         )
         .and_where(column(STAMPS, "stamp").gte(since))
         .union(UnionType::Distinct, modified_since)
-        .take();
-    let mut states = states(connection, &changed).await?;
-    states.sort_unstable();
-    Ok(states)
+        .take()
+}
+
+#[tokio::test]
+async fn the_search_checks_recent_changes_by_time_even_without_statistics() {
+    use depaper_database::sea_query::SqliteQueryBuilder;
+    use sqlx::{AssertSqlSafe, Connection as _, SqliteConnection};
+    let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE depaper_documents (id INTEGER PRIMARY KEY, deleted_at BIGINT, modified_at BIGINT NOT NULL);
+         CREATE INDEX depaper_documents_deleted ON depaper_documents(deleted_at);
+         CREATE INDEX depaper_documents_modified ON depaper_documents(modified_at, id);
+         CREATE TABLE depaper_search_stamps (document_id INTEGER PRIMARY KEY, stamp BIGINT NOT NULL);
+         CREATE INDEX depaper_search_stamps_stamp ON depaper_search_stamps(stamp);
+         INSERT INTO depaper_documents VALUES
+           (1, NULL, 99), (2, NULL, 100), (3, NULL, 115), (4, NULL, 45),
+           (5, 50, 101), (6, 50, 107), (7, NULL, 100);
+         INSERT INTO depaper_search_stamps VALUES (3, 60), (4, 100), (6, 115), (7, 120), (8, 105);"
+    ).execute(&mut db).await.unwrap();
+    let sql = recent_changes(System::Sqlite, 100).to_string(SqliteQueryBuilder);
+    let mut rows: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(AssertSqlSafe(sql.clone()))
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    rows.sort_unstable();
+    assert_eq!(
+        rows,
+        [
+            (2, 100, Some(100)),
+            (3, 60, Some(115)),
+            (4, 100, Some(45)),
+            (6, 115, None),
+            (7, 120, Some(100)),
+            (8, 105, None)
+        ]
+    );
+    let plan: Vec<(i64, i64, i64, String)> =
+        sqlx::query_as(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+    for index in ["depaper_documents_modified", "depaper_search_stamps_stamp"] {
+        assert!(
+            plan.iter()
+                .any(|(_, _, _, line)| line.contains("SEARCH") && line.contains(index)),
+            "{plan:?}"
+        );
+    }
+    // The subquery alone could satisfy the time index check. The outer
+    // lookup must also avoid walking the entire set outside the trash.
+    for (_, _, _, line) in &plan {
+        assert!(!line.starts_with("SCAN depaper_documents"), "{plan:?}");
+        if line.contains("depaper_documents_deleted") {
+            assert!(line.contains("rowid=?"), "{plan:?}");
+        }
+    }
 }
 
 /// The highest stamp of a document or version that is gone for good, or 0.
