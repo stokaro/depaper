@@ -1,0 +1,6 @@
+[Unit]
+Description=Local HTTP socket for Depaper
+
+[Socket]
+ListenStream=127.0.0.1:80
+Accept=no

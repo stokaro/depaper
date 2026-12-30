@@ -179,8 +179,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 -B image/test/test_bases.py
+      - run: python3 -B image/test/bases.py < image/Dockerfile
       # The tools in the image change rarely, and their build takes 15 minutes.
-      # Each week builds them again, because the base images change too.
+      # Each week builds them again to pick up new packages.
       - run: |
           echo "week=$(date +%G-%V)" >>"$GITHUB_OUTPUT"
           # Cargo sees a new compiler for Rust, but not a new one for C.
@@ -200,7 +202,7 @@ jobs:
       # The dependencies of the server are large, so only main writes them. After a
       # change of a file in the key, the build goes on from an older state of the same
       # compilers. In each week, main begins once without any. This takes the new
-      # base images and packages of Alpine, and it shows what does not build any more.
+      # packages of Alpine, and it shows what does not build any more.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dependencies
         with:
@@ -299,24 +301,7 @@ jobs:
         with:
           persist-credentials: false
       - *cache
-      # Share the registry with the container without giving it the entire
-      # Cargo home. Only the test job on main writes the cache.
-      - run: |
-          mkdir -p target/cargo
-          if [ -d "$HOME/.cargo/registry" ]; then
-            mv "$HOME/.cargo/registry" target/cargo/
-          fi
-      # The action works in a container and says nothing about its downloads. So they
-      # come first, with a limit for each try, into a folder that both can see.
-      - run: rustup toolchain install && tools/fetch-dependencies.sh
-        env:
-          CARGO_HOME: ${{ github.workspace }}/target/cargo
-      # Licenses, known vulnerabilities and sources, by the rules in deny.toml.
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          log-level: info
-        env:
-          CARGO_HOME: /github/workspace/target/cargo
+      - uses: ./.github/actions/dependencies
 
   web:
     # The tests of all browsers take too long for one job, and each new page adds some. The time of

@@ -1,0 +1,26 @@
+[Unit]
+Description=Depaper document archive
+Requires=depaper.socket
+After=depaper.socket network.target
+AssertFileNotEmpty=/opt/paperless/paperless.conf
+
+[Service]
+Type=exec
+User=depaper
+Group=depaper
+WorkingDirectory=/opt/paperless
+Environment=PAPERLESS_CONFIGURATION_PATH=/opt/paperless/paperless.conf
+ExecStart=/opt/paperless/program/depaper serve
+Restart=on-failure
+KillMode=mixed
+TimeoutStopSec=5min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/paperless/data /opt/paperless/media /opt/paperless/consume
+
+[Install]
+WantedBy=multi-user.target
