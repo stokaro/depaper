@@ -83,6 +83,10 @@ pub enum ImportStep {
     #[serde(rename = "Front pages saved. Scan the backs in reverse order within 30 minutes.")]
     FrontPagesSaved,
     FileNotFound,
+    PreConsumeScriptNotFound,
+    PreConsumeScriptError,
+    PostConsumeScriptNotFound,
+    PostConsumeScriptError,
     UnsupportedType,
     DocumentAlreadyExists,
     DocumentAlreadyExistsInTrash,

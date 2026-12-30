@@ -160,12 +160,25 @@ async fn completed(
         .and_where(Expr::col(Alias::new("source_id")).eq(task))
         .take();
     let done = Query::select()
-        .column(Alias::new("id"))
+        .columns(["status", "document_id", "result"].map(Alias::new))
         .from(Alias::new("depaper_tasks"))
         .and_where(Expr::col(Alias::new("id")).in_subquery(ids))
-        .and_where(Expr::col(Alias::new("status")).eq("success"))
         .take();
-    Ok(connection.fetch_all::<(i64,)>(&done).await?.len())
+    let rows: Vec<(String, Option<i64>, Option<String>)> = connection.fetch_all(&done).await?;
+    // The part is in the archive even when its post-import script failed.
+    // Leaving the input in the folder would run every part again.
+    Ok(rows
+        .into_iter()
+        .filter(|(status, document, result)| {
+            status == "success"
+                || (status == "failure"
+                    && document.is_some()
+                    && result
+                        .as_deref()
+                        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+                        .is_some_and(|result| result["stored"] == true))
+        })
+        .count())
 }
 
 impl Imports {
@@ -348,11 +361,16 @@ impl Imports {
         stack: Stack<'_>,
         stop: &Stop,
     ) -> Result<Outcome, End> {
-        self.save_scan(task, stack.file, name, stop).await?;
+        let input = stack
+            .file
+            .unedited
+            .as_ref()
+            .map_or(stack.file, |copy| &copy.file);
+        self.save_scan(task, input, name, stop).await?;
         let expected =
             i32::try_from(stack.ranges.len()).expect("the page count fits in a database integer");
         let sender = self
-            .register_scan(task, name, stack.file, expected, None)
+            .register_scan(task, name, input, expected, None)
             .await?;
         if stack.incomplete {
             let reason = "The tag rules did not finish. The scan could not be split safely.";

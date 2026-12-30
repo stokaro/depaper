@@ -32,6 +32,7 @@ These notes group the decisions in the [API comparison](../comparison/difference
 
 ## Uploads, tasks and notifications
 
+- [Import scripts](imports.md#import-scripts) receive temporary copies of the original and thumbnail. Use the document ID for later work. If the second script fails, check `stored` and the related document ID before sending the file again. [#198](https://github.com/stokaro/depaper/issues/198)
 - To [retry an upload](imports.md#send-a-file-again) after losing the response, reuse its `Idempotency-Key` with the same file and destination. Use a fresh key for a new upload. With `file_size`, Depaper checks the byte count before looking up the key. A mismatch returns 400 and leaves a new key available for the correct file. [#251](https://github.com/stokaro/depaper/issues/251) [#258](https://github.com/stokaro/depaper/issues/258)
 - Check dates extracted from forms like `3rd of April 2021`, dates with spaces after periods and ISO dates next to words. Four numbers separated by periods do not count as a date. [#109](https://github.com/stokaro/depaper/issues/109)
 - When a rule matches labels equally well, the first name in alphabetical order wins. Check terms ending in punctuation such as `C++`. Quoted whitespace matches nothing. Supply a pattern when changing a word rule to a regular expression. [#103](https://github.com/stokaro/depaper/issues/103)

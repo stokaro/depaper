@@ -3,6 +3,7 @@
 mod barcodes;
 mod collate;
 mod forms;
+mod scripts;
 mod stack;
 
 pub(super) use collate::{check_fronts, hold_scanner};
@@ -125,6 +126,8 @@ struct Opened {
     /// The private copy of a file that belongs to a user. It disappears with
     /// this value.
     _copy: Option<Incoming>,
+    /// Keep a separate source when the administrator's working copy changed.
+    unedited: Option<scripts::Unedited>,
     checksum: String,
     modified: SystemTime,
 }
@@ -133,6 +136,9 @@ struct Opened {
 #[derive(Default)]
 struct Traces {
     files: StoredFiles,
+    /// Once the files belong to a document, an error in the remaining
+    /// script must not trigger ordinary import cleanup or another import.
+    committed: Option<i64>,
     attachments: usize,
     /// The answer to a commit was lost, so perhaps there is a document.
     is_commit_unclear: bool,
@@ -161,6 +167,12 @@ impl Work for Imports {
 
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
         let name = file_name(task);
+        if let Some(id) = task.committed_document() {
+            return failure(cause.error_type(), &name, format!(
+                "{} The document was saved. Check the post-import script before taking further action.",
+                cause.message(task)
+            )).with("document_id", id).with("stored", true);
+        }
         if cause.is_interruption() && task.starts_again() {
             return failure(cause.error_type(), &name, cause.message(task));
         }
@@ -185,6 +197,17 @@ impl Work for Imports {
         words: &str,
         was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
+        if let Some(id) = task.committed_document() {
+            let people = progress::people(connection, task).await?;
+            return progress::end(
+                connection,
+                task,
+                people,
+                ImportStep::PostConsumeScriptError,
+                Some(id),
+            )
+            .await;
+        }
         let place = task.private_input.as_deref().and_then(Place::read);
         let end = if matches!(place, Some(Place::Folder(_)))
             && collate::abandon(connection, task.id).await?
@@ -211,6 +234,9 @@ impl Work for Imports {
         connection: &mut Connection,
         task: &Task,
     ) -> Result<bool, depaper_database::Error> {
+        if task.committed_document().is_some() {
+            return Ok(true);
+        }
         // A task that handed over its parts must keep its ID on a restart.
         if stack::source(connection, task.id).await?.is_some() {
             return Ok(false);
@@ -272,6 +298,11 @@ impl Imports {
         };
         match end {
             Ok(outcome) => {
+                if let Some(id) = traces.committed {
+                    let result = self.after_script(task, id, stop).await;
+                    self.tidy_up(stop).await;
+                    return result.map_err(Into::into);
+                }
                 self.tidy_up(stop).await;
                 Ok(outcome)
             }
@@ -343,6 +374,14 @@ impl Imports {
                 processor: Processor::Mail,
             },
             false => self.identify(&name, &file, stop).await?,
+        };
+        let file = self
+            .before_script(task, &name, file, &identified, stop)
+            .await?;
+        let lost = if file.unedited.is_some() {
+            self.look_for_duplicates(task, &name, &file).await?
+        } else {
+            lost
         };
         self.tell(task, ImportStep::ParsingDocument).await;
         let effect = self.effect(task, &name).await?;
@@ -576,6 +615,9 @@ impl Imports {
         };
         drop(turn);
         let id = new.id();
+        if self.has_after_script() {
+            traces.committed = Some(id);
+        }
         let file = escaped(&name);
         match new {
             New::Document(_) => tracing::info!(document = id, %file, "imported a document"),
@@ -1535,7 +1577,8 @@ impl Imports {
         match committed? {
             Ok(()) => {
                 traces.files.clear();
-                self.0.hand_over(&file.place, &file.checksum);
+                let source = file.unedited.as_ref().map_or(file, |copy| &copy.file);
+                self.0.hand_over(&file.place, &source.checksum);
                 Ok(true)
             }
             Err(Refused::OtherNames) => Ok(false),
@@ -1548,11 +1591,7 @@ impl Imports {
                 *forms = None;
                 Ok(false)
             }
-            Err(Refused::Lost) => {
-                // The transaction saw the record, so nothing is unclear now.
-                traces.is_commit_unclear = false;
-                Err(End::Stopped)
-            }
+            Err(Refused::Lost) => Err(End::Stopped),
             Err(Refused::Number(number, problem)) => {
                 if let Some(forms) = forms
                     && forms.skip_number(number)
@@ -1593,8 +1632,17 @@ impl Imports {
             .take();
         transaction.fetch_all::<(i64,)>(&line_up).await?;
         if is_unclear.load(Ordering::Relaxed) {
-            if task.has_succeeded(&mut transaction).await? {
+            if task.has_succeeded(&mut transaction).await?
+                || (self.has_after_script()
+                    && task.committed_import(&mut transaction).await?.is_some())
+            {
                 return Ok(());
+            }
+            // A timeout can end the task and clear the script marker after
+            // a successful commit. Leave cleanup to the durable note when
+            // we no longer own the task and cannot tell which happened.
+            if self.has_after_script() && !task.is_ours(&mut transaction).await? {
+                return Err(Refused::Lost);
             }
             is_unclear.store(false, Ordering::Relaxed);
         }
@@ -1689,6 +1737,22 @@ impl Imports {
                 .await
                 .map_err(Refused::WithoutForms)?;
         }
+        if let Some(copy) = &file.unedited {
+            let insert = Query::insert()
+                .into_table(Alias::new("depaper_scan_sources"))
+                .columns(
+                    ["task_id", "sender_id", "storage_id", "checksum", "parts"].map(Alias::new),
+                )
+                .values_panic([
+                    task.id.into(),
+                    owner.into(),
+                    copy.key.clone().into(),
+                    copy.file.checksum.clone().into(),
+                    1.into(),
+                ])
+                .take();
+            transaction.execute(&insert).await?;
+        }
         match &file.place {
             Place::Area(_) => {
                 let note = Note {
@@ -1704,30 +1768,45 @@ impl Imports {
             }
         }
         if let Some(part) = mails::part_of(task) {
-            let checksum = file.checksum.clone();
-            let stored = match new {
+            let given_to = match new {
                 New::Document(new) => match new.owner {
-                    NewOwner::Chosen(Some(owner)) => StoredFile::Given {
-                        checksum,
-                        document: new.id,
-                        owner,
-                    },
-                    NewOwner::Chosen(None) | NewOwner::OfTask => StoredFile::Seen(checksum),
+                    NewOwner::Chosen(owner) => owner,
+                    NewOwner::OfTask => None,
                 },
-                New::Version(_) => StoredFile::Seen(checksum),
+                New::Version(_) => None,
+            };
+            let checksum = file.checksum.clone();
+            let stored = match (&file.unedited, given_to) {
+                (Some(copy), _) => StoredFile::Edited {
+                    edited: task.id,
+                    supplied: copy.file.checksum.clone(),
+                    file: id,
+                    checksum,
+                    given_to,
+                },
+                (None, Some(owner)) => StoredFile::Given {
+                    checksum,
+                    document: id,
+                    owner,
+                },
+                (None, None) => StoredFile::Seen(checksum),
             };
             mails::settle(&mut transaction, part, FileEnd::Stored(&stored)).await?;
         }
-        let people = progress::people(&mut transaction, task).await?;
-        task.succeed(&mut transaction, &outcome).await?;
-        progress::end(
-            &mut transaction,
-            task,
-            people,
-            ImportStep::Finished,
-            Some(id),
-        )
-        .await?;
+        if self.has_after_script() {
+            task.await_import_script(&mut transaction, &outcome).await?;
+        } else {
+            let people = progress::people(&mut transaction, task).await?;
+            task.succeed(&mut transaction, &outcome).await?;
+            progress::end(
+                &mut transaction,
+                task,
+                people,
+                ImportStep::Finished,
+                Some(id),
+            )
+            .await?;
+        }
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
         archive.ring();
@@ -1851,6 +1930,65 @@ impl Imports {
     ) -> Result<bool, Error> {
         let checksum = match file {
             StoredFile::Seen(checksum) | StoredFile::Given { checksum, .. } => checksum,
+            StoredFile::Edited {
+                edited,
+                supplied,
+                file,
+                checksum,
+                given_to,
+            } => {
+                // The mail action can be due while the post-import script
+                // still runs. Verify both files committed by this task.
+                let Some((key, recorded, 1, sender)) = stack::source(connection, *edited).await?
+                else {
+                    return Ok(false);
+                };
+                if &recorded != supplied || sender != owner {
+                    return Ok(false);
+                }
+                let task = Query::select()
+                    .column(Alias::new("owner_id"))
+                    .from(Alias::new("depaper_tasks"))
+                    .and_where(Expr::col(Alias::new("id")).eq(*edited))
+                    .take();
+                if connection.fetch_optional::<(Option<i64>,)>(&task).await? != Some((owner,)) {
+                    return Ok(false);
+                }
+                let media = self.0.media.clone();
+                if !blocking(move || {
+                    media
+                        .open_verified(Folder::ScanSources, &key, &recorded)
+                        .is_ok()
+                })
+                .await
+                {
+                    return Ok(false);
+                }
+                let mut found = duplicate::find(connection, checksum).await?;
+                found.retain(|item| item.file_id == *file && !item.is_in_trash);
+                let reader = match owner {
+                    Some(_) => Actor::for_messages(connection, owner).await?,
+                    None => Actor::system(),
+                };
+                let seen = duplicate::seen(connection, &reader, &found).await?;
+                let transferred = if let Some(user) = given_to {
+                    let given = Query::select()
+                        .column(Alias::new("id"))
+                        .from(Alias::new("depaper_documents"))
+                        .and_where(Expr::col(Alias::new("id")).eq(*file))
+                        .and_where(Expr::col(Alias::new("owner_id")).eq(*user))
+                        .take();
+                    connection.fetch_optional::<(i64,)>(&given).await?.is_some()
+                } else {
+                    false
+                };
+                found.retain(|item| seen.contains(&item.id) || (transferred && item.id == *file));
+                return Ok(self
+                    .first_with(found, |item, media| item.has_file(media))
+                    .await
+                    .0
+                    .is_some());
+            }
             StoredFile::Scan { scan, checksum } => {
                 let Some((key, recorded, parts, sender)) = stack::source(connection, *scan).await?
                 else {
@@ -2135,6 +2273,20 @@ impl Contents {
             prepared.stored.archive = Some(ArchiveCopy { path, checksum });
         }
         let thumbnail = &mut &self.thumbnail[..];
+        if let Some(copy) = &self.file.unedited {
+            let mut original = open(&copy.file.path)?;
+            let sum = prepared.add(
+                lock,
+                Folder::ScanSources,
+                &copy.key,
+                &mut original,
+                modified,
+            )?;
+            if sum != copy.file.checksum {
+                let changed = io::Error::other("the input changed during the import script");
+                return Err(depaper_storage::Error::ReadSource(changed));
+            }
+        }
         let name = thumbnail_name(id);
         let checksum = prepared.add(lock, Folder::Thumbnails, &name, thumbnail, None)?;
         let stored = &mut prepared.stored;
@@ -2157,12 +2309,12 @@ impl Prepared {
         let file = lock.prepare(folder, name, source, modified)?;
         let identity = Identity::of(&file.metadata()?);
         let notes = &mut self.stored.notes;
-        let note = match folder {
-            Folder::Originals => &mut notes.original,
-            Folder::ArchiveFiles => &mut notes.archive,
-            _ => &mut notes.thumbnail,
-        };
-        *note = Some(identity.clone());
+        match folder {
+            Folder::Originals => notes.original = Some(identity.clone()),
+            Folder::ArchiveFiles => notes.archive = Some(identity.clone()),
+            Folder::Thumbnails => notes.thumbnail = Some(identity.clone()),
+            _ => {}
+        }
         self.own.push(OwnFile {
             folder,
             name: name.into(),
@@ -2478,6 +2630,7 @@ fn open_own(name: String, area: &Area, stop: impl Fn() -> bool) -> io::Result<Op
         path: area.path(&name),
         place: Place::Area(name),
         _copy: None,
+        unedited: None,
         modified: metadata.modified()?,
         checksum: checksum(&mut file, stop)?,
     })
@@ -2535,6 +2688,7 @@ fn copy_from(
         path: copy.path().into(),
         checksum: copy.checksum(),
         _copy: Some(copy),
+        unedited: None,
         modified,
     })
 }
@@ -2616,7 +2770,12 @@ fn refused(name: &str, file: &Opened, found: &Match, step: ImportStep) -> End {
         .with_duplicate(found.id, found.file_id)
         .with("duplicate_in_trash", found.is_in_trash);
     let found = Box::new(found.clone());
-    let fate = Fate::Goes(file.identity.clone(), file.checksum.clone(), found);
+    // The result may be a duplicate even when the input was unique.
+    let fate = if file.unedited.is_some() {
+        Fate::Stays
+    } else {
+        Fate::Goes(file.identity.clone(), file.checksum.clone(), found)
+    };
     End::Failed(failure, fate, step)
 }
 

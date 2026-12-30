@@ -87,6 +87,30 @@ If you use `/custom-cont-init.d`, review the scripts before starting the trial. 
 
 The default image runs `bash` scripts with OSH. In particular, `exec > >(tee file)` can prevent startup. The last part of a pipeline can change the current directory or end the script. An exit trap inside a subshell can be skipped. Variables such as `BASH_COMMAND` and `EPOCHSECONDS` can be empty, and some forms of `sed` change the text differently. Check the [full list and replacements](image.md#own-scripts). Build [the Debian image](image.md#the-image-on-debian) if you need Bash, Debian tools such as `apt-get`, or scripts that you cannot adapt and retest.
 
+### Review import scripts
+
+Depaper retains `PAPERLESS_PRE_CONSUME_SCRIPT` and
+`PAPERLESS_POST_CONSUME_SCRIPT` but leaves both programs off. The startup
+log warns about the saved paths. Review the executables, interpreters,
+file permissions and external destinations before enabling them with
+`DEPAPER_ENABLE_CONSUME_SCRIPTS=true` on each worker. Test with invented
+files and a local destination first. The programs have the server user's
+rights, including network access.
+
+Check these differences before switching over.
+
+- The environment starts with `PATH`, `TZ` and `PAPERLESS_URL` when
+  available, a private `TMPDIR` and the [import variables](imports.md#import-scripts).
+  List additional nonsecret names in `DEPAPER_CONSUME_SCRIPT_ENV`.
+  Depaper ignores reserved names and warns about them.
+- All paths point to copies and expire when the script ends. A script
+  that queues work for later should pass a document ID and use the API.
+  Allow scratch space for two copies before processing and for the
+  original, archive file and thumbnail afterward.
+- If a script changes the input, the task keeps the original bytes
+  separately. A failure after saving names the new document. Check the
+  task result before retrying. Finish pending imports before downgrading.
+
 ### Stop the old service
 
 Never run paperless-ngx and Depaper at the same time on the same data. Each start and each command of Depaper stops if it notices that the old container runs. Only `depaper old-database report` and `ignore` work then too, because they do not touch its data. It looks for a lock on `celerybeat-schedule.db` in the data folder, which paperless-ngx v3.6.3 keeps open the whole time. So it does not notice the old container in these cases:

@@ -161,6 +161,10 @@ impl StoredVersion {
         self.location(folder, thumbnail_name(self.id))
     }
 
+    pub(crate) fn thumbnail_checksum(&self) -> Option<&str> {
+        self.thumbnail_checksum.as_deref()
+    }
+
     fn location(&self, folder: Folder, name: String) -> Location {
         let lost = self.lost_files.as_deref().unwrap_or_default();
         match is_lost(lost, folder) {

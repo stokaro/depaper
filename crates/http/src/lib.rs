@@ -525,6 +525,7 @@ mod tests {
             allows_internal_model_servers: true,
             time_zone: TimeZone::UTC,
             deletes_duplicates: false,
+            scripts: None,
             largest_upload: None,
             thumbnails: ThumbnailSettings::default(),
             takes_office_files: true,
