@@ -552,9 +552,22 @@ installation while you test the copy.
    the service account shell. This replaces the Compose commands in
    [Check the archive](#check-the-archive). Follow its steps for the
    document count, search, download and import tests.
-5. For a live switch, stop all old writers again. Record which services
-   start at boot and prevent them from restarting. Repeat the procedure
-   with a fresh backup and the live paths and database. To go back, stop
+5. At the end of the trial, stop both trial units together. Before you
+   change the configuration or mounts, check that **both** say
+   `inactive`. A running service keeps its old settings, and a listening
+   socket can start the service again.
+
+   ```sh
+   systemctl stop depaper.socket depaper.service
+   systemctl disable depaper.service
+   systemctl is-active depaper.socket depaper.service
+   ```
+
+   Expect a nonzero exit status from `is-active` when both units are
+   inactive. Stop any other writers on the trial host.
+6. For a live switch, stop all old writers again. Record which services
+   start at boot and prevent them from restarting. Make a fresh backup.
+   Repeat steps 1 through 4 with the live paths and database. To go back, stop
    **both** `depaper.socket` and `depaper.service` and prevent them from
    starting at boot. Follow
    [the rollback steps](#go-back-to-paperless-ngx) before restoring the
