@@ -315,6 +315,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::try_file_name",
     "Imports::workflows_with_mistakes",
     "InterruptedRestores::remove",
+    "InterruptedRestores::verified_originals",
     "Journal::open",
     "Journal::read",
     "Keeper::step",
