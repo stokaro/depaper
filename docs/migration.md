@@ -96,7 +96,10 @@ Never run paperless-ngx and Depaper at the same time on the same data. Each star
 - The file is not there, because somebody deleted it while the old container ran, or because the old container keeps its schedule in another place.
 - It starts after Depaper. The server of Depaper does not look again while it runs.
 
-`docker ps` on each computer that can reach the data shows it for sure.
+On each host that can reach the archive, check the running containers
+on each Docker engine. Check standalone services and scheduled jobs
+separately. A stopped container alone cannot confirm that all writers
+have stopped.
 
 **A document that you remove for good keeps its files.** The old tables still name them, and paperless-ngx would miss them after a way back. So the document is gone from Depaper, but its files stay in the media folder until the old data is gone. The same happens to documents that have been in the trash for 30 days. `depaper old-database report` lists these files. After you have removed the old tables or the old database file, the next start of Depaper deletes them. If a document must be gone at once, delete the files in this list by hand, and remember that the old database and your backups have its text too. [The trash](trash.md#beside-an-old-installation) has the details.
 
@@ -517,4 +520,63 @@ When you have finished the trial and no longer need online rollback, keep a test
 
 ## Switch without containers
 
-Build and install the Depaper revision with the prerequisites in [Contributing](../CONTRIBUTING.md). Keep the old service configuration and back up the archive with all its writers stopped. Use the same database, paths, account, and secret in the [Depaper configuration](settings.md). Use absolute paths in the service so the working directory cannot redirect an archive mount. Stop and disable the old web server, worker and scheduler, and point the new service at `depaper serve`. Run `depaper migrate` under that service account if you want to prepare the database before serving HTTP. Check startup logs and run `depaper check` with the same configuration. Follow [Check the archive](#check-the-archive) for the browser checks. To roll back, stop the Depaper service and restart the old services using either rollback route above.
+Use an isolated host and a [tested backup](#before-you-begin) for the
+first switch. Keep the old binaries, units, configuration and secret key.
+Before copying the archive, pause scanners, cron jobs and other writers.
+On each host with access to the archive, stop the old web server, folder
+watcher, workers and scheduler. [Check that they stopped](#stop-the-old-service).
+Once you have a separate, isolated copy, you can resume work on the old
+installation while you test the copy.
+
+1. Install the [Linux trial package](linux.md) or build the same revision
+   with the [required tools](../CONTRIBUTING.md). Use a separate program
+   directory. Keep the configuration and archive outside it.
+2. Follow [Prepare a trial](../install/systemd/README.md#prepare-a-trial).
+   Set `PAPERLESS_DATA_DIR`, `PAPERLESS_MEDIA_ROOT` and
+   `PAPERLESS_CONSUMPTION_DIR` explicitly. The defaults are `data`, `media`
+   and `consume` under `/usr/src/paperless`, even when the working directory
+   is `/opt/paperless`. Check the absolute paths, database name, host,
+   credentials, original secret key and service account permissions.
+   Point the trial at the copies and an empty incoming folder. Apply the
+   [trial precautions](#from-paperless-ngx-to-depaper) before starting.
+3. Run these commands as the service account in a fresh shell. Use the
+   same working directory, environment and configuration file as the unit.
+   [Environment settings](settings.md#which-value-counts) can override
+   the file. For the example layout, run
+
+   ```sh
+   cd /opt/paperless || exit 1
+   export PAPERLESS_CONFIGURATION_PATH=/opt/paperless/paperless.conf
+   ./program/depaper check
+   ```
+
+   Review the log and resolve any errors. A successful check alone cannot
+   tell you whether you chose the right archive. The first service start
+   can take over the database. To do that step separately, run
+   `./program/depaper migrate` in the same shell after checking the paths
+   and backup.
+4. Follow [Check and start](../install/systemd/README.md#check-and-start).
+   Run `./program/depaper document_sanity_checker --fail-on-errors` in
+   the service account shell. This replaces the Compose commands in
+   [Check the archive](#check-the-archive). Follow its steps for the
+   document count, search, download and import tests.
+5. At the end of the trial, stop both trial units together. Before you
+   change the configuration or mounts, check that **both** say
+   `inactive`. A running service keeps its old settings, and a listening
+   socket can start the service again.
+
+   ```sh
+   systemctl stop depaper.socket depaper.service
+   systemctl disable depaper.service
+   systemctl is-active depaper.socket depaper.service
+   ```
+
+   Expect a nonzero exit status from `is-active` when both units are
+   inactive. Stop any other writers on the trial host.
+6. For a live switch, stop all old writers again. Record which services
+   start at boot and prevent them from restarting. Make a fresh backup.
+   Repeat steps 1 through 4 with the live paths and database. To go back, stop
+   **both** `depaper.socket` and `depaper.service` and prevent them from
+   starting at boot. Follow
+   [the rollback steps](#go-back-to-paperless-ngx) before restoring the
+   old services and their original startup settings.

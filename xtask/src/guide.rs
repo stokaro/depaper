@@ -19,6 +19,10 @@ fn git(args: &[&str]) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
+fn is_page(path: &str) -> bool {
+    (path.starts_with("docs/") && path.ends_with(".md")) || path == "install/systemd/README.md"
+}
+
 struct Revision {
     id: String,
     files: BTreeMap<String, String>,
@@ -42,7 +46,7 @@ impl Revision {
                 "040000 tree" => {
                     folders.insert(path.to_owned());
                 }
-                _ if path.starts_with("docs/") => {
+                _ if path.starts_with("docs/") || is_page(path) => {
                     return Err(format!("unexpected file: {path}").into());
                 }
                 _ => {}
@@ -89,7 +93,7 @@ impl Revision {
                     images.insert(target);
                     continue;
                 }
-                if target.starts_with("docs/") && target.ends_with(".md") {
+                if is_page(&target) {
                     continue;
                 }
             } else if image || !self.folders.contains(&target) {
@@ -151,11 +155,7 @@ pub(super) fn write(folder: &Path) -> Result<()> {
     let revision = Revision::head()?;
     let mut output = BTreeMap::new();
     let mut images = BTreeSet::new();
-    for name in revision
-        .files
-        .keys()
-        .filter(|name| name.starts_with("docs/") && name.ends_with(".md"))
-    {
+    for name in revision.files.keys().filter(|name| is_page(name)) {
         output.insert(name.clone(), revision.page(name, &mut images)?.into_bytes());
     }
     if !output.contains_key("docs/README.md") {
