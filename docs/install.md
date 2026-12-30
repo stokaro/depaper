@@ -90,6 +90,73 @@ beside it. The four mounts use the [standard paths](image.md#what-stays-the-same
 For a second installation, choose another directory, project name and
 host port. Put the port in `.env` as `DEPAPER_PORT=8001`.
 
+## Change a local approval
+
+**A [Compose restart](https://docs.docker.com/reference/cli/docker/compose/restart/)
+keeps the old environment.** A server can keep sending documents after
+you remove an approval from the file. If delivery must stop immediately,
+block access to the destination on every server and worker first. Leave
+it blocked until you have checked each one. An update cannot recall
+anything already sent.
+
+Work in the installation directory. The supplied files read selected
+values from `.env`, such as `DEPAPER_PORT`. Putting a new setting
+there alone does not pass it to Depaper. Use `compose.override.yaml`
+beside `compose.yaml`. Merge entries into the existing `webserver`
+environment if you already have an override. The example below is for
+a new trial. Keep existing settings you did not intend to change.
+
+```yaml
+services:
+  webserver:
+    environment:
+      DEPAPER_ENABLE_CONSUME_SCRIPTS: "false"
+      # DEPAPER_AI_LLM_APPROVAL: "<backend> <base address>"
+```
+
+This example keeps [import scripts](settings.md#import-scripts) off.
+The commented line has no effect. Review [AI transfers](settings.md#ai)
+or [external OCR](settings.md#external-ocr) before adding any approval.
+For example, opening an inbox document can request model suggestions.
+Use the exact value you reviewed, including spaces.
+
+To withdraw permission for suggestions, remove `DEPAPER_AI_LLM_APPROVAL`
+and its `_FILE` form from all [settings sources](settings.md#sources).
+Check any mounted `paperless.conf` too. Removing an override can expose
+a value from that file. Review the separate approval for the
+[passage index](settings.md#index-document-passages) if you also want
+to stop sending text for indexing.
+
+With the installation running, plan a brief interruption. Check the context,
+project, image and mounts privately. The merged configuration can show
+secrets. Stop if anything else changed. Wait for active jobs to finish.
+Use [Compose up](https://docs.docker.com/reference/cli/docker/compose/up/)
+to replace the changed web container. Keep the database running.
+
+```sh
+docker --context "$context" compose config
+docker --context "$context" compose up -d --wait --no-deps --pull never webserver
+```
+
+Check the **running container** as well. This example checks both
+environment names after withdrawing permission for suggestions. It
+prints no values.
+
+```sh
+docker --context "$context" compose exec -T webserver /usr/bin/dash -ec '
+    if [ -n "${DEPAPER_AI_LLM_APPROVAL+x}${DEPAPER_AI_LLM_APPROVAL_FILE+x}" ]; then
+        echo "A model approval setting is still present." >&2
+        exit 1
+    fi
+    echo "Both names are absent from this container environment."
+'
+```
+
+If the check fails, keep access blocked and review the sources again.
+The command checks one container. It cannot check configuration files
+or other processes. Repeat the check for each approval you removed,
+changing both names. Verify that the archive opens before resuming work.
+
 ## Keep the archive
 
 Practice [restoring the default volumes](restore.md) before you need to recover a document. The guide covers SQLite and PostgreSQL 18 and shows how to move between them with an export.

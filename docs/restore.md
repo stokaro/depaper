@@ -92,6 +92,8 @@ Use a separate machine with the same images available. Work in a new directory w
 
 Use a clean `.env` with a different project name, an unused loopback port and the appropriate image, time zone and user IDs. Leave the volume settings at their defaults. Keep the consumption folder empty.
 
+Leave [service approvals](install.md#change-a-local-approval) for AI and external OCR out of the trial, including their `_FILE` settings. Keep import scripts off. Review the destinations again before enabling them on a replacement server.
+
 Keep the original OCR languages with a cold copy. For a fresh import, choose a [bundled language](image.md#other-languages) until you have supplied the other languages offline.
 
 **Keep the trial offline.** Block outbound access before starting services. A cold copy can resume pending tasks, including [mail with attachments](workflows.md#send-mail). Leave SMTP, external sign-in, scanners, startup scripts and proxies disconnected. Start with a local administrator. For the supplied files, put this in a new `compose.override.yaml` in the trial directory.

@@ -8,6 +8,8 @@ One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it t
 
 ## Sources
 
+**Using Docker Compose?** [Apply changes to the service](install.md#change-a-local-approval). A Compose restart keeps the previous environment, including any approval you removed.
+
 The first source that has a value wins:
 
 1. the [application configuration](#application-configuration), for the settings that it has
