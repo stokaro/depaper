@@ -331,6 +331,155 @@ async fn a_mistake_in_the_format_of_names_does_not_stop_the_start() {
     }
 }
 
+#[tokio::test]
+async fn the_ai_preview_requires_an_existing_archive() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut check = complete("check", &test);
+    let (code, log) = output(&mut check);
+    assert_eq!(code, Some(0), "{log}");
+    assert!(!log.contains("AI preview"));
+    let (code, log) = output(check.arg("--ai"));
+    assert_eq!(code, Some(1), "{log}");
+    contains(&log, &["AI preview needs an existing Depaper database"]);
+    assert!(!test.directory.path().join("depaper.sqlite3").exists());
+}
+
+#[tokio::test]
+async fn the_ai_preview_follows_blank_addresses_without_contacting_the_model() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    common::prepare(
+        &test.settings,
+        &common::ptah().await,
+        env!("CARGO_PKG_VERSION"),
+    )
+    .await
+    .unwrap();
+    let recorder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    recorder.set_nonblocking(true).unwrap();
+    let address = format!("http://{}/models/", recorder.local_addr().unwrap());
+    let mut check = complete("check", &test);
+    check
+        .arg("--ai")
+        .env("PAPERLESS_AI_ENABLED", "true")
+        .env("PAPERLESS_AI_LLM_BACKEND", "ollama")
+        .env("PAPERLESS_AI_LLM_ENDPOINT", &address)
+        .env("PAPERLESS_AI_LLM_EMBEDDING_BACKEND", "ollama")
+        .env("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT", " \t ");
+    let (code, log) = output(&mut check);
+    assert_eq!(code, Some(0), "{log}");
+    contains(&log, &[&format!("Embeddings: ollama {address}")]);
+    assert_eq!(
+        recorder.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[tokio::test]
+async fn the_ai_preview_keeps_private_addresses_out_of_messages() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    common::prepare(
+        &test.settings,
+        &common::ptah().await,
+        env!("CARGO_PKG_VERSION"),
+    )
+    .await
+    .unwrap();
+    let mut check = complete("check", &test);
+    check.arg("--ai").env("PAPERLESS_AI_LLM_BACKEND", "ollama");
+    for url in [
+        "https://name:hidden-value@example.invalid/",
+        "https://example.invalid/?key=hidden-value",
+        "https://example.invalid/#hidden-value",
+        "ftp://hidden-value.invalid",
+        "https://hidden-value.invalid/\n",
+    ] {
+        let (code, log) = output(check.env("PAPERLESS_AI_LLM_ENDPOINT", url));
+        assert_eq!(code, Some(1), "{log}");
+        contains(&log, &["llm_endpoint"]);
+        assert!(!log.contains("hidden-value"));
+    }
+    let file = test.directory.path().join("address");
+    fs::write(&file, "https://secret-host.invalid/").unwrap();
+    let (code, log) = output(
+        check
+            .env_remove("PAPERLESS_AI_LLM_ENDPOINT")
+            .env("PAPERLESS_AI_LLM_ENDPOINT_FILE", &file),
+    );
+    assert_eq!(code, Some(1), "{log}");
+    contains(&log, &["llm_endpoint", "secret file"]);
+    assert!(!log.contains("secret-host"));
+
+    // An unreadable file must not turn a private service into a public default.
+    check.env("PAPERLESS_AI_LLM_BACKEND", "openai-like").env(
+        "PAPERLESS_AI_LLM_ENDPOINT_FILE",
+        test.directory.path().join("missing"),
+    );
+    let (code, log) = output(&mut check);
+    assert_eq!(code, Some(1), "{log}");
+    contains(&log, &["llm_endpoint", "secret file"]);
+    assert!(!log.contains("api.openai.com"));
+
+    // A saved endpoint needs no value from the environment.
+    test.run_sql(
+        r#"INSERT INTO depaper_configuration (name, value) VALUES ('llm_endpoint', '"https://saved.invalid/base/"')"#,
+    )
+    .await;
+    let (code, log) = output(&mut check);
+    assert_eq!(code, Some(0), "{log}");
+    contains(
+        &log,
+        &["Language model: openai-like https://saved.invalid/base/"],
+    );
+    assert!(!log.contains("api.openai.com"));
+}
+
+on_every_system! {
+    async fn the_ai_preview_counts_documents_and_uses_the_effective_settings(test: TestDatabase) {
+        common::prepare(&test.settings, &common::ptah().await, env!("CARGO_PKG_VERSION")).await.unwrap();
+        let mut check = complete("check", &test);
+        check.arg("--ai");
+        let preview = |check: &mut Command, expected: &[&str]| {
+            let result = check.output().unwrap();
+            let text = String::from_utf8(result.stdout).unwrap();
+            let log = String::from_utf8(result.stderr).unwrap();
+            assert!(result.status.success(), "{log}");
+            contains(&text, expected);
+            contains(&text, &["Preview only", "No data sent"]);
+            for secret in ["secret-key-one", "secret-key-two", "Private title"] {
+                assert!(!text.contains(secret) && !log.contains(secret));
+            }
+            text
+        };
+        preview(&mut check, &["AI setting: off", "Language model: off", "Embeddings: off",
+                              "Documents: 0 total, 0 active, 0 in the trash"]);
+        test.run_sql("INSERT INTO depaper_documents (id, title, title_fold, title_sort, created, added_at, modified_at, deleted_at, current_file_id, last_version_number)
+                      VALUES (1, 'Private title', 'a', 'a', '2024-01-01', 1, 1, NULL, 11, 3),
+                             (2, 'b', 'b', 'b', '2024-01-02', 2, 2, 4, 12, 1),
+                             (3, 'c', 'c', 'c', '2024-01-03', 3, 3, NULL, 13, 1)").await;
+        check.env("PAPERLESS_AI_ENABLED","true")
+            .env("PAPERLESS_AI_LLM_BACKEND","openai-like")
+            .env("PAPERLESS_AI_LLM_API_KEY","secret-key-one")
+            .env("PAPERLESS_AI_LLM_EMBEDDING_API_KEY","secret-key-two")
+            .env("PAPERLESS_AI_LLM_EMBEDDING_BACKEND","openai-like");
+        preview(&mut check, &["AI setting: on","Language model: openai-like https://api.openai.com/v1",
+                              "Embeddings: openai-like https://api.openai.com/v1",
+                              "Documents: 3 total, 2 active, 1 in the trash"]);
+        test.run_sql(r#"INSERT INTO depaper_configuration (name, value) VALUES
+            ('ai_enabled', 'false'), ('llm_backend', '"ollama"'),
+            ('llm_endpoint','"https://saved.invalid/base/"'),
+            ('llm_embedding_backend','null'), ('llm_embedding_endpoint','""')"#).await;
+        check.env("PAPERLESS_AI_LLM_ENDPOINT", "https://not-used.invalid/");
+        let text = preview(&mut check, &["AI setting: off", "Language model: ollama https://saved.invalid/base/",
+            "Embeddings: openai-like https://saved.invalid/base/"]);
+        assert!(!text.contains("not-used"));
+        check.env("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT","https://separate.invalid/embedding");
+        preview(&mut check, &["Embeddings: openai-like https://separate.invalid/embedding"]);
+        test.run_sql(r#"UPDATE depaper_configuration SET value = '"huggingface"' WHERE name = 'llm_embedding_backend'"#).await;
+        let text = preview(&mut check, &["Embeddings: huggingface (local)"]);
+        assert!(!text.contains("separate.invalid"));
+    }
+}
+
 on_every_system! {
     async fn a_history_that_does_not_go_on_is_a_warning(test: TestDatabase) {
         let mut migrate = program("migrate", &test.settings);

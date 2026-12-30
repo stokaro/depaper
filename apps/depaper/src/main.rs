@@ -1,6 +1,7 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod ai_preview;
 mod checks;
 mod commands;
 mod consumption;
@@ -79,7 +80,11 @@ enum Command {
     },
     /// Look for mistakes in the settings and in the installation, and change
     /// nothing. The exit code is 0 if the server can start
-    Check,
+    Check {
+        /// Show model services and document counts in an existing archive without contacting a model
+        #[arg(long)]
+        ai: bool,
+    },
     /// Report that Depaper has no database read cache to clear
     #[command(name = "invalidate_cachalot")]
     InvalidateCachalot,
@@ -141,7 +146,7 @@ impl Command {
             self,
             Self::Serve
                 | Self::Migrate { .. }
-                | Self::Check
+                | Self::Check { .. }
                 | Self::CheckStart { .. }
                 | Self::Maintenance(_)
         )
@@ -158,7 +163,7 @@ impl Command {
     fn is_about_the_server(&self) -> bool {
         matches!(
             self,
-            Self::Serve | Self::Check | Self::CheckStart { server: true }
+            Self::Serve | Self::Check { .. } | Self::CheckStart { server: true }
         )
     }
 }
@@ -257,7 +262,7 @@ fn main() -> ExitCode {
         Command::CheckStart { .. } => Step::Check,
         // The next start of the container repairs some things, so they are no
         // mistakes.
-        Command::Check if is_container => Step::Check,
+        Command::Check { .. } if is_container => Step::Check,
         Command::PrepareFolders => Step::Folders,
         _ => Step::Work,
     };
@@ -320,7 +325,7 @@ fn main() -> ExitCode {
         warnings,
     };
     let parts = command.needs_installation().then(|| {
-        if step == Step::Check || matches!(command, Command::Check) {
+        if step == Step::Check || matches!(command, Command::Check { .. }) {
             checks::without_traces(&mut settings);
         }
         let responsible = match step {
@@ -332,7 +337,7 @@ fn main() -> ExitCode {
             None => checks::folders(&settings, responsible, &mut findings),
         }
         // In the container, a later step can still correct the folder.
-        if matches!(command, Command::Check) && step == Step::Work {
+        if matches!(command, Command::Check { .. }) && step == Step::Work {
             checks::log_folder(&settings, &mut findings);
         }
         let is_server = command.is_about_the_server();
@@ -429,9 +434,12 @@ async fn run(
         }
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::CheckStart { .. } => return checks::database(settings, step).await,
-        Command::Check => {
+        Command::Check { ai } => {
             checks::database(settings, step).await?;
             checks::history(settings).await?;
+            if *ai {
+                ai_preview::show(settings).await?;
+            }
             tracing::info!("the checks found no error");
             return Ok(());
         }

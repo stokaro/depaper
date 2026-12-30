@@ -33,6 +33,32 @@ struct Text {
     secret: bool,
 }
 
+/// Only the five model settings that an administrator can preview offline.
+/// An address may have embedded credentials. Never include a value in Debug.
+#[derive(Clone)]
+pub struct ModelDefaults(BTreeMap<&'static str, Option<serde_json::Value>>);
+
+impl std::fmt::Debug for ModelDefaults {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelDefaults").finish_non_exhaustive()
+    }
+}
+
+impl ModelDefaults {
+    /// The fallback for an unset application field, or the field name if the
+    /// value came from a secret file and must stay out of the preview.
+    ///
+    /// # Errors
+    ///
+    /// A secret file supplies this setting.
+    pub fn preview(&self, field: &str) -> Result<&serde_json::Value, &'static str> {
+        match self.0.get_key_value(field) {
+            None => Ok(&serde_json::Value::Null),
+            Some((name, value)) => value.as_ref().ok_or(*name),
+        }
+    }
+}
+
 /// The values from all sources, and what a user has to know about them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Values {
@@ -414,6 +440,41 @@ impl Values {
             .filter(|name| name.starts_with("PAPERLESS_"))
             .cloned()
             .collect()
+    }
+
+    /// Validation stays in `check_names`, as for the other planned options.
+    pub fn model_defaults(&self) -> ModelDefaults {
+        let mut settings = BTreeMap::new();
+        for (field, name) in [
+            ("ai_enabled", "PAPERLESS_AI_ENABLED"),
+            ("llm_backend", "PAPERLESS_AI_LLM_BACKEND"),
+            ("llm_endpoint", "PAPERLESS_AI_LLM_ENDPOINT"),
+            (
+                "llm_embedding_backend",
+                "PAPERLESS_AI_LLM_EMBEDDING_BACKEND",
+            ),
+            (
+                "llm_embedding_endpoint",
+                "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT",
+            ),
+        ] {
+            if self.is_unread(name) || self.values.get(name).is_some_and(|text| text.secret) {
+                settings.insert(field, None);
+            } else if let Some(value) = self
+                .values
+                .get(name)
+                .and_then(|text| text.value.to_str())
+                .filter(|value| !value.trim().is_empty())
+            {
+                let value = if field == "ai_enabled" {
+                    serde_json::Value::Bool(bool::parse(value).unwrap_or(false))
+                } else {
+                    serde_json::Value::String(value.to_owned())
+                };
+                settings.insert(field, Some(value));
+            }
+        }
+        ModelDefaults(settings)
     }
 
     pub fn is_set(&self, name: &str) -> bool {

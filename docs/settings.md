@@ -173,6 +173,33 @@ Depaper stores settings for [AI features](https://github.com/stokaro/depaper/iss
 It does not send document text to a model or build an AI index yet.
 Changing the embedding model would require rebuilding the index.
 
+Run `depaper check --ai` on the server to inspect an existing Depaper
+archive before you plan a transfer. After the usual checks, the command
+prints the AI switch, both model services and the document count to
+standard output. It counts each document once, lists the number in the
+trash separately and reads the saved settings and counts from one database
+snapshot. A full rebuild could include the text of documents, notes and
+custom fields. The counts describe the archive at the time of the check.
+
+The preview shows the destinations even when AI is off. A saved value,
+including `false`, takes precedence over the environment. A missing, null
+or blank text uses the environment. Without an embedding address, the
+preview uses the language model address. With neither address set, it uses
+the default for the language backend, or for the embedding backend if
+that is the only one configured. The defaults are
+`https://api.openai.com/v1` for `openai-like` and
+`http://localhost:11434` for `ollama`. A `huggingface` embedding model
+would run locally.
+
+The preview reads no keys from the application configuration. If it needs
+a setting from a secret file, even one it cannot read, it stops without
+printing the value or guessing a default. It also refuses an address with
+credentials, a query or a fragment. It does not resolve or contact the
+model host, check whether
+it is allowed, download a model, build an index or approve a transfer.
+The switch describes the configuration only. Sending data will require
+local confirmation for the current address.
+
 The network setting below applies when an administrator saves a new
 address for either model in the application configuration. Set it on
 the server. With `false`, a name must resolve and every address must be
