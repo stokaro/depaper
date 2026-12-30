@@ -6,8 +6,10 @@ published release yet.
 
 ## Find the files
 
-1. Choose a trusted revision on the main branch. Check that the **CI** run
-   on that revision succeeded, including the image job for your machine.
+1. Choose a trusted revision on the main branch and check the **CI** run,
+   or choose a version tag and check its **Release checks** run. Check the
+   revision and make sure the whole run succeeded, including both native
+   builds. The [tag workflow](image.md#updates) starts without CI caches.
    Use `linux-amd64` for `x86_64` and `linux-arm64` for `aarch64`.
 2. Download that artifact into an empty folder and open the outer archive
    from Actions there. The inner ZIP and its checksum belong together.

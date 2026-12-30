@@ -1,0 +1,39 @@
+name: Check the Linux image and package
+description: Check the native image and its installation files before uploading the ZIP, checksum and software list.
+inputs:
+  platform:
+    description: Native Linux architecture
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        case "$PLATFORM" in amd64|arm64) ;; *) exit 1 ;; esac
+        sh image/test/labels.sh "$(docker context show)" depaper:test "linux/$PLATFORM" \
+          > "$RUNNER_TEMP/software-$PLATFORM.txt"
+    - shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        context=$(docker context show)
+        sh install/test.sh "$context"
+        cargo test --locked -p depaper-archive --example linux_bundle
+        bash install/linux.sh "$context" depaper:test "$PLATFORM" "$RUNNER_TEMP/linux"
+        image/test/run.sh depaper:test
+        bash comparison/speed/run.sh "$context" depaper:test 1000
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: software-${{ inputs.platform }}
+        path: ${{ runner.temp }}/software-${{ inputs.platform }}.txt
+        if-no-files-found: error
+        retention-days: 7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: linux-${{ inputs.platform }}
+        path: ${{ runner.temp }}/linux/
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 7
