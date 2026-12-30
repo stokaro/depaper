@@ -764,14 +764,68 @@ async fn many_documents_go_to_the_trash_at_once() {
 }
 
 #[tokio::test]
+async fn the_queue_remembers_an_explicit_request_for_remote_ocr() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let id = titled(&server, "one").await;
+    // Leave the worker stopped. The parent job must remember the choice
+    // even if another server handles the request after a restart.
+    for (path, body, expected) in [
+        (
+            READ_AGAIN,
+            json!({"documents":[id],"remote_ocr":true}),
+            "read_remotely",
+        ),
+        (
+            PATH,
+            request(&[id], "reprocess", json!({"remote_ocr":true})),
+            "read_remotely",
+        ),
+        (
+            READ_AGAIN,
+            json!({"documents":[id],"remote_ocr":false}),
+            "read_again",
+        ),
+        (READ_AGAIN, json!({"documents":[id]}), "read_again"),
+    ] {
+        let response = admin.send("POST", path, body).await;
+        let job = response.ok()["task_id"].as_str().unwrap();
+        let found = admin.get(&format!("/api/tasks/?task_id={job}")).await;
+        let record = &found.results()[0];
+        assert_eq!(record["status"], "pending");
+        assert!(record["input_data"].get("remote_ocr").is_none());
+        let mut connection = server.test.database.connection().await.unwrap();
+        let task = record["id"].as_i64().unwrap();
+        let input = depaper_tasks::private_input(&mut connection, task)
+            .await
+            .unwrap()
+            .unwrap();
+        let data: Value = serde_json::from_str(&input).unwrap();
+        assert_eq!(data["action"], expected);
+    }
+}
+
+#[tokio::test]
 async fn each_document_gets_a_task_that_reads_it() {
     let server = server().await;
     let _working = work(&server).await;
     let admin = server.superuser("admin").await;
     // Without a file, nobody can read them.
     let ids = [titled(&server, "one").await, titled(&server, "two").await];
+    // The queue clears private input when a child finishes. Check it as
+    // the parent creates each child, before a worker can take it.
+    server
+        .test
+        .sql(
+            "CREATE TRIGGER check_choice BEFORE INSERT ON depaper_tasks
+             WHEN NEW.kind = 'reprocess_document'
+             AND json_type(NEW.private_input, '$.remote_ocr') IS NOT 'true'
+             BEGIN SELECT RAISE(ABORT, 'missing OCR choice'); END",
+        )
+        .await;
     let request = json!({ "documents": ids, "remote_ocr": true });
     let record = run_at(&admin, READ_AGAIN, request).await;
+    server.test.sql("DROP TRIGGER check_choice").await;
     let count = json!({ "document_count": 2, "operation": "reprocess" });
     assert_eq!(record["status"], "success", "{record}");
     assert_eq!(record["task_type"], "bulk_update");

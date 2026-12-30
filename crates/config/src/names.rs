@@ -103,6 +103,17 @@ impl Value for ReadCacheTtl {
     }
 }
 
+struct PositiveInteger;
+
+impl Value for PositiveInteger {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match i64::parse(text)? {
+            1.. => Ok(Self),
+            _ => Refusal::expected("a whole number of at least 1"),
+        }
+    }
+}
+
 const fn used(name: &'static str) -> Setting {
     Setting::new(name, State::Used)
 }
@@ -298,11 +309,11 @@ pub(crate) static SETTINGS: &[Setting] = &[
         "PAPERLESS_ARCHIVE_FILE_GENERATION replaces it",
     ),
     used("PAPERLESS_THUMBNAIL_FONT_NAME"),
-    planned("PAPERLESS_REMOTE_OCR_ENGINE", 200),
-    planned("PAPERLESS_REMOTE_OCR_API_KEY", 200),
-    planned("PAPERLESS_REMOTE_OCR_ENDPOINT", 200),
-    planned("PAPERLESS_REMOTE_OCR_MODE", 200).one_of(&["always", "workflow_only"]),
-    planned("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS", 200).checked::<bool>(),
+    used("PAPERLESS_REMOTE_OCR_ENGINE"),
+    used("PAPERLESS_REMOTE_OCR_API_KEY"),
+    used("PAPERLESS_REMOTE_OCR_ENDPOINT"),
+    used("PAPERLESS_REMOTE_OCR_MODE"),
+    used("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS"),
     used("PAPERLESS_TIKA_ENABLED"),
     of_converter("PAPERLESS_TIKA_ENDPOINT"),
     of_converter("PAPERLESS_TIKA_GOTENBERG_ENDPOINT"),
@@ -380,10 +391,10 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_AI_LLM_MODEL", 209),
     planned("PAPERLESS_AI_LLM_API_KEY", 209),
     planned("PAPERLESS_AI_LLM_ENDPOINT", 209),
-    planned("PAPERLESS_AI_LLM_CONTEXT_SIZE", 209).checked::<i64>(),
-    planned("PAPERLESS_AI_LLM_REQUEST_TIMEOUT", 209).checked::<i64>(),
+    planned("PAPERLESS_AI_LLM_CONTEXT_SIZE", 209).checked::<PositiveInteger>(),
+    planned("PAPERLESS_AI_LLM_REQUEST_TIMEOUT", 209).checked::<PositiveInteger>(),
     planned("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE", 209),
-    planned("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS", 209).checked::<bool>(),
+    used("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS"),
     planned("PAPERLESS_AI_LLM_EXTRA_PARAMS", 209).checked::<JsonObject>(),
     planned("PAPERLESS_AI_LLM_EMBEDDING_BACKEND", 209).one_of(&[
         "openai-like",
@@ -393,7 +404,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_AI_LLM_EMBEDDING_MODEL", 209),
     planned("PAPERLESS_AI_LLM_EMBEDDING_API_KEY", 209),
     planned("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE", 211).checked::<i64>(),
+    planned("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE", 211).checked::<PositiveInteger>(),
 ];
 
 #[cfg(test)]

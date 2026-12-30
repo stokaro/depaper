@@ -127,6 +127,8 @@ pub fn check(
         processing,
         settings: ImportSettings {
             processing: reading,
+            remote_ocr: settings.remote_ocr.clone(),
+            allows_internal_model_servers: settings.allows_internal_model_servers,
             arguments,
             time_zone: settings.time_zone.clone(),
             deletes_duplicates: settings.import.deletes_duplicates,

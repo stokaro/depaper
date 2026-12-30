@@ -498,6 +498,11 @@ choice-id-twice = Two choices have the ID { $id }.
 # Also a number with a fraction, such as 1.5.
 number-too-small = This must be a number, and at least { $first }.
 no-web-address = This must be an address with http or https and a host, for example https://ai.example.test/v1.
+model-public-address = The model service must resolve only to public IP addresses.
+ocr-base-address = Enter the base address of the OCR service without credentials, a query or a fragment.
+ocr-public-address = The OCR service must resolve only to public IP addresses.
+ocr-key-for-service = Enter the key for this OCR service. The existing key belongs to a different address.
+ocr-service-changed = Someone changed the OCR service or its key. Reload the settings and try again.
 # An object of JSON, for example with patterns and the names of tags.
 no-object-with-texts = This must be an object, and all its values must be texts.
 # Tesseract is the program that reads text in pictures. $language is what

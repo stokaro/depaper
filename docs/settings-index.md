@@ -27,6 +27,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_ADMIN_PASSWORD` | unset | [First administrator](settings.md#first-administrator) |
 | `PAPERLESS_ADMIN_USER` | no automatic account | [First administrator](settings.md#first-administrator) |
 | `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD` | off | [Search](settings.md#search) |
+| `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | `true` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | empty | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | use the trusted proxy list | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_ALLOWED_HOSTS` | any host unless a public URL is set | [Address and proxy](settings.md#address-and-proxy) |
@@ -140,6 +141,11 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_PORT` | `8000` | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_PROXY_SSL_HEADER` | no header | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | `true` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_REMOTE_OCR_API_KEY` | empty | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_REMOTE_OCR_ENDPOINT` | empty | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_REMOTE_OCR_ENGINE` | none | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_REMOTE_OCR_MODE` | `always` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | [Regular jobs](settings.md#regular-jobs) |
 | `PAPERLESS_SCRATCH_DIR` | `paperless` under the system temporary directory | [Folders and logs](settings.md#folders-and-logs) |
 | `PAPERLESS_SEARCH_LANGUAGE` | first OCR language | [Search](settings.md#search) |
@@ -194,3 +200,4 @@ Use the first spelling of a mode in a new configuration. See [text recognition](
 | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | — | `RGB`, `LeaveColorUnchanged`, `UseDeviceIndependentColor`, `Gray`, `CMYK` |
 | `PAPERLESS_OCR_MODE` | — | `auto`, `skip` (same as `auto`), `skip_noarchive` (same as `auto`), `redo`, `force`, `off` |
 | `PAPERLESS_OCR_OUTPUT_TYPE` | — | `pdfa`, `pdf`, `pdfa-1`, `pdfa-2`, `pdfa-3` |
+| `PAPERLESS_REMOTE_OCR_MODE` | — | `always`, `workflow_only` |
