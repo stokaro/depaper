@@ -24,6 +24,7 @@ const NOTHING: Fetch = Fetch {
     others: 0,
     recognized: 0,
     problems: Vec::new(),
+    errors: Vec::new(),
     is_open: false,
     has_room: false,
 };

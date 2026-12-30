@@ -182,6 +182,23 @@ pub struct OfficeFile {
     pub missing: Vec<Missing>,
 }
 
+/// A private folder shared between two mail parsing jobs. The parser
+/// never receives the key directory or the agent socket.
+pub struct EncryptedMail {
+    folder: PrivateFolder,
+    /// The mailbox only knows the headers on the outside.
+    pub outer: Envelope,
+}
+
+impl EncryptedMail {
+    /// Ciphertext in, plaintext out. Neither file needs a name in a command.
+    pub fn streams(&self) -> std::io::Result<(File, File)> {
+        let input = File::open(self.folder.path().join(job::pgp::CIPHER))?;
+        let output = File::create_new(self.folder.path().join(job::pgp::INNER))?;
+        Ok((input, output))
+    }
+}
+
 /// A mail and its files. They are in a private folder, which is gone with this
 /// value.
 #[derive(Debug)]
@@ -659,6 +676,43 @@ impl Processing {
     pub fn office(&self, file: &Path, media_type: &str, stop: &Stop) -> Result<OfficeFile> {
         let clock = Clock::new(self.limits.time.min(self.limits.office_time));
         self.drawn_until(file, office_task(media_type)?, &clock, stop)
+    }
+
+    /// Extract only the payload of a PGP/MIME envelope.
+    pub fn encrypted_mail(
+        &self,
+        file: &Path,
+        zone: &TimeZone,
+        stop: &Stop,
+    ) -> Result<Option<EncryptedMail>> {
+        let _place = enter(&self.mail_gate, 1, stop)?;
+        let folder = self.folder()?;
+        let end = Instant::now() + self.limits.time.min(self.limits.office_time);
+        let task = Task::PgpEnvelope { zone: zone.clone() };
+        match self.work(file, folder.path(), task, 1, end, stop)? {
+            Answer::PgpEnvelope(found) => Ok(found.map(|outer| EncryptedMail { folder, outer })),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// Return a complete mail after GnuPG reported success.
+    pub fn decrypted_mail(
+        &self,
+        mail: EncryptedMail,
+        limit: u64,
+        stop: &Stop,
+    ) -> Result<ArchiveFile> {
+        let _place = enter(&self.mail_gate, 1, stop)?;
+        let folder = mail.folder.path();
+        let file = folder.join(job::pgp::INNER);
+        if file.metadata()?.len() > limit {
+            return Err(FileError::EncryptedMail.into());
+        }
+        let end = Instant::now() + self.limits.time.min(self.limits.office_time);
+        match self.work(&file, folder, Task::PgpMail { limit }, 1, end, stop)? {
+            Answer::PgpMail => Ok(ArchiveFile::new(mail.folder, job::pgp::JOINED)),
+            _ => Err(unexpected()),
+        }
     }
 
     /// Reads what a mail says about itself, and takes its files out. `zone` is for a

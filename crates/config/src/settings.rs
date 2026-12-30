@@ -103,6 +103,10 @@ pub struct Settings {
     pub without_effect: Vec<String>,
     /// The server for outgoing mail.
     pub mail: MailSettings,
+    /// Ask an administrator-installed GnuPG to open PGP/MIME messages.
+    pub decrypt_mail: bool,
+    /// The local keyring, or the default directory of the service account.
+    pub gnupg_home: Option<PathBuf>,
     pub mail_providers: MailProviders,
     /// Whether the mail server of a mail account can be in a home network or on
     /// this computer.
@@ -550,6 +554,12 @@ impl Settings {
             variables: values.variables(),
             without_effect: Vec::new(),
             mail: mail(values),
+            decrypt_mail: values
+                .get("PAPERLESS_ENABLE_GPG_DECRYPTOR")
+                .unwrap_or(false),
+            gnupg_home: values
+                .get("PAPERLESS_EMAIL_GNUPG_HOME")
+                .map(|AbsolutePath(path)| path),
             allows_internal_mail_servers: values
                 .get("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS")
                 .unwrap_or(true),

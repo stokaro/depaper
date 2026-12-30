@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::made::IS_MADE;
 use super::place::Place;
-use super::work::{End, broken};
+use super::work::{End, broken, for_log};
 use super::{ImportValues, Imports, blocking, progress};
 use crate::document::creation::{NewDocument, NewOwner, in_api_form, read_values};
 use crate::document::naming::{About, placeholders};
@@ -66,7 +66,7 @@ impl Imports {
             }
             return Ok(Started::default());
         }
-        let runs = tell_log(&outcome, event, &format!("the file {}", escaped(name)));
+        let runs = tell_log(&outcome, event, &format!("the file {}", for_log(name)));
         let about = About {
             name,
             added_at: now(),

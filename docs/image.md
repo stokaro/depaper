@@ -67,7 +67,7 @@ the program in the image. Full license texts stay in the image.
 
 - The image has no `apt-get` and no Python. If your scripts need them, build [the image on Debian](#the-image-on-debian).
 - Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
-- `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.
+- The image omits `gpg` (GPL). Only [decryption of incoming mail](mail.md#encrypted-mail) needs a separate installation.
 
 ## Other languages
 

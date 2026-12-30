@@ -30,6 +30,7 @@ fontdb = { version = "0.24.0", default-features = false, features = ["fs"] }
 heic-rs = { version = "=0.1.4", default-features = false, features = ["std"], optional = true }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 jiff = { version = "1.0.3", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
+mail-parser = "1.0.6"
 pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 read-fonts = { version = "0.47.0", features = ["agl", "type1"] }
 roxmltree = "0.21.3"

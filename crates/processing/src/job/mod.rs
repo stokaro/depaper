@@ -34,6 +34,7 @@ mod named_fonts;
 mod office;
 mod order;
 mod pages;
+pub mod pgp;
 mod picture;
 mod picture_file;
 mod pieces;
@@ -170,6 +171,15 @@ pub enum Task {
         #[serde(with = "jiff::fmt::serde::tz::required")]
         zone: TimeZone,
     },
+    /// Read the outer MIME envelope before passing the ciphertext to GnuPG.
+    PgpEnvelope {
+        #[serde(with = "jiff::fmt::serde::tz::required")]
+        zone: TimeZone,
+    },
+    /// Supply the missing headers of the decrypted part.
+    PgpMail {
+        limit: u64,
+    },
     /// Reads a list of headers without their mails.
     MailHeaders {
         #[serde(with = "jiff::fmt::serde::tz::required")]
@@ -197,6 +207,8 @@ pub enum Answer {
     /// The PDF of an office file or a mail is in the folder.
     Drawn(Contents),
     MailFiles(depaper_office::Envelope),
+    PgpEnvelope(Option<depaper_office::Envelope>),
+    PgpMail,
     MailHeaders(Vec<depaper_office::Envelope>),
     /// The logo is in the folder.
     Logo(LogoKind),
@@ -220,6 +232,8 @@ impl Task {
             | Self::Office { .. }
             | Self::Mail { .. }
             | Self::MailFiles { .. }
+            | Self::PgpEnvelope { .. }
+            | Self::PgpMail { .. }
             | Self::MailHeaders { .. }
             | Self::Logo { .. } => false,
         }
@@ -441,6 +455,11 @@ fn work() -> Result<Answer> {
             Ok(Answer::Drawn(contents))
         }
         Task::MailFiles { zone } => mail::files(&context, input, &zone).map(Answer::MailFiles),
+        Task::PgpEnvelope { zone } => pgp::split(&context, input, &zone).map(Answer::PgpEnvelope),
+        Task::PgpMail { limit } => {
+            pgp::join(&context, input, limit)?;
+            Ok(Answer::PgpMail)
+        }
         Task::MailHeaders { zone } => mail::headers(input, &zone).map(Answer::MailHeaders),
         Task::Logo { pixels } => {
             let (kind, content) = logo::read(input, pixels, &request.programs.fonts)?;

@@ -816,7 +816,12 @@ fn log_end(task: &Task, start: Instant, end: &Result<Outcome, Failure>) {
     match end {
         Ok(_) => tracing::info!(task = task.task_id, seconds, "a task succeeded"),
         Err(failure) => {
-            let reason = failure.message();
+            // The task owner still sees the full reason in the task record.
+            let reason = if task.hides_details() {
+                "See the private task record"
+            } else {
+                failure.message()
+            };
             tell_failure!(
                 task.kind,
                 task = task.task_id,

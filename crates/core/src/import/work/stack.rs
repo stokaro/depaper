@@ -128,6 +128,9 @@ impl Stack<'_> {
         private["scan_part"] =
             serde_json::to_value(self.reading(first, last)).expect("a scan is JSON");
         private["scan_path"] = scan_path.into();
+        if parent.hides_details() {
+            private[Task::HIDE_DETAILS] = true.into();
+        }
         NewTask {
             kind: Kind::ConsumeFile,
             trigger: parent.trigger_source,

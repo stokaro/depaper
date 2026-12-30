@@ -536,6 +536,8 @@ With `PAPERLESS_DISABLE_REGULAR_LOGIN=true`, nobody can get a new password by ma
 | `PAPERLESS_EMAIL_FROM` | the user name | The sender, for example `Archive <archive@example.com>` |
 | `PAPERLESS_EMAIL_USE_TLS` | `false` | Begin without encryption and change to it with STARTTLS, before the login |
 | `PAPERLESS_EMAIL_USE_SSL` | `false` | Encrypt from the first byte |
+| `PAPERLESS_ENABLE_GPG_DECRYPTOR` | `false` | Use a separately installed GnuPG for [PGP/MIME messages](mail.md#encrypted-mail) when fetching mail. This can put decrypted content into the archive. |
+| `PAPERLESS_EMAIL_GNUPG_HOME` | empty | GnuPG directory of the service account. Without a setting, GnuPG uses its usual directory. |
 | `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` | empty | A PEM file with more certificates that Depaper trusts, for example the one of your own authority. It counts for the servers of [mail accounts](mail.md#the-connection) too. |
 | `PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS` | `true` | Whether the server of a mail account can be in your own network or on the computer of Depaper. Turn it off if you do not trust everybody who can add mail accounts. It does not count for `PAPERLESS_EMAIL_HOST`. |
 

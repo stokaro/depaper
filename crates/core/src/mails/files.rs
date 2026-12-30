@@ -23,6 +23,7 @@ pub(super) struct Letters<'a> {
     pub rule: &'a Found<MailRule>,
     pub place: Place,
     pub letter: Letter,
+    pub decrypted: bool,
     pub parts: &'a MailParts,
 }
 
@@ -75,6 +76,11 @@ impl Mailroom {
             let media_type = match self.imports.media_type(&path, &name).await {
                 Ok(media_type) if is_accepted(&media_type, &name, takes_office_files) => media_type,
                 Ok(_) | Err(ProcessingError::File(_)) => {
+                    let name = if letters.decrypted {
+                        "attachment of an encrypted mail".into()
+                    } else {
+                        name
+                    };
                     tracing::info!(
                         rule = rule.id,
                         "Depaper cannot import a file of a mail: {}",
@@ -91,7 +97,7 @@ impl Mailroom {
             let copy = Box::new(copy.expect("nobody stops it"));
             let mut values = self.values(letters).await?;
             if rule.assign_title_from == 1 {
-                values.title = Some(letters.letter.subject.clone());
+                values.title = Some(letters.parts.envelope.subject.clone());
             }
             if !rule.assign_owner_from_rule {
                 values.owner_id = None;
@@ -116,11 +122,11 @@ impl Mailroom {
         mail: Box<Incoming>,
     ) -> Result<Chosen, Error> {
         let mut values = self.values(letters).await?;
-        values.title = Some(letters.letter.subject.clone());
+        values.title = Some(letters.parts.envelope.subject.clone());
         let layout = letters.rule.object.pdf_layout;
         Ok(Chosen {
             file: self.imports.finish_file(mail).await?,
-            name: name_of_mail(&letters.letter.subject),
+            name: name_of_mail(&letters.parts.envelope.subject),
             media_type: MAIL.into(),
             values,
             layout: (layout != 0).then_some(layout),
@@ -193,6 +199,7 @@ impl Mailroom {
                     part: MailPart { mail, part },
                     layout: chosen.layout,
                     is_whole: chosen.is_whole,
+                    decrypted: letters.decrypted,
                 };
                 import.add(&mut transaction, &chosen.values).await?;
             }

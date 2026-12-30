@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 #[path = "../../../crates/database/tests/common/mod.rs"]
 mod common;
+#[path = "mail_fetches/encrypted.rs"]
+mod encrypted;
 #[allow(dead_code)]
 mod installation;
 #[allow(dead_code)]
@@ -119,6 +121,87 @@ fn until(what: &str, limit: Duration, mut is_there: impl FnMut() -> bool) {
         assert!(start.elapsed() < limit, "{what}");
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+fn protected_letter(content: &str) -> Vec<u8> {
+    format!(
+        "From: Shop <shop@example.org>\r\nTo: ada@example.org\r\nSubject: Order\r\n\
+         Date: Fri, 01 Mar 2024 09:00:00 +0000\r\nMessage-ID: <order@example.org>\r\n\
+         MIME-Version: 1.0\r\nContent-Type: multipart/encrypted;\r\n\
+         \tprotocol=\"application/pgp-encrypted\"; boundary=box\r\n\r\n\
+         --box\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n\
+         --box\r\nContent-Type: application/octet-stream\r\n\r\n{content}\r\n--box--\r\n"
+    )
+    .into_bytes()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_decryption_leaves_the_mail_for_another_run() {
+    let mut world = World::new("disable").await;
+    let home = tempfile::tempdir().unwrap();
+    world
+        .installation
+        .command
+        .env("PAPERLESS_ENABLE_GPG_DECRYPTOR", "true")
+        .env("PAPERLESS_EMAIL_GNUPG_HOME", home.path());
+    {
+        let server = world.installation.start();
+        let ada = world.installation.client(&server);
+        world.account(&ada, "Box", &world.password);
+    }
+    let marker = "A damaged envelope must stay private";
+    world.office.put("INBOX", &protected_letter(marker));
+    world.office.put("INBOX", &letter("April"));
+    for expected in [1, 0] {
+        let (_, log) = world.run("mail_fetcher");
+        assert!(!log.contains(marker));
+        assert!(log.contains("cannot decrypt"), "{log}");
+        assert!(log.contains(&format!("{expected} file")), "{log}");
+    }
+    let log =
+        std::fs::read_to_string(world.database.directory.path().join("log/mail.log")).unwrap();
+    assert!(log.contains("cannot decrypt"));
+    assert!(!log.contains(marker));
+    let server = world.installation.start();
+    let ada = world.installation.client(&server);
+    until("the ordinary letter", SOON, || count(&ada) == 1);
+    let documents = ada.json("/api/documents/", &[]);
+    assert_eq!(documents["results"][0]["title"], "April");
+    assert!(world.office.letters("INBOX")[0].1.is_empty());
+    let records = ada.json("/api/processed_mail/", &[]);
+    assert!(
+        records["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["uid"] != "1")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_key_directory_leaves_normal_mail_enabled() {
+    let mut world = World::new("disable").await;
+    let folder = world.installation.folder.path().join("missing");
+    world
+        .installation
+        .command
+        .env("PAPERLESS_ENABLE_GPG_DECRYPTOR", "true")
+        .env("PAPERLESS_EMAIL_GNUPG_HOME", &folder);
+    {
+        let server = world.installation.start();
+        let ada = world.installation.client(&server);
+        world.account(&ada, "Box", &world.password);
+    }
+    world.office.put("INBOX", &letter("May"));
+    world
+        .office
+        .put("INBOX", &protected_letter("A sealed message"));
+    let (code, log) = world.run("mail_fetcher");
+    assert_eq!(code, Some(0));
+    assert!(log.contains("PAPERLESS_EMAIL_GNUPG_HOME is not a directory"));
+    assert!(!log.contains("cannot decrypt"));
+    assert!(log.contains("1 file of 1 mail"));
+    assert!(!folder.exists());
 }
 
 fn count(client: &Client) -> i64 {

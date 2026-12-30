@@ -10,6 +10,7 @@
 
 mod action;
 mod choice;
+mod decrypt;
 mod files;
 mod known;
 mod processed;
@@ -60,6 +61,7 @@ const LOGIN_CHANGED: &str = "the mailbox changed during sign-in, so this run ski
 pub struct Mailroom {
     imports: Imports,
     mailboxes: Mailboxes,
+    decryptor: Option<decrypt::Decryptor>,
     attempts: Attempts,
     pauses: &'static [Duration],
     turn: Duration,
@@ -105,6 +107,8 @@ pub struct Fetch {
     pub recognized: u64,
     /// Which rules had a problem, or the account. The text is for the log.
     pub problems: Vec<String>,
+    /// Failed messages that will be tried again. These need an error in the mail log.
+    pub errors: Vec<String>,
     /// The account has more mails, and the next fetch goes on: the turn of the account is
     /// over, or too many mails wait for their import now.
     pub is_open: bool,
@@ -119,6 +123,8 @@ enum Trouble {
     Mailbox(#[from] MailboxError),
     #[error("{0}")]
     Rule(String),
+    #[error("Depaper cannot decrypt this mail. The next fetch will try again.")]
+    Decryption,
     #[error("{}", reasons(.0))]
     Core(#[from] Error),
 }
@@ -137,7 +143,7 @@ impl Trouble {
         match self {
             Self::Core(Error::ChangedMeanwhile) => true,
             Self::Core(error) => error.trouble().is_some() || error.is_disk_full(),
-            Self::Mailbox(_) | Self::Rule(_) => false,
+            Self::Mailbox(_) | Self::Rule(_) | Self::Decryption => false,
         }
     }
 }
@@ -151,6 +157,7 @@ impl Mailroom {
         Self {
             imports,
             mailboxes,
+            decryptor: None,
             attempts: Attempts::default(),
             pauses: PAUSES,
             turn: TURN,

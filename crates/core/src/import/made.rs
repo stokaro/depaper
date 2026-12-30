@@ -115,6 +115,8 @@ pub(crate) struct OfMail<'a> {
     pub layout: Option<i32>,
     /// It is the mail itself, as the mail server has sent it.
     pub is_whole: bool,
+    /// Keep the names in the document and out of the logs, including after a restart.
+    pub decrypted: bool,
 }
 
 pub(crate) const MAIL: &str = "message/rfc822";
@@ -146,6 +148,9 @@ impl OfMail<'_> {
         }
         if self.is_whole {
             private[WHOLE] = true.into();
+        }
+        if self.decrypted {
+            private[Task::HIDE_DETAILS] = true.into();
         }
         let mut input = target.to_input(None, &file);
         input.insert("mailrule_id".into(), self.rule.into());

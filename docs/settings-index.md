@@ -92,6 +92,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS` | `true` | [Mail](settings.md#mail) |
 | `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` | empty | [Mail](settings.md#mail) |
 | `PAPERLESS_EMAIL_FROM` | the user name | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_GNUPG_HOME` | empty | [Mail](settings.md#mail) |
 | `PAPERLESS_EMAIL_HOST` | `localhost` | [Mail](settings.md#mail) |
 | `PAPERLESS_EMAIL_HOST_PASSWORD` | empty | [Mail](settings.md#mail) |
 | `PAPERLESS_EMAIL_HOST_USER` | empty | [Mail](settings.md#mail) |
@@ -104,6 +105,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_EMPTY_TRASH_DIR` | no copy on permanent deletion | [Trash](settings.md#trash) |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | [Regular jobs](settings.md#regular-jobs) |
 | `PAPERLESS_ENABLE_COMPRESSION` | `true` | [Container](settings.md#container) |
+| `PAPERLESS_ENABLE_GPG_DECRYPTOR` | `false` | [Mail](settings.md#mail) |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | `false` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | `false` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_ENABLE_UPDATE_CHECK` | each user decides | [Application configuration](settings.md#application-configuration) |
