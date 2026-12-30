@@ -55,7 +55,10 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-#[cfg(target_env = "musl")]
+#[cfg(any(
+    target_env = "musl",
+    all(target_os = "linux", target_env = "gnu", feature = "mimalloc")
+))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
