@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use depaper_database::sea_query::{
-    Alias, Cond, Expr, ExprTrait, Func, Order, Query, SelectStatement, UnionType,
+    Alias, Asterisk, Cond, Expr, ExprTrait, Func, Order, Query, SelectStatement, UnionType,
 };
 use depaper_database::{Connection, FromRow, System};
 use depaper_search::{CustomText, Entry, Index, Stamp};
@@ -164,9 +164,46 @@ pub(super) async fn current(
 /// The documents with a stamp or a time that is not older than `since`.
 pub(super) async fn changed(connection: &mut Connection, since: i64) -> Result<Vec<State>, Error> {
     let rows = recent_changes(connection.system(), since);
-    let mut states = states(connection, &rows).await?;
+    let mut states = if connection.system() == System::Sqlite {
+        sqlite_changes(connection, &rows, 1 << 17).await?
+    } else {
+        states(connection, &rows).await?
+    };
     states.sort_unstable();
     Ok(states)
+}
+
+// Bound the result to a little over 8 MiB even with three signed i64s
+// per document. A single value crosses the SQLite worker boundary.
+fn packed_changes(rows: &SelectStatement, most: usize) -> SelectStatement {
+    let limited = Query::select()
+        .column(Asterisk)
+        .from_subquery(rows.clone(), Alias::new("changes"))
+        .limit((most + 1) as u64)
+        .take();
+    Query::select()
+        .expr(Expr::cust(
+            "json_group_array(json_array(document_id, stamp, modified_at))",
+        ))
+        .from_subquery(limited, Alias::new("limited"))
+        .take()
+}
+
+async fn sqlite_changes(
+    connection: &mut Connection,
+    rows: &SelectStatement,
+    most: usize,
+) -> Result<Vec<State>, Error> {
+    let (text,): (String,) = connection.fetch_one(&packed_changes(rows, most)).await?;
+    if let Ok(changes) = serde_json::from_str::<Vec<(i64, i64, Option<i64>)>>(&text)
+        && changes.len() <= most
+    {
+        return Ok(unpack(changes));
+    }
+    // Discard the first snapshot. A concurrent change can move a document
+    // across the boundary, so never append a second result to a partial one.
+    drop(text);
+    states(connection, rows).await
 }
 
 fn recent_changes(system: System, since: i64) -> SelectStatement {
@@ -185,12 +222,25 @@ fn recent_changes(system: System, since: i64) -> SelectStatement {
     } else {
         recent
     };
-    let modified_since = with_stamp(existing::<Document>())
+    let mut modified_since = with_stamp(existing::<Document>())
         .expr(Kind::Document.column("id"))
         .expr(stamp())
         .expr(modified())
         .and_where(recent)
         .take();
+    let union = if system == System::Sqlite {
+        // A restore can stamp the whole archive at once. Each document
+        // has at most one stamp. Read those recent stamps on the first
+        // side only, so SQLite need not sort the union to remove duplicates.
+        modified_since.cond_where(
+            Cond::any()
+                .add(column(STAMPS, "stamp").is_null())
+                .add(column(STAMPS, "stamp").lt(since)),
+        );
+        UnionType::All
+    } else {
+        UnionType::Distinct
+    };
     // Without a time, the document is gone.
     Query::select()
         .expr(column(STAMPS, "document_id"))
@@ -202,8 +252,59 @@ fn recent_changes(system: System, since: i64) -> SelectStatement {
             Cond::all().add(is_same).add(Kind::Document.exists()),
         )
         .and_where(column(STAMPS, "stamp").gte(since))
-        .union(UnionType::Distinct, modified_since)
+        .union(union, modified_since)
         .take()
+}
+
+#[tokio::test]
+async fn recent_stamps_cover_both_clocks_and_each_deletion_exactly_once() {
+    use depaper_database::{Database, DatabaseSettings};
+    use sqlx::sqlite::SqliteConnectOptions;
+    use sqlx::{ConnectOptions, Connection as _};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("changes.sqlite3");
+    let mut setup = SqliteConnectOptions::new()
+        .filename(&path)
+        .create_if_missing(true)
+        .connect()
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE depaper_documents (id INTEGER PRIMARY KEY, deleted_at INTEGER, modified_at INTEGER NOT NULL);
+         CREATE TABLE depaper_search_stamps (document_id BIGINT PRIMARY KEY, stamp BIGINT NOT NULL);
+         INSERT INTO depaper_documents VALUES
+            (1, NULL, 3), (2, NULL, 4), (3, NULL, 4), (4, NULL, -9223372036854775808),
+            (5, 6, 8), (6, NULL, 9), (9223372036854775807, NULL, 9223372036854775807);
+         INSERT INTO depaper_search_stamps VALUES
+            (2, 4), (3, 1), (4, 8), (5, 10), (7, 11), (9223372036854775807, 9223372036854775807);",
+    )
+    .execute(&mut setup)
+    .await
+    .unwrap();
+    setup.close().await.unwrap();
+    let database = Database::connect(&DatabaseSettings::sqlite(path))
+        .await
+        .unwrap();
+    let mut connection = database.connection().await.unwrap();
+    let entry = |stamp, modified| Some(Stamp { stamp, modified });
+    let expected = [
+        (2, entry(4, 4)),
+        (3, entry(1, 4)),
+        (4, entry(8, i64::MIN)),
+        (5, None),
+        (6, entry(9, 9)),
+        (7, None),
+        (i64::MAX, entry(i64::MAX, i64::MAX)),
+    ];
+    let recent = changed(&mut connection, 4).await.unwrap();
+    assert_eq!(recent, expected);
+    let rows = recent_changes(System::Sqlite, 4);
+    for most in [1, expected.len() - 1, expected.len(), expected.len() + 1] {
+        let mut found = sqlite_changes(&mut connection, &rows, most).await.unwrap();
+        found.sort_unstable();
+        assert_eq!(found, expected);
+    }
 }
 
 #[tokio::test]
@@ -215,7 +316,7 @@ async fn the_search_checks_recent_changes_by_time_even_without_statistics() {
         "CREATE TABLE depaper_documents (id INTEGER PRIMARY KEY, deleted_at BIGINT, modified_at BIGINT NOT NULL);
          CREATE INDEX depaper_documents_deleted ON depaper_documents(deleted_at);
          CREATE INDEX depaper_documents_modified ON depaper_documents(modified_at, id);
-         CREATE TABLE depaper_search_stamps (document_id INTEGER PRIMARY KEY, stamp BIGINT NOT NULL);
+         CREATE TABLE depaper_search_stamps (document_id BIGINT PRIMARY KEY, stamp BIGINT NOT NULL);
          CREATE INDEX depaper_search_stamps_stamp ON depaper_search_stamps(stamp);
          INSERT INTO depaper_documents VALUES
            (1, NULL, 99), (2, NULL, 100), (3, NULL, 115), (4, NULL, 45),
@@ -239,6 +340,8 @@ async fn the_search_checks_recent_changes_by_time_even_without_statistics() {
             (8, 105, None)
         ]
     );
+    let sql =
+        packed_changes(&recent_changes(System::Sqlite, 100), 200).to_string(SqliteQueryBuilder);
     let plan: Vec<(i64, i64, i64, String)> =
         sqlx::query_as(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
             .fetch_all(&mut db)
@@ -254,6 +357,7 @@ async fn the_search_checks_recent_changes_by_time_even_without_statistics() {
     // The subquery alone could satisfy the time index check. The outer
     // lookup must also avoid walking the entire set outside the trash.
     for (_, _, _, line) in &plan {
+        assert!(!line.contains("TEMP B-TREE"), "{plan:?}");
         assert!(!line.starts_with("SCAN depaper_documents"), "{plan:?}");
         if line.contains("depaper_documents_deleted") {
             assert!(line.contains("rowid=?"), "{plan:?}");
@@ -280,11 +384,15 @@ async fn states(
     documents: &SelectStatement,
 ) -> Result<Vec<State>, Error> {
     let rows: Vec<(i64, i64, Option<i64>)> = connection.fetch_all(documents).await?;
+    Ok(unpack(rows))
+}
+
+fn unpack(rows: Vec<(i64, i64, Option<i64>)>) -> Vec<State> {
     let states = rows.into_iter().map(|(id, stamp, modified)| {
         let stamp = modified.map(|modified| Stamp { stamp, modified });
         (id, stamp)
     });
-    Ok(states.collect())
+    states.collect()
 }
 
 /// Adds the table with the stamps to a query for documents.
