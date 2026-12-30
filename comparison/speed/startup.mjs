@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { checkPage, signIn } from './lists.mjs';
 
@@ -13,22 +14,44 @@ export function finish(page, count, clock = Date.now) {
   return clock();
 }
 
-export function memory(samples) {
-  if (samples.length !== 3) throw new Error('Expected three memory readings');
-  const units = { KiB: 1 / 1024, MiB: 1, GiB: 1024 };
+function usage(value) {
   function mib(value) {
     const match = /^(\d+(?:\.\d+)?)(KiB|MiB|GiB)$/.exec(value);
+    const units = { KiB: 1 / 1024, MiB: 1, GiB: 1024 };
     return match && Number(match[1]) * units[match[2]];
   }
-  const readings = samples.map((value) => {
-    const parts = value.split(' / ');
-    const used = mib(parts[0]);
-    if (parts.length !== 2 || mib(parts[1]) !== 4096 || !(used > 0 && used <= 4096)) {
-      throw new Error('Invalid memory reading or limit');
+  const parts = value.split(' / ');
+  const used = mib(parts[0]);
+  if (parts.length !== 2 || mib(parts[1]) !== 4096 || !(used > 0 && used <= 4096)) {
+    throw new Error('Invalid memory reading or limit');
+  }
+  return used;
+}
+
+export function memory(samples) {
+  if (samples.length !== 3) throw new Error('Expected three memory readings');
+  return samples.map(usage).sort((a, b) => a - b)[1];
+}
+
+export function restore(started, finished, samples) {
+  const ms = elapsed(started, Date.parse(finished));
+  let peak = 0;
+  let count = 0;
+  let stopped = false;
+  // Docker also writes its cursor and erase commands to redirected output.
+  for (const line of samples.replaceAll(/\x1b\[[HJK]/g, '').split('\n')) {
+    if (!line) continue;
+    if (line === '0B / 0B' || line === '-- / --') {
+      // Docker can report an inactive container before or after a run.
+      stopped = count > 0;
+      continue;
     }
-    return used;
-  });
-  return readings.sort((a, b) => a - b)[1];
+    if (stopped) throw new Error('Memory sampling stopped during the restore');
+    peak = Math.max(peak, usage(line));
+    count++;
+  }
+  if (!count) throw new Error('No memory samples during restore');
+  return { ms, peak, count };
 }
 
 export async function startupRequest(url, options, deadline) {
@@ -49,6 +72,12 @@ if (import.meta.main) {
   if (![0, 1000, 20000, 100000].includes(count)) throw new Error('Missing trial size');
   if (mode === 'report') {
     console.log('| %d | %s | %d | %s |', count, phase, elapsed(started, Number(end)), memory(samples).toFixed(2));
+  } else if (mode === 'restore') {
+    const data = await text(process.stdin);
+    const result = restore(started, end, data);
+    console.log('\n| Documents | Restore (ms) | Highest reading (MiB) | Samples |');
+    console.log('| ---: | ---: | ---: | ---: |');
+    console.log('| %d | %d | %s | %d |', count, result.ms, result.peak.toFixed(2), result.count);
   } else if (mode === 'start') {
     await writeFile('/tmp/ready', '');
     const deadline = performance.now() + 180000;

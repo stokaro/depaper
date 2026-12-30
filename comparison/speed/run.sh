@@ -30,8 +30,19 @@ broker=
 importer=
 server=
 client=
+sampler=
+samples=
+stop_sampler() {
+    if [[ -n "$sampler" ]]; then
+        kill "$sampler" 2>/dev/null || true
+        wait "$sampler" 2>/dev/null || true
+        sampler=
+    fi
+}
 cleanup() {
     local id
+    stop_sampler
+    if [[ -n "$samples" ]]; then rm -f -- "$samples"; fi
     for id in "$server" "$client" "$importer" "$broker"; do
         if [[ -n "$id" ]]; then engine rm -fv "$id" >/dev/null || true; fi
     done
@@ -71,9 +82,20 @@ if [[ "$count" != 0 ]]; then
         engine cp "$sample" "$importer:/tmp/s$count"
     fi
     engine start "$importer" >/dev/null
+    if [[ "$extra" = --startup ]]; then
+        samples=$(mktemp)
+        docker --context "$context" stats --format '{{.MemUsage}}' "$importer" >"$samples" &
+        sampler=$!
+    fi
     if [[ $(engine wait "$importer") != 0 ]]; then
         echo "The sample import failed" >&2
         exit 1
+    fi
+    if [[ -n "$sampler" ]]; then
+        kill -0 "$sampler" || { echo "Memory sampling ended early" >&2; exit 1; }
+        stop_sampler
+        restore_start=$(engine inspect --format '{{.State.StartedAt}}' "$importer")
+        restore_end=$(engine inspect --format '{{.State.FinishedAt}}' "$importer")
     fi
 fi
 
@@ -101,6 +123,10 @@ if [[ "$extra" = --startup ]]; then
         engine exec "$client" node /tmp/speed/startup.mjs report "$count" "$phase" "$started" "$end" "${readings[@]}"
         engine stop -t 45 "$server" >/dev/null
         test "$(engine wait "$server")" = 0
+        if [[ "$phase" = restart && -n "$samples" ]]; then
+            engine exec -i "$client" node /tmp/speed/startup.mjs restore "$count" \
+                importer "$restore_start" "$restore_end" <"$samples"
+        fi
         engine rm -v "$server" >/dev/null
         server=
         engine rm -fv "$client" >/dev/null
