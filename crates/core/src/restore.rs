@@ -10,7 +10,7 @@
 //! and leaves the notes alone.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -20,6 +20,7 @@ use depaper_storage::{
     Error as StorageError, ExportSource, ExportedContent, Folder, Identity, LOCK_LIMIT, LOCK_RETRY,
     MediaLock, MediaStore, PreparedFile, free_space,
 };
+use futures_util::TryStreamExt;
 use futures_util::future::join_all;
 
 use crate::document::holders::{Asker, OldNames, Question};
@@ -371,8 +372,8 @@ impl Restore {
         restored.recorded(&note);
         restored.files += prepared.len();
         blocking(move || {
-            let mut files = prepared.into_iter();
-            files.try_for_each(|(_, (file, _), _)| file.keep(&lock).map(drop))
+            let files = prepared.into_iter().map(|(_, (file, _), _)| file).collect();
+            lock.keep_recorded(files)
         })
         .await?;
         Ok(())
@@ -483,6 +484,59 @@ impl Restore {
 }
 
 impl InterruptedRestores {
+    /// Before startup, account for original files in an otherwise empty
+    /// installation. Never remove anything here. Recovery will take the
+    /// media lock and repeat the checks before removing any copies.
+    pub async fn verified_originals(
+        snapshot: &mut depaper_database::Snapshot,
+        media: &MediaStore,
+        export: &Path,
+    ) -> Result<HashSet<(String, Identity)>, depaper_database::Error> {
+        let query = "SELECT note FROM depaper_unfinished_imports WHERE task_id < 0";
+        let mut rows = snapshot.rows::<(String,)>(query.into());
+        let mut verified = VerifiedZip::default();
+        let mut copies = HashSet::new();
+        let mut attempt = None;
+        while let Some((text,)) = rows.try_next().await? {
+            let Some(note) = ExportNote::read(&text) else {
+                return Ok(HashSet::new());
+            };
+            if note.export != export || *attempt.get_or_insert(note.attempt) != note.attempt {
+                return Ok(HashSet::new());
+            }
+            let store = media.clone();
+            let check = blocking(move || {
+                if !verified.still_backed_up(&note) {
+                    return None;
+                }
+                for (file, _, checksum, _) in note.files {
+                    if file.folder != Folder::Originals || !file.is_there(&store).ok()? {
+                        continue;
+                    }
+                    if store.checksum(file.folder, &file.name).ok()?.sha256 != checksum {
+                        return None;
+                    }
+                    // Storage ignores redundant separators and current-directory
+                    // components. A directory listing never contains them.
+                    let name = file
+                        .name
+                        .split('/')
+                        .filter(|part| !["", "."].contains(part))
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    copies.insert((depaper_database::folded_path(&name), file.identity));
+                }
+                Some((verified, copies))
+            })
+            .await;
+            let Some(checked) = check else {
+                return Ok(HashSet::new());
+            };
+            (verified, copies) = checked;
+        }
+        Ok(copies)
+    }
+
     pub fn new(archive: &Archive, media: MediaStore, old_files: OldFiles) -> Self {
         Self {
             database: archive.database().clone(),
@@ -569,17 +623,17 @@ impl InterruptedRestores {
         let mut seen = verified.clone();
         let (safe, note, seen) = blocking(move || (seen.still_backed_up(&note), note, seen)).await;
         *verified = seen;
-        let files: Vec<_> = note.files.into_iter().map(|(file, ..)| file).collect();
         // Without the export, one of them can be the last copy: the database is perhaps an old
         // backup, and does not know the documents yet.
         if safe {
-            let places: Vec<_> = files.iter().map(OwnFile::place).collect();
+            let places: Vec<_> = note.files.iter().map(|(file, ..)| file.place()).collect();
             let known = self.holders(&lock, Asker::Import(number), &places).await?;
             let known: HashSet<_> = known.into_iter().collect();
             let (media, lock) = (self.media.clone(), Arc::clone(&lock));
             blocking(move || {
-                let mut files = files.iter();
-                files.try_for_each(|file| file.delete(&media, &lock, &known))
+                note.files.iter().try_for_each(|(file, _, checksum, _)| {
+                    file.delete_restored(&media, &lock, &known, checksum)
+                })
             })
             .await?;
         } else if unsure == Unsure::Wait {
@@ -589,6 +643,7 @@ impl InterruptedRestores {
             );
             return Ok(false);
         } else {
+            let files: Vec<_> = note.files.into_iter().map(|(file, ..)| file).collect();
             tracing::warn!(
                 "cannot verify the contents of the interrupted import against {}. Keeping {} in the media folder without a document, for example {}",
                 escaped(note.export.display()),

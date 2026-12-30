@@ -11,8 +11,17 @@ const inside = (value: unknown, name: string): unknown =>
   value && typeof value === 'object' ? (value as Record<string, unknown>)[name] : undefined;
 
 /** Without the list of the server, nobody knows, so nothing gets a sign. */
-export function isRunning(settings: Settings, part: PartName, type: number): boolean {
+export function isRunning(
+  settings: Settings,
+  part: PartName,
+  type: number,
+  when?: Parts['triggers'],
+): boolean {
   if (part === 'actions' && type === actions.mail && settings.email_enabled === false) return false;
+  if (part === 'actions' && type === actions.remoteOcr) {
+    if (inside(settings.remote_ocr, 'configured') !== true) return false;
+    if (when && !when.some((entry) => entry.type === triggers.started)) return false;
+  }
   const known = inside(settings.workflow_parts, part);
   return !Array.isArray(known) || known.includes(type);
 }
@@ -29,11 +38,19 @@ interface Parts {
 function runsAction(settings: Settings, parts: Parts, type: number) {
   if (type === actions.mail && parts.mail_needs_review) return false;
   if (type === actions.webhook && parts.webhook_needs_review) return false;
-  return isRunning(settings, 'actions', type);
+  return isRunning(settings, 'actions', type, parts.triggers);
+}
+
+function skipsReading(settings: Settings, parts: Parts) {
+  return (
+    parts.actions.some(({ type }) => type === actions.remoteOcr) &&
+    parts.triggers.some(({ type }) => type !== triggers.started && isRunning(settings, 'triggers', type))
+  );
 }
 
 export function trashNotice(settings: Settings, parts: Parts) {
   if (!parts.actions.some(({ type }) => type === actions.trash)) return undefined;
+  if (skipsReading(settings, parts)) return 'workflow-trash-waits';
   if (parts.actions.some(({ type }) => !runsAction(settings, parts, type))) return 'workflow-trash-waits';
   return parts.triggers.some(({ type }) => type === triggers.started) ? 'workflow-trash-at-start' : undefined;
 }
@@ -46,7 +63,12 @@ export function runningOf(settings: Settings, parts: Parts): Running {
   const starts = parts.triggers.filter(({ type }) => isRunning(settings, 'triggers', type));
   const runs = parts.actions.filter(({ type }) => runsAction(settings, parts, type));
   const notice = trashNotice(settings, parts);
-  if (!notice && starts.length === parts.triggers.length && runs.length === parts.actions.length)
+  if (
+    !notice &&
+    !skipsReading(settings, parts) &&
+    starts.length === parts.triggers.length &&
+    runs.length === parts.actions.length
+  )
     return 'all';
   if (starts.length === 0) return 'none';
   const canTrash = notice !== 'workflow-trash-waits' && starts.some(({ type }) => type !== triggers.started);
@@ -55,11 +77,10 @@ export function runningOf(settings: Settings, parts: Parts): Running {
 
 /** The types for a new action. Some need a service, or a trigger that fits. */
 export function offeredActions(settings: Settings, when: readonly Pick<Trigger, 'type'>[]): ActionType[] {
-  const hasStart = when.some(({ type }) => type === triggers.started);
   const hasOther = when.some(({ type }) => type !== triggers.started);
   const isOffered: Partial<Record<ActionType, boolean>> = {
     [actions.mail]: settings.email_enabled === true,
-    [actions.remoteOcr]: inside(settings.remote_ocr, 'configured') === true && hasStart,
+    [actions.remoteOcr]: isRunning(settings, 'actions', actions.remoteOcr, when),
     [actions.suggestions]: settings.ai_enabled === true && hasOther,
   };
   return Object.values(actions).filter((type) => isOffered[type] ?? true);

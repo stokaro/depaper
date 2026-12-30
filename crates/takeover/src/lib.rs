@@ -20,6 +20,7 @@ mod replace;
 mod versions;
 mod way_back;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use depaper_database::{
@@ -109,7 +110,22 @@ pub struct Prepared {
 /// installation, this takes the data over. The server may accept requests and
 /// start jobs only after it.
 pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prepared, Error> {
-    prepare_archive(places, ptah, version, false).await
+    prepare_archive(places, ptah, version, false, async |_| Ok(HashSet::new())).await
+}
+
+/// The folded relative name and verified file identity of each original.
+pub type RestoredOriginals = HashSet<(String, depaper_storage::Identity)>;
+
+/// A full restore can leave its first batch on disk without any
+/// document rows. Only its importer can verify the journal against
+/// the same backup. Keep the usual check for every other original.
+pub async fn prepare_for_restore(
+    places: &Places,
+    ptah: &Ptah,
+    version: &str,
+    verified: impl AsyncFnOnce(&mut Snapshot) -> Result<RestoredOriginals, depaper_database::Error>,
+) -> Result<Prepared, Error> {
+    prepare_archive(places, ptah, version, false, verified).await
 }
 
 /// A records-only import can start with the media files already in place.
@@ -119,7 +135,7 @@ pub async fn prepare_for_data_only(
     ptah: &Ptah,
     version: &str,
 ) -> Result<Prepared, Error> {
-    prepare_archive(places, ptah, version, true).await
+    prepare_archive(places, ptah, version, true, async |_| Ok(HashSet::new())).await
 }
 
 async fn prepare_archive(
@@ -127,6 +143,7 @@ async fn prepare_archive(
     ptah: &Ptah,
     version: &str,
     data_only: bool,
+    verified: impl AsyncFnOnce(&mut Snapshot) -> Result<RestoredOriginals, depaper_database::Error>,
 ) -> Result<Prepared, Error> {
     // Without this folder, a first start would leave an empty archive, and the
     // next one would find the documents.
@@ -140,7 +157,18 @@ async fn prepare_archive(
     let mut lock = SetupLock::acquire(&places.database).await?;
     let state = State::read(&places.database).await?;
     let mut is_beside_old_data = state.mark == Some(Takeover::Declined);
-    let old = match find_archives(places, &state, data_only).await? {
+    let archives = match find_archives(places, &state, data_only).await {
+        Err(error @ Error::EmptyArchive { .. }) if state.is_migrated && state.documents == 0 => {
+            let mut snapshot = Snapshot::open(&places.database).await?;
+            let copies = verified(&mut snapshot).await?;
+            if copies.is_empty() || files::other_originals(&places.media_directory, copies).await? {
+                return Err(error);
+            }
+            Archives::Own
+        }
+        other => other?,
+    };
+    let old = match archives {
         Archives::Old(old) => Some(old.check(places).await?),
         Archives::Both => {
             tracing::warn!(

@@ -20,6 +20,31 @@ to your test context and `image` to a [local Depaper build](image.md)
 on that engine. The client image is `node:24-trixie-slim`. The reference
 also needs `redis:8-alpine`.
 
+To get one Markdown table for all targets, use Node.js 24 as in the
+client image and run this from the repository root.
+
+```sh
+node comparison/speed/compare.mjs "$context" "$image"
+```
+
+The command runs each trial on v3.6.3 first. It uses the same sample
+for Depaper and a fresh installation for each trial. The list trial
+also times the bulk change. Startup, index rebuild and PDF import each
+have their own trial. This takes hours for the full set. Append
+`0`, `1000`, `20000` or `100000` to run a single size. Zero measures
+startup and idle memory only. At 100,000 the default for restore
+memory is polling. Set `DEPAPER_RESTORE_SAMPLING` to choose another
+method as described [below](#restore-an-export).
+
+The table compares the displayed numbers. The target for idle memory
+is at most one quarter of the reference. For other rows the target is
+at most the reference value. A missed target appears in the table.
+A failed trial or an incomplete pair stops the command before it
+prints that size. The individual commands below include the underlying
+samples and percentiles.
+
+To run just the list, filter, search and thumbnail trials, use this loop.
+
 ```sh
 for count in 1000 20000 100000; do
     bash comparison/speed/run.sh "$context" reference "$count" || break
@@ -125,9 +150,11 @@ x86_64 host with 16 logical CPUs and about 58.6 GiB of RAM. Both servers
 used the limits, settings, accounts and client above. We measured the
 reference first at each size. The two Depaper builds used the Rust
 release profile on Debian 13 with glibc. The test image included the
-server and Ptah, without a separate web build. OCR was off. The allocator
-settings were the same as in the [regular image](image.md). Both builds
-used the same SQLite database, media files and search index at each size. We stopped the first server
+server and Ptah, without a separate web build. OCR was off. We set the
+same memory variables as in the [regular image](image.md). These builds
+used the allocator of glibc, which ignores the mimalloc settings.
+Both builds used the same SQLite database, media files and search index
+at each size. We stopped the first server
 before starting the second. The browser and the time to import the
 sample were outside these measurements.
 
@@ -406,6 +433,56 @@ Depaper reached the time target for all eight starts. At 20,000 and
 100,000 documents it missed the memory target on the first start and
 reached it on restart. The two samples cannot isolate the cost of indexing.
 
+### Memory after indexing on Linux with glibc
+
+A native Linux build with glibc can keep memory after its first large
+index build. For a server with little free memory, try the optional
+allocator when building the program from source.
+
+```sh
+cargo build --locked --release -p depaper --features mimalloc
+MIMALLOC_PURGE_DELAY=0 MIMALLOC_ALLOW_THP=0 target/release/depaper serve
+```
+
+The switch selects mimalloc for the server process.
+The default build with glibc still uses its system allocator. The
+[container image](image.md) already uses mimalloc 2 with musl and
+additional C compiler settings. It needs no change.
+
+On December 30, 2026 we tested release builds on Debian 13, Linux
+arm64, with two CPUs and 4 GiB. We set both variables above for
+both builds. The default build was `767beec37`. The second was
+`25afdf41b` with the feature enabled. Each run started with a fresh copy
+of the same SQLite database and media for 100,000 invented letters,
+without a search index. OCR was off. We signed in and requested the first
+page of 25 documents. We then stopped making requests for 50 seconds. We
+checked index completion in the log, the index status in the API,
+one exact search hit and the expected autocomplete result.
+
+The memory column is the server process's anonymous resident memory
+(`RssAnon` in Linux) after that wait. It excludes file-backed pages.
+The quarter-memory target above uses Docker readings for the whole
+container. These measurements cannot establish that target. The index
+column shows the first sample with a completed index, measured from
+process start. The last two columns give median request times over
+21 requests each, after three warmups.
+
+| Allocator | Index complete by (s) | Anonymous memory (MiB) | Full text (ms) | Autocomplete (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| glibc | 6.632 | 381.72 | 6.59 | 0.56 |
+| mimalloc | 8.818 | 53.59 | 14.44 | 2.08 |
+| mimalloc | 8.558 | 41.38 | 9.65 | 1.14 |
+| glibc | 8.506 | 378.95 | 8.49 | 1.17 |
+
+The table shows the order of the runs on a shared host. All four
+used the same four index threads and 128 MiB writer budget.
+Changing only the allocator reduced the memory left after indexing
+by at least 85% in these runs. This points to memory retained by
+the allocator. The measurements do not identify individual allocations.
+Full text requests were slower in both runs with mimalloc. Index
+completion and autocomplete times also varied. Check both memory and
+response times on your own workload before choosing this build.
+
 ## Restore an export
 
 We also timed a full restore. This uses the documented
@@ -474,6 +551,52 @@ still gets a separate directory sync. If any target in a batch has a
 subdirectory, preparation stays serial. This avoids removing an empty
 directory while another worker opens a file there. These letters use
 flat names.
+
+### Syncing directory entries after each restore batch
+
+On December 30, 2026 we tested [#1082](https://github.com/stokaro/depaper/issues/1082)
+on a shared Linux arm64 host. A release build of `3860f161c` ran before
+and after two runs of the same build with grouped directory syncs and
+the recovery checksum check from [#1084](https://github.com/stokaro/depaper/issues/1084).
+These runs predate the change to startup after an interruption.
+
+Each run used a new SQLite installation in the same Docker volume,
+two CPUs, 4 GiB, OCR off and the same export of 100,000 letters. The
+timer covered the whole `document_importer` process. After each run
+we checked SQLite, the document and file counts, the original checksums
+and the empty recovery journal. All 100,000 originals and 100,000
+thumbnails matched the export byte for byte.
+
+| Run order | Separate syncs (ms) | Grouped syncs (ms) | Time saved |
+| --- | ---: | ---: | ---: |
+| Separate first | 554248 | 233215 | 58% |
+| Grouped first | 566854 | 220951 | 61% |
+
+The importer still syncs each file before recording the batch. It
+then gives the files their names in order and syncs each directory
+handle before continuing. This changes the order of the calls and
+keeps their count. Other builds ran on the same host. Compare within
+each pair, separately from the x86_64 runs above.
+
+We also repeated the [startup test](#first-request-and-idle-memory)
+on this host, including the restore. We ran v3.6.3 first, then
+Depaper `66681e568`, which also handles interrupted startup. We used
+the driver from `dd680d3d7`, the same sample and limits, and polling
+for both servers. The Depaper test image used the Debian 13 release
+build with Ptah and the regular allocator settings, without the web
+build. OCR was off.
+
+| Server | Restore (ms) | Highest reading (MiB) | Readings | First start (ms) | First idle (MiB) | Restart (ms) | Restart idle (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| paperless-ngx v3.6.3 | 168036 | 1255.42 | 83 | 14909 | 542.10 | 14446 | 541.80 |
+| Depaper | 220524 | 56.71 | 109 | 785 | 409.70 | 295 | 89.02 |
+
+Depaper took 52.49 seconds longer to restore the export, a gap of
+31%. It reached the startup time target on both starts and the idle
+memory target on restart only. Both restore samples had no gaps.
+The highest sample can miss a short peak. These numbers come from
+Docker, which measures memory differently from the operating system's
+maximum resident size of a process.
 
 ## Rebuild the search index
 

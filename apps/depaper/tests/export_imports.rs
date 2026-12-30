@@ -799,6 +799,78 @@ async fn a_thumbnail_already_there_survives_the_restore() {
 }
 
 #[tokio::test]
+async fn only_an_interrupted_restore_accounts_for_the_first_originals() {
+    use depaper_core::{Archive, OldFiles, Restore, RestoredFile, RestoredFiles};
+    use depaper_storage::{ExportSource, MediaStore};
+
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let new = Empty::new(System::Sqlite).await;
+    let folder = backup.target.path();
+    let from = backup
+        .records()
+        .into_iter()
+        .find_map(|record| record["__exported_file_name__"].as_str().map(str::to_owned))
+        .unwrap();
+    let source = folder.join(&from);
+    let bytes = fs::read(&source).unwrap();
+    let originals = new.0.places.media_directory.join(Folder::Originals.path());
+    let archive = Archive::new(new.0.start().await.unwrap());
+    let restore = Restore::new(
+        &archive,
+        MediaStore::open(&new.0.places.media_directory).unwrap(),
+        OldFiles::new(|_| async { Ok(Vec::new()) }),
+        ExportSource::new(folder),
+        folder.join("manifest.json"),
+        None,
+    );
+    let batch = [RestoredFiles {
+        files: vec![RestoredFile {
+            what: "first".into(),
+            from,
+            folder: Folder::Originals,
+            to: "Bills//./started.txt".into(),
+            checksum: None,
+        }],
+        ..RestoredFiles::default()
+    }];
+    restore
+        .alone(async |work| restore.store(work, &batch).await)
+        .await
+        .unwrap()
+        .unwrap();
+    drop(restore);
+    archive.close().await;
+    let first = originals.join("Bills/started.txt");
+    let check = || {
+        let (code, log) = new.import(folder, &[]);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(log.contains("never had a document"), "{log}");
+        assert_eq!(fs::read(&first).unwrap(), bytes);
+    };
+    // Neither ordinary startup nor a different file gets the exception.
+    new.0.start_fails(&["never had a document"]).await;
+    let other = originals.join("unrelated");
+    fs::write(&other, "not an import").unwrap();
+    check();
+    assert_eq!(fs::read(&other).unwrap(), b"not an import");
+    fs::remove_file(other).unwrap();
+    fs::write(&source, "a different source").unwrap();
+    check();
+    fs::write(&source, &bytes).unwrap();
+    let (code, log) = new.import(folder, &[]);
+    assert_eq!(code, Some(0), "{log}");
+    assert!(!first.exists());
+    assert_eq!(fs::read(&source).unwrap(), bytes);
+    assert!(
+        new.0
+            .rows("task_id", "depaper_unfinished_imports")
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn a_records_only_restore_accepts_existing_media_and_leaves_it_alone() {
     let backup = Backup::new(Installation::old(System::Sqlite).await).await;
     backup.run_well(&["--data-only"]);

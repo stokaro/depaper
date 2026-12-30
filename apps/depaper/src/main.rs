@@ -1,6 +1,7 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod ai_preview;
 mod checks;
 mod commands;
 mod consumption;
@@ -54,7 +55,10 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-#[cfg(target_env = "musl")]
+#[cfg(any(
+    target_env = "musl",
+    all(target_os = "linux", target_env = "gnu", feature = "mimalloc")
+))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -79,7 +83,11 @@ enum Command {
     },
     /// Look for mistakes in the settings and in the installation, and change
     /// nothing. The exit code is 0 if the server can start
-    Check,
+    Check {
+        /// Show model services and document counts in an existing archive without contacting a model
+        #[arg(long)]
+        ai: bool,
+    },
     /// Report that Depaper has no database read cache to clear
     #[command(name = "invalidate_cachalot")]
     InvalidateCachalot,
@@ -141,7 +149,7 @@ impl Command {
             self,
             Self::Serve
                 | Self::Migrate { .. }
-                | Self::Check
+                | Self::Check { .. }
                 | Self::CheckStart { .. }
                 | Self::Maintenance(_)
         )
@@ -158,7 +166,7 @@ impl Command {
     fn is_about_the_server(&self) -> bool {
         matches!(
             self,
-            Self::Serve | Self::Check | Self::CheckStart { server: true }
+            Self::Serve | Self::Check { .. } | Self::CheckStart { server: true }
         )
     }
 }
@@ -257,7 +265,7 @@ fn main() -> ExitCode {
         Command::CheckStart { .. } => Step::Check,
         // The next start of the container repairs some things, so they are no
         // mistakes.
-        Command::Check if is_container => Step::Check,
+        Command::Check { .. } if is_container => Step::Check,
         Command::PrepareFolders => Step::Folders,
         _ => Step::Work,
     };
@@ -320,7 +328,7 @@ fn main() -> ExitCode {
         warnings,
     };
     let parts = command.needs_installation().then(|| {
-        if step == Step::Check || matches!(command, Command::Check) {
+        if step == Step::Check || matches!(command, Command::Check { .. }) {
             checks::without_traces(&mut settings);
         }
         let responsible = match step {
@@ -332,7 +340,7 @@ fn main() -> ExitCode {
             None => checks::folders(&settings, responsible, &mut findings),
         }
         // In the container, a later step can still correct the folder.
-        if matches!(command, Command::Check) && step == Step::Work {
+        if matches!(command, Command::Check { .. }) && step == Step::Work {
             checks::log_folder(&settings, &mut findings);
         }
         let is_server = command.is_about_the_server();
@@ -429,9 +437,12 @@ async fn run(
         }
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::CheckStart { .. } => return checks::database(settings, step).await,
-        Command::Check => {
+        Command::Check { ai } => {
             checks::database(settings, step).await?;
             checks::history(settings).await?;
+            if *ai {
+                ai_preview::show(settings).await?;
+            }
             tracing::info!("the checks found no error");
             return Ok(());
         }
@@ -442,15 +453,15 @@ async fn run(
     // continues a migration that did not end.
     // Preparation can create a database or take over an old one. A bad backup
     // or a missing passphrase must stop the command before either change.
-    let data_only = if let Command::Maintenance(Chosen::Here(chosen)) = &mut command
+    let preparation = if let Command::Maintenance(Chosen::Here(chosen)) = &mut command
         && let Some(importer) = chosen.importer()
     {
         importer.stage(settings, &mut stop).await?
     } else {
-        false
+        Preparation::Ordinary
     };
     let prepared = tokio::select! {
-        prepared = prepare(settings, data_only) => prepared?,
+        prepared = prepare(settings, preparation) => prepared?,
         () = &mut stop => match command {
             Command::Serve => return Ok(()),
             // The next step of the caller needs the database.
@@ -685,14 +696,31 @@ fn is_without_ipv6(error: &io::Error) -> bool {
     errno.is_some_and(|errno| [Errno::AFNOSUPPORT, Errno::ADDRNOTAVAIL].contains(&errno))
 }
 
-async fn prepare(settings: &Settings, data_only: bool) -> anyhow::Result<Prepared> {
+enum Preparation {
+    Ordinary,
+    RecordsOnly,
+    Restore(std::path::PathBuf),
+}
+
+async fn prepare(settings: &Settings, preparation: Preparation) -> anyhow::Result<Prepared> {
     tracing::info!("the archive is in {}", settings.database);
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     let places = places(settings);
-    if data_only {
-        return Ok(depaper_takeover::prepare_for_data_only(&places, &ptah, VERSION).await?);
-    }
-    Ok(depaper_takeover::prepare(&places, &ptah, VERSION).await?)
+    let prepared = match preparation {
+        Preparation::Ordinary => depaper_takeover::prepare(&places, &ptah, VERSION).await?,
+        Preparation::RecordsOnly => {
+            depaper_takeover::prepare_for_data_only(&places, &ptah, VERSION).await?
+        }
+        Preparation::Restore(export) => {
+            let media = depaper_storage::MediaStore::find(&places.media_directory)?;
+            depaper_takeover::prepare_for_restore(&places, &ptah, VERSION, async |snapshot| {
+                depaper_core::InterruptedRestores::verified_originals(snapshot, &media, &export)
+                    .await
+            })
+            .await?
+        }
+    };
+    Ok(prepared)
 }
 
 /// The built web interface: the folder of the setting, or the folder `web` next

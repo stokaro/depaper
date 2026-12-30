@@ -132,6 +132,8 @@ pub enum SettingsError {
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
 pub enum InstallationError {
+    #[error("remote OCR failed: {reason}")]
+    RemoteOcr { reason: String },
     #[error("{program} did not run: {reason}")]
     NotStarted { program: String, reason: String },
     #[error("{program} was stopped by the system: {reason}")]

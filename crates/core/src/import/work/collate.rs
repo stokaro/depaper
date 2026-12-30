@@ -398,7 +398,8 @@ impl Imports {
         let Place::Folder(original) = &file.place else {
             return Err(End::Stopped);
         };
-        let settings = self.effect(task, name).await?.before_options;
+        let (effect, _) = self.effect(task, name).await?;
+        let settings = effect.before_options;
         let backs = self
             .side_pdf(&file.path, name, side.tiff, &settings, stop)
             .await?;

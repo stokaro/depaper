@@ -24,7 +24,7 @@ use depaper_file_names::Runner;
 use depaper_matching::Limit;
 use depaper_processing::{
     Error as ProcessingError, FileError, Identified, MailLayout, MailPages, Missing, Processed,
-    Processor, Settings, Source, Stop, neutral_thumbnail,
+    Processor, RemoteScan, Settings, Source, Stop, neutral_thumbnail,
 };
 use depaper_storage::{
     Apart, Folder, Identity, MediaLock, MediaStore, NotApart, PreparedFile, SourceFolder,
@@ -52,7 +52,7 @@ use super::values::title;
 use super::workflows::Started;
 use super::{Imports, Inner, blocking, progress};
 use crate::automatic::{AutomaticLabels, Reader};
-use crate::configuration::{Effect, Saved};
+use crate::configuration::{Effect, OcrService, Saved};
 use crate::document::creation::{
     ArchiveCopy, FileNotes, NewDocument, NewFile, NewOwner, create_document, viewer_of_new,
 };
@@ -398,7 +398,8 @@ impl Imports {
             lost
         };
         self.tell(task, ImportStep::ParsingDocument).await;
-        let effect = self.effect(task, &name).await?;
+        let (effect, saved) = self.effect(task, &name).await?;
+        let service = self.remote_reading(&saved).for_document(started.remote_ocr);
         let rules = effect.settings.barcode_rules.clone();
         let mut store = effect.settings.barcodes.store_values;
         let mut reading = effect;
@@ -412,7 +413,7 @@ impl Imports {
         let picture_settings = (rules.split && identified.media_type == "image/tiff")
             .then(|| reading.before_options.clone());
         let (processed, mut barcodes) = self
-            .read(task, &name, &file, &identified, reading, stop)
+            .read(task, &name, &file, &identified, (reading, service), stop)
             .await?;
         if let ImportTarget::Document(values) = &mut target {
             if let Some(part) = part {
@@ -1166,22 +1167,18 @@ impl Imports {
         name: &str,
         file: &Arc<Opened>,
         identified: &Identified,
-        effect: Effect,
+        (effect, service): (Effect, Option<OcrService>),
         stop: &Stop,
     ) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), End> {
         let pixels_from = effect.pixels_from;
-        let settings = effect.into_settings(identified.processor);
-        let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
-        let identified = identified.clone();
         let layout = made::layout_of(task);
-        let read = blocking(move || {
-            let Identified {
-                media_type,
-                processor,
-            } = &identified;
-            let kind = (&**media_type, *processor, layout);
-            read_file(&imports, &opened.path, kind, &settings, &stop)
-        });
+        let kind = (identified.media_type.clone(), identified.processor, layout);
+        let read = async {
+            let scan = self
+                .remote_scan(&file.path, identified.processor, &effect, service, stop)
+                .await?;
+            read_file(self, &file.path, kind, effect, scan, stop).await
+        };
         read.await
             .map_err(|error| match about_pixels(&error, pixels_from) {
                 Some(message) => failed(name, ImportStep::Failed, message),
@@ -1189,27 +1186,50 @@ impl Imports {
             })
     }
 
+    /// Do expensive local checks before the final permission check for a
+    /// queued reading. There is no request to the service at this stage.
+    pub(crate) async fn remote_scan(
+        &self,
+        path: &Path,
+        processor: Processor,
+        effect: &Effect,
+        service: Option<OcrService>,
+        stop: &Stop,
+    ) -> Result<Option<(OcrService, RemoteScan)>, ProcessingError> {
+        let (Some(service), Processor::Depaper(Source::Pdf | Source::Picture)) =
+            (service, processor)
+        else {
+            return Ok(None);
+        };
+        let (own, source) = (self.clone(), path.to_owned());
+        let (options, cancel) = (effect.before_options.clone(), stop.clone());
+        let scan =
+            blocking(move || own.0.processing.remote_scan(&source, &options, &cancel)).await?;
+        Ok(scan.map(|scan| (service, scan)))
+    }
+
     /// An administrator can change the settings while the server runs, so each
     /// document looks at the saved ones.
-    async fn effect(&self, task: &Running, name: &str) -> Result<Effect, End> {
+    async fn effect(&self, task: &Running, name: &str) -> Result<(Effect, Saved), End> {
         let archive = &self.0.archive;
         let saved = self.persist(task, name, || archive.saved_configuration());
-        let effect = self.effect_of(&saved.await?);
-        effect.map_err(|error| end_of(name, &error))
+        let saved = saved.await?;
+        let effect = self.effect_of(&saved);
+        Ok((effect, saved))
     }
 
     /// The saved settings over the ones of the environment.
-    pub(crate) fn effect_of(&self, saved: &Saved) -> Result<Effect, ProcessingError> {
+    pub(crate) fn effect_of(&self, saved: &Saved) -> Effect {
         let super::ImportSettings {
             processing,
             arguments,
             ..
         } = &self.0.settings;
-        let effect = saved.over(processing, arguments)?;
+        let effect = saved.for_reading(processing, arguments);
         for warning in &effect.warnings {
             tracing::warn!("{}", escaped(warning));
         }
-        Ok(effect)
+        effect
     }
 
     /// A page that nobody can draw is no reason to refuse a document.
@@ -2363,19 +2383,62 @@ fn mail_layout(number: i32) -> Option<MailLayout> {
 
 /// The text, archive file and optional barcode reading of one original.
 /// A successful empty reading clears a previous one. No reading preserves it.
-pub(crate) fn read_file(
+pub(crate) async fn read_file(
+    imports: &Imports,
+    path: &Path,
+    (media_type, processor, layout): (String, Processor, Option<i32>),
+    mut effect: Effect,
+    scan: Option<(OcrService, RemoteScan)>,
+    stop: &Stop,
+) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), ProcessingError> {
+    let remote = match scan {
+        Some((service, scan)) => {
+            let text = service.read(path, &scan.archive, stop).await?;
+            Some((scan, text))
+        }
+        None => None,
+    };
+    if remote.is_none()
+        && let Some(error) = effect.language_error.take()
+    {
+        return Err(error.into());
+    }
+    let settings = effect.into_settings(processor);
+    let (own, source, cancel) = (imports.clone(), path.to_owned(), stop.clone());
+    blocking(move || {
+        let kind = (media_type.as_str(), processor, layout);
+        let reading = match remote {
+            Some((scan, text)) => own
+                .0
+                .processing
+                .remote_result(scan, text, &cancel)
+                .map_err(|error| match error {
+                    ProcessingError::File(_) => depaper_processing::InstallationError::RemoteOcr {
+                        reason: "the service returned an unreadable document".into(),
+                    }
+                    .into(),
+                    other => other,
+                })?,
+            None => read_local(&own, &source, kind, &settings, &cancel)?,
+        };
+        with_codes(&own, &source, kind, &settings, &cancel, reading)
+    })
+    .await
+}
+
+fn read_local(
     imports: &Imports,
     path: &Path,
     (media_type, processor, layout): (&str, Processor, Option<i32>),
     settings: &Settings,
     stop: &Stop,
-) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), ProcessingError> {
+) -> Result<Processed, ProcessingError> {
     let Inner {
         processing,
         settings: own,
         ..
     } = &*imports.0;
-    let processed = match processor {
+    match processor {
         Processor::Depaper(source) => processing.process(path, source, settings, stop),
         Processor::Office => processing.process_office(path, media_type, settings, stop),
         Processor::Mail => {
@@ -2385,7 +2448,18 @@ pub(crate) fn read_file(
             };
             processing.process_mail(path, &pages, settings, stop)
         }
-    }?;
+    }
+}
+
+fn with_codes(
+    imports: &Imports,
+    path: &Path,
+    (media_type, processor, _): (&str, Processor, Option<i32>),
+    settings: &Settings,
+    stop: &Stop,
+    processed: Processed,
+) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), ProcessingError> {
+    let processing = &imports.0.processing;
     let mut codes = settings.barcodes;
     let source = match (processor, media_type) {
         (Processor::Depaper(Source::Pdf), _) => Source::Pdf,

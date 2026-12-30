@@ -375,6 +375,10 @@ A test compares each field of an old installation with the export after the take
 
 **Memory.** The manifest is read record by record, so its size does not matter. The numbers of all records are in the memory, to find a link to a record that is missing.
 
-**Files first, and then the records.** A [note](database-tables.md) records each group of files before they reach their final paths. The transaction checks the import ID on every note and deletes its notes as it commits the records. Recovery checks the identities of the destination files and compares SHA-256 checksums against the source files or the original ZIP. If somebody has moved or replaced the backup, Depaper keeps the copies and warns the administrator.
+**Files first, and then the records.** Depaper writes and syncs each file in a group under a temporary name. It saves a [note](database-tables.md) with the file identities and checksums. While holding the media lock it gives each file its final name without replacing an existing file. It then syncs the directories. Only after all groups succeed can the transaction commit the records. It checks the import ID on every note and deletes its notes in the same transaction.
+
+**After an interruption**, keep the backup at its original path and repeat the same command. Some names in the last group may have reached disk and others may be missing. Recovery checks the backup and each destination file against the note. It keeps a file that has changed, even if its length and modification time stayed the same.
+
+An empty installation with originals can also mean that a database volume is missing. When you retry a full import, Depaper checks that every original belongs to the interrupted restore. Ordinary startup still stops if the database appears to be missing. If Depaper still reports a missing database, check the volumes, the backup path and any extra originals before retrying. Keep any unrelated files safe.
 
 **The server beside it.** The import holds a lock in the database, and the server leaves the notes alone as long as somebody has it. The import takes the lock of the media folder only for a few documents at a time. A full restore checks again for documents in the final transaction. It inserts documents and versions without replacing concurrent uploads. The counter for the next document advances only if the transaction succeeds.

@@ -344,9 +344,14 @@ After an edit, workflows run in the background. Until they finish, a change to t
 
 Webhooks from a takeover, a restored export or an earlier version without delivery stay paused. A local superuser must [review and approve them](workflows.md#send-a-webhook) separately from mail. With an original attachment, every parameter will reach the receiver even when JSON is selected. In v3.6.3 the receiver could get only the file. Check the fields and [network settings](settings.md#webhooks) first. Internal destinations require explicit permission on all installations.
 
+Review [external OCR](settings.md#external-ocr) before activating it on
+the new server. Earlier addresses, keys and rules alone cannot send a
+file. Approve the address and mode locally only after checking who can
+start a reading. In `always` mode, every eligible file goes to the service.
+
 These parts do not work yet:
 
-- Passwords, remote OCR and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash.
+- Passwords and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash.
 - "Move to trash" for "consumption started". Depaper imports the file.
 
 The log says at each start how many workflows have such a part, and it names each action that is left out.

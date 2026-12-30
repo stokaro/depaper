@@ -113,6 +113,8 @@ pub struct Settings {
     pub allows_internal_mail_servers: bool,
     /// Whether an administrator may save a local model service address.
     pub allows_internal_model_servers: bool,
+    /// Only for the offline preview in `check --ai`.
+    pub model_defaults: crate::ModelDefaults,
     pub webhook_schemes: Vec<String>,
     pub webhook_ports: Vec<u16>,
     pub webhook_internal: bool,
@@ -388,6 +390,34 @@ pub struct RemoteOcr {
     pub api_key: Option<Password>,
     pub workflow_only: bool,
     pub allow_internal: bool,
+    approval: Option<OcrApproval>,
+}
+
+/// This choice belongs to the installation. A database or export must
+/// never be able to supply it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OcrApproval {
+    endpoint: Url,
+    workflow_only: bool,
+}
+
+impl OcrApproval {
+    fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        let workflow_only = match parts.next()? {
+            "always" => false,
+            "workflow_only" => true,
+            _ => return None,
+        };
+        let endpoint = Url::parse(parts.next()?).ok()?;
+        if parts.next().is_some() || !RemoteOcr::accepts(&endpoint) {
+            return None;
+        }
+        Some(Self {
+            endpoint,
+            workflow_only,
+        })
+    }
 }
 
 impl Default for RemoteOcr {
@@ -397,6 +427,13 @@ impl Default for RemoteOcr {
 }
 
 impl RemoteOcr {
+    /// Check the exact destination and mode after applying saved settings.
+    pub fn approves(&self, endpoint: &Url, workflow_only: bool) -> bool {
+        self.approval.as_ref().is_some_and(|choice| {
+            choice.workflow_only == workflow_only && choice.endpoint == *endpoint
+        })
+    }
+
     /// A base address is used to build the service paths. A key belongs in
     /// the request header, never in the address that the API shows.
     pub fn accepts(url: &Url) -> bool {
@@ -411,6 +448,16 @@ impl RemoteOcr {
     fn read(values: &mut Values) -> Self {
         use crate::value::RemoteMode;
 
+        const APPROVAL: &str = "DEPAPER_REMOTE_OCR_APPROVAL";
+        let approval = values.get_filled::<String>(APPROVAL).and_then(|text| {
+            let choice = OcrApproval::parse(&text);
+            if choice.is_none() {
+                values.problems.push(format!(
+                    "{APPROVAL} needs always or workflow_only followed by a space and the exact HTTP or HTTPS base address"
+                ));
+            }
+            choice
+        });
         let endpoint = values.get::<Url>("PAPERLESS_REMOTE_OCR_ENDPOINT").filter(|url| {
             if Self::accepts(url) {
                 return true;
@@ -432,6 +479,7 @@ impl RemoteOcr {
             workflow_only: values.get_or::<RemoteMode>("PAPERLESS_REMOTE_OCR_MODE", "always")
                 == RemoteMode::WorkflowOnly,
             allow_internal: values.get_or("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS", "true"),
+            approval,
         }
     }
 }
@@ -566,6 +614,7 @@ impl Settings {
             allows_internal_model_servers: values
                 .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
                 .unwrap_or(true),
+            model_defaults: values.model_defaults(),
             webhook_schemes: values
                 .get::<Vec<String>>("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES")
                 .unwrap_or_else(|| vec!["http".into(), "https".into()])

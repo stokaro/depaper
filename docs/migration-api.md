@@ -68,6 +68,7 @@ These notes group the decisions in the [API comparison](../comparison/difference
 
 ## Mail and workflows
 
+- If `GET /api/oauth/callback/` returns 400 for a missing code or an invalid sign-in state, read the error as plain text. The reference sends an HTML page. [#205](https://github.com/stokaro/depaper/issues/205)
 - Set a port from 1 to 65535. Treat the response from a mail connection test as plain text. When deleting processed mail records, look for a JSON error on `mail_ids` if the list is invalid. [#119](https://github.com/stokaro/depaper/issues/119) [#120](https://github.com/stokaro/depaper/issues/120) [#124](https://github.com/stokaro/depaper/issues/124)
 - On a mail rule, a PUT without `action_parameter` keeps its value. An existing account can be sent back even if it is no longer selectable. New assignments require visible labels. Keep age and order at or below 32,767. Limit folder names and keywords to 256 characters and choose a supported Apple Mail flag color. [#121](https://github.com/stokaro/depaper/issues/121)
 - Deleting a workflow removes its triggers and actions at the same time. [#127](https://github.com/stokaro/depaper/issues/127)
@@ -81,6 +82,7 @@ These notes group the decisions in the [API comparison](../comparison/difference
 
 ## Administration
 
+- For external OCR, check `remote_ocr.configured` in the UI settings and `settings_in_use.remote_ocr_engine.inactive_reason` in the configuration. An [approval on the server](settings.md#external-ocr) binds the mode to the address. [#200](https://github.com/stokaro/depaper/issues/200) [#1074](https://github.com/stokaro/depaper/issues/1074)
 - Update the existing application configuration. There is only one. Supply OCR arguments as a JSON string or object. Read them back as a string. Unknown arguments fail validation. Inspect the active setting and its source after editing. Secrets have no readable value. Options for planned features can be stored without taking effect. [#80](https://github.com/stokaro/depaper/issues/80) [#172](https://github.com/stokaro/depaper/issues/172)
 - Expect logo images to be rewritten without metadata and SVG logos to be served as PNG. Check the download name in the header. A missing logo can return a short text response. The browser revalidates the logo and can cache the icon for an hour. [#80](https://github.com/stokaro/depaper/issues/80)
 - Read the installation type from system status. It depends on how Depaper runs. In statistics, wait for `character_count_is_complete` before using the character count after an upgrade. [#81](https://github.com/stokaro/depaper/issues/81) [#493](https://github.com/stokaro/depaper/issues/493)

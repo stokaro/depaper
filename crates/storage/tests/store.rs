@@ -14,6 +14,43 @@ use depaper_storage::{Error, Folder, Identity, Refusal, StoredFile, extension, i
 const LIMIT: Duration = Duration::from_secs(20);
 
 #[test]
+fn a_recorded_batch_stops_at_a_collision_and_keeps_the_earlier_names() {
+    for collision in [false, true] {
+        let media = TestMedia::new();
+        let lock = media.store.lock(LIMIT).unwrap();
+        let folder = Folder::Originals;
+        let batch = ["a/one", "b/two", "a/three", "b/four"];
+        let files = batch.map(|name| {
+            lock.prepare(folder, name, &mut name.as_bytes(), None)
+                .unwrap()
+        });
+        let first = files[0].metadata().unwrap().ino();
+        if collision {
+            media.put(folder, "a/three", b"unrelated");
+        }
+        let kept = lock.keep_recorded(Vec::from(files));
+        let read = |name| media.read(folder, name).unwrap();
+        let found = names(&media.path(folder, ""));
+        assert_eq!(
+            fs::metadata(media.path(folder, "a/one")).unwrap().ino(),
+            first
+        );
+        assert_eq!(read("a/one"), b"a/one");
+        assert_eq!(read("b/two"), b"b/two");
+        if collision {
+            assert!(kept.is_err());
+            assert_eq!(read("a/three"), b"unrelated");
+            assert_eq!(found, ["a", "a/one", "a/three", "b", "b/two"]);
+        } else {
+            kept.unwrap();
+            assert_eq!(read("a/three"), b"a/three");
+            assert_eq!(read("b/four"), b"b/four");
+            assert_eq!(found, ["a", "a/one", "a/three", "b", "b/four", "b/two"]);
+        }
+    }
+}
+
+#[test]
 fn a_stored_file_has_the_bytes_and_the_time_of_its_source() {
     let media = TestMedia::new();
     let source = media.directory.path().join("photo.jpeg");

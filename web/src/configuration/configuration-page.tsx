@@ -24,6 +24,7 @@ import {
   FormContext,
   rightToSave,
   useConfigurationForm,
+  useForm,
 } from './use-configuration-form.ts';
 
 const sections = Object.keys(configurationSections) as ConfigurationSection[];
@@ -107,11 +108,27 @@ export function ConfigurationPage() {
   );
 }
 
+function RemoteStatus() {
+  const { text } = useLanguage();
+  const { stored } = useForm();
+  const reason = stored?.settings_in_use.remote_ocr_engine?.inactive_reason;
+  if (!reason) return null;
+  if (reason === 'disabled') return <p>{text('config-remote-off')}</p>;
+  const message =
+    reason === 'approval_required'
+      ? text('config-remote-approval')
+      : reason === 'key_required'
+        ? text('config-remote-key')
+        : text('config-remote-incomplete');
+  return <Message kind="info">{message}</Message>;
+}
+
 function Part({ section }: { section: ConfigurationSection }) {
   const { text } = useLanguage();
   const groups = parts[section].map(({ title, settings: names, planned = [], note }) => (
     <Group key={title} title={text(title)} planned={planned}>
       {note && <p>{text(note)}</p>}
+      {title === 'config-remote' && <RemoteStatus />}
       {names.map((name) => (
         <SettingField key={name} name={name} />
       ))}

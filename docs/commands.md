@@ -34,7 +34,7 @@ Messages go to the standard error output, line by line and without control chara
 
 | Command | What it does |
 | --- | --- |
-| `check` | Looks for mistakes in the installation and changes nothing, see [checks at the start](settings.md#checks-at-the-start). |
+| `check` | Looks for mistakes in the installation and changes nothing, see [checks at the start](settings.md#checks-at-the-start). With `--ai`, also [preview model services and document counts](settings.md#ai) in an existing Depaper database. |
 | `migrate` | Prepares the database, and takes over the data of paperless-ngx if there is any. The server does this at each start too. |
 | `createsuperuser` | Creates a superuser. It asks for the name, the mail address and the password. |
 | `changepassword <user>` | Sets a new password for a user. |

@@ -161,6 +161,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS"),
     used("DEPAPER_MAX_UPLOAD_SIZE"),
     used("DEPAPER_PTAH"),
+    used("DEPAPER_REMOTE_OCR_APPROVAL"),
     used("DEPAPER_WEB_DIR"),
     used("PAPERLESS_CONFIGURATION_PATH"),
     used("PAPERLESS_DEBUG"),
