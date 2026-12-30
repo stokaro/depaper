@@ -101,6 +101,7 @@ pub struct Settings {
     pub without_effect: Vec<String>,
     /// The server for outgoing mail.
     pub mail: MailSettings,
+    pub mail_providers: MailProviders,
     /// Whether the mail server of a mail account can be in a home network or on
     /// this computer.
     pub allows_internal_mail_servers: bool,
@@ -388,6 +389,7 @@ impl Settings {
                     .into(),
             );
         }
+        let proxy = Proxy::read(values);
         Self {
             secret_key: values.secret_key(),
             debug,
@@ -400,7 +402,8 @@ impl Settings {
             automatic: Automatic::read(values, &directories.data),
             log_files: LogSettings::read(values, &directories.data),
             directories,
-            proxy: Proxy::read(values),
+            mail_providers: MailProviders::read(values, &proxy),
+            proxy,
             sign_in: SignIn::read(values),
             accounts: Accounts::read(values),
             administrator: Administrator::read(values),
@@ -591,6 +594,62 @@ impl ContainerFolder {
             is_private,
         });
         of_settings.into_iter().chain(log).chain(fixed).collect()
+    }
+}
+
+/// The two applications an administrator can register for fetching mail.
+/// A callback always uses the configured public address, never the Host header.
+#[derive(Clone, Debug)]
+pub struct MailProviders {
+    pub callback: Option<String>,
+    pub gmail: Option<MailClient>,
+    pub outlook: Option<MailClient>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MailClient {
+    pub client_id: String,
+    pub secret: Password,
+}
+
+impl MailProviders {
+    fn read(values: &mut Values, proxy: &Proxy) -> Self {
+        const BASE: &str = "PAPERLESS_OAUTH_CALLBACK_BASE_URL";
+        let base = values.get_filled::<Url>(BASE);
+        let callback = base.as_ref().or(proxy.url.as_ref()).and_then(|url| {
+            if !matches!(url.scheme(), "http" | "https")
+                || !url.username().is_empty() || url.password().is_some()
+                || url.query().is_some() || url.fragment().is_some()
+            {
+                if base.is_some() {
+                    values.problems.push(format!("{BASE} needs an HTTP or HTTPS address without credentials, query or fragment"));
+                }
+                return None;
+            }
+            let prefix = proxy.base_path.as_str();
+            let root = url.as_str().trim_end_matches('/');
+            let root = root.strip_suffix(prefix).unwrap_or(root);
+            Some(format!("{root}{prefix}/api/oauth/callback/"))
+        });
+        let mut client = |id, key| {
+            let client_id = values.get_filled::<String>(id);
+            let secret = values.get_filled::<String>(key);
+            Some(MailClient {
+                client_id: client_id?,
+                secret: Password::new(secret?),
+            })
+        };
+        Self {
+            callback,
+            gmail: client(
+                "PAPERLESS_GMAIL_OAUTH_CLIENT_ID",
+                "PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET",
+            ),
+            outlook: client(
+                "PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID",
+                "PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET",
+            ),
+        }
     }
 }
 

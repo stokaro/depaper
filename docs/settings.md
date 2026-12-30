@@ -515,6 +515,20 @@ Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is 
 
 Set `PAPERLESS_URL` for links in mail. Without it, a workflow has no public address and `{{ doc_url }}` is empty. For account mail, Depaper can use the host name of the request if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are insufficient because a stranger could choose the name. Without such a name, no account mail with a link leaves, and the log says why.
 
+## Gmail and Outlook
+
+Register a web application with each provider you use. Give it the public address of the archive followed by the installation prefix and `/api/oauth/callback/`. For a server at `https://docs.example.org` with `PAPERLESS_FORCE_SCRIPT_NAME=/files`, register `https://docs.example.org/files/api/oauth/callback/`. Use the same host when opening Depaper. The browser needs its session cookie when it returns.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | empty | Google web client ID |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | empty | Google client secret |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | empty | Microsoft application ID |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | empty | Microsoft client secret value |
+| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | public address | Use this address instead of `PAPERLESS_URL` for the return from either provider. Leave out the installation prefix. |
+
+Use [secret files](#secret-files) for both secrets. A connection needs an address and both credentials for that provider. [Mail](mail.md) explains how to connect an account.
+
 ## Imports
 
 `PAPERLESS_TASK_WORKERS` is the number of ordinary tasks the server can run at once. The default is one. Tasks with dedicated slots, such as training the classifier, can still run alongside imports.

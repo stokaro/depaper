@@ -30,16 +30,11 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_ENABLE_FLOWER` | See running and finished tasks on the [tasks page](decisions/python-services.md) or at `/api/tasks/`. |
 | `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_FILENAME_PARSE_TRANSFORMS` | Depaper reads the input file name without applying these transformations. |
-| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
-| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_GS_BINARY` | Depaper processes PDF files with PDFium and qpdf. |
 | `PAPERLESS_INDEX_TASK_CRON` | Depaper updates its search index as documents change. |
 | `PAPERLESS_LLM_INDEX_TASK_CRON` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
 | `PAPERLESS_NLTK_DIR` | Depaper processes text without NLTK data files. |
-| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` | `PAPERLESS_ARCHIVE_FILE_GENERATION` replaces it. |
-| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
-| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_POST_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
 | `PAPERLESS_PRE_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
 | `PAPERLESS_READ_CACHE_REDIS_URL` | Depaper does not connect to a cache service. |

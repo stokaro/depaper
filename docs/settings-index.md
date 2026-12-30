@@ -108,6 +108,8 @@ The default column covers the tables in the guide. A dash means you need the lin
 | `PAPERLESS_FILENAME_FORMAT` | empty | [File names](settings.md#file-names) |
 | `PAPERLESS_FILENAME_FORMAT_REMOVE_NONE` | `false` | [File names](settings.md#file-names) |
 | `PAPERLESS_FORCE_SCRIPT_NAME` | — | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
 | `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | `HTTP_REMOTE_USER` | [Sign-in](settings.md#sign-in) |
 | `PAPERLESS_IGNORE_DATES` | — | [Imports](settings.md#imports) |
 | `PAPERLESS_LOGGING_DIR` | — | [Folders and logs](settings.md#folders-and-logs) |
@@ -119,6 +121,7 @@ The default column covers the tables in the guide. A dash means you need the lin
 | `PAPERLESS_MEDIA_ROOT` | — | [Folders and logs](settings.md#folders-and-logs) |
 | `PAPERLESS_MODEL_FILE` | — | [Imports](settings.md#imports) |
 | `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` | — | [Imports](settings.md#imports) |
+| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | public address | [Gmail and Outlook](settings.md#gmail-and-outlook) |
 | `PAPERLESS_OCR_CLEAN` | `clean` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | `RGB` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_OCR_DESKEW` | `true` | [Application configuration](settings.md#application-configuration) |
@@ -132,6 +135,8 @@ The default column covers the tables in the guide. A dash means you need the lin
 | `PAPERLESS_OCR_ROTATE_PAGES` | `true` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD` | `12` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_OCR_USER_ARGS` | none | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
 | `PAPERLESS_PORT` | — | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_PROXY_SSL_HEADER` | — | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | [Sign-in](settings.md#sign-in) |

@@ -77,6 +77,15 @@ fn matches_default(name: &str, cell: &str, base: &Settings) -> bool {
         "EMAIL_HOST_USER" => cell == "empty" && mail.user.is_empty(),
         "EMAIL_HOST_PASSWORD" => cell == "empty" && mail.password == Default::default(),
         "EMAIL_FROM" => cell == "the user name" && mail.sender.is_none(),
+        "OAUTH_CALLBACK_BASE_URL" => {
+            cell == "public address" && base.mail_providers.callback.is_none()
+        }
+        "GMAIL_OAUTH_CLIENT_ID" | "GMAIL_OAUTH_CLIENT_SECRET" => {
+            cell == "empty" && base.mail_providers.gmail.is_none()
+        }
+        "OUTLOOK_OAUTH_CLIENT_ID" | "OUTLOOK_OAUTH_CLIENT_SECRET" => {
+            cell == "empty" && base.mail_providers.outlook.is_none()
+        }
         "EMAIL_CERTIFICATE_LOCATION" => cell == "empty" && mail.certificates.is_none(),
         _ => literal(cell).is_some_and(|value| reads_as_default(name, value, base)),
     }
