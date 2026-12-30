@@ -68,13 +68,20 @@ pub async fn show(settings: &Settings) -> Result<()> {
     } else {
         String::new()
     };
+    let chat = if !approval.is_empty() && language != "off" {
+        format!(
+            "\nChat sends the question to both services. The language model can also receive up to five passages including visible notes, custom values and labels.\nTo allow chat separately, set this local value.\nDEPAPER_AI_CHAT_APPROVAL: {language} | {embeddings}"
+        )
+    } else {
+        String::new()
+    };
     writeln!(
         io::stdout().lock(),
         "AI preview\nAI setting: {enabled}\nLanguage model: {language}\nEmbeddings: {embeddings}\n\
          Documents: {total} total, {active} active, {trash} in the trash\n\
          With approval, opening an inbox document can request suggestions.\n\
          This can send its file name and text, plus excerpts, titles and labels from up to five similar documents.\n\
-         An index rebuild can include text, notes and custom fields.{approval}\n\
+         An index rebuild can include text, notes and custom fields.{approval}{chat}\n\
          Preview only. No data sent to a model. No permission granted."
     )?;
     Ok(())

@@ -218,6 +218,7 @@ const serverValues = [
   'email_enabled',
   'workflow_parts',
   'ai_enabled',
+  'ai_chat_enabled',
   'remote_ocr',
   'gmail_oauth_url',
   'outlook_oauth_url',

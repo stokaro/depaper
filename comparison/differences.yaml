@@ -2319,6 +2319,29 @@
   depaper: private, no-store
   issue: 210
   reason: A browser must ask again after an error even if the administrator just enabled AI.
+- case: 'bulk/documents that are refused: POST /api/documents/chat/ {"q":"What is the rent?"}'
+  field: body
+  reference: <page>
+  depaper: <text>
+  issue: 212
+  reason: The chat API gives a plain text explanation when AI is off.
+- case: 'bulk/documents that are refused: POST /api/documents/chat/ {"q":"What is the rent?"}'
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: text/plain; charset=utf-8
+  issue: 212
+  reason: The chat API gives a plain text explanation when AI is off.
+- case: 'bulk/documents that are refused: POST /api/documents/chat/ {"q":"What is the rent?"}'
+  field: headers.cache-control
+  reference: no-cache
+  depaper: private, no-store
+  issue: 212
+  reason: A private question or error must not be stored in a cache.
+- case: 'bulk/documents that are refused: POST /api/documents/chat/ {"q":"What is the rent?"}'
+  field: headers.set-cookie
+  reference: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax
+  issue: 212
+  reason: A rejected API question does not start a form or issue a new CSRF cookie.
 - case: document-versions/numbers of versions
   field: status
   reference: 200

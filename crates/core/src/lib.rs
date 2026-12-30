@@ -79,7 +79,7 @@ pub use archive::Archive;
 pub use automatic::{AutomaticMatching, Trained, Training};
 pub use backup_key::{BackupDestination, BackupKey, private_field};
 pub use bundle::{BundleInput, BundleStatus, PackedFile, ShareLinkBundle};
-pub use configuration::{AiError, Embeddings, Models};
+pub use configuration::{AiError, Chat, Embeddings, Models};
 pub use configuration::{
     CONFIGURATION, ConfigurationInput, ConfigurationSnapshot, Form, InUse, NewLogo, ValueSource,
     has_effect, rejects_all_options, variable,

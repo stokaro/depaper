@@ -500,6 +500,8 @@ texts! {
     "status-database-fails" => StatusDatabaseFails,
     "status-not-known" => StatusNotKnown,
     "ai-disabled" => AiDisabled,
+    "chat-no-content" => ChatNoContent,
+    "chat-failed" => ChatFailed,
     "ai-settings" => AiSettings,
     "ai-service-failed" => AiServiceFailed,
     "ai-service-timeout" => AiServiceTimeout,

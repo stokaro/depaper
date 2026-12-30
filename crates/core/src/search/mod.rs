@@ -27,8 +27,8 @@ use crate::{Archive, Error, now, reasons};
 
 pub use found::{SearchHit, SearchOrder, SearchResult, SearchText, name_for_search};
 pub use rebuild::Rebuild;
-pub(crate) use semantic::identity as embedding_identity;
 pub use semantic::{IndexAction, IndexHealth};
+pub(crate) use semantic::{Passage, identity as embedding_identity};
 use turns::Turns;
 
 const STAMPS: &str = "depaper_search_stamps";

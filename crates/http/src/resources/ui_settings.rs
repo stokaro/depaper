@@ -161,6 +161,11 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
     if let Value::Object(values) = values {
         settings.extend(values);
     }
+    // Local consent for the two destinations is independent of suggestions.
+    settings.remove("ai_chat_enabled");
+    if own.models.chat_enabled(&state.archive).await? {
+        settings.insert("ai_chat_enabled".into(), json!(true));
+    }
     // The user has a choice of their own next to the one of the server.
     let update_check = settings
         .entry("update_checking")

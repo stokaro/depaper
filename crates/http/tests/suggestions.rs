@@ -1,6 +1,8 @@
 //! What a user could fill in for a document: the checks of #105. `apps/depaper` has the tests
 //! for the labels that the server has learned, because they need its program.
 
+#[path = "suggestions/chat.rs"]
+mod chat;
 mod common;
 #[path = "suggestions/embeddings.rs"]
 mod embeddings;

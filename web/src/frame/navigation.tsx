@@ -2,8 +2,8 @@ import { Fragment, type ReactNode, useId, useSyncExternalStore } from 'react';
 import { Button, Focusable } from 'react-aria-components';
 import { NavLink } from 'react-router';
 import { documentation } from '../address.ts';
-import { useListAddress } from '../documents/display.ts';
 import { hasOpen, subscribeToOpen } from '../documents/open/kept.ts';
+import { useListAddress } from '../documents/stored-display.ts';
 import {
   documentationIcon as DocumentationIcon,
   isOpen,

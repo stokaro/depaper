@@ -7,7 +7,12 @@ use depaper_search::Stamp;
 use depaper_search::vectors::Snapshot;
 use std::collections::BTreeMap;
 
-fn read(view: &Snapshot, id: i64, stamp: Stamp, part: u64) -> Result<Option<Record>, AiError> {
+pub(super) fn read(
+    view: &Snapshot,
+    id: i64,
+    stamp: Stamp,
+    part: u64,
+) -> Result<Option<Record>, AiError> {
     let Some(bytes) = view.get(id, stamp, part).map_err(Error::from)? else {
         return Ok(None);
     };

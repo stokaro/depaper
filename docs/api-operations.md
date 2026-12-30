@@ -33,6 +33,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/` | GET | Yes | 200 |
 | `/api/documents/bulk_download/` | POST | Yes | 200 |
 | `/api/documents/bulk_edit/` | POST | Yes | 200 |
+| `/api/documents/chat/` | POST | Yes | 200 |
 | `/api/documents/counts/` | POST | Yes | 200 |
 | `/api/documents/delete/` | POST | Yes | 200 |
 | `/api/documents/edit_pdf/` | POST | Yes | 200 |

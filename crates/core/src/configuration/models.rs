@@ -2,6 +2,8 @@
 //! approves a service locally. The reader chooses when to ask it.
 
 mod answer;
+mod chat;
+pub use chat::Chat;
 mod client;
 mod question;
 mod service;
