@@ -11,6 +11,8 @@ repository.workspace = true
 [features]
 # The tests that need the engines: `cargo xtask check --engines`.
 engine-tests = []
+# Linux builds with glibc can also use the allocator of the container image.
+mimalloc = ["dep:mimalloc"]
 
 [dependencies]
 anyhow = "1.0.100"
@@ -51,6 +53,9 @@ listenfd = "1.0.2"
 # version 3 here, see docs/decisions/document-engines.md.
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc = { version = "0.1.52", features = ["override", "v2"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+mimalloc = { version = "0.1.52", features = ["override", "v2"], optional = true }
 
 [dev-dependencies]
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "c9c9daf9e73ed0cc81d7c684bf4a261da003892f" }
