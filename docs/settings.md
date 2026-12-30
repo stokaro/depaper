@@ -335,6 +335,21 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 
 The server listens on the unspecified IPv6 address (`::`) and port 8000 by default. `GRANIAN_HOST` takes precedence over `PAPERLESS_BIND_ADDR` for the IP address. `GRANIAN_PORT` takes precedence over `PAPERLESS_PORT`. A Kubernetes service address in `PAPERLESS_PORT` is ignored.
 
+On Linux outside the container, systemd can open one TCP socket for
+`depaper serve`. For example, a `depaper.socket` unit with
+`ListenStream=127.0.0.1:80` and `Accept=no` in its `[Socket]` section lets a
+service running as an ordinary user answer on port 80 on this host. Run
+`depaper serve` directly in the matching `depaper.service`. Start the service
+at boot too if imports or scheduled jobs must run before the first request.
+See the [example units](../install/systemd/README.md) for a local service
+with a read-only program directory.
+
+When systemd passes the socket to this process, its address and port take
+precedence over the settings above. Depaper still checks the settings.
+Multiple sockets, a connected socket or a different socket type stop the
+start. Without a socket for this process the server opens the configured
+port itself. The startup log shows the address in either case.
+
 List your proxies in `PAPERLESS_TRUSTED_PROXIES`. Use the [proxy settings](reverse-proxy.md#the-settings) to choose which information Depaper accepts from them. When several installations share a host, use `PAPERLESS_COOKIE_PREFIX` to give each one its own cookie names.
 
 | Purpose | Settings |
