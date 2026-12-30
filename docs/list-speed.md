@@ -415,6 +415,33 @@ These results predate the change to [file lookups during a restore](https://gith
 Each row is a single comparison on a shared host. Repeat the same size
 on the same host to measure a change.
 
+### Restoring independent files in parallel
+
+For [#1077](https://github.com/stokaro/depaper/issues/1077) we repeated the
+100,000 letter run on the same host with the same sample, two CPUs,
+4 GiB of memory, OCR off and polling. Each release build starts at
+`55a6b674a`. The second adds the four restore files from `e0e01c3ff`
+(#1070). The third has the same four files from `4d3d9b946`, including
+the change to file preparation. The driver is from `dd680d3d7`.
+Each start checked the document count and the first page.
+
+| Depaper build | Restore (ms) | Highest reading (MiB) | Readings | First start (ms) | Restart (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original run above | 2144607 | 568.30 | 1058 | 771 | 523 |
+| Fewer file name lookups | 1938426 | 478.60 | 943 | 822 | 465 |
+| Also prepare files in parallel | 936383 | 592.30 | 463 | 594 | 457 |
+
+The last restore took 15 minutes 36 seconds, 56% less time than the
+first. It still took 2.54 times as long as the reference. These are
+individual runs on a shared host. All three had no gaps in the readings.
+
+Up to 16 workers copy and sync private files at a time. Each batch
+still records its journal before publishing files in order. Each file
+still gets a separate directory sync. If any target in a batch has a
+subdirectory, preparation stays serial. This avoids removing an empty
+directory while another worker opens a file there. These letters use
+flat names.
+
 ## Rebuild the search index
 
 Use `--index` for a separate, full rebuild of an imported archive.
