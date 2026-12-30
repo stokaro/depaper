@@ -11,8 +11,8 @@ if [[ "$sample" = --* && $# = 4 ]]; then
     extra=$sample
     sample=
 fi
-if [[ $# -gt 5 || "$sample" = --* || (-n "$extra" && "$extra" != --bulk && "$extra" != --startup && "$extra" != --index) ]]; then
-    echo "Expected a sample path or - followed by an optional --bulk, --startup or --index" >&2
+if [[ $# -gt 5 || "$sample" = --* || (-n "$extra" && "$extra" != --bulk && "$extra" != --startup && "$extra" != --index && "$extra" != --import) ]]; then
+    echo "Expected a sample path or - followed by --bulk, --startup, --index or --import" >&2
     exit 2
 fi
 case "$count" in
@@ -58,11 +58,24 @@ if [[ "$count" != 0 && "$sample" != - ]]; then
     test -s "$sample/manifest.json"
 fi
 
+if [[ "$extra" = --import ]]; then
+    pdfs=target/import-pdfs
+    if [[ ! -e "$pdfs" ]]; then
+        cargo run --locked -p depaper-test-documents --example import_pdfs -- "$pdfs" >&2
+    fi
+    for file in delivery.pdf inspection.pdf; do
+        test -f "$pdfs/$file"
+    done
+fi
+
 network=$(engine network create --internal "depaper-lists-$(openssl rand -hex 10)")
 args=(--cpus=2 --memory=4g --log-driver none
       -e PAPERLESS_TASK_WORKERS=1 -e PAPERLESS_SECRET_KEY
       -e PAPERLESS_EMAIL_TASK_CRON=disable -e PAPERLESS_TRAIN_TASK_CRON=disable
       -e PAPERLESS_EMPTY_TRASH_TASK_CRON=disable)
+if [[ "$extra" = --import ]]; then
+    args+=(-e PAPERLESS_OCR_LANGUAGE=eng -e PAPERLESS_OCR_MODE=auto)
+fi
 mode=check
 if [[ "$image" = reference ]]; then
     image=ghcr.io/paperless-ngx/paperless-ngx:3.6.3
@@ -149,6 +162,17 @@ fi
 
 server=$(engine run -d --network "$network" "${args[@]}" --volumes-from "$importer" \
     -e PAPERLESS_ADMIN_USER=sample-admin -e PAPERLESS_ADMIN_PASSWORD "$image")
+if [[ "$extra" = --import ]]; then
+    client=$(engine create --network "container:$server" -e TRIAL_PASSWORD node:24-trixie-slim \
+        node /tmp/speed/imports.mjs "$count")
+    engine cp comparison/speed "$client:/tmp/speed"
+    for file in delivery.pdf inspection.pdf; do
+        engine cp "$pdfs/$file" "$client:/tmp/$file"
+    done
+    engine start -a "$client"
+    test "$(engine wait "$client")" = 0
+    exit 0
+fi
 if [[ "$extra" = --index ]]; then
     client=$(engine create --network "container:$server" -e TRIAL_PASSWORD node:24-trixie-slim \
         node /tmp/speed/startup.mjs index "$count" rebuild "$started" "$finished")
