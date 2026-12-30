@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { allDocuments, asUser, documentCount, expect, test } from './test.ts';
+import { allDocuments, asUser, documentCount, expect, ownArchive, test } from './test.ts';
 
 /** The texts of a page or of a dialog come together with its script (#467). */
 
@@ -121,6 +121,36 @@ test.describe('without the texts', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE');
     await expect(entry(page, 'Dokumente')).toBeVisible();
   });
+});
+
+test('a provider return loads the texts of the open mailbox in each chosen language', async ({
+  page,
+  context,
+}) => {
+  await ownArchive(page);
+  await asUser(context, {});
+  const data = { username: '', imap_server: 'imap.gmail.com', account_type: 2, is_token: true };
+  expect((await page.request.patch('api/mail_accounts/1/', { data })).ok()).toBe(true);
+  const asked = askedTexts(page);
+  await page.goto('dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  expect(asked.filter((path) => path.includes('/mail/'))).toEqual([]);
+
+  await page.goto('mail?oauth_success=1&account_id=1');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/stops automatic renewal/)).toBeVisible();
+  expect(asked).toContain('en/mail/account-dialog');
+  expect(asked.some((path) => path.startsWith('de/'))).toBe(false);
+  await dialog.getByRole('textbox', { name: 'User name', exact: true }).fill('anna@example.org');
+  const other = await context.newPage();
+  await other.goto('dashboard');
+  await chooseGerman(other);
+  await expect(dialog.getByRole('textbox', { name: 'Benutzername', exact: true })).toHaveValue(
+    'anna@example.org',
+  );
+  await expect(dialog.getByText(/endet die automatische Verlängerung/)).toBeVisible();
+  expect(asked).toContain('de/mail/account-dialog');
+  expect(asked.some((path) => path.endsWith('/mail/rule-dialog'))).toBe(false);
 });
 
 test('a new language from another tab reaches the page and its open dialog', async ({ context }) => {
