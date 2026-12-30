@@ -328,10 +328,64 @@ fn statements(models: &BTreeMap<&'static str, Model>) -> String {
         // The takeover asks for the last number that a table has given.
         let id = "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT";
         let columns = columns.into_iter().filter(|name| *name != "id");
-        let columns: String = columns.map(|name| format!(", \"{name}\"")).collect();
+        let columns: String = columns
+            .map(|name| {
+                // A record number is always an integer. Match the ID's affinity
+                // so SQLite can use the entire index in correlated lookups.
+                if matches!(table.as_str(), FILES | EXTRAS) && name == "pk" {
+                    format!(", \"{name}\" INTEGER")
+                } else {
+                    format!(", \"{name}\"")
+                }
+            })
+            .collect();
         format!("CREATE TABLE \"{table}\" ({id}{columns})")
     });
     let index = format!("CREATE UNIQUE INDEX the_name_of_a_file ON {FILES} (model, pk, kind)");
     let extras = format!("CREATE INDEX the_values_of_a_record ON {EXTRAS} (model, pk, name)");
     tables.chain([index, extras]).collect::<Vec<_>>().join("; ")
+}
+
+// SQLite compares the type of the outer ID with the indexed column.
+// A prefix lookup on model alone scans all files for every document.
+#[tokio::test]
+async fn each_export_lookup_uses_the_record_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let tables = Tables::create(dir.path().join("records")).await.unwrap();
+    let settings = tables.finish().await.unwrap();
+    let mut snapshot = Snapshot::open(&settings).await.unwrap();
+    for (records, model, links, result, field, value, index) in [
+        (
+            "documents_document",
+            "documents.document",
+            FILES,
+            "name",
+            "kind",
+            "__exported_file_name__",
+            "the_name_of_a_file",
+        ),
+        (
+            "auditlog_logentry",
+            "auditlog.logentry",
+            EXTRAS,
+            "value",
+            "name",
+            "document",
+            "the_values_of_a_record",
+        ),
+    ] {
+        let sql = format!(
+            "EXPLAIN QUERY PLAN SELECT (SELECT {result} FROM {links} WHERE model = '{model}' \
+             AND pk = d.id AND {field} = '{value}') FROM {records} d WHERE d.id > 0 ORDER BY d.id LIMIT 500"
+        );
+        let plan: Vec<(i64, i64, i64, String)> = snapshot.all(sql).await.unwrap();
+        assert!(
+            plan.iter().any(|(_, _, _, detail)| {
+                detail.contains(index)
+                    && detail.contains("pk=?")
+                    && detail.contains(&format!("{field}=?"))
+            }),
+            "{plan:?}"
+        );
+    }
 }

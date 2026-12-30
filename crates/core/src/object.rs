@@ -913,7 +913,19 @@ async fn list<T: Object>(
     actor: &Actor,
     selection: Selection<T>,
 ) -> Result<List<T>, Error> {
-    let mut all = filtered(connection, actor, &selection.filters).await?;
+    // SQLite counts the whole archive here. Read the granted IDs once per
+    // query instead of checking both grant tables for every document. A
+    // filter can narrow the list to a single row, so keep its point lookups.
+    let mut all = if T::KIND == Kind::Document
+        && selection.filters.is_empty()
+        && connection.system() == System::Sqlite
+    {
+        existing::<T>()
+            .cond_where(actor.document_list_condition())
+            .take()
+    } else {
+        filtered(connection, actor, &selection.filters).await?
+    };
     if T::IS_TREE && selection.is_top {
         let mut ids = ids::<T>(connection, all).await?;
         let found: BTreeSet<_> = ids.iter().copied().collect();
