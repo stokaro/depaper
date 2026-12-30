@@ -24,6 +24,91 @@ pub(crate) fn prefix(term: &str) -> Option<String> {
     Some(term)
 }
 
+/// One word from an indexed document. Before showing it, the caller
+/// must check the visibility and both parts of the state in the database.
+#[derive(Debug)]
+pub struct SingleCompletion {
+    pub word: String,
+    pub document: i64,
+    pub state: Stamp,
+}
+
+pub(crate) fn single(
+    segments: &[SegmentReader],
+    fields: &Fields,
+    term: &str,
+    names: &Names,
+    until: Instant,
+) -> Result<Option<SingleCompletion>, Error> {
+    let Some(prefix) = prefix(term) else {
+        return Ok(None);
+    };
+    // A competing label might be on a different document. Leave its
+    // association and the count to the full search.
+    let mut tokenizer = WholeWordTokenizer;
+    for kind in LABELS {
+        for (_, name) in names.raw(kind) {
+            check_time(until)?;
+            let mut words = tokenizer.token_stream(name);
+            while words.advance() {
+                if words.token().text.starts_with(&prefix) {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
+    let mut candidate: Option<SingleCompletion> = None;
+    for reader in segments {
+        check_time(until)?;
+        let index = reader.inverted_index(fields.whole_words)?;
+        let mut stream = index.terms().range().ge(prefix.as_bytes()).into_stream()?;
+        while stream.advance() && stream.key().starts_with(prefix.as_bytes()) {
+            check_time(until)?;
+            if let Some(first) = &candidate {
+                if first.word.as_bytes() != stream.key() {
+                    return Ok(None);
+                }
+                continue;
+            }
+
+            // One live occurrence is enough. An entire dictionary entry
+            // may belong to documents removed since the last segment merge.
+            let mut postings = index
+                .read_block_postings_from_terminfo(stream.value(), IndexRecordOption::Basic)?;
+            while !postings.docs().is_empty() {
+                check_time(until)?;
+                if let Some(&doc) = postings.docs().iter().find(|&&id| !reader.is_deleted(id)) {
+                    let field = |name| {
+                        reader
+                            .fast_fields()
+                            .i64(name)
+                            .map(|values| values.first(doc))
+                    };
+                    let (Some(document), Some(stamp), Some(modified)) = (
+                        field(ID)?,
+                        field(STAMP)?,
+                        field(NumberField::Modified.name())?,
+                    ) else {
+                        return Ok(None);
+                    };
+                    let Ok(word) = std::str::from_utf8(stream.key()) else {
+                        return Ok(None);
+                    };
+                    candidate = Some(SingleCompletion {
+                        word: word.to_owned(),
+                        document,
+                        state: Stamp { stamp, modified },
+                    });
+                    break;
+                }
+                postings.advance();
+            }
+        }
+    }
+    Ok(candidate)
+}
+
 pub(crate) fn complete(
     segments: &[SegmentReader],
     fields: &Fields,

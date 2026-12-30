@@ -353,9 +353,59 @@ fn hidden_names(reader: &Actor) -> Condition {
             .expr(related.kind().column("id"))
             .take();
         let is_hidden = related.id().not_in_subquery(visible);
-        related.any(related.id().is_not_null().and(is_hidden))
+        related.any_here(related.id().is_not_null().and(is_hidden))
     });
     hidden.into_iter().fold(others, Condition::add)
+}
+
+#[tokio::test]
+async fn a_file_lookup_checks_tag_pairs_by_document_id() {
+    use depaper_database::sea_query::SqliteQueryBuilder;
+    use sqlx::{AssertSqlSafe, Connection as _, SqliteConnection};
+
+    let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    // An absent tag stands in for one outside the visible set. The file
+    // tests also exercise real owners and grants on each database.
+    sqlx::raw_sql(
+        "CREATE TABLE depaper_documents (id BIGINT PRIMARY KEY, correspondent_id BIGINT,
+             document_type_id BIGINT, storage_path_id BIGINT);
+         CREATE TABLE depaper_correspondents (id BIGINT PRIMARY KEY);
+         CREATE TABLE depaper_document_types (id BIGINT PRIMARY KEY);
+         CREATE TABLE depaper_storage_paths (id BIGINT PRIMARY KEY);
+         CREATE TABLE depaper_tags (id BIGINT PRIMARY KEY);
+         CREATE TABLE depaper_document_tags (document_id BIGINT NOT NULL, tag_id BIGINT NOT NULL,
+             PRIMARY KEY (document_id, tag_id));
+         CREATE INDEX depaper_document_tags_tag ON depaper_document_tags (tag_id, document_id);
+         INSERT INTO depaper_documents (id) VALUES (1), (2), (3);
+         INSERT INTO depaper_tags VALUES (10);
+         INSERT INTO depaper_document_tags VALUES (1, 10), (2, 10), (2, 11);",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    for (id, expected) in [(1, false), (2, true), (3, false)] {
+        let sql = Query::select()
+            .expr(Expr::case(hidden_names(&Actor::system()), true).finally(false))
+            .from(Alias::new("depaper_documents"))
+            .and_where(Kind::Document.column("id").eq(id))
+            .to_string(SqliteQueryBuilder);
+        let hidden: bool = sqlx::query_scalar(AssertSqlSafe(sql.clone()))
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(hidden, expected, "document {id}");
+        let plan: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+                .fetch_all(&mut db)
+                .await
+                .unwrap();
+        assert!(
+            plan.iter().any(|(_, _, _, line)| {
+                line.starts_with("SEARCH depaper_document_tags ") && line.contains("document_id=?")
+            }),
+            "{plan:?}"
+        );
+    }
 }
 
 impl Archive {

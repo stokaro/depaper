@@ -66,3 +66,59 @@ pub fn slips() -> Document {
         content: file.finish(),
     }
 }
+
+/// A word that is easy to search for and a different room number on
+/// every scan let the client check the result after timing the upload.
+pub fn import_pdfs() -> [Document; 2] {
+    let mut letter = File::new("Delivery note");
+    let mut sheet = Sheet::blank(A4);
+    sheet.add(Typeface::Sans, 20.0, 60.0, 80.0, "Orchard delivery");
+    sheet.add(
+        Typeface::Sans,
+        14.0,
+        60.0,
+        130.0,
+        "Two crates of apples arrived this morning.",
+    );
+    sheet.add(
+        Typeface::Sans,
+        14.0,
+        60.0,
+        160.0,
+        "Please return both crates after lunch.",
+    );
+    letter.text_page(&sheet, Style::Embedded);
+    let mut scans = File::new("Maintenance log");
+    let mut pages = Vec::new();
+    for room in 48230..48240 {
+        let mut sheet = Sheet::blank(A4);
+        sheet.add(Typeface::Sans, 20.0, 60.0, 80.0, "Greenhouse inspection");
+        sheet.add(Typeface::Sans, 18.0, 60.0, 130.0, &format!("Room {room}"));
+        sheet.add(
+            Typeface::Sans,
+            14.0,
+            60.0,
+            180.0,
+            "The windows open and both water valves work.",
+        );
+        let picture = Picture::of(&sheet, 200).black_and_white();
+        scans.scanned_page(&picture, Compression::Fax);
+        pages.push(page(&sheet, PageKind::Picture, Some(Eng)));
+    }
+    [
+        Document {
+            name: "delivery.pdf",
+            about: "One page of text with an embedded font.",
+            media_type: PDF,
+            pages: vec![page(&sheet, PageKind::Text, Some(Eng))],
+            content: letter.finish(),
+        },
+        Document {
+            name: "inspection.pdf",
+            about: "Ten scanned pages with one room per page.",
+            media_type: PDF,
+            pages,
+            content: scans.finish(),
+        },
+    ]
+}

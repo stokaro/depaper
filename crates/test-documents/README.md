@@ -95,6 +95,24 @@ Both should import. Neither has a date or a barcode. The accompanying `facts.jso
 
 On December 28, 2026, an upload to the version 10 API of paperless-ngx v3.6.3 and one to a Depaper development build gave all 300 room labels in order. For the scans, both read the order number four times and reported four pages with English recognition. The reference needed `PAPERLESS_OCR_OUTPUT_TYPE=pdf` on this test system. With its default output type, it reported an error running Ghostscript for both the four scans and the single control scan `scan-gray.pdf`. Depaper read the four scans with its default output type.
 
+## PDF uploads
+
+The [import comparison](../../docs/list-speed.md#import-a-text-pdf-and-a-scan)
+generates these two files on demand. To make them separately, use a new
+directory with an existing parent.
+
+```sh
+cargo run --locked -p depaper-test-documents --example import_pdfs -- target/import-pdfs
+```
+
+- `delivery.pdf` contains one page of text. Search for `Orchard delivery`.
+- `inspection.pdf` contains ten black and white scans at 200 dpi. Search for
+  `Greenhouse inspection` and check for room numbers 48230 through 48239
+  in order.
+
+The tests and the upload client check the digests. If you change a sample,
+check its appearance, text and page count before updating both checks.
+
 ## Text and CSV uploads
 
 Run this from the checkout with a new destination. The directory must have an existing parent.

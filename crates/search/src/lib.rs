@@ -19,6 +19,7 @@ mod schema;
 mod simple;
 mod text;
 
+pub use complete::SingleCompletion;
 pub use error::Error;
 pub use folder::{Folder, NewIndex};
 pub use index::{Hit, Index, SMALLEST_MEMORY, Stamp, Writer};
