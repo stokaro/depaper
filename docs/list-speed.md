@@ -20,6 +20,31 @@ to your test context and `image` to a [local Depaper build](image.md)
 on that engine. The client image is `node:24-trixie-slim`. The reference
 also needs `redis:8-alpine`.
 
+To get one Markdown table for all targets, use Node.js 24 as in the
+client image and run this from the repository root.
+
+```sh
+node comparison/speed/compare.mjs "$context" "$image"
+```
+
+The command runs each trial on v3.6.3 first. It uses the same sample
+for Depaper and a fresh installation for each trial. The list trial
+also times the bulk change. Startup, index rebuild and PDF import each
+have their own trial. This takes hours for the full set. Append
+`0`, `1000`, `20000` or `100000` to run a single size. Zero measures
+startup and idle memory only. At 100,000 the default for restore
+memory is polling. Set `DEPAPER_RESTORE_SAMPLING` to choose another
+method as described [below](#restore-an-export).
+
+The table compares the displayed numbers. The target for idle memory
+is at most one quarter of the reference. For other rows the target is
+at most the reference value. A missed target appears in the table.
+A failed trial or an incomplete pair stops the command before it
+prints that size. The individual commands below include the underlying
+samples and percentiles.
+
+To run just the list, filter, search and thumbnail trials, use this loop.
+
 ```sh
 for count in 1000 20000 100000; do
     bash comparison/speed/run.sh "$context" reference "$count" || break
