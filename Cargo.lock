@@ -2219,6 +2219,7 @@ dependencies = [
  "depaper-texts",
  "futures-util",
  "jiff 1.0.3",
+ "reqwest",
  "ring",
  "serde",
  "serde_json",

@@ -133,7 +133,7 @@ pub fn variable(name: &str) -> String {
 /// Whether Depaper uses the setting. It stores the others for a function that comes later,
 /// so that a takeover loses nothing.
 pub fn has_effect(name: &str) -> bool {
-    let later = ["remote_ocr_", "ai_", "llm_"];
+    let later = ["remote_ocr_", "llm_embedding_"];
     !later.iter().any(|beginning| name.starts_with(beginning))
 }
 

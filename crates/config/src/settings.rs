@@ -23,6 +23,54 @@ use crate::{
     MOST_DPI, MailLayout, OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
+/// Defaults for requests to a language model. The approval is local to
+/// this installation and must never come from the application database.
+#[derive(Clone, Default)]
+pub struct LanguageModel {
+    pub enabled: bool,
+    pub backend: Option<String>,
+    pub endpoint: Option<String>,
+    pub model: Option<String>,
+    pub api_key: Option<String>,
+    pub language: Option<String>,
+    pub context: Option<i64>,
+    pub timeout: Option<i64>,
+    pub extra: serde_json::Map<String, serde_json::Value>,
+    pub approval: Option<String>,
+    pub internal: bool,
+}
+
+impl std::fmt::Debug for LanguageModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LanguageModel").finish_non_exhaustive()
+    }
+}
+
+impl LanguageModel {
+    fn read(values: &mut Values) -> Self {
+        // The checks for choices, positive numbers and JSON run in check_names.
+        let extra = values
+            .get_filled::<String>("PAPERLESS_AI_LLM_EXTRA_PARAMS")
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Self {
+            enabled: values.get("PAPERLESS_AI_ENABLED").unwrap_or(false),
+            backend: values.get_filled("PAPERLESS_AI_LLM_BACKEND"),
+            endpoint: values.get_filled("PAPERLESS_AI_LLM_ENDPOINT"),
+            model: values.get_filled("PAPERLESS_AI_LLM_MODEL"),
+            api_key: values.get_filled("PAPERLESS_AI_LLM_API_KEY"),
+            language: values.get_filled("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"),
+            context: values.get("PAPERLESS_AI_LLM_CONTEXT_SIZE"),
+            timeout: values.get("PAPERLESS_AI_LLM_REQUEST_TIMEOUT"),
+            extra,
+            approval: values.get_filled("DEPAPER_AI_LLM_APPROVAL"),
+            internal: values
+                .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
+                .unwrap_or(true),
+        }
+    }
+}
+
 /// The settings from the environment and the files. Many of them have no
 /// effect yet, see `names.rs`.
 #[derive(Clone, Debug)]
@@ -111,6 +159,7 @@ pub struct Settings {
     pub allows_internal_model_servers: bool,
     /// Only for the offline preview in `check --ai`.
     pub model_defaults: crate::ModelDefaults,
+    pub language_model: LanguageModel,
     pub webhook_schemes: Vec<String>,
     pub webhook_ports: Vec<u16>,
     pub webhook_internal: bool,
@@ -559,6 +608,7 @@ impl Settings {
                 .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
                 .unwrap_or(true),
             model_defaults: values.model_defaults(),
+            language_model: LanguageModel::read(values),
             webhook_schemes: values
                 .get::<Vec<String>>("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES")
                 .unwrap_or_else(|| vec!["http".into(), "https".into()])

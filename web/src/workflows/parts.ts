@@ -60,7 +60,8 @@ export function offeredActions(settings: Settings, when: readonly Pick<Trigger, 
   const isOffered: Partial<Record<ActionType, boolean>> = {
     [actions.mail]: settings.email_enabled === true,
     [actions.remoteOcr]: inside(settings.remote_ocr, 'configured') === true && hasStart,
-    [actions.suggestions]: settings.ai_enabled === true && hasOther,
+    [actions.suggestions]:
+      settings.ai_enabled === true && hasOther && isRunning(settings, 'actions', actions.suggestions),
   };
   return Object.values(actions).filter((type) => isOffered[type] ?? true);
 }

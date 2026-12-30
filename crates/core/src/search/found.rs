@@ -89,6 +89,14 @@ impl SearchResult {
         Filter::ids(self.hits(order).iter().map(|hit| hit.id).collect())
     }
 
+    pub(crate) fn best_ids(&self, count: usize) -> Vec<i64> {
+        self.hits(SearchOrder::BestFirst)
+            .iter()
+            .take(count)
+            .map(|hit| hit.id)
+            .collect()
+    }
+
     fn hits(&self, order: SearchOrder) -> &[Hit] {
         let least = self.least_relation;
         let Some(least) = least.filter(|_| order != SearchOrder::Usual) else {

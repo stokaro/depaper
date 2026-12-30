@@ -31,6 +31,8 @@ static LINES: LazyLock<Limit<Trouble>> = LazyLock::new(|| {
 pub enum Failure {
     /// 400 with the problems of each field.
     Invalid(BTreeMap<String, Texts>),
+    /// An upstream service failed. The client displays its error by field.
+    Service(StatusCode, &'static str, Text),
     /// 401. The challenge tells the client which credential it can send.
     NoCredential {
         challenge: &'static str,
@@ -170,6 +172,10 @@ impl IntoResponse for Failure {
         };
         match self {
             Self::Invalid(fields) => json_of(StatusCode::BAD_REQUEST, Texts::Of(fields)),
+            Self::Service(status, field, problem) => {
+                let fields = BTreeMap::from([(field.into(), Texts::List(vec![problem]))]);
+                json_of(status, Texts::Of(fields))
+            }
             Self::NoCredential { challenge, detail } => {
                 let challenge = HeaderValue::from_static(challenge);
                 let headers = [(WWW_AUTHENTICATE, challenge)];

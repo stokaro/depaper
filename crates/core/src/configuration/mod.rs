@@ -9,6 +9,7 @@ mod effect;
 mod fields;
 mod in_use;
 mod logo;
+mod models;
 mod remote;
 
 use std::collections::BTreeMap;
@@ -30,6 +31,7 @@ pub use fields::{CONFIGURATION, Form, has_effect, variable};
 use fields::{LOGO, New};
 pub use in_use::{ConfigurationSnapshot, InUse, ValueSource, rejects_all_options};
 use logo::OwnLogo;
+pub use models::{AiError, Models};
 
 const TABLE: &str = "depaper_configuration";
 

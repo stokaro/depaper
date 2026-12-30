@@ -143,7 +143,7 @@ pub(super) async fn check_model_addresses(changes: &Rows, problems: &mut Problem
     }
 }
 
-fn model_address(ip: IpAddr) -> bool {
+pub(super) fn model_address(ip: IpAddr) -> bool {
     // The model setting excludes this whole NAT64 prefix, even when
     // the embedded IPv4 address is public.
     if let IpAddr::V6(v6) = ip

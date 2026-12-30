@@ -155,9 +155,9 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         // For the addresses that users give to others. The one in the browser of a
         // user can be good only at home.
         "public_address": public_address(&own.proxy),
-        // Depaper has none of these functions yet: #200 and #209.
+        // Remote OCR is still planned (#200).
         "remote_ocr": { "configured": false, "mode": ocr_mode.unwrap_or("always") },
-        "ai_enabled": false,
+        "ai_enabled": own.models.enabled(&state.archive).await?,
     });
     if let Value::Object(values) = values {
         settings.extend(values);

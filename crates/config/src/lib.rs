@@ -28,8 +28,8 @@ pub use jiff::tz::TimeZone;
 pub use providers::{Provider, TokenAuth};
 pub use settings::{
     Accounts, Administrator, Confirmation, Connections, Consumption, Container, ContainerFolder,
-    ContainerUser, Dates, Directories, Import, ImportScripts, Listen, LogSettings, MailClient,
-    MailProviders, Ocr, Proxy, RemoteOcr, Settings, SignIn,
+    ContainerUser, Dates, Directories, Import, ImportScripts, LanguageModel, Listen, LogSettings,
+    MailClient, MailProviders, Ocr, Proxy, RemoteOcr, Settings, SignIn,
 };
 pub use sources::ModelDefaults;
 pub use url::Url;

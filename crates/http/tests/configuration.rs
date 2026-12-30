@@ -361,7 +361,10 @@ async fn each_setting_says_which_value_counts() {
     );
     assert_eq!(before["language"]["value"], "eng");
     assert_eq!(before["language"]["source"], "default");
-    // Depaper only stores these, and a secret has no value anywhere.
+    // The source is visible even for secrets. The key itself stays private.
+    assert_eq!(before["ai_enabled"]["value"], false);
+    assert_eq!(before["llm_context_size"]["value"], 8192);
+    assert_eq!(before["llm_request_timeout"]["value"], 120);
     let changes = json!({ "app_title": "Bills", "llm_api_key": "s3cret", "barcode_dpi": 300 });
     let changes = change(&anna, changes).await;
     let saved = &changes[IN_USE];
@@ -372,9 +375,20 @@ async fn each_setting_says_which_value_counts() {
     assert_eq!(
         saved["llm_api_key"],
         json!({
-            "variable": "PAPERLESS_AI_LLM_API_KEY", "has_effect": false, "source": null, "value": null,
+            "variable": "PAPERLESS_AI_LLM_API_KEY", "has_effect": true, "source": "configuration", "value": null,
         })
     );
+    let updated = change(
+        &anna,
+        json!({"llm_backend":"ollama","llm_context_size":512}),
+    )
+    .await;
+    let model = &updated[IN_USE];
+    assert_eq!(model["llm_endpoint"]["value"], "http://localhost:11434");
+    assert_eq!(model["llm_model"]["value"], "llama3.1");
+    assert_eq!(model["llm_context_size"]["value"], 512);
+    assert_eq!(model["llm_context_size"]["source"], "configuration");
+    assert_eq!(model["llm_embedding_endpoint"]["has_effect"], false);
     assert_eq!(
         saved["barcode_dpi"],
         json!({

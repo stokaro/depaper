@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runningOf, trashNotice } from './parts.ts';
+import { offeredActions, runningOf, trashNotice } from './parts.ts';
 import {
   type Action,
   actions,
@@ -22,6 +22,14 @@ import {
 } from './workflow.ts';
 
 const { key: _key, ...trigger } = newTrigger(0);
+it('offers automatic suggestions only when the server runs that action', () => {
+  const available: number[] = [actions.mail];
+  const settings = { ai_enabled: true, workflow_parts: { actions: available } };
+  const when = [{ type: triggers.added }];
+  expect(offeredActions(settings, when)).not.toContain(actions.suggestions);
+  available.push(actions.suggestions);
+  expect(offeredActions(settings, when)).toContain(actions.suggestions);
+});
 const { key: _other, email: _email, webhook: _webhook, passwords: _passwords, ...action } = newAction(0);
 const stored: Workflow = {
   id: 7,

@@ -1,6 +1,85 @@
 {
   "components": {
     "schemas": {
+      "AISuggestions": {
+        "description": "Model proposals for the current user. The server never applies the answer.",
+        "properties": {
+          "correspondents": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "document_types": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "storage_paths": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "suggested_correspondents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_document_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_storage_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "tags",
+          "suggested_tags",
+          "correspondents",
+          "suggested_correspondents",
+          "document_types",
+          "suggested_document_types",
+          "storage_paths",
+          "suggested_storage_paths",
+          "dates"
+        ],
+        "type": "object"
+      },
       "AcknowledgeTasksRequest": {
         "properties": {
           "all": {
@@ -16735,6 +16814,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/ai_suggestions/": {
+      "get": {
+        "operationId": "documents_ai_suggestions_ai_suggestions_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISuggestions"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },

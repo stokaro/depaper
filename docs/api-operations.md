@@ -50,6 +50,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/{id}/` | GET | Yes | 200 |
 | `/api/documents/{id}/` | PATCH | Yes | 200 |
 | `/api/documents/{id}/` | PUT | Yes | 200 |
+| `/api/documents/{id}/ai_suggestions/` | GET | Yes | 200 |
 | `/api/documents/{id}/download/` | GET | Yes | 200, 206, 304 |
 | `/api/documents/{id}/edit_pdf/` | POST | Yes | 200 |
 | `/api/documents/{id}/email/` | POST | Yes | 200 |

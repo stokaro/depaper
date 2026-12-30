@@ -29,6 +29,7 @@ depaper-tasks = { path = "../tasks" }
 depaper-texts = { path = "../texts" }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots"] }
 ring = "0.17.14"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.145", features = ["float_roundtrip", "raw_value"] }

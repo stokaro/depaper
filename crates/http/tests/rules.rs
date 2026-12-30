@@ -524,6 +524,7 @@ async fn the_description_is_open_and_complete() {
             "/api/documents/run_zone_ocr/",
             "/api/documents/selection_data/",
             "/api/documents/{id}/",
+            "/api/documents/{id}/ai_suggestions/",
             "/api/documents/{id}/download/",
             "/api/documents/{id}/edit_pdf/",
             "/api/documents/{id}/email/",

@@ -237,10 +237,11 @@ async fn shown(call: &Call) -> Result<Configuration, Failure> {
     let settings = &state.settings;
     let is_set =
         |name: &str| has(&settings.variables, name) && !has(&settings.without_effect, name);
-    let snapshot = state
+    let mut snapshot = state
         .imports
         .configuration_in_use(&call.actor, is_set)
         .await?;
+    settings.models.describe(&mut snapshot);
     for (name, value) in snapshot.values {
         let value = match (name, value) {
             (LOGO, Value::String(path)) => logo_address(call, &path)?.into(),

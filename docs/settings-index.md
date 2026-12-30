@@ -8,6 +8,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 
 | Setting | Default | Instructions |
 | --- | --- | --- |
+| `DEPAPER_AI_LLM_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_CONSUME_SCRIPT_ENV` | no extra variables | [Import scripts](settings.md#import-scripts) |
 | `DEPAPER_CONTAINER` | `false` outside the image, `true` in the image | [Container](settings.md#container) |
 | `DEPAPER_ENABLE_CONSUME_SCRIPTS` | `false` | [Import scripts](settings.md#import-scripts) |
@@ -29,7 +30,16 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `PAPERLESS_ADMIN_PASSWORD` | unset | [First administrator](settings.md#first-administrator) |
 | `PAPERLESS_ADMIN_USER` | no automatic account | [First administrator](settings.md#first-administrator) |
 | `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD` | off | [Search](settings.md#search) |
+| `PAPERLESS_AI_ENABLED` | `false` | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | `true` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_API_KEY` | unset | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_BACKEND` | unset | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | `8192` tokens | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_ENDPOINT` | `https://api.openai.com/v1` or `http://localhost:11434` for Ollama | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_EXTRA_PARAMS` | `{}` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_MODEL` | `gpt-3.5-turbo` or `llama3.1` for Ollama | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | user interface language, if set | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | `120` seconds | [Application configuration](settings.md#application-configuration) |
 | `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | empty | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | use the trusted proxy list | [Address and proxy](settings.md#address-and-proxy) |
 | `PAPERLESS_ALLOWED_HOSTS` | any host unless a public URL is set | [Address and proxy](settings.md#address-and-proxy) |

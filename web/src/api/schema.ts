@@ -417,6 +417,22 @@ export interface paths {
         patch: operations["documents_partial_update"];
         trace?: never;
     };
+    "/api/documents/{id}/ai_suggestions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_ai_suggestions_ai_suggestions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/download/": {
         parameters: {
             query?: never;
@@ -1749,6 +1765,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Model proposals for the current user. The server never applies the answer. */
+        AISuggestions: {
+            correspondents: number[];
+            dates: string[];
+            document_types: number[];
+            storage_paths: number[];
+            suggested_correspondents: string[];
+            suggested_document_types: string[];
+            suggested_storage_paths: string[];
+            suggested_tags: string[];
+            tags: number[];
+            title: string;
+        };
         AcknowledgeTasksRequest: {
             all?: boolean;
             /** @description Only Depaper has it. The parameters of the list of tasks. With them, `all` means the tasks that pass, and not every task. */
@@ -8030,6 +8059,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_ai_suggestions_ai_suggestions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISuggestions"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
                 };
             };
             /** @description The request has no success */
