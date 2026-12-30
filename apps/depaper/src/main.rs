@@ -492,6 +492,7 @@ async fn run(
                     url.origin().ascii_serialization() + settings.proxy.base_path.as_str()
                 });
             let archive = archive
+                .with_workflow_webhooks(depaper_http::Webhooks::new(settings))
                 .with_workflow_mail(depaper_mail::Mailer::new(settings.mail.clone()), address);
             let imports = engines
                 .imports(archive, settings, old_files.clone())

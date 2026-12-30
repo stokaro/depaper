@@ -5,6 +5,7 @@ import {
   actions,
   atAddress,
   copyOf,
+  mailChanged,
   newAction,
   newTrigger,
   nextKey,
@@ -236,6 +237,68 @@ describe('trash notices', () => {
     expect(runningOf(settings, blocked)).toBe('none');
     expect(trashNotice(settings, blocked)).toBe('workflow-trash-waits');
   });
+});
+
+it('keeps restored webhooks paused until the administrator submits every destination', () => {
+  const action = stored.actions[0];
+  if (!action) throw new Error('missing action');
+  const webhook = {
+    url: 'https://receiver.example.test/',
+    headers: { 'X-Team': 'office' },
+    use_params: true,
+    params: { title: '{{ doc_title }}' },
+    as_json: true,
+    body: null,
+    include_document: true,
+  };
+  const restored = {
+    ...stored,
+    webhook_needs_review: true,
+    actions: [{ ...action, type: actions.webhook, webhook: { id: 1, ...webhook } }],
+  };
+  const current = workflowFieldsOf(restored);
+  const settings = { workflow_parts: { triggers: [1, 2, 3, 4, 5], actions: [4, 6] } };
+  expect(runningOf(settings, restored)).toBe('none');
+  expect(
+    trashNotice(settings, { ...restored, actions: [...restored.actions, { type: actions.trash }] }),
+  ).toBe('workflow-trash-waits');
+  expect(sentOf({ actions: current.actions }, restored)).toEqual({ actions: [{ id: 21, type: 4 }] });
+  const confirmed = { ...current.actions, approveWebhooks: true };
+  const dormant = {
+    ...restored,
+    webhook_needs_review: false,
+    actions: restored.actions.map((entry) => ({ ...entry, type: actions.assign })),
+  };
+  const reopened = workflowFieldsOf(dormant).actions.entries;
+  const enabled = reopened.map((entry) => ({ ...entry, type: actions.webhook }));
+  expect(sentOf({ actions: { entries: enabled } }, dormant)).toEqual({
+    actions: [{ id: 21, type: 4, webhook }],
+  });
+  expect(sentOf({ actions: confirmed }, restored)).toEqual({
+    approve_webhooks: true,
+    actions: [{ id: 21, type: 4, webhook }],
+  });
+
+  const email = { to: 'a@example.test', subject: 'Title', body: 'Letter', include_document: true };
+  const mixed = {
+    ...restored,
+    mail_needs_review: true,
+    actions: [...restored.actions, { ...action, id: 27, type: actions.mail, email: { id: 2, ...email } }],
+  };
+  const fields = workflowFieldsOf(mixed);
+  const changed = fields.actions.entries.map((one) =>
+    one.type === actions.webhook ? { ...one, webhook: { ...one.webhook, as_json: false } } : one,
+  );
+  expect(mailChanged(changed, mixed)).toBe(false);
+  expect(sentOf({ actions: { entries: changed, approveWebhooks: true } }, mixed)).toEqual({
+    approve_webhooks: true,
+    actions: [
+      { id: 21, type: 4, webhook: { ...webhook, as_json: false } },
+      { id: 27, type: 3 },
+    ],
+  });
+  const edited = changed.map((one) => ({ ...one, email: { ...email, subject: 'Other' } }));
+  expect(mailChanged(edited, mixed)).toBe(true);
 });
 
 it('sends each restored mail for approval only after review', () => {

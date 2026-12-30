@@ -121,7 +121,8 @@ export function WorkflowsPage() {
   const { data } = list;
 
   const allowed = (workflow: Workflow) =>
-    myself.user.is_superuser || !workflow.actions.some(({ type }) => type === actions.mail);
+    myself.user.is_superuser ||
+    !workflow.actions.some(({ type }) => type === actions.mail || type === actions.webhook);
   const deedsOf = (workflow: Workflow): Deed[] => {
     if (!allowed(workflow)) return [];
     const { id, name } = workflow;
@@ -179,6 +180,9 @@ export function WorkflowsPage() {
         <Waiting workflow={workflow} />
         {workflow.mail_needs_review && (
           <span className={mailStyles.alarm}>{text('workflow-mail-paused')}</span>
+        )}
+        {workflow.webhook_needs_review && (
+          <span className={mailStyles.alarm}>{text('workflow-hook-paused')}</span>
         )}
         {workflow.schedule_needs_review && (
           <span className={mailStyles.alarm}>{text('workflow-restored-schedule')}</span>

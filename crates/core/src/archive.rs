@@ -47,7 +47,9 @@ pub struct Archive {
     templates: Templates,
     left_out: Reported,
     workflow_bell: Arc<Notify>,
-    pub(crate) workflow_mail: Option<(depaper_mail::Mailer, Option<String>)>,
+    pub(crate) workflow_mail: Option<depaper_mail::Mailer>,
+    pub(crate) workflow_address: Option<String>,
+    pub(crate) webhooks: Option<Arc<dyn crate::WebhookSender>>,
     document_mail: Arc<Semaphore>,
 }
 
@@ -75,6 +77,8 @@ impl Archive {
             left_out: Reported::default(),
             workflow_bell: Arc::default(),
             workflow_mail: None,
+            workflow_address: None,
+            webhooks: None,
             document_mail: Arc::new(Semaphore::new(2)),
         }
     }
@@ -268,7 +272,14 @@ impl Archive {
         mailer: depaper_mail::Mailer,
         address: Option<String>,
     ) -> Self {
-        self.workflow_mail = mailer.is_configured().then_some((mailer, address));
+        self.workflow_mail = mailer.is_configured().then_some(mailer);
+        self.workflow_address = address;
+        self
+    }
+
+    #[must_use]
+    pub fn with_workflow_webhooks(mut self, sender: impl crate::WebhookSender + 'static) -> Self {
+        self.webhooks = Some(Arc::new(sender));
         self
     }
 

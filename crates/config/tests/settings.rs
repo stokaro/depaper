@@ -38,6 +38,31 @@ fn problem(variables: &[(&str, &str)]) -> String {
 }
 
 #[test]
+fn limits_on_webhooks_never_turn_an_invalid_port_into_an_open_list() {
+    let defaults = settings(&[]);
+    assert_eq!(defaults.webhook_schemes, ["http", "https"]);
+    assert!(defaults.webhook_ports.is_empty());
+    assert!(!defaults.webhook_internal);
+
+    let trial = settings(&[("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", "")]);
+    assert!(trial.webhook_schemes.is_empty());
+
+    let ports = "PAPERLESS_WEBHOOKS_ALLOWED_PORTS";
+    let limits = settings(&[
+        ("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", "HTTPS"),
+        (ports, "443, 8443"),
+        ("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS", "true"),
+    ]);
+    assert_eq!(limits.webhook_schemes, ["https"]);
+    assert_eq!(limits.webhook_ports, [443, 8443]);
+    assert!(limits.webhook_internal);
+    for wrong in ["443,site", "0", "99999", "443,,80", ","] {
+        assert!(problem(&[(ports, wrong)]).contains(ports));
+    }
+    assert!(settings(&[(ports, "")]).webhook_ports.is_empty());
+}
+
+#[test]
 fn two_sided_scans_require_recursive_watching_and_an_explicit_switch() {
     let enabled = "PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED";
     let recursive = "PAPERLESS_CONSUMER_RECURSIVE";

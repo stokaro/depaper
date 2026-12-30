@@ -33,7 +33,7 @@ pub(crate) const EVENTS: [i32; 5] = [
     Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
-pub(crate) const ACTIONS: [i32; 4] = [1, 2, 3, 6];
+pub(crate) const ACTIONS: [i32; 5] = [1, 2, 3, 4, 6];
 
 /// The enabled workflows with a trigger for one event, and what their actions need to know.
 pub(crate) struct Workflows {
@@ -45,6 +45,7 @@ pub(crate) struct Workflows {
     /// Whether they run for every document, whatever their triggers say.
     ignores_filters: bool,
     mail_configured: bool,
+    webhooks_configured: bool,
 }
 
 /// What the workflows of an event have done.
@@ -112,6 +113,7 @@ impl Workflows {
         transaction.commit().await?;
         Ok(Self {
             mail_configured: archive.workflow_mail.is_some(),
+            webhooks_configured: archive.webhooks.is_some(),
             ..workflows
         })
     }
@@ -129,6 +131,7 @@ impl Workflows {
         Ok(Self {
             ignores_filters: !uses_filters,
             mail_configured: archive.workflow_mail.is_some(),
+            webhooks_configured: archive.webhooks.is_some(),
             ..these
         })
     }
@@ -170,6 +173,7 @@ impl Workflows {
                     "is_enabled",
                     "schedule_needs_review",
                     "mail_revision",
+                    "webhook_revision",
                 ]
                 .map(Alias::new),
             )
@@ -215,6 +219,7 @@ impl Workflows {
         let these = Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await?;
         Ok(Self {
             mail_configured: archive.workflow_mail.is_some(),
+            webhooks_configured: archive.webhooks.is_some(),
             ..these
         })
     }
@@ -241,6 +246,7 @@ impl Workflows {
             workflows,
             ignores_filters: false,
             mail_configured: false,
+            webhooks_configured: false,
         })
     }
 
@@ -364,7 +370,7 @@ impl Workflows {
                             action: action.id,
                             titles_before: outcome.titles.len(),
                             revision: revision.clone(),
-                            mail: mail.clone(),
+                            message: super::delivery::Message::Mail(mail.clone()),
                             subject: subject.clone(),
                         });
                     } else {
@@ -374,6 +380,27 @@ impl Workflows {
                             "A local administrator must review and save the mail action"
                         };
                         missing.push(("send a mail", Some(remedy)));
+                    }
+                }
+                Work::Webhook => {
+                    if let (true, Some(revision), Some(hook)) = (
+                        self.webhooks_configured,
+                        &workflow.webhook_revision,
+                        &action.webhook,
+                    ) {
+                        outcome.messages.push(super::delivery::Request {
+                            workflow: workflow.id,
+                            action: action.id,
+                            titles_before: outcome.titles.len(),
+                            revision: revision.clone(),
+                            message: super::delivery::Message::Webhook(hook.clone()),
+                            subject: subject.clone(),
+                        });
+                    } else {
+                        missing.push((
+                            "send a web request",
+                            Some("A local administrator must review and confirm the webhooks"),
+                        ));
                     }
                 }
                 Work::Trash => goes_to_trash = true,
@@ -406,6 +433,7 @@ enum Work {
     Assign,
     Remove,
     Mail,
+    Webhook,
     Trash,
     Missing(&'static str),
 }
@@ -416,7 +444,7 @@ impl WorkflowAction {
             1 => Work::Assign,
             2 => Work::Remove,
             3 => Work::Mail,
-            4 => Work::Missing("send a web request"),
+            4 => Work::Webhook,
             5 => Work::Missing("remove the password of the file"),
             6 => Work::Trash,
             7 => Work::Missing("read the text with a service"),

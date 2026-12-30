@@ -421,6 +421,16 @@ impl WorkflowAction {
 }
 
 impl WorkflowWebhook {
+    /// Abort a delivery if even one stored header cannot be opened.
+    pub(super) fn delivery_headers(&self, seal: &Seal) -> Option<Value> {
+        let column = Column::Headers {
+            webhook: self.id,
+            url: &self.url,
+        };
+        let (headers, complete) = self.headers.in_clear(seal, column);
+        complete.then_some(headers)
+    }
+
     /// Writes the headers of the webhook with this ID.
     pub(super) async fn write_headers(
         &self,

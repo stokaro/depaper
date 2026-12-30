@@ -370,7 +370,7 @@ impl Editable for WorkflowTrigger {
         old: Option<&Self>,
         new: Option<&Self>,
     ) -> Result<(), Error> {
-        Parts::check_mail(
+        Parts::check_deliveries(
             connection,
             actor,
             old.or(new).and_then(|trigger| trigger.workflow_id),

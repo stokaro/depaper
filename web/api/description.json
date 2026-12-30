@@ -7245,6 +7245,9 @@
             },
             "type": "array"
           },
+          "approve_webhooks": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -10684,6 +10687,10 @@
               "$ref": "#/components/schemas/WorkflowTrigger"
             },
             "type": "array"
+          },
+          "webhook_needs_review": {
+            "description": "A local administrator must confirm these webhooks before delivery.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11474,6 +11481,9 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "approve_webhooks": {
+            "type": "boolean"
           },
           "enabled": {
             "type": "boolean"

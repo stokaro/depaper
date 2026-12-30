@@ -290,15 +290,19 @@ on_every_old_system! {
             assert_eq!(json!(status), expected["status"], "{request}");
             if status == 200 {
                 let mut body = expected["body"].clone();
-                // Only workflow 2 has a mail action. The local approval cannot
-                // come from the old installation, even for a disabled workflow.
-                match path {
-                    "/api/workflows/2/" => body["mail_needs_review"] = json!(true),
+                // Only workflow 2 has both delivery actions. Neither approval
+                // can come from the old installation, even for a disabled rule.
+                let deliveries = match path {
+                    "/api/workflows/2/" => Some(&mut body),
                     "/api/workflows/?page_size=1000" => {
                         assert_eq!(body["results"][0]["id"], 2);
-                        body["results"][0]["mail_needs_review"] = json!(true);
+                        Some(&mut body["results"][0])
                     }
-                    _ => {}
+                    _ => None,
+                };
+                if let Some(workflow) = deliveries {
+                    workflow["mail_needs_review"] = json!(true);
+                    workflow["webhook_needs_review"] = json!(true);
                 }
                 assert_eq!(in_order(answer), in_order(body), "{request}");
             }
@@ -629,7 +633,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         assert_eq!(settings.remove("zone_ocr").unwrap(), true);
         assert_eq!(
             settings.remove("workflow_parts").unwrap(),
-            json!({ "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 3, 6] })
+            json!({ "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 3, 4, 6] })
         );
     }
     let documents = match content.get("results").is_some() {

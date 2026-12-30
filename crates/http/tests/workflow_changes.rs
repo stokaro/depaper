@@ -19,6 +19,88 @@ async fn server() -> Server {
 }
 
 #[tokio::test]
+async fn an_old_webhook_needs_all_requests_and_a_local_confirmation() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let editor = server
+        .user(
+            "editor",
+            &[
+                "view_workflow",
+                "add_workflow",
+                "change_workflow",
+                "change_workflowaction",
+                "change_workflowtrigger",
+            ],
+        )
+        .await;
+    let request = json!({"type":4, "webhook":{"url":"https://receiver.example.test/events",
+        "use_params":true, "params":{"name":"{{ doc_title }}"}, "include_document":true, "as_json":true}});
+    let input = json!({"name":"Bills","triggers":[{"type":2}],"actions":[request, request]});
+    editor
+        .send("POST", WORKFLOWS, input.clone())
+        .await
+        .refused(403);
+    let saved = admin.create(WORKFLOWS, input).await;
+    let rule = path(WORKFLOWS, &saved);
+    let action = path(ACTIONS, &saved["actions"][0]);
+    let trigger = path(TRIGGERS, &saved["triggers"][0]);
+    assert!(saved.get("webhook_needs_review").is_none());
+    server
+        .test
+        .sql("UPDATE depaper_workflows SET webhook_revision = NULL")
+        .await;
+    let old = admin.get(&rule).await.ok().clone();
+    assert_eq!(old["webhook_needs_review"], true);
+    editor
+        .send("PATCH", &action, json!({"type":1}))
+        .await
+        .refused(403);
+    editor
+        .send("PATCH", &trigger, json!({"filter_filename":"*"}))
+        .await
+        .refused(403);
+    admin
+        .send("PATCH", &trigger, json!({"filter_filename":"*"}))
+        .await
+        .ok();
+    let actions = &old["actions"];
+    let partial = json!({"actions":[actions[0],{"id":actions[1]["id"]}],"approve_webhooks":true});
+    for data in [json!({"actions":actions}), partial] {
+        let kept = admin.send("PATCH", &rule, data).await;
+        assert_eq!(kept.ok()["webhook_needs_review"], true);
+    }
+    let mut short = actions.clone();
+    short[1]["webhook"] = json!({"url":actions[1]["webhook"]["url"]});
+    admin
+        .send(
+            "PATCH",
+            &rule,
+            json!({"actions":short, "approve_webhooks":true}),
+        )
+        .await
+        .wrong(&["actions"]);
+    assert_eq!(admin.get(&rule).await.ok()["actions"], *actions);
+    let full = json!({"actions":actions,"approve_webhooks":1});
+    editor.send("PATCH", &rule, full.clone()).await.refused(403);
+    let accepted = admin.send("PATCH", &rule, full).await;
+    assert!(accepted.ok().get("webhook_needs_review").is_none());
+    assert!(
+        admin
+            .get(&rule)
+            .await
+            .ok()
+            .get("webhook_needs_review")
+            .is_none()
+    );
+    admin.send("PATCH", &action, json!({"type":1})).await.ok();
+    admin
+        .send("PATCH", &action, json!({"type":4}))
+        .await
+        .wrong(&["non_field_errors"]);
+}
+
+#[tokio::test]
 async fn only_an_administrator_can_configure_a_workflow_that_sends_mail() {
     let server = server().await;
     let admin = server.superuser("admin").await;
