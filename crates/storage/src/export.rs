@@ -7,6 +7,8 @@
 //!
 //! Below the target, no link is followed.
 
+#[cfg(test)]
+mod guard;
 mod zip;
 pub use zip::{ZipDraft, ZipPlan};
 
@@ -762,6 +764,43 @@ fn tells_apart(work: &Path) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changed_drafts_stop_before_the_first_replacement() {
+        for last in [false, true] {
+            let target = tempfile::tempdir().unwrap();
+            let folder = ExportFolder::open(target.path()).unwrap();
+            let photo = target.path().join("photo");
+            let manifest = target.path().join("manifest.json");
+            fs::write(&photo, b"old photo").unwrap();
+            fs::write(&manifest, b"old manifest").unwrap();
+            let image = folder.write(b"new photo").unwrap().0;
+            let records = folder.write(b"new manifest").unwrap().0;
+            let changed = if last { records.path.clone() } else { image.path.clone() };
+            folder.place(image, "photo", true).unwrap();
+            fs::write(&changed, b"keep this change").unwrap();
+            assert!(folder.publish(vec![(records, "manifest.json")]).is_err());
+            drop(folder);
+            assert_eq!(fs::read(changed).unwrap(), b"keep this change");
+            assert_eq!(fs::read(photo).unwrap(), b"old photo");
+            assert_eq!(fs::read(manifest).unwrap(), b"old manifest");
+        }
+    }
+
+    #[test]
+    fn a_replaced_lock_cannot_authorize_a_publication() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let records = folder.write(b"manifest").unwrap().0;
+        folder.mark_as_export();
+        let lock = folder.work.join(TURN);
+        fs::remove_file(&lock).unwrap();
+        File::create_new(&lock).unwrap();
+        assert!(folder.publish(vec![(records, "manifest.json")]).is_err());
+        drop(folder);
+        assert!(lock.exists());
+        assert!(!target.path().join("manifest.json").exists());
+    }
 
     #[test]
     fn only_files_staged_by_this_run_can_enter_the_export() {
