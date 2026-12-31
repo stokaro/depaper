@@ -644,6 +644,23 @@ test.describe('the editor', () => {
     await expect(entry(page, '2. Move to trash')).toBeVisible();
   });
 
+  test('can prepare suggestions before a local grant without enabling manual requests', async ({ page }) => {
+    await asUser(page, {
+      ofServer: {
+        ai_enabled: false,
+        workflow_parts: { actions: [1, 2, 3, 4, 6, 7, 8], approved_suggestions: [] },
+      },
+    });
+    await page.goto('workflows');
+    await button(page, /^Edit \W*Letters of the bank/).click();
+    const assign = await openEntry(page, '1. Assign');
+    await button(assign, /^Assign/).click();
+    await page.getByRole('option', { name: 'Use suggestions' }).click();
+    await expect(dialog(page).getByText(/administrator must review the rule/)).toBeVisible();
+    await expect(dialog(page).getByText(/up to five examples/)).toBeVisible();
+    await expect(dialog(page).getByRole('group', { name: 'Fields to fill in' })).toBeVisible();
+  });
+
   test('offers what the server can do', async ({ page }) => {
     await asUser(page, {
       ofServer: { email_enabled: true, ai_enabled: true, remote_ocr: { configured: true } },

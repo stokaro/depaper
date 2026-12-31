@@ -733,6 +733,8 @@ on_every_old_system! {
     async fn an_export_gives_the_same_archive_again(old: Installation) {
         let system = old.places.database.system();
         let backup = Backup::new(old).await;
+        let mut revisions = BTreeSet::new();
+        assert_eq!(backup.old.rows("ai_revision", "depaper_workflows").await, ["-", "-"]);
         for options in [&[][..], &["-sm", "-p", "-f"]] {
             backup.run_well(options);
             let new = Empty::new(system).await;
@@ -754,7 +756,14 @@ on_every_old_system! {
             // Even a previously disabled rule needs a review if it is ever enabled.
             let paused = "depaper_workflows WHERE schedule_needs_review = TRUE";
             assert_eq!(new.0.rows("id", paused).await, ["2"]);
-            let sql = format!("UPDATE depaper_workflows SET schedule_needs_review = {no}");
+            // Restoring either export must invalidate prior local approvals,
+            // even for a disabled rule. Check this before comparing the rest.
+            let restored = new.0.rows("ai_revision", "depaper_workflows").await;
+            assert_eq!(restored.len(), 2);
+            for revision in restored {
+                assert!(revisions.insert(uuid::Uuid::parse_str(&revision).unwrap()));
+            }
+            let sql = format!("UPDATE depaper_workflows SET schedule_needs_review = {no}, ai_revision = NULL");
             new.0.test.run_sql(&sql).await;
             let (before, after) = (content(&backup.old).await, content(&new.0).await);
             let missing: Vec<_> = before.difference(&after).collect();

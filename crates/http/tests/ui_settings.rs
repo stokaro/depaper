@@ -135,7 +135,7 @@ async fn the_values_of_the_server_win() {
         "update_checking": { "enabled": true, "backend_setting": true },
         "email_enabled": false,
         "public_address": null,
-        "workflow_parts": { "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 3, 4, 6, 7], "skip_at_start": true },
+        "workflow_parts": { "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 3, 4, 6, 7, 8], "skip_at_start": true, "approved_suggestions": [] },
         "zone_ocr": true,
         "remote_ocr": { "configured": false, "mode": "always" },
         "ai_enabled": false,

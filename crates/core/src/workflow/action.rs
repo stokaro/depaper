@@ -132,6 +132,25 @@ impl WorkflowAction {
         json(self.assign_custom_field_values.as_ref())
     }
 
+    /// Use the same field list for the local preview and the background task.
+    /// A malformed action must never turn into a request for all fields.
+    pub fn suggested_names(fields: &Value) -> Option<Vec<&str>> {
+        let mut names = Vec::new();
+        for field in fields.as_array()? {
+            let name = field.as_str()?;
+            if !matches!(
+                name,
+                "title" | "created" | "correspondent" | "document_type" | "storage_path" | "tags"
+            ) {
+                return None;
+            }
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        (!names.is_empty()).then_some(names)
+    }
+
     /// The names of the fields that get suggestions of a language model.
     pub fn suggestion_fields(&self) -> Value {
         json(self.ai_suggestion_fields.as_ref())

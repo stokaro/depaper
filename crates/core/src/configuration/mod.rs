@@ -10,6 +10,7 @@ mod fields;
 mod in_use;
 mod logo;
 mod models;
+pub(crate) use models::automation;
 mod ocr;
 mod remote;
 
@@ -117,12 +118,7 @@ impl Archive {
 
     pub(crate) async fn saved_configuration(&self) -> Result<Saved, Error> {
         let mut connection = self.database().connection().await?;
-        let stored = Query::select()
-            .columns(["name", "value"].map(Alias::new))
-            .from(Alias::new(TABLE))
-            .take();
-        let stored: Vec<(String, String)> = connection.fetch_all(&stored).await?;
-        Ok(Saved(stored.into_iter().collect()))
+        saved_on(&mut connection).await
     }
 
     async fn write_configuration(&self, changes: &Rows) -> Result<(), Error> {
@@ -135,6 +131,15 @@ impl Archive {
         })
         .await
     }
+}
+
+async fn saved_on(connection: &mut Connection) -> Result<Saved, Error> {
+    let stored = Query::select()
+        .columns(["name", "value"].map(Alias::new))
+        .from(Alias::new(TABLE))
+        .take();
+    let stored: Vec<(String, String)> = connection.fetch_all(&stored).await?;
+    Ok(Saved(stored.into_iter().collect()))
 }
 
 async fn write(connection: &mut Connection, name: &str, value: Option<&str>) -> Result<(), Error> {

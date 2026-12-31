@@ -50,6 +50,7 @@ pub(crate) async fn before_deletion(
         let disable = Query::update()
             .table(Alias::new("depaper_workflows"))
             .value(Alias::new("is_enabled"), false)
+            .value(Alias::new("ai_revision"), uuid::Uuid::new_v4().to_string())
             .and_where(Expr::col(Alias::new("id")).eq(id))
             .take();
         connection.execute(&disable).await?;
@@ -62,6 +63,24 @@ pub(crate) async fn before_deletion(
             kind.in_words(),
         );
     }
+    // Removing an assignment can change the owner or the visible labels
+    // of documents sent for suggestions. Invalidate the affected rules.
+    let actions = Query::select()
+        .column(Alias::new("action_id"))
+        .from(Alias::new("depaper_workflow_action_objects"))
+        .cond_where(these())
+        .take();
+    let affected = Query::select()
+        .column(Alias::new("workflow_id"))
+        .from(Alias::new("depaper_workflow_actions"))
+        .and_where(Expr::col(Alias::new("id")).in_subquery(actions))
+        .take();
+    let revise = Query::update()
+        .table(Alias::new("depaper_workflows"))
+        .value(Alias::new("ai_revision"), uuid::Uuid::new_v4().to_string())
+        .and_where(Expr::col(Alias::new("id")).in_subquery(affected))
+        .take();
+    connection.execute(&revise).await?;
     let delete = Query::delete()
         .from_table(Alias::new("depaper_workflow_action_objects"))
         .cond_where(these())

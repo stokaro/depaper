@@ -287,7 +287,7 @@
   reason: Clients need to know whether the server can run a template on stored documents. Earlier versions could only store templates.
 - case: ui_settings/*
   field: body.settings.workflow_parts
-  depaper: {triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 4, 6, 7], skip_at_start: true}
+  depaper: {triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 4, 6, 7, 8], skip_at_start: true, approved_suggestions: []}
   issue: 168
   reason: The workflow editor needs to distinguish the triggers and actions this server runs from the ones it only stores.
 - case: ui_settings/*

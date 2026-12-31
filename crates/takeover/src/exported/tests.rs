@@ -260,7 +260,7 @@ async fn a_full_restore_rechecks_an_empty_archive_after_preflight() {
 }
 
 /// The takeover of an installation, and the import of its export into an empty Depaper, have
-/// to give the same archive apart from the review of restored schedules.
+/// to give the same archive apart from schedule review and local workflow versions.
 #[tokio::test]
 async fn an_import_gives_the_same_archive_as_the_takeover() {
     let taken = Installation::old(System::Sqlite).await;
@@ -289,24 +289,35 @@ async fn an_import_gives_the_same_archive_as_the_takeover() {
     // The fixture has one workflow with a schedule, already off. Only an
     // export loses the run history, so only a restore needs a review.
     // Neither path transfers approval for mail or webhooks.
-    assert!(taken.remove("depaper_workflows: 2|0|-|Everything|-1|0|-"));
-    assert!(taken.insert("depaper_workflows: 2|0|-|Everything|-1|1|-".into()));
+    assert!(taken.remove("depaper_workflows: -|2|0|-|Everything|-1|0|-"));
+    assert!(taken.insert("depaper_workflows: -|2|0|-|Everything|-1|1|-".into()));
     assert!(taken.len() > 200, "{}", taken.len());
     let same = async || {
         // This import writes only records. The next start checks its public ZIPs.
         new.start().await.unwrap();
-        let new = content(&new).await;
+        let mut new = content(&new).await;
+        let mut versions = BTreeSet::new();
+        for row in new.clone() {
+            if let Some(fields) = row.strip_prefix("depaper_workflows: ") {
+                let (version, rest) = fields.split_once('|').unwrap();
+                assert!(versions.insert(uuid::Uuid::parse_str(version).unwrap()));
+                assert!(new.remove(&row));
+                assert!(new.insert(format!("depaper_workflows: -|{rest}")));
+            }
+        }
         let missing: Vec<_> = taken.difference(&new).collect();
         let more: Vec<_> = new.difference(&taken).collect();
         assert!(
             missing.is_empty() && more.is_empty(),
             "missing {missing:#?}\nmore {more:#?}"
         );
+        versions
     };
-    same().await;
+    let before = same().await;
+    assert!(!before.is_empty());
     // The second time, every record is there already.
     import(&database, &export).await.unwrap();
-    same().await;
+    assert!(before.is_disjoint(&same().await));
     // Nothing stays of what a replaced record had before, also not in a column that the import
     // does not know.
     let unchanged = change_everything(&new).await;

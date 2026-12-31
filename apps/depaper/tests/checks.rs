@@ -380,6 +380,53 @@ async fn the_ai_preview_follows_blank_addresses_without_contacting_the_model() {
     );
 }
 
+on_every_system! {
+    async fn the_ai_preview_binds_each_workflow_to_its_version_and_endpoint(test: TestDatabase) {
+        common::prepare(&test.settings, &common::ptah().await, env!("CARGO_PKG_VERSION")).await.unwrap();
+        test.run_sql("INSERT INTO depaper_workflows (id, name, position, is_enabled) VALUES
+            (1, 'Receipts', 1, TRUE), (2, 'Never run', 2, FALSE), (3, 'Invoices', 3, TRUE)").await;
+        test.run_sql(r#"INSERT INTO depaper_workflow_actions (id, workflow_id, position, kind,
+            remove_all_tags, remove_all_correspondents, remove_all_document_types, remove_all_storage_paths,
+            remove_all_custom_fields, remove_all_owners, remove_all_permissions, ai_suggestion_fields,
+            ai_create_missing, ai_overwrite_existing, passwords) VALUES
+            (1,1,1,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["tags","title"]',TRUE,FALSE,'["private"]'),
+            (2,2,1,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["created"]',FALSE,FALSE,NULL),
+            (3,3,1,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["correspondent"]',FALSE,TRUE,NULL),
+            (4,1,2,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["storage_path"]',FALSE,TRUE,NULL)"#).await;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let base = format!("http://{}",listener.local_addr().unwrap());
+        let mut check = complete("check", &test);
+        check.arg("--ai").env("PAPERLESS_AI_ENABLED","true")
+            .env("PAPERLESS_AI_LLM_BACKEND","ollama");
+        let mut preview = |path: &str| {
+            let address = format!("{base}/{path}/");
+            check.env("PAPERLESS_AI_LLM_ENDPOINT",&address);
+            let (code, log) = output(&mut check);
+            assert_eq!(code, Some(0), "{log}");
+            contains(&log, &["1 \"Receipts\"", "3 \"Invoices\"", "tags, title", "storage_path",
+                "create missing: yes, overwrite: no", "create missing: no, overwrite: yes",
+                "Automatic suggestions", "No data sent"]);
+            assert!(!log.contains("Never run") && !log.contains("private"));
+            let marker = format!("DEPAPER_AI_WORKFLOW_APPROVAL: ollama {address} ");
+            let line = log.lines().find_map(|s| s.strip_prefix(&marker)).unwrap();
+            let (one,three) = line.split_once(',').unwrap();
+            assert!(one.starts_with("1-") && three.starts_with("3-") && !three.contains(','));
+            [one.to_owned(), three.to_owned()]
+        };
+        let original = preview("model");
+        assert_eq!(original, preview("model"));
+        test.run_sql("UPDATE depaper_workflows SET ai_revision='other' WHERE id=1").await;
+        let changed = preview("model");
+        assert_ne!(original[0], changed[0]);
+        assert_eq!(original[1], changed[1]);
+        let moved = preview("moved");
+        assert_ne!(changed[0], moved[0]);
+        assert_ne!(changed[1], moved[1]);
+        assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+    }
+}
+
 #[tokio::test]
 async fn the_ai_preview_keeps_private_addresses_out_of_messages() {
     let test = TestDatabase::create(System::Sqlite).await;

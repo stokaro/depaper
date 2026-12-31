@@ -26,6 +26,7 @@ impl Works {
             Kind::BulkRestore,
             Kind::ReprocessDocument,
             Kind::BuildShareLink,
+            Kind::ApplyAiSuggestions,
         ];
         let kinds = kinds.chain(others).collect();
         let renewals = Renewals::new(imports.clone());
@@ -52,6 +53,9 @@ impl Work for Works {
             Kind::BulkRestore => Ok(trash::task::run(self.imports.archive(), &task).await?),
             Kind::ReprocessDocument => renewal::run(&self.renewals, task).await,
             Kind::BuildShareLink => packing::run(&self.imports, task).await,
+            Kind::ApplyAiSuggestions => {
+                crate::configuration::automation::run(&self.imports, task).await
+            }
             _ => self.imports.run(task).await,
         }
     }
@@ -70,6 +74,9 @@ impl Work for Works {
             Kind::BulkRestore => trash::task::explain(task, cause),
             Kind::ReprocessDocument => renewal::explain(task, cause),
             Kind::BuildShareLink => packing::explain(task, cause),
+            Kind::ApplyAiSuggestions => {
+                Failure::new(cause.error_type(), "Automatic suggestions stopped.")
+            }
             _ => self.imports.explain(task, cause),
         }
     }
@@ -89,7 +96,7 @@ impl Work for Works {
             Kind::BulkDelete => bulk_task::failed(connection, task, words).await,
             Kind::BuildShareLink => packing::failed(connection, task, words).await,
             // Nobody waits for the end of a single reading.
-            Kind::BulkRestore | Kind::ReprocessDocument => Ok(()),
+            Kind::BulkRestore | Kind::ReprocessDocument | Kind::ApplyAiSuggestions => Ok(()),
             _ => {
                 let imports = &self.imports;
                 imports
@@ -105,9 +112,11 @@ impl Work for Works {
         task: &Task,
     ) -> Result<bool, depaper_database::Error> {
         match task.kind {
-            Kind::BulkUpdate | Kind::BulkDelete | Kind::BulkRestore | Kind::BuildShareLink => {
-                Ok(true)
-            }
+            Kind::BulkUpdate
+            | Kind::BulkDelete
+            | Kind::BulkRestore
+            | Kind::BuildShareLink
+            | Kind::ApplyAiSuggestions => Ok(true),
             Kind::ReprocessDocument => Ok(renewal::counts(task)),
             _ => self.imports.counts(connection, task).await,
         }

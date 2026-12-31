@@ -284,7 +284,15 @@ impl StoredRuns {
         let runs: Vec<_> = runs.map(|(id, _)| (*id, C::EVENT)).collect();
         store(change.connection, id, &runs).await?;
         let queued = super::enqueue(&mut change, Some(id), deliveries).await?;
-        if outcome.goes_to_trash && queued && deliveries.len() == outcome.messages.len() {
+        let trash = outcome.goes_to_trash && queued && deliveries.len() == outcome.messages.len();
+        let pending = crate::configuration::automation::enqueue(
+            change.connection,
+            id,
+            &outcome.suggestions,
+            outcome.trash_after_suggestions.as_ref().filter(|_| trash),
+        )
+        .await?;
+        if trash && !pending {
             move_into_trash(change.connection, &[id]).await?;
         }
         transaction.commit().await?;
