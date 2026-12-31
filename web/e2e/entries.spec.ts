@@ -30,7 +30,8 @@ test.describe('a date', () => {
     await change(request, id, { created: '2020-05-06' });
     const changes = await open(page, id);
     await expect(date(page)).toHaveValue('05/06/2020');
-    const thisYear = new Date().getFullYear();
+    // The browser is in Auckland, so its new year begins before the one of this program.
+    const thisYear = await page.evaluate(() => new Date().getFullYear());
     for (const [typed, shown, stored] of [
       ['03/09/2024', '03/09/2024', '2024-03-09'],
       ['3.4.24', '03/04/2024', '2024-03-04'],

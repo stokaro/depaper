@@ -11,7 +11,8 @@ test.describe('dates', () => {
     await page.goto(`documents/${id}/details`);
     await expect(date(page)).toHaveValue('06.01.2020');
     await expect(date(page)).toHaveAttribute('placeholder', 'TT.MM.JJJJ');
-    const thisYear = new Date().getFullYear();
+    // The browser is in Auckland, so its new year begins before the one of this program.
+    const thisYear = await page.evaluate(() => new Date().getFullYear());
     for (const [typed, shown] of [
       ['9.3.24', '09.03.2024'],
       ['0903', `09.03.${thisYear}`],
