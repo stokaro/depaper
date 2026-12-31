@@ -40,7 +40,7 @@ const START: u64 = 8;
 fn office_file<T>(
     file: &Path,
     needs: Needs,
-    work: impl FnOnce(Input<'_>) -> Result<T>,
+    work: impl FnOnce(Input<'_, Vec<u8>>) -> Result<T>,
 ) -> Result<T> {
     let clean = package::without_trailer(file)?;
     let path = clean.as_ref().map_or(file, tempfile::NamedTempFile::path);
@@ -54,7 +54,7 @@ fn office_file<T>(
     } else {
         bytes = uturis_office::read_file(&mut content, &limits, &stop)?;
     }
-    let input = Input::new(&bytes, &limits, &stop)?;
+    let input = Input::from_vec(bytes, &limits, &stop)?;
     let Some(directory) = directory else {
         return work(input);
     };
@@ -82,7 +82,9 @@ pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
         Kind::Ods | Kind::Odp | Kind::Odg => Needs::Start,
         _ => Needs::WholeFile,
     };
-    office_file(file, needs, |input| uturis_office::convert(input, kind))
+    office_file(file, needs, |input| {
+        uturis_office::convert_owned(input, kind)
+    })
 }
 
 /// Reads a mail and draws it. Times are shown in `zone`.
@@ -124,14 +126,19 @@ pub fn mail_properties(file: &Path, zone: &TimeZone) -> Vec<HeaderLine> {
 /// words, and others. A file that nobody can read has an empty list.
 #[must_use]
 pub fn properties(file: &Path) -> Vec<Property> {
-    office_file(file, Needs::Start, uturis_office::properties).unwrap_or_default()
+    office_file(file, Needs::Start, |input| {
+        uturis_office::properties(input.as_borrowed())
+    })
+    .unwrap_or_default()
 }
 
 /// Looks into a file for which `file` has no clear answer. The result is
 /// nothing if it is no office file.
 #[must_use]
 pub fn recognize(file: &Path) -> Option<Recognized> {
-    office_file(file, Needs::Start, uturis_office::recognize)
-        .ok()
-        .flatten()
+    office_file(file, Needs::Start, |input| {
+        uturis_office::recognize(input.as_borrowed())
+    })
+    .ok()
+    .flatten()
 }

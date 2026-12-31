@@ -40,6 +40,8 @@ The child process calls [depaper-office](../../crates/office). It supplies the f
 
 The libraries are always a part of the program. Until #116 they were behind a feature, and a job of CI of its own built them.
 
+For PowerPoint and Excel, the worker gives Uturis ownership of the input buffer. Uturis reads the pictures and releases the buffer before drawing the pages. It reads the words for comparison from a binary PowerPoint file before that step. The ArcForge directory still serves individual parts from disk. For ODP, ODG and ODS, the worker only reads the first eight bytes and supplies the directory.
+
 `depaper-office` also says what a file is, see [the type of a file](#the-type-of-a-file). The converter has a time limit of 5 minutes, or the limit of one import if that is shorter. The usual limit of 30 minutes is made for the text recognition of long scans, and a file that needs more than 5 minutes here was made for that.
 
 The PDF of the converter then goes through `Processing::process` like the PDF of a user. So the archive file, the checks of each page and the report are the same.
