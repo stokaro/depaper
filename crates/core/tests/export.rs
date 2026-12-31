@@ -1357,7 +1357,7 @@ async fn the_log_names_what_a_killed_export_has_left() {
     let lines = log.lines("from before this export");
     assert_eq!(lines.len(), 1);
     assert!(
-        lines[0].contains(".depaper-export has 1 files or folders"),
+        lines[0].contains(".depaper-export\" has 1 files or folders"),
         "{lines:?}"
     );
     assert_eq!(backup.read(".depaper-export/old/a.pdf"), "a copy");

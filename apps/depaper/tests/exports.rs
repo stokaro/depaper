@@ -624,6 +624,62 @@ async fn every_column_is_in_the_export_or_has_a_reason() {
     assert_eq!(left, expected.collect(), "{left:#?}");
 }
 
+/// `docker stop` sends this signal. The program ends while a thread still copies, so the copies
+/// have to be gone before that.
+#[tokio::test]
+async fn a_signal_during_a_copy_leaves_the_last_export_and_no_copy() {
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let before = names(backup.target.path());
+    let records = backup.records();
+    let originals = MediaStore::open(&backup.old.places.media_directory).unwrap();
+    let originals = originals.folder(Folder::Originals);
+    for name in names(&originals) {
+        let file = fs::File::options()
+            .write(true)
+            .open(originals.join(name))
+            .unwrap();
+        file.set_len(64 * 1024 * 1024).unwrap();
+    }
+    let work = backup.target.path().join(depaper_storage::EXPORT_WORK);
+    let copied = || {
+        let files = work.is_dir().then(|| names(&work)).unwrap_or_default();
+        let sizes = files
+            .iter()
+            .filter_map(|name| Some(fs::metadata(work.join(name)).ok()?.len()));
+        sizes.sum::<u64>()
+    };
+    let target = backup.target.path().display().to_string();
+    let mut program = backup.command(&[&target]);
+    let mut program = program
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    while copied() < 1024 * 1024 {
+        assert!(
+            program.try_wait().unwrap().is_none(),
+            "nothing was slow enough"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let signal = std::process::Command::new("kill")
+        .args(["-TERM", &program.id().to_string()])
+        .status();
+    assert!(signal.unwrap().success());
+    let (code, log) = answer(program.wait_with_output().unwrap());
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("a signal ended the program"), "{log}");
+    let mut after = names(backup.target.path());
+    after.retain(|name| {
+        let marks = ["lock", "empty-start", "other-start"];
+        !marks
+            .iter()
+            .any(|mark| *name == format!("{}/{mark}", depaper_storage::EXPORT_WORK))
+    });
+    assert_eq!(after, before);
+    assert_eq!(backup.records(), records);
+}
+
 #[tokio::test]
 async fn a_wrong_call_changes_nothing() {
     let backup = Backup::new(Installation::old(System::Sqlite).await).await;
