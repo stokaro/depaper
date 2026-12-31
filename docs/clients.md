@@ -284,3 +284,48 @@ add-on database. We tested the add-on's HTTP API with the external archive.
 
 Discard both installations after the trial. We did not test a language model,
 automated classification, live progress, saved views or restricted accounts.
+
+## Paperless Telegram Bot
+
+On 2026-12-31 we tested the archive client from
+[paperless-telegram-bot 0.8.0](https://pypi.org/project/paperless-telegram-bot/0.8.0/)
+on paperless-ngx v3.6.3 first, then on Depaper at `88643a693`. We used the
+released Python package unchanged. We called its `PaperlessClient` directly.
+The trial covered archive requests only. It sent no messages to Telegram.
+
+| Check | Result on both archives |
+| --- | --- |
+| Connect with a test token | The client read the versions and the user list. The recent list was empty. |
+| Upload a report and wait for its task | The task succeeded. The report appeared in recent documents and in the inbox. |
+| Search the document text | `ninety` found the report. `definitelyabsentborealis` found nothing. |
+| Read statistics | One document, one in the inbox, one correspondent, two tags and one document type. |
+| Change the title, tags, correspondent and type, then clear the inbox tag | The inbox count fell to zero. The other tag and all edits remained. |
+| Download before and after the edit | The original matched the sample byte for byte both times. |
+| Upload the same file again with the default settings | A second task succeeded. The archive had two documents. |
+
+The two tags came back in different orders after the edit. Compare their IDs
+as a set. Depaper also returned
+[`character_count_is_complete`](api-resources.md) in statistics. The client
+accepted both replies.
+
+To repeat the trial with Python 3.13, use an isolated network and a new archive
+for each server. Use only a temporary administrator and an invented file.
+
+1. Get the test token from `POST /api/token/`. Create an inbox tag named
+   `Scanned`. Pass the server URL and the token to
+   `paperless_bot.api.client.PaperlessClient`. Call `probe` and `refresh_cache`.
+2. Create the tag `Orchard`, the correspondent `Reader` and the document type
+   `Report` through the client. Upload [the sample](#repeat-a-trial)
+   `text-base-fonts.pdf` as `Marlowe.pdf` with the title `Service report`.
+   It has a text layer. We used skip mode on the reference and turned OCR off
+   on Depaper.
+3. Call `wait_for_task`, refresh the cache and check the lists, searches,
+   counts and download in the table.
+4. Call `update_document` with the title `North`, both tag IDs and the new
+   correspondent and type IDs. Call `remove_inbox_tag`. Verify the fields
+   with `GET /api/documents/<id>/` at API version 10 and download again.
+5. Repeat the upload. Check the task and document count. Close the client
+   and discard both test installations.
+
+This trial did not cover chat commands, delivery to a phone, restricted users
+or the [option to delete duplicates](imports.md).
