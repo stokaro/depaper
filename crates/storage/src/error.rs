@@ -97,7 +97,7 @@ pub enum Error {
     ExportChanged { path: PathBuf },
 
     #[error(
-        "{} is not the empty file that an export has there, or it has a second name; move it \
+        "{} is not the file that an export has there, or it has a second name; move it \
          away{}, and start the export again",
         path.display(),
         if *is_needed { ", put a new empty file with this name there" } else { "" }
@@ -222,6 +222,9 @@ impl Error {
             Self::Missing { .. } => "the file is missing".into(),
             Self::AlreadyExists { .. } => "another file has this name".into(),
             Self::LockTimeout { .. } => "another process has the media folder".into(),
+            Self::PermissionDenied { .. } => "there is no permission for it".into(),
+            Self::ReadOnly { .. } => "the disk is read-only".into(),
+            Self::DiskFull { .. } => "the disk is full".into(),
             _ => "its name does not lead to a file".into(),
         }
     }

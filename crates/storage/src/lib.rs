@@ -106,7 +106,8 @@ pub use checksum::StoredFile;
 pub use draft::Draft;
 pub use error::{Error, Refusal};
 pub use export::{
-    Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Seen, ZipDraft, ZipPlan, is_same_time,
+    Cleaned, EXPORT_WORK, ExportFile, ExportFolder, OldFiles, Seen, ZipDraft, ZipPlan,
+    each_written, is_same_time, is_sha256, written_line,
 };
 pub use exported::{ExportSource, ExportedContent};
 pub use identity::Identity;

@@ -15,6 +15,7 @@ use depaper_storage::{
 use serde::{Deserialize, Serialize};
 use tokio::time::sleep;
 
+use super::written::Written;
 use super::{Choices, FileToCopy, Last, Reader, at_target};
 use crate::access::column;
 use crate::document::parts::FILES;
@@ -51,17 +52,18 @@ pub(super) struct Copier<'a> {
     media: &'a MediaStore,
     folder: Arc<ExportFolder>,
     compares: bool,
-    last: Last,
+    pub last: Last,
     pub done: Done,
     pub damaged: Vec<Damaged>,
     /// See [`super::PreparedExport`].
     pub foreign: Vec<String>,
+    pub written: Written,
 }
 
 /// What a look at one place has found.
 enum Found {
-    /// The target has the file already.
-    Unchanged,
+    /// The target has the file already, with this checksum if somebody knows it.
+    Unchanged(Option<String>),
     /// The right file, or one that nobody can check.
     Right(ExportFile),
     /// The content is not the one of the database, but has this checksum.
@@ -121,6 +123,7 @@ impl FileToCopy {
 /// Looks at one place, and copies the file from there if the target does not have it.
 ///
 /// If the size and the time of the file there cannot be `believed`, its content decides.
+/// `needs_sum` says that nobody else knows the checksum of a file that stays.
 ///
 /// An error is one of the target. Nobody can go on with the export then.
 fn fetch(
@@ -129,6 +132,7 @@ fn fetch(
     file: &FileToCopy,
     path: &str,
     believed: bool,
+    needs_sum: bool,
 ) -> Result<Found, StorageError> {
     let source = media.open_file(file.folder, path);
     let source = source.and_then(|source| {
@@ -144,6 +148,7 @@ fn fetch(
     };
     let modified = metadata.modified().ok();
     if let Some(there) = target.look(&file.name)? {
+        let mut sum = file.checksum.clone();
         let is_same = there.size == metadata.len()
             && match &file.checksum {
                 _ if believed => modified.is_some_and(|time| is_same_time(time, there.modified)),
@@ -151,12 +156,19 @@ fn fetch(
                 // A different spelling can still lead to the same thumbnail. Without
                 // a stored checksum or a known owner, compare both files.
                 None => match media.checksum(file.folder, path) {
-                    Ok(actual) => target.read(&file.name)? == actual,
+                    Ok(actual) => {
+                        let is_same = target.read(&file.name)? == actual;
+                        sum = Some(actual.sha256);
+                        is_same
+                    }
                     Err(error) => return Ok(Found::Nothing(error)),
                 },
             };
         if is_same {
-            return Ok(Found::Unchanged);
+            if sum.is_none() && needs_sum {
+                sum = Some(target.read(&file.name)?.sha256);
+            }
+            return Ok(Found::Unchanged(sum));
         }
     }
     let (new, stored) = match target.copy(&mut source, modified) {
@@ -178,6 +190,7 @@ impl<'a> Copier<'a> {
         folder: Arc<ExportFolder>,
         choices: &Choices,
         last: Last,
+        written: Written,
     ) -> Self {
         Self {
             archive,
@@ -188,7 +201,14 @@ impl<'a> Copier<'a> {
             done: Done::default(),
             damaged: Vec::new(),
             foreign: Vec::new(),
+            written,
         }
+    }
+
+    /// The export has this file now.
+    fn has(&mut self, file: &FileToCopy, sha256: Option<&str>) -> Result<(), Error> {
+        let added = self.written.add(&file.name, sha256);
+        added.map_err(|error| at_target(&self.folder, error))
     }
 
     pub(super) async fn copy(
@@ -230,16 +250,21 @@ impl<'a> Copier<'a> {
                 let found = {
                     let (media, folder) = (self.media.clone(), Arc::clone(&self.folder));
                     let (file, path) = (Arc::clone(&file), path.clone());
-                    blocking(move || fetch(&media, &folder, &file, &path, believed)).await?
+                    let needs_sum = !self.last.files.list.is_there();
+                    blocking(move || fetch(&media, &folder, &file, &path, believed, needs_sum))
+                        .await?
                 };
                 match found {
-                    Found::Unchanged => {
+                    Found::Unchanged(sum) => {
+                        self.has(&file, sum.as_deref())?;
                         remember(&file.name).map_err(|error| at_target(&self.folder, error))?;
                         self.done.unchanged += 1;
                         return Ok(());
                     }
                     Found::Right(new) => {
+                        let sum = new.sha256();
                         self.place(new, &file, false).await?;
+                        self.has(&file, sum.as_deref())?;
                         remember(&file.name).map_err(|error| at_target(&self.folder, error))?;
                         self.done.copied += 1;
                         return Ok(());
@@ -299,14 +324,24 @@ impl<'a> Copier<'a> {
             } else {
                 self.last.known.has(&file.name, &file.owner)
             };
-            if !keeps {
-                self.foreign.push(file.name.clone());
+            match keeps {
+                true => {
+                    let mut sum = file.checksum.clone();
+                    if sum.is_none() && !self.last.files.list.is_there() {
+                        let (folder, name) = (Arc::clone(&self.folder), file.name.clone());
+                        let read = blocking(move || folder.read(&name)).await;
+                        sum = read.ok().map(|content| content.sha256);
+                    }
+                    self.has(&file, sum.as_deref())?;
+                }
+                false => self.foreign.push(file.name.clone()),
             }
             return Ok(());
         }
         self.done.problems += 1;
         if let Some(copy) = self.good_copy(&file).await? {
             self.done.unchanged += 1;
+            self.has(&file, file.checksum.as_deref())?;
             let what = match other {
                 Some(_) => "is damaged",
                 None => "is missing",
@@ -337,6 +372,7 @@ impl<'a> Copier<'a> {
             "{title} is damaged: {shown} does not have the content that the database knows; the \
              export has it as it is, with a note; if an older backup has a good copy, bring it back"
         );
+        self.has(&file, Some(&sha256))?;
         self.damaged.push(Damaged {
             document: file.document.unwrap_or_default(),
             file: part(file.folder).into(),

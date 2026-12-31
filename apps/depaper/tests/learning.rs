@@ -24,8 +24,11 @@ use serde_json::{Value, json};
 
 /// All commands of a test belong to one installation, so they have the same key.
 fn command(test: &TestDatabase, key: &str, name: &str) -> Command {
+    // The usual schedule begins each hour, and then the task of a test can be from there.
+    let hour = (jiff::Timestamp::now().as_second() / 3600 + 12) % 24;
     let mut command = program(name, &test.settings);
     command
+        .env("PAPERLESS_TRAIN_TASK_CRON", format!("0 {hour} * * *"))
         .env("PAPERLESS_SECRET_KEY", key)
         .env(MEDIA, test.directory.path())
         .env("PAPERLESS_DATA_DIR", test.directory.path());

@@ -163,7 +163,14 @@ async fn the_zip_export_has_the_same_members_as_a_folder_and_restores_them() {
     let backup = Backup::new(Installation::old(System::Sqlite).await).await;
     let options = ["-sm", "-p", "-f"];
     backup.run_well(&options);
-    let expected = files(backup.target.path());
+    let mut expected = files(backup.target.path());
+    // Only a folder has the list of its files, because only there an export deletes some.
+    assert!(expected.remove("depaper-files.sha256").is_some());
+    let metadata = expected.get_mut("metadata.json").unwrap();
+    let mut without: Value = serde_json::from_str(metadata).unwrap();
+    let own = without["depaper"].as_object_mut().unwrap();
+    assert!(own.remove("files_sha256").is_some());
+    *metadata = without.to_string();
     let originals = backup
         .old
         .places
@@ -199,7 +206,10 @@ async fn the_zip_export_has_the_same_members_as_a_folder_and_restores_them() {
         let folder = unpacked.path().join("copy");
         depaper_archive::unpack_export(&zip, &folder, 1 << 30, Job::new()).unwrap();
         // Keep the text of the records out of diagnostics.
-        let actual = files(&folder);
+        let mut actual = files(&folder);
+        let metadata = actual.get_mut("metadata.json").unwrap();
+        let read: Value = serde_json::from_str(metadata).unwrap();
+        *metadata = read.to_string();
         assert!(expected.keys().eq(actual.keys()));
         for (name, text) in &expected {
             assert!(actual[name] == *text, "different contents for {name}");
