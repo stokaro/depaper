@@ -6,6 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const STRICT: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+const WORD: [&str; 2] = [
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main",
+];
 
 fn xml(bytes: &[u8]) -> Option<Document<'_>> {
     let options = ParsingOptions {
@@ -107,11 +111,16 @@ fn retain_used(data: &[u8], links: &mut Vec<Link>) -> bool {
         {
             continue;
         }
-        if matches!(
-            n.tag_name().name(),
-            "OLEObject" | "oleObject" | "oleObj" | "externalData"
-        ) && n.attribute("Type") != Some("Link")
-        {
+        let embedded = match n.tag_name().name() {
+            "OLEObject" | "oleObject" | "oleObj" | "externalData" => true,
+            "objectEmbed" => WORD.iter().any(|&ns| {
+                n.has_tag_name((ns, "objectEmbed"))
+                    && n.parent_element()
+                        .is_some_and(|p| p.has_tag_name((ns, "object")))
+            }),
+            _ => false,
+        };
+        if embedded && n.attribute("Type") != Some("Link") {
             objects.insert(id);
         }
         ids.insert(id);

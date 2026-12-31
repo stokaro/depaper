@@ -1683,7 +1683,30 @@ fn office_numbers_in_an_event_still_count_when_the_task_id_matches() {
 async fn an_embedded_book_is_searchable_under_the_outer_document() {
     let (importer, keeper) = searching_importer().await;
     let working = importer.start().await;
-    for (name, content) in office::embedded::books() {
+    let mut unreported = Vec::new();
+    let mut letter = office::docx().parts;
+    let owner = "word/document.xml";
+    office::embedded::add(
+        &mut letter,
+        "word/embeddings/accounts.xlsx",
+        pack(&office::xlsx().parts),
+        [
+            owner,
+            "rId93",
+            "package",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ],
+    );
+    office::embedded::change(
+        &mut letter,
+        owner,
+        "<w:sectPr>",
+        r#"<w:p><w:r><w:object><w:objectEmbed r:id="rId93"/></w:object></w:r></w:p><w:sectPr>"#,
+    );
+    for (name, content) in office::embedded::books()
+        .into_iter()
+        .chain([("accounts.docx", pack(&letter))])
+    {
         let record = import(&importer, &working, name, &content).await;
         assert_eq!(record.status, "success", "{name}: {record:?}");
         let id = record.result["document_id"].as_i64().unwrap();
@@ -1704,9 +1727,88 @@ async fn an_embedded_book_is_searchable_under_the_outer_document() {
                 "{name}: {word}"
             );
         }
+        if extension != "rtf" {
+            assert!(has_archive_file(&document), "{name}");
+            let missing = record.result["missing"].as_array().unwrap();
+            if !missing.contains(&json!({"kind": "objects", "count": 1})) {
+                unreported.push(format!("{name}: {missing:?}"));
+            }
+        }
     }
     working.stop().await;
     keeper.abort();
+    assert!(unreported.is_empty(), "{unreported:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn office_imports_report_diagrams_without_a_picture() {
+    use office::embedded::{add, change};
+
+    let importer = importer().await;
+    let working = importer.start().await;
+    let ns = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+    let drawing = format!(
+        r#"<a:graphic><a:graphicData uri="{ns}"><dgm:relIds xmlns:dgm="{ns}" r:dm="rId90"/></a:graphicData></a:graphic>"#
+    );
+    let data = format!(
+        r#"<dgm:dataModel xmlns:dgm="{ns}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst><dgm:pt modelId="0" type="doc"/><dgm:pt modelId="1"><dgm:t><a:p><a:r><a:t>Diagramleaf</a:t></a:r></a:p></dgm:t></dgm:pt></dgm:ptLst></dgm:dataModel>"#
+    );
+    let mut failures = Vec::new();
+    for (name, mut file, owner, part, anchor, body) in [
+        (
+            "tree.docx",
+            office::docx(),
+            "word/document.xml",
+            "word/diagrams/data1.xml",
+            "<w:sectPr>",
+            format!(
+                r#"<w:p><w:r><w:drawing><wp:inline><wp:extent cx="720000" cy="720000"/><wp:docPr id="90" name="Tree"/>{drawing}</wp:inline></w:drawing></w:r></w:p>"#
+            ),
+        ),
+        (
+            "tree.pptx",
+            office::pptx(),
+            "ppt/slides/slide1.xml",
+            "ppt/diagrams/data1.xml",
+            "</p:spTree>",
+            format!(
+                r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="90" name="Tree"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="720000" cy="720000"/></p:xfrm>{drawing}</p:graphicFrame>"#
+            ),
+        ),
+    ] {
+        add(
+            &mut file.parts,
+            part,
+            data.as_bytes().to_vec(),
+            [
+                owner,
+                "rId90",
+                "diagramData",
+                "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml",
+            ],
+        );
+        change(&mut file.parts, owner, anchor, &format!("{body}{anchor}"));
+        let bytes = pack(&file.parts);
+        let record = import(&importer, &working, name, &bytes).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        assert!(document.content.contains("Headingword"), "{name}");
+        assert!(has_archive_file(&document), "{name}");
+        let extension = name.rsplit_once('.').unwrap().1;
+        assert!(
+            stored(&importer, "originals", id, extension).as_ref() == Some(&bytes),
+            "{name}"
+        );
+        let missing = record.result["missing"].as_array().unwrap();
+        if !missing.contains(&json!({"kind": "objects", "count": 1}))
+            || !missing.contains(&json!({"kind": "words", "count": 1, "names": ["Diagramleaf"]}))
+        {
+            failures.push(format!("{name}: {missing:?}"));
+        }
+    }
+    working.stop().await;
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -166,7 +166,14 @@ fn only_an_internal_relationship_in_use_contributes_text() {
         &mut parts,
         owner,
         "<w:sectPr>",
-        r#"<w:p><w:r><w:object><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" Type="Link" r:id="rId90"/></w:object></w:r></w:p><w:sectPr>"#,
+        concat!(
+            r#"<w:p><w:r><w:object><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" Type="Link" r:id="rId90"/></w:object></w:r>"#,
+            r#"<w:r><w:object><w:objectEmbed r:id="rId90"/></w:object></w:r>"#,
+            r#"<w:r><w:object><x:objectEmbed xmlns:x="urn:other" r:id="rId89"/></w:object></w:r>"#,
+            r#"<w:r><w:objectEmbed r:id="rId89"/></w:r>"#,
+            r#"<w:del><w:r><w:object><w:objectEmbed r:id="rId89"/></w:object></w:r></w:del>"#,
+            r#"</w:p><w:sectPr>"#
+        ),
     );
     let outer = depaper_test_documents::office::pack(&parts);
     let result = office(&folder, "letter.docx", DOCX, &outer);
