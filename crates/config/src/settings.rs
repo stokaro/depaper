@@ -45,6 +45,7 @@ pub struct LanguageModel {
     pub embedding_key: Option<Result<String, &'static str>>,
     pub embedding_approval: Option<String>,
     pub chat_approval: Option<String>,
+    pub workflow_approval: Option<String>,
     pub chunk_size: Option<i64>,
     pub internal: bool,
 }
@@ -86,6 +87,7 @@ impl LanguageModel {
             embedding_key: setting(values, "PAPERLESS_AI_LLM_EMBEDDING_API_KEY"),
             embedding_approval: values.get_filled("DEPAPER_AI_EMBEDDING_APPROVAL"),
             chat_approval: values.get_filled("DEPAPER_AI_CHAT_APPROVAL"),
+            workflow_approval: values.get_filled("DEPAPER_AI_WORKFLOW_APPROVAL"),
             chunk_size: values.get("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE"),
             internal: values
                 .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")

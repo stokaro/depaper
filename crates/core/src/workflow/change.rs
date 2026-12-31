@@ -70,6 +70,14 @@ impl Parts {
                     .take();
                 connection.execute(&update).await?;
             }
+            // The caller holds the workflow lock. A direct edit or removal of
+            // a single part also changes the scope of automatic suggestions.
+            let update = Query::update()
+                .table(Alias::new(Kind::Workflow.place().table))
+                .value(Alias::new("ai_revision"), uuid::Uuid::new_v4().to_string())
+                .and_where(Expr::col(Alias::new("id")).eq(id))
+                .take();
+            connection.execute(&update).await?;
             if mail || hooks {
                 cancel_deliveries(connection, id).await?;
             }
@@ -259,6 +267,7 @@ impl Editable for Workflow {
             schedule_needs_review: false,
             mail_revision: None,
             webhook_revision: None,
+            ai_revision: None,
             triggers: Vec::new(),
             actions: Vec::new(),
         });
@@ -320,6 +329,9 @@ impl Editable for Workflow {
             });
         }
         let changed = old != Some(&new);
+        if changed {
+            new.ai_revision = Some(uuid::Uuid::new_v4().to_string());
+        }
         if changed || new.webhook_revision.is_none() {
             new.webhook_revision = (hooks_approved
                 && new.actions.iter().any(WorkflowAction::sends_webhook))
@@ -344,6 +356,7 @@ impl Editable for Workflow {
             ("schedule_needs_review", self.schedule_needs_review.into()),
             ("mail_revision", self.mail_revision.as_deref().into()),
             ("webhook_revision", self.webhook_revision.as_deref().into()),
+            ("ai_revision", self.ai_revision.as_deref().into()),
         ]
     }
 

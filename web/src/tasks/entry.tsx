@@ -56,6 +56,7 @@ export const Entry = memo(function Entry({
   const label = { name, time: created };
   const isDismissible = !!onDismiss && canGo(task);
   const isFailure = hasFailed(task);
+  const skipped = task.task_type === 'consume_file' && task.result_data?.workflow_skipped === true;
 
   const state = (
     <p className={isFailure ? styles.failed : styles.state}>
@@ -66,7 +67,7 @@ export const Entry = memo(function Entry({
   );
   // The server writes the message, and it can be in another language than the page.
   const result = message && (
-    <p className={isOpen ? styles.message : styles.beginning}>
+    <p className={isOpen || skipped ? styles.message : styles.beginning}>
       <bdi>{message}</bdi>
     </p>
   );
@@ -127,7 +128,7 @@ export const Entry = memo(function Entry({
         {!isPhone && <time className={styles.time}>{created}</time>}
         <div className={styles.result}>
           {!isPhone && state}
-          {(!isPhone || isOpen) && result}
+          {(!isPhone || isOpen || skipped) && result}
           {missing.length > 0 && <Missing parts={missing} />}
           <p className={styles.links}>{links}</p>
         </div>

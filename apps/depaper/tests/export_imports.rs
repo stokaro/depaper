@@ -670,6 +670,20 @@ on_every_old_system! {
         backup.old.test.run_sql(&format!(
             "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9971,{owner},'{key}','{sum}',2)"
         )).await;
+        // A successful task can preserve an input without importing a document.
+        let skipped = "41f005cd-25fa-4cae-87fd-612450faaeec";
+        fs::write(scans.join(skipped), b"Skipped by a workflow").unwrap();
+        let skipped_sum = depaper_storage::MediaStore::open(media).unwrap()
+            .checksum(Folder::ScanSources, skipped).unwrap().sha256;
+        let name = r#"{"filename":"skipped.txt"}"#;
+        let result = r#"{"scan_original":true,"workflow_skipped":true}"#;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_tasks (id,task_id,kind,trigger_source,status,created_at,input,attempt,is_acknowledged,owner_id,result)
+             VALUES (9972,'{skipped}','consume_file','api_upload','success',123,'{name}',1,FALSE,{owner},'{result}')"
+        )).await;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9972,{owner},'{skipped}','{skipped_sum}',1)"
+        )).await;
         backup.run_well(&[]);
         let exported = backup.target.path().join("scan_sources").join(key);
         assert!(exported.is_file());
@@ -678,9 +692,14 @@ on_every_old_system! {
         let (code, log) = new.import(backup.target.path(), &[]);
         assert_eq!(code, Some(0), "{log}");
         let records = new.0.rows("status, owner_id, result", "depaper_tasks WHERE id IN (SELECT task_id FROM depaper_scan_sources)").await;
-        assert_eq!(records.len(),1);
-        assert!(records[0].starts_with(&format!("failure|{owner}|")), "{records:?}");
-        assert!(records[0].contains("scan_original"));
+        assert_eq!(records.len(), 2);
+        let failure = records.iter().find(|row| row.starts_with(&format!("failure|{owner}|"))).unwrap();
+        assert!(failure.contains("scan_original"));
+        let saved = records.iter().find(|row| row.starts_with(&format!("success|{owner}|"))).unwrap();
+        assert!(saved.contains("scan_original"));
+        assert!(saved.contains("The original was saved before the export."), "{saved}");
+        let kept = new.0.places.media_directory.join(Folder::ScanSources.path()).join(skipped);
+        assert_eq!(fs::read(kept).unwrap(), b"Skipped by a workflow");
         let path=new.0.places.media_directory.join(Folder::ScanSources.path()).join(key);
         assert_eq!(fs::read(path).unwrap(),scan.content);
         fs::write(exported,b"changed").unwrap();
@@ -714,6 +733,8 @@ on_every_old_system! {
     async fn an_export_gives_the_same_archive_again(old: Installation) {
         let system = old.places.database.system();
         let backup = Backup::new(old).await;
+        let mut revisions = BTreeSet::new();
+        assert_eq!(backup.old.rows("ai_revision", "depaper_workflows").await, ["-", "-"]);
         for options in [&[][..], &["-sm", "-p", "-f"]] {
             backup.run_well(options);
             let new = Empty::new(system).await;
@@ -735,7 +756,14 @@ on_every_old_system! {
             // Even a previously disabled rule needs a review if it is ever enabled.
             let paused = "depaper_workflows WHERE schedule_needs_review = TRUE";
             assert_eq!(new.0.rows("id", paused).await, ["2"]);
-            let sql = format!("UPDATE depaper_workflows SET schedule_needs_review = {no}");
+            // Restoring either export must invalidate prior local approvals,
+            // even for a disabled rule. Check this before comparing the rest.
+            let restored = new.0.rows("ai_revision", "depaper_workflows").await;
+            assert_eq!(restored.len(), 2);
+            for revision in restored {
+                assert!(revisions.insert(uuid::Uuid::parse_str(&revision).unwrap()));
+            }
+            let sql = format!("UPDATE depaper_workflows SET schedule_needs_review = {no}, ai_revision = NULL");
             new.0.test.run_sql(&sql).await;
             let (before, after) = (content(&backup.old).await, content(&new.0).await);
             let missing: Vec<_> = before.difference(&after).collect();

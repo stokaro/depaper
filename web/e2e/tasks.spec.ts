@@ -374,6 +374,26 @@ test.describe('a server that does not answer', () => {
   });
 });
 
+test('a skipped import explains the missing document on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reason = 'A workflow skipped the import. The original is saved with the task.';
+  await page.route('**/api/tasks/?**', async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    for (const task of answer.results) {
+      if (task.input_data.filename === 'Bill of the garage.pdf') {
+        task.status = 'success';
+        task.result_data = { workflow_skipped: true, scan_original: true, reason };
+      }
+    }
+    await route.fulfill({ response, json: answer });
+  });
+  await page.goto('tasks');
+  const row = entry(page, 'Bill of the garage.pdf');
+  await expect(row.getByRole('link', { name: 'Download original' })).toBeVisible();
+  await expect(row.getByText(reason)).toBeVisible();
+});
+
 test('a failed stack offers its original for a retry only when the server allows it', async ({ page }) => {
   await page.route('**/api/tasks/?**', async (route) => {
     const response = await route.fetch();
@@ -390,7 +410,7 @@ test('a failed stack offers its original for a retry only when the server allows
     await route.fulfill({ response, json: answer });
   });
   await page.goto('tasks?show=needs_attention');
-  const link = page.getByRole('link', { name: 'Download original scan' });
+  const link = page.getByRole('link', { name: 'Download original' });
   await expect(link).toHaveCount(1);
   await expect(link).toHaveAttribute('href', /\/api\/tasks\/910\/original\/$/);
   await expect(entry(page, 'Bill of the garage.pdf')).toContainText('Some parts of the scan');

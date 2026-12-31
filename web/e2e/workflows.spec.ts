@@ -303,6 +303,20 @@ test.describe('the editor', () => {
     expect(requests).toEqual([]);
   });
 
+  test('explains where the original goes when the workflow skips an import', async ({ page }) => {
+    const saved = await page.request.patch('api/workflows/1/', {
+      data: { triggers: [{ type: 1, filter_filename: '*.txt' }], actions: [{ type: 6 }] },
+    });
+    expect(saved.ok()).toBe(true);
+    await page.goto('workflows');
+    const workflow = row(page, 'Letters of the bank');
+    await expect(workflow).toContainText('"Move to trash" saves the original with the task');
+    await expect(workflow).not.toContainText('Only a part of this workflow runs.');
+    await button(page, /^Edit \W*Letters of the bank/).click();
+    const action = await openEntry(page, '1. Move to trash');
+    await expect(action).toContainText('It creates no document or trash entry.');
+  });
+
   test('renames an old workflow without rewriting its unfiltered import trigger', async ({ page }) => {
     const requests = sent(page);
     await page.request.patch('api/workflows/1/', {
@@ -628,6 +642,23 @@ test.describe('the editor', () => {
     await expect(entry(page, '2. Send a mail')).toBeVisible();
     await button(mail, 'Remove').click();
     await expect(entry(page, '2. Move to trash')).toBeVisible();
+  });
+
+  test('can prepare suggestions before a local grant without enabling manual requests', async ({ page }) => {
+    await asUser(page, {
+      ofServer: {
+        ai_enabled: false,
+        workflow_parts: { actions: [1, 2, 3, 4, 6, 7, 8], approved_suggestions: [] },
+      },
+    });
+    await page.goto('workflows');
+    await button(page, /^Edit \W*Letters of the bank/).click();
+    const assign = await openEntry(page, '1. Assign');
+    await button(assign, /^Assign/).click();
+    await page.getByRole('option', { name: 'Use suggestions' }).click();
+    await expect(dialog(page).getByText(/administrator must review the rule/)).toBeVisible();
+    await expect(dialog(page).getByText(/up to five examples/)).toBeVisible();
+    await expect(dialog(page).getByRole('group', { name: 'Fields to fill in' })).toBeVisible();
   });
 
   test('offers what the server can do', async ({ page }) => {

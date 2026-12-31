@@ -33,7 +33,7 @@ pub(crate) const EVENTS: [i32; 5] = [
     Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
-pub(crate) const ACTIONS: [i32; 6] = [1, 2, 3, 4, 6, 7];
+pub(crate) const ACTIONS: [i32; 7] = [1, 2, 3, 4, 6, 7, 8];
 
 /// The enabled workflows with a trigger for one event, and what their actions need to know.
 pub(crate) struct Workflows {
@@ -45,6 +45,7 @@ pub(crate) struct Workflows {
     /// Whether they run for every document, whatever their triggers say.
     ignores_filters: bool,
     mail_configured: bool,
+    approved_rules: BTreeMap<i64, String>,
     webhooks_configured: bool,
 }
 
@@ -57,6 +58,8 @@ pub(crate) struct Outcome {
     /// one that gives a text counts.
     pub titles: Vec<(String, Subject)>,
     pub messages: Vec<super::delivery::Request>,
+    pub suggestions: Vec<crate::configuration::automation::Request>,
+    pub trash_after_suggestions: Option<crate::configuration::automation::Trash>,
     /// Only a workflow at the start of an import can ask for remote OCR.
     pub remote_ocr: bool,
     /// Whether the document goes to the trash after everything else.
@@ -116,8 +119,16 @@ impl Workflows {
         Ok(Self {
             mail_configured: archive.workflow_mail.is_some(),
             webhooks_configured: archive.webhooks.is_some(),
+            approved_rules: Self::approvals(archive, &workflows).await,
             ..workflows
         })
+    }
+
+    async fn approvals(archive: &Archive, these: &Self) -> BTreeMap<i64, String> {
+        if these.event == Event::ConsumptionStarted {
+            return BTreeMap::new();
+        }
+        crate::configuration::automation::confirmed(archive, &these.workflows).await
     }
 
     /// Only this one, if somebody can start it by hand. Without the filters, its triggers do
@@ -132,6 +143,7 @@ impl Workflows {
         transaction.commit().await?;
         Ok(Self {
             ignores_filters: !uses_filters,
+            approved_rules: Self::approvals(archive, &these).await,
             mail_configured: archive.workflow_mail.is_some(),
             webhooks_configured: archive.webhooks.is_some(),
             ..these
@@ -176,6 +188,7 @@ impl Workflows {
                     "schedule_needs_review",
                     "mail_revision",
                     "webhook_revision",
+                    "ai_revision",
                 ]
                 .map(Alias::new),
             )
@@ -220,6 +233,10 @@ impl Workflows {
         let mut connection = archive.database().connection().await?;
         let these = Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await?;
         Ok(Self {
+            approved_rules: {
+                drop(connection);
+                Self::approvals(archive, &these).await
+            },
             mail_configured: archive.workflow_mail.is_some(),
             webhooks_configured: archive.webhooks.is_some(),
             ..these
@@ -249,6 +266,7 @@ impl Workflows {
             ignores_filters: false,
             mail_configured: false,
             webhooks_configured: false,
+            approved_rules: BTreeMap::new(),
         })
     }
 
@@ -300,12 +318,15 @@ impl Workflows {
     }
 
     /// Collects what the workflows assign to a file before its import.
-    pub fn begin(&self, file: &Arrival) -> (Subject, Outcome) {
+    pub fn begin(&self, file: &Arrival, may_skip: bool) -> (Subject, Outcome) {
         let (mut subject, mut outcome) = (Subject::default(), Outcome::default());
         for workflow in &self.workflows {
             let mut triggers = workflow.triggers.iter();
             if triggers.any(|trigger| trigger.is_for_file(file)) {
                 self.act(workflow, &mut subject, &mut outcome);
+                if may_skip && outcome.goes_to_trash {
+                    break;
+                }
             }
         }
         (subject, outcome)
@@ -410,18 +431,51 @@ impl Workflows {
                     outcome.remote_ocr = true;
                 }
                 Work::RemoteOcr => missing.push(("read the text with a service", None)),
+                Work::Suggest if self.event == Event::ConsumptionStarted => {}
+                Work::Suggest => {
+                    if let Some(request) = crate::configuration::automation::Request::new(
+                        &self.approved_rules,
+                        workflow.id,
+                        action,
+                    ) {
+                        outcome.suggestions.push(request);
+                    } else {
+                        missing.push((
+                            "apply suggestions of a language model",
+                            Some("Check the fields and local approval with depaper check --ai"),
+                        ));
+                    }
+                }
                 Work::Missing(action) => missing.push((action, None)),
             }
         }
-        // The file of an import would be gone for good, so nobody has decided yet whether
-        // Depaper does this (#207).
-        if goes_to_trash && self.event == Event::ConsumptionStarted {
-            missing.push(("throw the file away before its import", None));
+        // A delivery that expects an imported document must not silently get
+        // the private, unprocessed input instead.
+        if goes_to_trash
+            && self.event == Event::ConsumptionStarted
+            && outcome
+                .messages
+                .iter()
+                .any(|request| match &request.message {
+                    super::delivery::Message::Mail(mail) => mail.include_document,
+                    super::delivery::Message::Webhook(hook) => {
+                        hook.include_document && hook.use_params
+                    }
+                })
+        {
+            missing.push((
+                "skip the import while an attachment needs the document",
+                None,
+            ));
         }
         // Somebody sends a document away and then throws it away. Without the first step, it
         // would only be gone. The trash is always the last step, wherever it is in the list.
         let stays = goes_to_trash && !missing.is_empty();
         outcome.goes_to_trash |= goes_to_trash && !stays;
+        if goes_to_trash && !stays && !outcome.suggestions.is_empty() {
+            outcome.trash_after_suggestions =
+                Some(crate::configuration::automation::Trash::for_rule(workflow));
+        }
         outcome
             .left_out
             .extend(missing.into_iter().map(|(action, remedy)| LeftOut {
@@ -442,6 +496,7 @@ enum Work {
     Webhook,
     Trash,
     RemoteOcr,
+    Suggest,
     Missing(&'static str),
 }
 
@@ -455,7 +510,7 @@ impl WorkflowAction {
             5 => Work::Missing("remove the password of the file"),
             6 => Work::Trash,
             7 => Work::RemoteOcr,
-            8 => Work::Missing("apply suggestions of a language model"),
+            8 => Work::Suggest,
             _ => Work::Missing("do something that Depaper does not know"),
         }
     }

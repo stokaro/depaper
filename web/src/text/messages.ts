@@ -2217,6 +2217,8 @@ export interface Messages {
   'workflow-runs-not': undefined;
   'workflow-parts-missing': { names: string | number };
   'workflow-trash-waits': undefined;
+  'workflow-skip-import': undefined;
+  'workflow-skip-needs-document': undefined;
   'workflow-trash-at-start': undefined;
   'workflow-changed': undefined;
   'workflow-header-again': undefined;
@@ -2366,6 +2368,8 @@ export interface Messages {
   'workflow-ocr-help': undefined;
   'workflow-suggestions': undefined;
   'workflow-suggestions-help': undefined;
+  'workflow-suggestions-paused': undefined;
+  'workflow-suggestions-start': undefined;
   'workflow-title-hint': { example: string | number };
   'workflow-placeholders': undefined;
   'workflow-values': undefined;

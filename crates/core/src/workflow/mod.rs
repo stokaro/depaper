@@ -45,6 +45,8 @@ pub struct Workflow {
     pub(crate) mail_revision: Option<String>,
     /// Local approval of webhooks is independent of permission to send mail.
     pub(crate) webhook_revision: Option<String>,
+    /// Identifies the rule reviewed by the administrator. This is not a grant.
+    pub(crate) ai_revision: Option<String>,
     #[sqlx(skip)]
     pub triggers: Vec<WorkflowTrigger>,
     /// In the order in which they run.
@@ -99,6 +101,7 @@ impl Object for Workflow {
             "schedule_needs_review",
             "mail_revision",
             "webhook_revision",
+            "ai_revision",
         ]
         .map(|name| Column::stored(Self::KIND, name))
         .into()

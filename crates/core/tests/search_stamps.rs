@@ -271,6 +271,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::versions_to_send",
     "Archive::visit_share_link",
     "Archive::wait_for_client_code",
+    "Archive::approved_workflows",
     "Archive::waiting_workflows",
     "AutomaticLabels::read",
     "AutomaticLabels::selected",

@@ -648,11 +648,29 @@ impl Archive {
         sharing: &SharingInput,
     ) -> Result<Written<T>, Error> {
         let mut transaction = self.database().begin().await?;
+        let id = self
+            .insert_prepared::<T>(&mut transaction, actor, input, sharing)
+            .await?;
+        let written = written(&mut transaction, &plain(actor), id).await?;
+        transaction.commit().await?;
+        Ok(written)
+    }
+
+    /// Insert a prepared object in the caller's transaction. Automatic
+    /// suggestions must roll back new labels together with the document.
+    pub(crate) async fn insert_prepared<T: Editable>(
+        &self,
+        transaction: &mut Connection,
+        actor: &Actor,
+        input: T::Input,
+        sharing: &SharingInput,
+    ) -> Result<i64, Error> {
+        actor.require(Right::To(Action::Add, T::KIND))?;
         if T::IS_TREE {
-            lock_all::<T>(&mut transaction).await?;
+            lock_all::<T>(transaction).await?;
         }
-        let new = checked::<T>(&mut transaction, None, input, sharing).await?;
-        T::check(&mut transaction, actor, None, Some(&new)).await?;
+        let new = checked::<T>(transaction, None, input, sharing).await?;
+        T::check(transaction, actor, None, Some(&new)).await?;
         let mut values = new.values();
         if T::KIND.has_owner() {
             let owner = sharing.owner.unwrap_or(actor.user_id());
@@ -665,14 +683,12 @@ impl Archive {
             .values_panic(values)
             .take();
         let id = transaction.insert(&insert).await.map_err(taken::<T>)?;
-        let mut change = self.change(&mut transaction, actor);
+        let mut change = self.change(transaction, actor);
         new.save_parts(&mut change, id, None).await?;
         if let Some(grants) = &sharing.grants {
-            sharing::write(&mut transaction, T::KIND, id, grants).await?;
+            sharing::write(transaction, T::KIND, id, grants).await?;
         }
-        let written = written(&mut transaction, &plain(actor), id).await?;
-        transaction.commit().await?;
-        Ok(written)
+        Ok(id)
     }
 
     /// Finds an object that the actor wants to change, and checks that this is

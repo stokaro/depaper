@@ -1,7 +1,8 @@
-//! A request can change neither a document nor its labels. The administrator
-//! approves a service locally. The reader chooses when to ask it.
+//! A manual request changes neither a document nor its labels. Automatic
+//! changes need separate local approval of the service and workflow.
 
 mod answer;
+pub(crate) mod automation;
 mod chat;
 pub use chat::Chat;
 mod client;
@@ -77,6 +78,26 @@ impl std::fmt::Debug for Models {
 }
 
 impl Models {
+    /// An administrator can select individual workflows in the local preview.
+    /// A stamp identifies one version in one archive and has no authority by itself.
+    pub fn workflow_receipt(
+        service: &str,
+        uuid: &str,
+        takeover: Option<i64>,
+        id: i64,
+        revision: Option<&str>,
+    ) -> String {
+        use ring::digest::{SHA256, digest};
+        use std::fmt::Write;
+        let input = serde_json::json!(["workflow", service, uuid, takeover, id, revision]);
+        let hash = digest(&SHA256, input.to_string().as_bytes());
+        let mut stamp = format!("{id}-");
+        for byte in hash.as_ref() {
+            let _ = write!(stamp, "{byte:02x}");
+        }
+        stamp
+    }
+
     pub fn new(local: LanguageModel) -> Self {
         Self {
             local,

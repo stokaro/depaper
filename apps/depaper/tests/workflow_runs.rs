@@ -9,6 +9,8 @@ mod log;
 #[allow(dead_code)]
 #[path = "../../../crates/mail/tests/common/mod.rs"]
 mod smtp;
+#[path = "workflow_runs/suggestions.rs"]
+mod suggestions;
 
 use std::fs;
 use std::time::Duration;
@@ -853,6 +855,88 @@ on_every_system! {
         working.stop().await;
     }
 
+    async fn a_broken_message_cannot_hide_a_later_owner_assignment(database: TestDatabase) {
+        let server = smtp::Server::start(Default::default()).await;
+        let importer = ready_for_mail(database, &server).await;
+        let working = importer.start().await;
+        let test = &importer.test;
+        let (owner, _) = test.user("ada", &USER).await;
+        let broken = vec![action(TRASH, &[]), letter(false, "Bad {{ unknown_key }}")];
+        workflow(test, ("First", 1), on(STARTED), broken).await;
+        let assign = action(ASSIGN, &[("assign_owner", &[owner])]);
+        workflow(test, ("Later", 2), on(STARTED), vec![assign, title("Still here")]).await;
+        let file = importer.file("private.txt", b"Private folder file");
+        let done = importer.end_of(&working.consume(&file).await).await;
+        working.stop().await;
+        assert_eq!(done.status, "success", "{done:?}");
+        assert_eq!(test.owners("depaper_documents").await, [Some(owner)]);
+        let id = done.result["document_id"].as_i64().unwrap();
+        assert_eq!(importer.document(&Actor::system(), id).await.title, "Still here");
+        assert_eq!(depaper_core::WorkflowRuns::new(importer.imports()).deliver_waiting().await.unwrap(), 0);
+        assert!(server.heard().mails.is_empty());
+    }
+
+    async fn a_skipped_original_stays_with_its_sender_and_ends_the_workflows(database: TestDatabase) {
+        let server = smtp::Server::start(Default::default()).await;
+        let importer = ready_for_mail(database, &server).await;
+        let test = &importer.test;
+        let rights = ["add_document", "view_document", "view_paperlesstask"];
+        let (sender, _) = test.user("ada", &rights).await;
+        let (other, _) = test.user("ben", &rights).await;
+        let actor = test.actor(sender).await;
+        let working = importer.start().await;
+        let actions = vec![
+            action(TRASH, &[]),
+            action(ASSIGN, &[("assign_owner", &[other])]),
+            letter(false, "Skipped by first rule"),
+        ];
+        workflow(test, ("First", 1), on(STARTED), actions).await;
+        workflow(test, ("Later", 2), on(STARTED), vec![letter(false, "Must not run")]).await;
+        let values = ImportValues { owner_id: actor.user_id(), ..Default::default() };
+        let upload = working.upload(&actor, "private.txt", b"Private source", values).await.unwrap();
+        let done = importer.end_of(&upload).await;
+        assert_eq!(done.status, "success", "{done:?}");
+        assert_eq!(done.result["workflow_skipped"], true, "{done:?}");
+        assert_eq!(done.owner, Some(sender));
+        assert!(importer.document_ids().await.is_empty());
+        assert!(in_trash(test).await.is_empty());
+        let source = Query::select()
+            .column(Alias::new("task_id"))
+            .from(Alias::new("depaper_scan_sources"))
+            .and_where(Expr::col(Alias::new("storage_id")).eq(upload.clone()))
+            .take();
+        let (id,): (i64,) = test.database.connection().await.unwrap().fetch_one(&source).await.unwrap();
+        let (name, key, _) = test.archive.original_scan(&actor, id).await.unwrap();
+        assert_eq!(name, "private.txt");
+        assert_eq!(key, upload);
+        assert!(matches!(test.archive.original_scan(&test.actor(other).await, id).await, Err(Error::NotFound)));
+        working.stop().await;
+        let deliveries = depaper_core::WorkflowRuns::new(importer.imports());
+        assert_eq!(deliveries.deliver_waiting().await.unwrap(), 1);
+        let heard = server.heard();
+        assert_eq!(heard.mails.len(), 1);
+        let message = String::from_utf8_lossy(&heard.mails[0]);
+        assert!(message.contains("Skipped by first rule"));
+        assert!(!message.contains("Private source"));
+    }
+
+    async fn a_skipped_upload_stays_when_its_private_copy_cannot_be_saved(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        workflow(&importer.test, ("Skip", 1), on(STARTED), vec![action(TRASH, &[])]).await;
+        let working = importer.start().await;
+        let folder = importer.path("media/documents/depaper-scans");
+        fs::create_dir_all(&folder).unwrap();
+        fs::rename(&folder, importer.path("unavailable")).unwrap();
+        fs::write(&folder, b"Another file").unwrap();
+        let done = end(&importer, &working, "letter.txt", ImportValues::default()).await;
+        assert_eq!(done.status, "failure", "{done:?}");
+        assert_ne!(done.result["scan_original"], true);
+        assert!(importer.document_ids().await.is_empty());
+        assert_eq!(fs::read(importer.kept_file(&done)).unwrap(), b"The letter letter.txt");
+        assert_eq!(fs::read(folder).unwrap(), b"Another file");
+        working.stop().await;
+    }
+
     async fn the_trash_is_the_last_step(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;
@@ -884,11 +968,31 @@ on_every_system! {
             let sent = import(&importer, &working, &name, ImportValues::default()).await;
             assert_eq!(sent.title, "Sent");
         }
-        import(&importer, &working, "early.txt", ImportValues::default()).await;
-        assert_eq!(log.lines("Depaper cannot do this yet").len(), 1, "{:?}", log.lines(""));
+        let before = importer.document_ids().await;
+        let uploaded = working.upload(&Actor::system(), "early.txt", b"Private upload", ImportValues::default()).await.unwrap();
+        let file = importer.file("early-folder.txt", b"Private folder file");
+        let from_folder = working.consume(&file).await;
+        for (task, bytes) in [
+            (uploaded, b"Private upload".as_slice()),
+            (from_folder, b"Private folder file".as_slice()),
+        ] {
+            let done = importer.end_of(&task).await;
+            assert_eq!(done.status, "success", "{done:?}");
+            assert!(done.result["document_id"].is_null(), "{done:?}");
+            assert_eq!(done.result["scan_original"], true, "{done:?}");
+            assert_eq!(done.result["workflow_skipped"], true, "{done:?}");
+            assert!(done.result["reason"].as_str().unwrap().contains("workflow"));
+            let source = importer.path("media/documents/depaper-scans").join(&task);
+            assert_eq!(fs::read(source).unwrap(), bytes);
+        }
+        assert!(importer.is_tidy().await);
+        assert!(importer::is_gone(&file).await);
+        assert_eq!(importer.document_ids().await, before);
+        assert_eq!(in_trash(test).await, [(id, "Thrown away".to_owned())]);
+        assert!(log.lines("Depaper cannot do this yet").is_empty(), "{:?}", log.lines(""));
         assert_eq!(log.lines("configure PAPERLESS_EMAIL_HOST").len(), 1);
         assert_eq!(log.lines("should send a mail").len(), 1);
-        assert_eq!(log.lines("should throw the file away").len(), 1);
+        assert!(log.lines("should throw the file away").is_empty());
         working.stop().await;
     }
 }

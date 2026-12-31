@@ -200,7 +200,7 @@ For example, the parts of `letters.tiff` are `letters_document_0.pdf`, `letters_
 
 Open **Tasks** to see how the whole scan ended. The parent succeeds only when at least one part was created and all parts succeeded. It has no document ID. A scan consisting only of separators or one with a failed part has a failed parent. Successful parts stay. Before trying again, check which ones were imported and correct any conflicting numbers.
 
-Choose **Download original scan** on the parent task to recover the exact input, including a TIFF or the attachments of a PDF. This requires permission to view the task. Only the sender or a superuser can download it. For an input with no sender, ask an administrator. A workflow recipient does not get the original by receiving a part. The archive keeps a separate copy in `documents/depaper-scans` even after a successful split. Include it in backups and allow space for both the originals and the parts.
+Choose **Download original** on the parent task to recover the exact input, including a TIFF or the attachments of a PDF. This requires permission to view the task. Only the sender or a superuser can download it. For an input with no sender, ask an administrator. A workflow recipient does not get the original by receiving a part. The archive keeps a separate copy in `documents/depaper-scans` even after a successful split. Include it in backups and allow space for both the originals and the parts.
 
 ### Serial numbers and tags
 
@@ -355,7 +355,7 @@ Set `PAPERLESS_CONSUMER_RECURSIVE=true` and `PAPERLESS_CONSUMER_ENABLE_COLLATE_D
 
 The [scanner settings](settings.md) let you change the folder name and allow TIFF input. The combined document is always a PDF. A file in another format stays in the folder.
 
-Each saved input has its own task. A superuser can choose **Download original scan** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the task changes to a failure and appears again among the unacknowledged tasks. The original stays available. Start the next pair with the fronts.
+Each saved input has its own task. A superuser can choose **Download original** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the task changes to a failure and appears again among the unacknowledged tasks. The original stays available. Start the next pair with the fronts.
 
 Depaper checks for expired scans when it starts and every 30 seconds while it runs. The arrival time in the queue decides whether a pair is in time. A delay in processing the backs does not break up a pair.
 

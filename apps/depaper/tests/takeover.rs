@@ -633,7 +633,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         assert_eq!(settings.remove("zone_ocr").unwrap(), true);
         assert_eq!(
             settings.remove("workflow_parts").unwrap(),
-            json!({ "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 3, 4, 6, 7] })
+            json!({ "triggers": [1, 2, 3, 4, 5], "actions": [1, 2, 3, 4, 6, 7, 8], "skip_at_start": true, "approved_suggestions": [] })
         );
     }
     let documents = match content.get("results").is_some() {

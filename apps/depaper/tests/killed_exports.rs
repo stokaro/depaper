@@ -199,8 +199,13 @@ async fn kill_again_and_again(database: TestDatabase, is_split: bool) {
     finish(Server::start(&settings)).await;
     let found = titles(target.path()).unwrap();
     assert_eq!(found.len(), DOCUMENTS);
-    // Each document has three files, and perhaps a manifest. Nothing else is left.
-    let count = fs::read_dir(target.path()).unwrap().count();
+    // A killed process may leave private scratch files. Outside the work
+    // directory each document has three files and perhaps a manifest.
+    let count = fs::read_dir(target.path())
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.file_name() != depaper_storage::EXPORT_WORK)
+        .count();
     assert_eq!(count, 2 + DOCUMENTS * (3 + usize::from(is_split)));
     println!(
         "{killed} of {ROUNDS} exports were killed, {new} got complete, {mixed} had files of two"

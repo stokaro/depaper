@@ -100,6 +100,8 @@ impl Kind {
             Self::MailFetch => Some(2),
             // A ZIP file with many documents takes minutes too.
             Self::BuildShareLink => Some(1),
+            // A slow model must never occupy the last import worker.
+            Self::ApplyAiSuggestions => Some(1),
             _ => None,
         }
     }
