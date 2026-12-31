@@ -1038,26 +1038,80 @@ async fn a_deletion_leaves_all_old_files_if_the_archive_has_a_damaged_one() {
 /// The manifest names it as a thumbnail, so a restore would show it for this document.
 #[tokio::test]
 async fn a_file_with_the_name_of_a_missing_thumbnail_gets_another_name() {
+    for folder in ["bills", "share_link_bundles 2024", "share_link_bundles"] {
+        let backup = Backup::on_sqlite().await;
+        let id = backup.document("Rent", &format!("{folder}/Rent.pdf")).await;
+        lose_thumbnail(&backup, id);
+        let name = format!("{folder}/Rent-thumbnail.webp");
+        write(&backup.path(&name), "a picture of somebody");
+        let log = Log::start();
+        let choices = ExportChoices {
+            use_filename_format: true,
+            ..Default::default()
+        };
+        backup.run_well(choices).await;
+        assert!(!backup.path(&name).exists());
+        let mut kept = backup.names();
+        kept.retain(|name| name.contains("/Rent-thumbnail.kept-"));
+        assert_eq!(kept.len(), 1, "{folder}");
+        assert_eq!(backup.read(&kept[0]), "a picture of somebody");
+        assert_eq!(log.lines("so it has a new name now").len(), 1);
+    }
+}
+
+fn lose_thumbnail(backup: &Backup, id: i64) {
+    let name = format!("{id:07}.webp");
+    fs::remove_file(backup.files.path(Folder::Thumbnails, &name)).unwrap();
+}
+
+/// The second document has the old name of the first one, and its own thumbnail is missing.
+#[tokio::test]
+async fn a_thumbnail_of_another_document_goes_also_after_a_failure() {
+    let backup = Backup::on_sqlite().await;
+    let [first, second] = two_scans(&backup).await;
+    let choices = || ExportChoices {
+        use_folder_prefix: true,
+        ..Default::default()
+    };
+    backup.run_well(choices()).await;
+    remove(&backup, first).await;
+    lose_thumbnail(&backup, second);
+    let name = "thumbnails/2024-03-31 Scan-thumbnail.webp";
+    let allow = |mode| {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(backup.path("thumbnails"), mode).unwrap();
+    };
+    allow(0o500);
+    backup.run(choices()).await.unwrap_err();
+    allow(0o700);
+    assert_eq!(backup.read(name), format!("Thumbnails of {first}"));
+    backup.run_well(choices()).await;
+    assert!(!backup.path(name).exists());
+}
+
+/// A note of a killed export can be older than the list, and a file has only one content.
+#[tokio::test]
+async fn an_old_note_does_not_give_a_file_a_wrong_checksum() {
     let backup = Backup::on_sqlite().await;
     let id = backup.document("Rent", "Rent.pdf").await;
-    fs::remove_file(
-        backup
-            .files
-            .path(Folder::Thumbnails, &format!("{id:07}.webp")),
-    )
-    .unwrap();
-    let name = "2024-03-31 Rent-thumbnail.webp";
-    write(&backup.path(name), "a picture of somebody");
-    let log = Log::start();
+    backup.document("Bill", "Bill.pdf").await;
     backup.run_well(ExportChoices::default()).await;
-    assert!(!backup.path(name).exists());
-    let kept: Vec<_> = { backup.names() }
-        .into_iter()
-        .filter(|name| name.starts_with("kept-"))
-        .collect();
-    assert_eq!(kept.len(), 1);
-    assert_eq!(backup.read(&kept[0]), "a picture of somebody");
-    assert_eq!(log.lines(&kept[0]).len(), 1);
+    backup.document("Water", "Water.pdf").await;
+    let export = backup.export(ExportChoices::default());
+    let stopped = backup.test.archive.export(export, &|_, _| ()).await;
+    drop(stopped.unwrap());
+    let placed = backup.path(".depaper-export/placed");
+    let mut notes = fs::read_to_string(&placed).unwrap();
+    for name in ["2024-03-31 Rent.pdf", "2024-03-31 Bill-thumbnail.webp"] {
+        notes += &format!("{}  {name}\n", sum(b"an older content"));
+    }
+    fs::write(&placed, notes).unwrap();
+    remove(&backup, id).await;
+    backup.run_well(ExportChoices::default()).await;
+    let listed = backup.listed();
+    assert_eq!(listed.len(), 9);
+    assert!(listed.into_values().all(|is_right| is_right));
+    assert_eq!(backup.run_well(delete()).await.deleted, 3);
 }
 
 /// A server can have lost its right to one folder of the backup for a day.

@@ -120,9 +120,9 @@ impl Written {
         let Some(mut lines) = self.0 else {
             return Ok((None, old));
         };
-        let gone: HashSet<_> = gone.iter().map(String::as_str).collect();
+        let gone: HashSet<_> = gone.iter().map(|name| old.needed.key(name)).collect();
         last.each(folder, |name, sha256| {
-            if gone.contains(name) || !old.needed.has(name) {
+            if gone.contains(&old.needed.key(name)) || !old.needed.has(name) {
                 match folder.look(name) {
                     Ok(None) => old.add_folders(name),
                     // Perhaps only this run cannot read it.
@@ -139,8 +139,9 @@ impl Written {
         let mut has_line = HashSet::new();
         last.each(folder, |name, sha256| {
             let key = old.needed.key(name);
-            let is_wanted = match old.needed.has(name) {
-                true => !gone.contains(name) && lines.unread.remove(&sum_of(name)),
+            let is_needed = old.needed.has(name) && !gone.contains(&key);
+            let is_wanted = match is_needed {
+                true => lines.unread.remove(&sum_of(name)),
                 false => old.names.contains(&key) && !has_line.contains(&key),
             };
             if ended.is_err() || !is_wanted {
@@ -249,5 +250,39 @@ impl OldFiles for Old {
 
     fn has_folder(&self, name: &str) -> bool {
         self.folders.contains(&self.needed.key(name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// Many a disk takes `Rent` and `RENT` for one name.
+    #[test]
+    fn another_case_of_a_name_does_not_lose_the_proof() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        fs::write(target.path().join("Rent.webp"), "old").unwrap();
+        let sha256 = folder.read("Rent.webp").unwrap().sha256;
+        let mut list = tempfile::tempfile().unwrap();
+        list.write_all(written_line("Rent.webp", &sha256).as_bytes())
+            .unwrap();
+        let last = LastFiles {
+            list: LastList(Some(list)),
+            metadata: Value::Null,
+        };
+        let mut names = Names::new(false);
+        names.keep("RENT.webp");
+        let written = Written::new(&folder, true).unwrap();
+        let (list, old) = written
+            .finish(&folder, names, last, &["RENT.webp".into()])
+            .unwrap();
+        assert!(old.has_file("Rent.webp", &sha256) && old.has_file("RENT.webp", &sha256));
+        // The line stays until the file is gone.
+        let expected = written_line("Rent.webp", &sha256);
+        let expected = StoredFile::copy_from(&mut expected.as_bytes(), &mut io::sink());
+        assert_eq!(list.unwrap().1, expected.unwrap().sha256);
     }
 }

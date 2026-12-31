@@ -74,6 +74,9 @@ const FILE_MODE: u32 = 0o600;
 /// How much of a file is compared at once.
 const BUFFER: usize = 128 * 1024;
 
+/// In bytes, because file systems count them.
+const LONGEST_NAME: usize = 255;
+
 /// How many names of files that stay are enough to find the others.
 const EXAMPLES: usize = 5;
 
@@ -408,6 +411,16 @@ impl ExportFolder {
     /// A kill during this leaves files of both exports, and so does an error that nobody could
     /// see before. The next run repairs it.
     pub fn publish(&self, last: Vec<(ExportFile, &str)>) -> Result<(), Error> {
+        self.publish_then(last, || Ok(()))
+    }
+
+    /// The same with another change of the target that belongs to the export. If it fails, the
+    /// next export does not believe the manifest either.
+    pub fn publish_then(
+        &self,
+        last: Vec<(ExportFile, &str)>,
+        then: impl FnOnce() -> Result<(), Error>,
+    ) -> Result<(), Error> {
         // Nothing in the target changes before all of this is right.
         self.check_turn()?;
         self.scratch.check()?;
@@ -444,7 +457,7 @@ impl ExportFolder {
         }
         self.sync()?;
         self.is_mixed.store(true, Ordering::Relaxed);
-        let replaced = self.replace(&waiting, last);
+        let replaced = self.replace(&waiting, last).and_then(|()| then());
         replaced.map_err(|source| Error::ExportMixed {
             path: self.root.clone(),
             source: Box::new(source),
@@ -522,22 +535,12 @@ impl ExportFolder {
         Ok(())
     }
 
-    /// Removes one file, if it is there.
-    pub fn remove(&self, name: &str) -> Result<(), Error> {
-        if self.look(name)?.is_none() {
-            return Ok(());
-        }
-        let place = Place::new(&self.root, name)?;
-        unlinkat(&place.open_folder()?, place.file, AtFlags::empty())
-            .map_err(|errno| Error::at(place.path(), errno))
-    }
-
     /// Takes a file away that has the name of a file of this export, but is not that file. If no
     /// earlier export has written it, it gets another name, and this gives the new one.
     pub fn remove_old(&self, name: &str, old: &dyn OldFiles) -> Result<Option<PathBuf>, Error> {
         let place = Place::new(&self.root, name)?;
         let folder = match place.open_folder() {
-            Err(Error::Missing { .. }) => return Ok(None),
+            Err(Error::Missing { .. } | Error::OtherUnicodeForm { .. }) => return Ok(None),
             folder => folder?,
         };
         if !place.exists(&folder)? {
@@ -550,10 +553,10 @@ impl ExportFolder {
         if let Some(problem) = walk.cleaned.problems.pop() {
             return Err(problem);
         }
-        let mut new = format!("kept-{}", uuid::Uuid::new_v4());
-        if let Some(extension) = Path::new(place.file).extension().and_then(OsStr::to_str) {
-            new = format!("{new}.{extension}");
-        }
+        let (stem, extension) = place.file.rsplit_once('.').unwrap_or((place.file, "old"));
+        let end = format!(".kept-{}.{extension}", uuid::Uuid::new_v4());
+        let stem = &stem[..stem.floor_char_boundary(LONGEST_NAME.saturating_sub(end.len()))];
+        let new = format!("{stem}{end}");
         renameat(&folder, place.file, &folder, new.as_str())
             .map_err(|errno| Error::at(place.path(), errno))?;
         Ok(Some(Path::new(name).with_file_name(new)))
@@ -1453,8 +1456,13 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(!path("deep/old.webp").exists() && !path("deep/mine.webp").exists());
-        assert!(new.starts_with("deep") && new.extension().unwrap() == "webp");
+        let text = new.to_str().unwrap();
+        assert!(text.starts_with("deep/mine.kept-") && text.ends_with(".webp"));
         assert_eq!(fs::read(target.path().join(new)).unwrap(), b"old");
+        let long = "ü".repeat(125) + ".webp";
+        fs::write(path(&long), "old").unwrap();
+        let new = folder.remove_old(&long, &listed).unwrap().unwrap();
+        assert!(target.path().join(new).exists());
     }
 
     /// A trash folder of another user, for example.

@@ -31,7 +31,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use depaper_database::{DatabaseSettings, Record as FromDatabase, Snapshot};
-use depaper_storage::{Cleaned, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore};
+use depaper_storage::{
+    Cleaned, Error as StorageError, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore,
+};
 use futures_util::TryStreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -610,18 +612,19 @@ impl PreparedExport {
                     last.push((new, name));
                 }
             }
-            folder.publish(last)?;
-            folder.forget_placed();
             let mut moved = Vec::new();
-            for name in foreign {
-                if name.starts_with(BUNDLES) {
-                    // Nobody can guess such a name, so it is from an export. A restore would
-                    // give a wrong file to everybody who has the link.
-                    folder.remove(&name)?;
-                } else if let Some(new) = folder.remove_old(&name, &old)? {
-                    moved.push((name, new));
+            // The manifest names these files, and they are not from this export. So a restore
+            // would show the page of another document, or give a wrong file to everybody with a
+            // link.
+            folder.publish_then(last, || {
+                for name in foreign {
+                    let new = folder.remove_old(&name, &old);
+                    let new = new.map_err(|error| without_address(&folder, &name, error))?;
+                    moved.extend(new.map(|new| (name, new)));
                 }
-            }
+                Ok(())
+            })?;
+            folder.forget_placed();
             // The only good copy of a damaged file can have an old name here.
             let cleaned = match choices.delete && !is_damaged {
                 true => folder.delete_old(&old)?,
@@ -631,11 +634,19 @@ impl PreparedExport {
         });
         let (cleaned, moved) = cleaned.await?;
         for (name, new) in moved {
+            let (name, new) = match is_bundle(&name) {
+                true => (
+                    format!("a file in {BUNDLES}"),
+                    "a name that begins with the old one".into(),
+                ),
+                false => (
+                    crate::escaped(target.join(name).display()),
+                    crate::escaped(new.display()),
+                ),
+            };
             tracing::warn!(
-                "{} is not the file of this export, and has changed or is not from an export, so \
-                 it has the name {} now",
-                crate::escaped(target.join(name).display()),
-                crate::escaped(new.display())
+                "{name} is not the file of this export, and has changed or is not from an export, \
+                 so it has a new name now: {new}"
             );
         }
         if deletes && is_damaged {
@@ -678,7 +689,7 @@ impl PreparedExport {
         for problem in cleaned.problems {
             exported.problems += 1;
             let mut reason = crate::reasons(&problem);
-            if reason.contains(BUNDLES) {
+            if reason.contains(&format!("{BUNDLES}/")) {
                 reason = format!("a file in {BUNDLES}: {}", problem.without_path());
             }
             tracing::error!("cannot delete an old file: {reason}");
@@ -698,6 +709,21 @@ pub fn tell_leftovers(folder: &ExportFolder) {
              empty-start and other-start",
             crate::escaped(work.display())
         );
+    }
+}
+
+/// Whoever knows the name of a bundle can open its link. So it must not be in the log.
+fn is_bundle(name: &str) -> bool {
+    Path::new(name).starts_with(BUNDLES)
+}
+
+fn without_address(folder: &ExportFolder, name: &str, error: StorageError) -> StorageError {
+    match is_bundle(name) {
+        true => StorageError::Io {
+            path: folder.path().join(BUNDLES),
+            source: io::Error::other(error.without_path()),
+        },
+        false => error,
     }
 }
 

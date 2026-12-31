@@ -89,6 +89,22 @@ fn parsed(line: &str) -> Option<(String, &str)> {
     Some((plain, sha256))
 }
 
+/// Whether the rest of a file has only zeros.
+fn is_zero(file: &mut File) -> io::Result<bool> {
+    let mut signs = BufReader::new(file);
+    loop {
+        let part = signs.fill_buf()?;
+        let length = part.len();
+        if length == 0 {
+            return Ok(true);
+        }
+        if part.iter().any(|sign| *sign != 0) {
+            return Ok(false);
+        }
+        signs.consume(length);
+    }
+}
+
 /// The notes of all exports since the last complete one.
 #[derive(Debug)]
 pub(super) struct Placed {
@@ -108,7 +124,8 @@ impl Placed {
         Ok(placed)
     }
 
-    fn open(&self) -> Result<Option<File>, Error> {
+    /// The second value says whether the first line is cut, so that no note is there.
+    fn open(&self) -> Result<Option<(File, bool)>, Error> {
         let failed = |error| Error::at(&self.path, error);
         let foreign = || Error::NotAnExportMark {
             path: self.path.clone(),
@@ -126,9 +143,13 @@ impl Placed {
         let mut head = Vec::new();
         let read = (&mut file).take(HEAD.len() as u64).read_to_end(&mut head);
         read.map_err(failed)?;
-        // A full disk or a kill can have cut the first line. Then no note was lost.
-        match HEAD.as_bytes().starts_with(&head) && file.metadata().map_err(failed)?.nlink() <= 1 {
-            true => Ok(Some(file)),
+        // A full disk or a kill can have cut the first line. After a loss of power, some disks
+        // have zeros in the place of what was not written.
+        let is_cut = head.len() < HEAD.len() && HEAD.as_bytes().starts_with(&head)
+            || head.iter().all(|sign| *sign == 0) && is_zero(&mut file).map_err(failed)?;
+        let is_own = is_cut || head == HEAD.as_bytes();
+        match is_own && file.metadata().map_err(failed)?.nlink() <= 1 {
+            true => Ok(Some((file, is_cut))),
             false => Err(foreign()),
         }
     }
@@ -149,14 +170,14 @@ impl Placed {
 
     fn begin(&self) -> Result<File, Error> {
         let failed = |error| Error::at(&self.path, error);
-        let Some(mut file) = self.open()? else {
+        let Some((mut file, is_cut)) = self.open()? else {
             let mut options = OpenOptions::new();
             options.append(true).create_new(true).mode(FILE_MODE);
             let mut file = options.open(&self.path).map_err(failed)?;
             file.write_all(HEAD.as_bytes()).map_err(failed)?;
             return Ok(file);
         };
-        if file.metadata().map_err(failed)?.len() < HEAD.len() as u64 {
+        if is_cut {
             file.set_len(0).map_err(failed)?;
             file.write_all(HEAD.as_bytes()).map_err(failed)?;
             return Ok(file);
@@ -173,7 +194,9 @@ impl Placed {
 
     pub fn each(&self, take: &mut dyn FnMut(&str, &str)) -> Result<(), Error> {
         match self.open()? {
-            Some(file) => each_written(file, take).map_err(|error| Error::at(&self.path, error)),
+            Some((file, _)) => {
+                each_written(file, take).map_err(|error| Error::at(&self.path, error))
+            }
             None => Ok(()),
         }
     }
@@ -246,14 +269,21 @@ mod tests {
     fn a_cut_first_line_does_not_stop_the_next_export() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("placed");
-        for length in [0, 1, 20, HEAD.len() - 1] {
-            fs::write(&path, &HEAD[..length]).unwrap();
+        let zeros = "\0".repeat(4096);
+        for text in [
+            &HEAD[..0],
+            &HEAD[..1],
+            &HEAD[..20],
+            &HEAD[..HEAD.len() - 1],
+            &zeros,
+        ] {
+            fs::write(&path, text).unwrap();
             let placed = Placed::new(path.clone()).unwrap();
             assert!(all(&placed).is_empty());
             placed
                 .note(&written_line("a.pdf", &"0".repeat(64)))
                 .unwrap();
-            assert_eq!(all(&placed), ["a.pdf"], "{length}");
+            assert_eq!(all(&placed), ["a.pdf"], "{}", text.len());
             placed.forget();
             assert!(!path.exists());
         }
@@ -267,7 +297,13 @@ mod tests {
         let begin = || Placed::new(path.clone());
         let lines = format!("{HEAD}{}", written_line("photo.jpg", &"0".repeat(64)));
         fs::write(&other, &lines).unwrap();
-        for text in ["my notes", "# Files of my own\n", &lines[HEAD.len()..]] {
+        let after_zeros = format!("{}my notes", "\0".repeat(200));
+        for text in [
+            "my notes",
+            "# Files of my own\n",
+            &lines[HEAD.len()..],
+            &after_zeros,
+        ] {
             fs::write(&path, text).unwrap();
             assert!(
                 matches!(begin(), Err(Error::NotAnExportMark { .. })),
