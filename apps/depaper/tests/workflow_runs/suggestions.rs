@@ -159,19 +159,19 @@ on_every_system! {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn turning_off_ai_while_the_reply_waits_for_the_document_prevents_the_write() {
+async fn turning_off_ai_while_the_reply_waits_for_the_document_prevents_the_write_on_postgres() {
     revoke_while_waiting(WaitFor::Document).await;
 }
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn turning_off_ai_while_assigning_a_tag_prevents_the_write() {
+async fn turning_off_ai_while_assigning_a_tag_prevents_the_write_on_postgres() {
     revoke_while_waiting(WaitFor::Tag).await;
 }
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn a_tag_made_private_during_assignment_is_not_applied() {
+async fn a_tag_made_private_during_assignment_is_not_applied_on_postgres() {
     revoke_while_waiting(WaitFor::Private).await;
 }
 
