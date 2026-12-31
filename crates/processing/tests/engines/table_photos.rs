@@ -124,6 +124,57 @@ fn old_photos(photos: &[Vec<u8>], rows: u16) -> Vec<u8> {
     old_table(&pictures.collect::<Vec<_>>(), &[shapes])
 }
 
+/// Distinct JPEGs around 2.5 MB each. The smooth gradients in other tests
+/// compress too well to show a second copy of the input.
+fn detailed_photo(seed: u32) -> Vec<u8> {
+    let mut state = seed + 1;
+    let photo = RgbImage::from_fn(1848, 1080, |_, _| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [red, green, blue, _] = state.to_be_bytes();
+        Rgb([red, green, blue])
+    });
+    file(&photo, ImageFormat::Jpeg)
+}
+
+#[test]
+fn the_worker_frees_the_photo_file_before_drawing_slides_and_sheets() {
+    let dir = folder("large-office-photos");
+    let slides = dir.join("talk.pptx");
+    let sheet = dir.join("table.xlsx");
+    let pictures: Vec<_> = (0..60).map(detailed_photo).collect();
+    let size: usize = pictures.iter().map(Vec::len).sum();
+    assert!((145_000_000..155_000_000).contains(&size), "{size}");
+    std::fs::write(&slides, crate::slides::photo_talk(&pictures)).unwrap();
+    std::fs::write(&sheet, pack(&new_table(&pictures, 12))).unwrap();
+    drop(pictures);
+
+    // Keep room for the reader, its pictures and the PDF. Keeping the input
+    // during drawing or copying it again for the spreadsheet exceeds the limit.
+    let mut failures = Vec::new();
+    for (file, media, mib) in [(slides, crate::office::PPTX, 744), (sheet, XLSX, 576)] {
+        let worker = processing(|_, limits| limits.memory = mib << 20);
+        let converted = match worker.office(&file, media, &Stop::default()) {
+            Ok(office) => office,
+            Err(error) => {
+                failures.push(format!("{}: {error}", file.display()));
+                continue;
+            }
+        };
+        let bytes = std::fs::metadata(&converted.pdf).unwrap().len();
+        assert!(bytes >= size as u64, "{media}: {bytes} and {size}");
+        if media == XLSX {
+            let mut seen = photos(&converted.pdf);
+            seen.sort();
+            seen.dedup();
+            assert_eq!(seen.len(), 60);
+        } else {
+            assert_eq!(see(&converted.pdf).pages.len(), 62);
+            assert!(converted.text.contains("Longslide59"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
 /// A list of goods, or a report about damage.
 #[test]
 fn a_table_with_many_photos_needs_little_memory() {
