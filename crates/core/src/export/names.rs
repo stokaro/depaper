@@ -7,6 +7,7 @@ use depaper_storage::{EXPORT_WORK, bundle_name};
 use ring::digest::{SHA256, digest};
 
 use super::Choices;
+use super::written::WRITTEN;
 
 /// In bytes, because file systems count them.
 const LONGEST: usize = 255;
@@ -17,7 +18,7 @@ const MANIFEST: &str = "-manifest.json";
 
 pub(super) const MAIN_MANIFEST: &str = "manifest.json";
 pub(super) const METADATA: &str = "metadata.json";
-const BUNDLES: &str = "share_link_bundles";
+pub(super) const BUNDLES: &str = "share_link_bundles";
 
 /// A folder that once held plain backups can still have bearer links in
 /// filenames. Leave it intact, even if the caller asked for cleanup.
@@ -117,7 +118,7 @@ impl Names {
             files: HashSet::new(),
             kept: HashSet::new(),
         };
-        for name in [MAIN_MANIFEST, METADATA] {
+        for name in [MAIN_MANIFEST, METADATA, WRITTEN] {
             names.files.insert(sum(name));
             names.keep(name);
         }
@@ -207,6 +208,11 @@ impl Names {
     /// Whether the export has a file of this name. Everything else can be deleted.
     pub fn has(&self, name: &str) -> bool {
         self.kept.contains(&self.sum_here(name))
+    }
+
+    /// Two names of the same file in the target have the same key.
+    pub fn key(&self, name: &str) -> [u8; 16] {
+        self.sum_here(name)
     }
 
     /// On a disk that takes two names for one file, the list of the folder can have another

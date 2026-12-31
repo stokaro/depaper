@@ -25,8 +25,9 @@ const PAUSE: Duration = Duration::from_secs(10);
 /// Depaper archive. paperless-ngx cannot import it.
 ///
 /// Use a new empty folder for each folder export. An interrupted update can mix
-/// two backups. Keep a separate verified copy. In folder mode, -d can delete
-/// unrelated files.
+/// two backups. Keep a separate verified copy. In folder mode, -d deletes
+/// unchanged files of earlier exports. A file with the name of an exported one
+/// is replaced.
 ///
 /// Protect the destination. Use --passphrase-file to protect stored credentials.
 /// Documents, their text and password hashes remain readable.
@@ -45,7 +46,7 @@ pub struct Exporter {
     /// Leave a JSON file as it is if nothing in it is new (also `-cj`)
     #[arg(long)]
     compare_json: bool,
-    /// Delete other files after a folder export. With --zip, delete only verified older ZIP exports
+    /// Delete the unchanged files of earlier folder exports. With --zip, delete only verified older ZIP exports
     #[arg(short, long)]
     delete: bool,
     /// Use the names and folders of the filename format

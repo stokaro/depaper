@@ -11,7 +11,9 @@
 //! Below the target, no link is followed.
 
 mod guard;
+mod placed;
 mod zip;
+pub use placed::{each_written, is_sha256, written_line};
 pub use zip::{ZipDraft, ZipPlan};
 
 use std::collections::BTreeSet;
@@ -29,9 +31,10 @@ use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat, fstat, openat, stat
 use rustix::io::Errno;
 
 use self::guard::{Content, Drafts, Extra};
+use self::placed::Placed;
 use crate::checksum::{CopyError, copy};
 use crate::lock::{LOCK, LOCK_RETRY, try_lock};
-use crate::place::{OPEN_FOLDER, Place};
+use crate::place::{OPEN_FILE, OPEN_FOLDER, Place};
 use crate::rename::sync_folder;
 use crate::{ARCHIVE_MARKER, Error, StoredFile, is_of_the_system, is_remote};
 
@@ -53,7 +56,10 @@ const MIXED: &str = "mixed";
 const EMPTY_START: &str = "empty-start";
 const OTHER_START: &str = "other-start";
 
-/// The files in the folder for work that all runs share.
+/// The files that got their names before an export was complete, see [`placed`].
+const PLACED: &str = "placed";
+
+/// The files in the folder for work that all runs share. They are empty.
 const MARKS: [&str; 4] = [TURN, MIXED, EMPTY_START, OTHER_START];
 
 /// It is in a folder of the target only for a moment.
@@ -65,6 +71,9 @@ const FILE_MODE: u32 = 0o600;
 
 /// How much of a file is compared at once.
 const BUFFER: usize = 128 * 1024;
+
+/// How many names of files that stay are enough to find the others.
+const EXAMPLES: usize = 5;
 
 /// Another export can end at the moment when this one begins.
 const TRIES: u32 = 10;
@@ -79,6 +88,7 @@ pub struct ExportFolder {
     work: PathBuf,
     scratch: Scratch,
     drafts: Arc<Drafts>,
+    placed: Placed,
     /// What was in the folder for work before this export.
     leftovers: usize,
     is_remote: bool,
@@ -100,6 +110,16 @@ pub struct ExportFile {
     is_placed: bool,
 }
 
+/// What an export knows about the files in its target. Names have `/` between their parts.
+pub trait OldFiles {
+    /// This export has a file with this name.
+    fn is_needed(&self, name: &str) -> bool;
+    /// An earlier export has written a file with this name. Only then somebody reads it.
+    fn has_name(&self, name: &str) -> bool;
+    /// An earlier export has written this very content with this name.
+    fn has_file(&self, name: &str, sha256: &str) -> bool;
+}
+
 /// What a file in the target is like.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seen {
@@ -107,10 +127,14 @@ pub struct Seen {
     pub modified: SystemTime,
 }
 
-/// What [`ExportFolder::delete_others`] did.
+/// What [`ExportFolder::delete_old`] did.
 #[derive(Debug, Default)]
 pub struct Cleaned {
     pub files: u64,
+    /// Files and links that stay, because nobody can say that an export has written them.
+    pub kept: u64,
+    /// The first of them, below the target.
+    pub examples: Vec<PathBuf>,
     /// Files and folders that had to go and are still there.
     pub problems: Vec<Error>,
     /// Places of other disks in the target. Nothing in them was touched.
@@ -144,6 +168,7 @@ impl ExportFolder {
         for mark in MARKS {
             check_mark(&work.join(mark))?;
         }
+        let placed = Placed::new(work.join(PLACED))?;
         let leftovers = leftovers(&work)?;
         let scratch = Scratch::create(&work)?;
         let open_root = File::open(&root).map_err(|error| Error::at(&root, error))?;
@@ -151,6 +176,7 @@ impl ExportFolder {
             tells_apart: tells_apart(&scratch.path)?,
             scratch,
             drafts: Arc::default(),
+            placed,
             leftovers,
             is_remote: is_remote(&open_root),
             next: AtomicU64::new(0),
@@ -359,6 +385,7 @@ impl ExportFolder {
         if !waits {
             let folder = place.create_folder_with(FOLDER_MODE)?;
             if !place.exists(&folder)? {
+                self.placed.note(&new.line(name))?;
                 return new.rename(&place, &folder);
             }
         }
@@ -394,6 +421,14 @@ impl ExportFolder {
         self.try_folders(
             folders.map(|name| name.rsplit_once('/').map_or("", |(folder, _)| folder)),
         )?;
+        let mut lines = String::new();
+        for (path, name) in &waiting {
+            if let Some(sha256) = self.drafts.sha256(path) {
+                lines += &written_line(name, &sha256);
+            }
+        }
+        lines.extend(last.iter().map(|(new, name)| new.line(name)));
+        self.placed.note(&lines)?;
         let mark = self.work.join(MIXED);
         if self.is_mixed() {
             check_mark(&mark)?;
@@ -416,6 +451,17 @@ impl ExportFolder {
         }
         self.mark_as_export();
         Ok(())
+    }
+
+    /// Gives the names and the checksums of the files that got their names since the last
+    /// complete export. Some of them can be missing.
+    pub fn each_placed(&self, take: &mut dyn FnMut(&str, &str)) -> Result<(), Error> {
+        self.placed.each(take)
+    }
+
+    /// After [`Self::publish`], if the export has a list of all these files.
+    pub fn forget_placed(&self) {
+        self.placed.forget();
     }
 
     fn replace(
@@ -513,11 +559,12 @@ impl ExportFolder {
         walk.look_for_archive(&self.open_root()?, Path::new(""))
     }
 
-    /// Deletes every file that `keeps` does not know, and the folders that are empty then.
-    pub fn delete_others(&self, keeps: &dyn Fn(&str) -> bool) -> Result<Cleaned, Error> {
+    /// Deletes the files of earlier exports that this one does not need, and the folders that
+    /// are empty then. Everything else stays.
+    pub fn delete_old(&self, old: &dyn OldFiles) -> Result<Cleaned, Error> {
         let mut walk = Walk::new(self)?;
         walk.look_for_archive(&self.open_root()?, Path::new(""))?;
-        walk.delete_in(&self.open_root()?, Path::new(""), keeps)?;
+        walk.delete_in(&self.open_root()?, Path::new(""), old)?;
         Ok(walk.cleaned)
     }
 
@@ -531,6 +578,16 @@ impl ExportFile {
         self.drafts.publish(&self.path, place, folder)?;
         self.is_placed = true;
         Ok(())
+    }
+
+    /// The checksum of its content.
+    pub fn sha256(&self) -> Option<String> {
+        self.drafts.sha256(&self.path)
+    }
+
+    fn line(&self, name: &str) -> String {
+        let sha256 = self.sha256();
+        sha256.map_or_else(String::new, |sha256| written_line(name, &sha256))
     }
 }
 
@@ -634,56 +691,148 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    /// The result says whether the folder is empty now.
     fn delete_in(
         &mut self,
         folder: &File,
         below: &Path,
-        keeps: &dyn Fn(&str) -> bool,
-    ) -> Result<bool, Error> {
-        let mut is_empty = true;
+        old: &dyn OldFiles,
+    ) -> Result<Left, Error> {
+        let mut left = Left {
+            is_empty: true,
+            has_deleted: false,
+        };
         for (name, is_folder) in self.entries(folder, below)? {
             let path = below.join(&name);
             let known = path.to_str();
             let is_of_the_system = name.to_str().is_some_and(is_of_the_system);
-            if is_of_the_system || !is_folder && known.is_some_and(keeps) {
-                is_empty = false;
+            if is_of_the_system || !is_folder && known.is_some_and(|name| old.is_needed(name)) {
+                left.is_empty = false;
                 continue;
             }
-            let mut flags = AtFlags::empty();
-            if is_folder {
-                let open = match self.open(folder, &name, &path) {
-                    Ok(open) => open,
-                    Err(Error::Missing { .. }) => continue,
-                    Err(error) => {
-                        self.cleaned.problems.push(error);
-                        is_empty = false;
-                        continue;
-                    }
-                };
-                let Some(open) = open else {
-                    self.cleaned.other_disks.push(self.root.join(path));
-                    is_empty = false;
-                    continue;
-                };
-                if !self.delete_in(&open, &path, keeps)? {
-                    is_empty = false;
-                    continue;
-                }
-                flags = AtFlags::REMOVEDIR;
+            let gone = match is_folder {
+                true => self.delete_folder(folder, &name, &path, old)?,
+                false => self.delete_file(folder, &name, &path, old),
+            };
+            left.is_empty &= gone.is_empty;
+            left.has_deleted |= gone.has_deleted;
+        }
+        Ok(left)
+    }
+
+    /// Goes through a folder, and removes it if nothing but files of exports was in it. An empty
+    /// folder that was there before is from somebody else.
+    fn delete_folder(
+        &mut self,
+        folder: &File,
+        name: &Path,
+        path: &Path,
+        old: &dyn OldFiles,
+    ) -> Result<Left, Error> {
+        let mut left = Left::default();
+        let open = match self.open(folder, name, path) {
+            Ok(Some(open)) => open,
+            Ok(None) => {
+                self.cleaned.other_disks.push(self.root.join(path));
+                return Ok(left);
             }
-            match unlinkat(folder, &name, flags) {
-                Ok(()) => self.cleaned.files += u64::from(!is_folder),
-                Err(Errno::NOENT) => {}
-                Err(errno) => {
-                    let error = Error::at(self.root.join(path), errno);
-                    self.cleaned.problems.push(error);
-                    is_empty = false;
-                }
+            Err(Error::Missing { .. }) => {
+                left.is_empty = true;
+                return Ok(left);
+            }
+            Err(error) => {
+                self.cleaned.problems.push(error);
+                return Ok(left);
+            }
+        };
+        left = self.delete_in(&open, path, old)?;
+        if left.is_empty && left.has_deleted {
+            left.is_empty = self.unlink(folder, name, path, AtFlags::REMOVEDIR);
+        } else {
+            left.is_empty = false;
+        }
+        Ok(left)
+    }
+
+    /// Removes a file only if an earlier export has written it with this name and this content.
+    fn delete_file(&mut self, folder: &File, name: &Path, path: &Path, old: &dyn OldFiles) -> Left {
+        let known = path.to_str().filter(|name| old.has_name(name));
+        let is_old = match known.map(|known| is_old_file(folder, name, known, old)) {
+            Some(Ok(is_old)) => is_old,
+            Some(Err(errno)) if errno == Errno::NOENT => {
+                return Left {
+                    is_empty: true,
+                    has_deleted: false,
+                };
+            }
+            Some(Err(errno)) => {
+                let error = Error::at(self.root.join(path), errno);
+                self.cleaned.problems.push(error);
+                return Left::default();
+            }
+            None => false,
+        };
+        if !is_old {
+            self.cleaned.kept += 1;
+            if self.cleaned.examples.len() < EXAMPLES {
+                self.cleaned.examples.push(path.into());
+            }
+            return Left::default();
+        }
+        let is_gone = self.unlink(folder, name, path, AtFlags::empty());
+        self.cleaned.files += u64::from(is_gone);
+        Left {
+            is_empty: is_gone,
+            has_deleted: is_gone,
+        }
+    }
+
+    fn unlink(&mut self, folder: &File, name: &Path, path: &Path, flags: AtFlags) -> bool {
+        match unlinkat(folder, name, flags) {
+            Ok(()) | Err(Errno::NOENT) => true,
+            Err(errno) => {
+                let error = Error::at(self.root.join(path), errno);
+                self.cleaned.problems.push(error);
+                false
             }
         }
-        Ok(is_empty)
     }
+}
+
+/// What a deletion has left of a folder or a file.
+#[derive(Clone, Copy, Default)]
+struct Left {
+    is_empty: bool,
+    has_deleted: bool,
+}
+
+/// Reads the whole file, and looks whether it is still the same one after that. A second name
+/// is no reason to keep it: many a backup makes copies with hard links, and they stay.
+fn is_old_file(folder: &File, name: &Path, known: &str, old: &dyn OldFiles) -> Result<bool, Errno> {
+    let open = match openat(folder, name, OPEN_FILE, Mode::empty()) {
+        // A link is never from an export.
+        Err(Errno::LOOP) => return Ok(false),
+        open => open?,
+    };
+    let mut file = File::from(open);
+    let before = fstat(&file)?;
+    if FileType::from_raw_mode(before.st_mode) != FileType::RegularFile {
+        return Ok(false);
+    }
+    let content = copy(&mut file, &mut io::sink());
+    let content = content.map_err(|(CopyError::Read(error) | CopyError::Write(error))| {
+        Errno::from_io_error(&error).unwrap_or(Errno::IO)
+    })?;
+    let look = |file: &Stat| {
+        (
+            file.st_dev,
+            file.st_ino,
+            file.st_size,
+            (file.st_mtime, file.st_mtime_nsec),
+            (file.st_ctime, file.st_ctime_nsec),
+        )
+    };
+    let now = statat(folder, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    Ok(old.has_file(known, &content.sha256) && look(&before) == look(&now))
 }
 
 /// Whether two times are the same on a disk that keeps them less exactly. Some keep only
@@ -783,7 +932,7 @@ fn leftovers(work: &Path) -> Result<usize, Error> {
     for entry in fs::read_dir(work).map_err(failed)? {
         let name = entry.map_err(failed)?.file_name();
         let known = name.to_str().unwrap_or_default();
-        if MARKS.contains(&known) || is_of_the_system(known) {
+        if MARKS.contains(&known) || known == PLACED || is_of_the_system(known) {
             continue;
         }
         // The system refuses it for a folder with something in it, and for a file.
@@ -1189,6 +1338,9 @@ mod tests {
                     folder.replace(&folder.waiting().unwrap(), last)
                 }
             };
+            if result.is_ok() {
+                folder.forget_placed();
+            }
             (before, result.is_ok(), folder.is_export())
         };
         assert_eq!(publish("first", true), (false, true, true));
@@ -1206,6 +1358,90 @@ mod tests {
             assert_eq!(read(name), "third", "{name}");
         }
         assert!(!target.path().join(EXPORT_WORK).exists());
+    }
+
+    /// The names and the contents that earlier exports have written, and the names of this one.
+    struct Listed<'a>(&'a [(&'a str, &'a str)], &'a [&'a str]);
+
+    impl OldFiles for Listed<'_> {
+        fn is_needed(&self, name: &str) -> bool {
+            self.1.contains(&name)
+        }
+
+        fn has_name(&self, name: &str) -> bool {
+            self.0.iter().any(|(old, _)| *old == name)
+        }
+
+        fn has_file(&self, name: &str, sha256: &str) -> bool {
+            self.0.iter().any(|(old, content)| {
+                let content = copy(&mut content.as_bytes(), &mut io::sink());
+                *old == name && content.is_ok_and(|content| content.sha256 == sha256)
+            })
+        }
+    }
+
+    #[test]
+    fn only_an_unchanged_file_of_an_earlier_export_goes() {
+        let target = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let path = |name: &str| target.path().join(name);
+        let write = |name: &str, text: &str| {
+            fs::create_dir_all(path(name).parent().unwrap()).unwrap();
+            fs::write(path(name), text).unwrap();
+        };
+        let names = [
+            "new.pdf",
+            "old.pdf",
+            "gone/deep/old.pdf",
+            "mine/old.pdf",
+            "changed.pdf",
+            "longer.pdf",
+            "link.pdf",
+            "folder.pdf",
+        ];
+        for name in ["new.pdf", "old.pdf", "gone/deep/old.pdf", "mine/old.pdf"] {
+            write(name, "old");
+        }
+        write("changed.pdf", "OLD");
+        write("longer.pdf", "old and more");
+        write("mine/notes.txt", "old");
+        write("notes.txt", "old");
+        fs::write(outside.path().join("letter"), "old").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("letter"), path("link.pdf")).unwrap();
+        // Nobody else has this folder, but it was empty before.
+        fs::create_dir(path("empty")).unwrap();
+        fs::create_dir(path("folder.pdf")).unwrap();
+        // A rotation of backups with hard links.
+        fs::hard_link(path("old.pdf"), outside.path().join("older.pdf")).unwrap();
+
+        let folder = ExportFolder::open(target.path()).unwrap();
+        folder.mark_as_export();
+        let listed = names.map(|name| (name, "old"));
+        let cleaned = folder.delete_old(&Listed(&listed, &["new.pdf"])).unwrap();
+        drop(folder);
+        assert_eq!((cleaned.files, cleaned.kept), (3, 5));
+        assert!(cleaned.problems.is_empty(), "{:?}", cleaned.problems);
+        let mut examples = cleaned.examples;
+        examples.sort();
+        let expected = [
+            "changed.pdf",
+            "link.pdf",
+            "longer.pdf",
+            "mine/notes.txt",
+            "notes.txt",
+        ];
+        assert_eq!(examples, expected.map(PathBuf::from));
+        for name in ["old.pdf", "gone", "mine/old.pdf"] {
+            assert!(!path(name).exists(), "{name}");
+        }
+        for name in ["new.pdf", "empty", "folder.pdf", "mine/notes.txt"] {
+            assert!(path(name).exists(), "{name}");
+        }
+        assert_eq!(fs::read(path("changed.pdf")).unwrap(), b"OLD");
+        assert!(path("link.pdf").is_symlink());
+        for name in ["letter", "older.pdf"] {
+            assert_eq!(fs::read(outside.path().join(name)).unwrap(), b"old");
+        }
     }
 
     #[test]

@@ -4,7 +4,7 @@ Issue: [#145](https://github.com/stokaro/depaper/issues/145). Date: 2026-12-24.
 
 Approval: the owner decided this on 2026-12-24. An unchanged paperless-ngx v3.6.3 does not have to import an export of Depaper. The issue recommended option A.
 
-Depaper exports to a folder or a ZIP file and imports both. See [export.md](../export.md). Writing ZIP files with Zstandard compression ([#534](https://github.com/stokaro/depaper/issues/534)) is planned.
+A folder export has a [list of its files](../export.md#the-list-of-the-files) with their checksums, because `-d` deletes only what an earlier export has written ([#989](https://github.com/stokaro/depaper/issues/989)). Depaper exports to a folder or a ZIP file and imports both. See [export.md](../export.md). Writing ZIP files with Zstandard compression ([#534](https://github.com/stokaro/depaper/issues/534)) is planned.
 
 ## Decision
 

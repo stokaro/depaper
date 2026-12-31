@@ -97,7 +97,7 @@ pub enum Error {
     ExportChanged { path: PathBuf },
 
     #[error(
-        "{} is not the empty file that an export has there, or it has a second name; move it \
+        "{} is not the file that an export has there, or it has a second name; move it \
          away{}, and start the export again",
         path.display(),
         if *is_needed { ", put a new empty file with this name there" } else { "" }

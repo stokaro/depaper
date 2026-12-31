@@ -207,6 +207,13 @@ impl Drafts {
         Ok(())
     }
 
+    pub fn sha256(&self, path: &Path) -> Option<String> {
+        self.sealed(path)
+            .ok()?
+            .content
+            .map(|content| content.sha256)
+    }
+
     /// Gives a sealed file its name in the target, and looks at what has arrived there.
     pub fn publish(&self, path: &Path, place: &Place<'_>, folder: &File) -> Result<(), Error> {
         self.rename(path, place, folder, false)

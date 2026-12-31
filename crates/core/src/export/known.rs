@@ -10,7 +10,7 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 
-use depaper_storage::ExportFolder;
+use depaper_storage::{ExportFolder, is_sha256};
 use serde::Deserialize;
 use serde::de::{Deserializer as _, IgnoredAny, SeqAccess, Visitor};
 use serde_json::{Deserializer, Map, Value};
@@ -51,6 +51,11 @@ struct SeenFields {
     archive_checksum: Value,
     #[serde(default)]
     file: Value,
+    #[serde(default)]
+    sha256: Value,
+    /// Only the record of the installation has them.
+    #[serde(default)]
+    scan_sources: Value,
 }
 
 /// The owner of the files of one version of a document. New files have another one.
@@ -125,6 +130,79 @@ impl Known {
         let names = names.into_iter().flatten();
         self.0.extend(names.map(|name| key(name, &owner)));
     }
+}
+
+/// Gives the names and the SHA-256 checksums that the manifest of an export has, also of one of
+/// paperless-ngx. Files without a checksum are not in it.
+pub(super) fn each_checksum(
+    root: &Path,
+    metadata: &Value,
+    take: &mut dyn FnMut(&str, &str),
+) -> io::Result<()> {
+    let mut take = |name: &str, checksum: &str| {
+        if is_sha256(checksum) {
+            take(name, checksum);
+        }
+    };
+    // The manifest has the checksum of the database for them, and the file has another one.
+    for file in metadata[OWN]["damaged"].as_array().into_iter().flatten() {
+        if let (Some(name), Some(checksum)) = (file["name"].as_str(), file["sha256"].as_str()) {
+            take(name, checksum);
+        }
+    }
+    let mut parts = Vec::new();
+    let mut each = |seen: Seen| {
+        let fields = &seen.fields;
+        match seen.model.as_str() {
+            "documents.document" => {
+                for (name, checksum) in [
+                    (&seen.original, &fields.checksum),
+                    (&seen.archive, &fields.archive_checksum),
+                ] {
+                    if let (Some(name), Some(checksum)) = (name, checksum.as_str()) {
+                        take(name, checksum);
+                    }
+                }
+            }
+            "depaper.documentmanifest" => {
+                if let (Some(name), Some(checksum)) = (fields.file.as_str(), fields.sha256.as_str())
+                {
+                    take(name, checksum);
+                    parts.push(name.to_owned());
+                }
+            }
+            "depaper.installation" => {
+                for scan in fields.scan_sources.as_array().into_iter().flatten() {
+                    if let (Some(id), Some(checksum)) =
+                        (scan["storage_id"].as_str(), scan["checksum"].as_str())
+                    {
+                        take(&format!("scan_sources/{id}"), checksum);
+                    }
+                }
+            }
+            _ => {}
+        }
+    };
+    let file = BufReader::new(File::open(root.join(MAIN_MANIFEST))?);
+    Deserializer::from_reader(file).deserialize_seq(Each(&mut each))?;
+    for part in parts {
+        let file = BufReader::new(File::open(root.join(part))?);
+        let documents = Each(|seen: Seen| {
+            let checksums = [
+                (&seen.original, &seen.fields.checksum),
+                (&seen.archive, &seen.fields.archive_checksum),
+            ];
+            for (name, checksum) in checksums {
+                if let ("documents.document", Some(name), Some(checksum)) =
+                    (seen.model.as_str(), name, checksum.as_str())
+                {
+                    take(name, checksum);
+                }
+            }
+        });
+        Deserializer::from_reader(file).deserialize_seq(documents)?;
+    }
+    Ok(())
 }
 
 /// Gives each record of an array to a function, so that not all of them are in the memory.

@@ -10,7 +10,7 @@ The first parts are for administrators. The [format](#the-format) and the [last 
 
 Give each installation a private backup directory on encrypted storage. Keep it separate from the data, media, consumption and trash folders. Only the server account should be able to write there. Never mix folder exports, ZIP backups and unrelated files in one directory.
 
-For regular backups, use a dedicated ZIP directory and the [nightly job](#schedule-a-nightly-backup). For a folder export, create a **new empty directory for each run**. Check the destination before starting. With `-d`, an export can delete unrelated files in its folder. See [#989](https://github.com/stokaro/depaper/issues/989).
+For regular backups, use a dedicated ZIP directory and the [nightly job](#schedule-a-nightly-backup). For a folder export, create a **new empty directory for each run**. Check the destination before starting. A file of yours that has the name of an exported file is replaced.
 
 For example, for a one-time folder export from a standalone installation, run these commands as the server account. Use the same settings as the service. Start with a private parent directory and a [passphrase file](#protect-credentials) outside it. Choose a new name each time. If the directory exists, `mkdir` fails and the export does not run.
 
@@ -24,7 +24,7 @@ The server can keep accepting imports, searches and changes during the export.
 
 - **The export has the state of its start.** A document that arrives a moment later is in the next one.
 - **Existing jobs may reuse a folder.** The exporter compares size and modification time to decide what to copy again. If a name belonged to a different document it compares contents. With `-c` it reads and checks the copies. A crash while replacing files can leave a mixture of two backups. Keep both the interrupted directory and the last verified backup separate. Retry in a fresh directory.
-- **Old files can remain**, including copies of deleted documents. [Folder cleanup](#delete-old-files) can also remove unrelated files. Leave `-d` out of scheduled jobs.
+- **Old files can remain**, including copies of deleted documents. [Folder cleanup](#delete-old-files) removes them if they have not changed. Keep nothing else in the folder.
 
 Check the exit code before copying the backup elsewhere.
 
@@ -129,9 +129,9 @@ For a missing or changed original, [restore a known good backup](#import-an-expo
 
 An export that ends with an error or after the signal of `docker stop` removes its unfinished copies, if it has enough time. After a kill or a loss of power, they can stay in the folder `.depaper-export` of the target. They can contain documents and passwords, and they take space. **The next export does not use them and does not delete them,** because Depaper cannot tell them from files that somebody else has put there. It writes a warning to the log with the path and the number of files and folders.
 
-Wait until no export runs. Look at the folder, and delete what you do not need. Leave the empty files `lock`, `mixed`, `empty-start` and `other-start` where they are: the next export needs them to repair the target.
+Wait until no export runs. Look at the folder, and delete what you do not need. Leave the files `lock`, `mixed`, `placed`, `empty-start` and `other-start` where they are: the next export needs them to repair the target. `placed` has the names and checksums of the files that got their names before an export was complete.
 
-If one of these four files is a link, has data or has a second name, the export stops before it writes anything. Move that file away, and start the export again. If it is `mixed`, put a new empty file with this name in its place first. Without it, the export would trust the manifest of a folder that can have files of two exports.
+If one of these five files is a link, has another content or has a second name, the export stops before it writes anything. Move that file away, and start the export again. If it is `mixed`, put a new empty file with this name in its place first. Without it, the export would trust the manifest of a folder that can have files of two exports.
 
 ## Import an export
 
@@ -225,17 +225,39 @@ So all files and folders of an export belong to the user of the server, and nobo
 
 ## Delete old files
 
-For a folder export, `-d` deletes everything in the folder that is outside the export. It does this only after the export is complete. A [ZIP export](#write-one-zip-file) has separate rules. A wrong folder could cost you other files, so the command refuses
+For a folder export, `-d` deletes the files of earlier exports that this one does not need. It does this only after the export is complete. A [ZIP export](#write-one-zip-file) has separate rules.
+
+**It deletes a file only if an earlier export has written it with this name and exactly this content.** The export reads the file for this. It takes a folder away if only such files were in it. Everything else stays:
+
+- your own files and folders, also empty ones,
+- a file of an earlier export that somebody has changed,
+- links, and other disks that are mounted in the folder,
+- files of the system or of a storage server, such as `lost+found`, `.DS_Store`, `@eaDir` and `.stfolder`,
+- a file of which nobody knows the checksum, see below.
+
+The log says how many files stay, and names some of them. Look at them, and delete them yourself if you do not need them. **They can be pages of a document that you have removed from the archive.**
+
+The command knows the files from three places in the target:
+
+| Place | Files |
+| --- | --- |
+| [`depaper-files.sha256`](#the-list-of-the-files) | All files of the last exports of Depaper. The command believes the list only if `metadata.json` has its checksum. |
+| `manifest.json` and the manifests of the documents | Originals, archive files and saved scans of an export without the list, for example one of paperless-ngx v3.6.3. The thumbnails, the logo and the ZIP files of share links have no checksum there, so they stay. |
+| `.depaper-export/placed` | Files of exports that did not get complete |
+
+After a loss of power, the last lines of these files can be missing. Then some old files stay too.
+
+A wrong folder could cost you other files, so the command refuses
 
 - a folder with other files and without an export. Leave it untouched and use a new empty directory,
 - a folder that has the media folder, the data folder, the folder for new documents or the one for removed documents in it, or that is in one of them,
 - a folder that has the documents of any archive at any depth, for example through a mount.
 
-For this deletion check, a complete export has `metadata.json` or the older `version.json`, and a `manifest.json` with a list of records. You can also retry a first folder export if Depaper recorded that it started in an empty directory. A ZIP file or a leftover work directory alone never qualifies a directory for deletion.
+For this check, a complete export has `metadata.json` or the older `version.json`, and a `manifest.json` with a list of records. You can also retry a first folder export if Depaper recorded that it started in an empty directory. A ZIP file or a leftover work directory alone never qualifies a directory for deletion.
 
 The files of the documents go too if this export does not have them. So `--data-only` with `-d` deletes all of them, `-na` with `-d` the archive files, and `-nt` with `-d` the thumbnails.
 
-The cleanup step removes a link itself and skips other disks mounted in the folder. It leaves some system files and folders such as `lost+found`, `.DS_Store`, `@eaDir` and `.stfolder`. These exceptions do not protect unrelated files during the rest of the export.
+**Use one folder for one installation, and for nothing else.** The files do not say which installation has written them, so an export of another one into the same folder deletes them.
 
 ## Options
 
@@ -245,7 +267,7 @@ The cleanup step removes a link itself and skips other disks mounted in the fold
 | --- | --- |
 | `-c`, `--compare-checksums` | Compare the copies by their content |
 | `-cj`, `--compare-json` | Leave a JSON file as it is if nothing in it is new. This helps programs that copy only new files. |
-| `-d`, `--delete` | [Delete files outside a folder export](#delete-old-files) or [remove older ZIP backups](#remove-older-zip-backups) |
+| `-d`, `--delete` | [Delete the files of earlier folder exports](#delete-old-files) or [remove older ZIP backups](#remove-older-zip-backups) |
 | `-f`, `--use-filename-format` | Use the names and folders of the media folder, see [file-names.md](file-names.md) |
 | `-na`, `--no-archive` | Leave out the archive files |
 | `-nt`, `--no-thumbnail` | Leave out the thumbnails |
@@ -268,6 +290,7 @@ By default, a document has the name `<date> <correspondent> <title>` with the en
 - Characters that some systems do not allow become `-`, and a long name is cut so that all names of a document fit.
 - If two documents have the same name, the second one gets `_01`. This is also so if only the case is different, because `Rent.pdf` and `rent.pdf` are one file on many disks.
 - Files of share links for several documents are in `share_link_bundles`, and the logo is in `logo`.
+- `depaper-files.sha256`, `manifest.json` and `metadata.json` are for the export itself. A document with such a path gets `_01`.
 - At the top level, `.depaper-export` is reserved for the export in progress. A media path such as `.depaper-export/one.pdf` becomes `_.depaper-export/one.pdf` with `-f` and no folder prefix. The manifest uses the new name.
 - A scan that Depaper split or tried to split is in `scan_sources` under a unique storage name. The folder also includes originals from imports skipped by [a workflow](workflows.md) and the saved inputs of [two-sided scans](imports.md#scan-both-sides-in-two-passes). Treat these originals as private. They can include separator sheets, attachments and pages that did not become documents. An export keeps the saved fronts but ends the wait for backs. After a restore, download the fronts from the task and start both passes again.
 
@@ -343,6 +366,18 @@ The records have the types and fields of paperless-ngx v3.6.3. IDs are those of 
 | `mfa.authenticator` | `last_used_step`: the code of this time must not count twice |
 
 - **`__exported_logo_name__`** in the configuration names the file of the logo.
+
+### The list of the files
+
+A folder export has `depaper-files.sha256` beside the manifest. It has a line with the SHA-256 checksum and the name of each file that Depaper has written into the folder, without the manifest, `metadata.json` and itself. Files of earlier exports stay in the list as long as they are there. `metadata.json` has the checksum of the list in `depaper.files_sha256`.
+
+The form is the one of `sha256sum`. This command checks a copy of the folder:
+
+```sh
+cd /path/to/export && sha256sum --check --ignore-missing --quiet depaper-files.sha256
+```
+
+After an export with `-d`, the list still names the files that this export has deleted, so `--ignore-missing` is necessary. The next export leaves them out. A ZIP export has no such list. The import does not read it.
 
 ### What is different from paperless-ngx v3.6.3
 
