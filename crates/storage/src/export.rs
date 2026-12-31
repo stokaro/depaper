@@ -5,9 +5,11 @@
 //! file that replaces another one waits in a folder of its own below the target. At the end,
 //! all of them get their names in a moment, and the manifest is the last one.
 //!
+//! Each run has its own folder for unfinished files, and knows which files it has written.
+//! Nothing else gets a name in the target or is removed, see [`guard`].
+//!
 //! Below the target, no link is followed.
 
-#[cfg(test)]
 mod guard;
 mod zip;
 pub use zip::{ZipDraft, ZipPlan};
@@ -19,14 +21,14 @@ use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use rustix::fs::{
-    AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, renameat, statat, unlinkat,
-};
+use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat, unlinkat};
 use rustix::io::Errno;
 
+use self::guard::{Content, Drafts};
 use crate::checksum::{CopyError, copy};
 use crate::lock::{LOCK, LOCK_RETRY, try_lock};
 use crate::place::{OPEN_FOLDER, Place};
@@ -51,6 +53,9 @@ const MIXED: &str = "mixed";
 const EMPTY_START: &str = "empty-start";
 const OTHER_START: &str = "other-start";
 
+/// The files in the folder for work that all runs share.
+const MARKS: [&str; 4] = [TURN, MIXED, EMPTY_START, OTHER_START];
+
 /// It is in a folder of the target only for a moment.
 const TRIAL: &str = ".depaper-trial";
 
@@ -73,6 +78,9 @@ pub struct ExportFolder {
     open_root: File,
     work: PathBuf,
     scratch: Scratch,
+    drafts: Arc<Drafts>,
+    /// What was in the folder for work before this export.
+    leftovers: usize,
     is_remote: bool,
     tells_apart: bool,
     /// The number of the next unfinished file.
@@ -88,6 +96,7 @@ pub struct ExportFolder {
 #[derive(Debug)]
 pub struct ExportFile {
     path: PathBuf,
+    drafts: Arc<Drafts>,
     is_placed: bool,
 }
 
@@ -111,13 +120,14 @@ pub struct Cleaned {
 impl Drop for ExportFile {
     fn drop(&mut self) {
         if !self.is_placed {
-            let _ = fs::remove_file(&self.path);
+            self.drafts.discard(&self.path);
         }
     }
 }
 
 impl ExportFolder {
-    /// Takes the target for one export. Leave other runs' scratch files alone.
+    /// Takes the target for one export. The unfinished files of other runs stay where they
+    /// are, because nobody can tell them from files of the user.
     pub fn open(root: &Path) -> Result<Self, Error> {
         let missing = || Error::NoExportFolder { path: root.into() };
         let root = std::path::absolute(root).map_err(|_| missing())?;
@@ -130,15 +140,18 @@ impl ExportFolder {
         }
         let work = root.join(EXPORT_WORK);
         let turn = take_turn(&root, &work)?;
-        // Only the lock and empty markers are shared between invocations.
-        for marker in [TURN, MIXED, EMPTY_START, OTHER_START] {
-            check_marker(&work.join(marker))?;
+        // Two runs share only the lock and the empty marks.
+        for mark in MARKS {
+            check_mark(&work.join(mark))?;
         }
+        let leftovers = leftovers(&work)?;
         let scratch = Scratch::create(&work)?;
         let open_root = File::open(&root).map_err(|error| Error::at(&root, error))?;
         Ok(Self {
             tells_apart: tells_apart(&scratch.path)?,
             scratch,
+            drafts: Arc::default(),
+            leftovers,
             is_remote: is_remote(&open_root),
             next: AtomicU64::new(0),
             has_export: AtomicBool::new(false),
@@ -152,6 +165,12 @@ impl ExportFolder {
 
     pub fn path(&self) -> &Path {
         &self.root
+    }
+
+    /// The folder for work, and how many files and folders of others are in it. An export
+    /// that was stopped leaves its unfinished files there.
+    pub fn leftovers(&self) -> Option<(&Path, usize)> {
+        (self.leftovers > 0).then_some((&self.work, self.leftovers))
     }
 
     /// The error of somebody who writes into a file from [`Self::create`].
@@ -216,6 +235,7 @@ impl ExportFolder {
             .mode(FILE_MODE)
             .open(&path);
         let file = file.map_err(|error| Error::at(&path, error))?;
+        self.drafts.begin(&path, &file)?;
         Ok((path, file))
     }
 
@@ -226,10 +246,7 @@ impl ExportFolder {
         modified: Option<SystemTime>,
     ) -> Result<(ExportFile, StoredFile), Error> {
         let (path, mut file) = self.create()?;
-        let new = ExportFile {
-            path,
-            is_placed: false,
-        };
+        let new = self.unplaced(path);
         let stored = copy(source, &mut file).map_err(|error| match error {
             CopyError::Read(source) => Error::ReadSource(source),
             CopyError::Write(source) => Error::at(&new.path, source),
@@ -238,6 +255,8 @@ impl ExportFolder {
             let _ = file.set_modified(modified);
         }
         self.settle(&new.path, &file)?;
+        let content = Content::Known(stored.clone());
+        self.drafts.seal(&new.path, &file, content)?;
         Ok((new, stored))
     }
 
@@ -248,12 +267,22 @@ impl ExportFolder {
 
     /// Takes a file from [`Self::create`] that has its content.
     pub fn seal(&self, path: PathBuf, file: &File) -> Result<ExportFile, Error> {
-        let new = ExportFile {
-            path,
-            is_placed: false,
-        };
+        self.seal_with(path, file, Content::Read)
+    }
+
+    fn seal_with(&self, path: PathBuf, file: &File, content: Content) -> Result<ExportFile, Error> {
+        let new = self.unplaced(path);
         self.settle(&new.path, file)?;
+        self.drafts.seal(&new.path, file, content)?;
         Ok(new)
+    }
+
+    fn unplaced(&self, path: PathBuf) -> ExportFile {
+        ExportFile {
+            path,
+            drafts: Arc::clone(&self.drafts),
+            is_placed: false,
+        }
     }
 
     /// A network share can say only now that its disk is full. For a disk of this computer,
@@ -294,6 +323,7 @@ impl ExportFolder {
     /// Whether the file at a place has exactly this content.
     pub fn has_same(&self, name: &str, new: &ExportFile) -> Result<bool, Error> {
         let failed = |error| Error::at(&new.path, error);
+        self.drafts.check(&new.path)?;
         let own = File::open(&new.path).map_err(failed)?;
         let size = own.metadata().map_err(failed)?.len();
         if self.look(name)?.is_none_or(|there| there.size != size) {
@@ -320,7 +350,7 @@ impl ExportFolder {
 
     /// Gives a file its name. It waits for the end of the export if `waits` is set, or if
     /// something with this name is there.
-    pub fn place(&self, new: ExportFile, name: &str, waits: bool) -> Result<(), Error> {
+    pub fn place(&self, mut new: ExportFile, name: &str, waits: bool) -> Result<(), Error> {
         let place = Place::new(&self.root, name)?;
         if !waits {
             let folder = place.create_folder_with(FOLDER_MODE)?;
@@ -331,7 +361,10 @@ impl ExportFolder {
         let waiting = self.scratch.path.join(WAITING);
         create_own(&waiting)?;
         let place = Place::new(&waiting, name)?;
-        new.rename(&place, &place.create_folder_with(FOLDER_MODE)?)
+        let folder = place.create_folder_with(FOLDER_MODE)?;
+        self.drafts.stage(&new.path, &place, &folder)?;
+        new.is_placed = true;
+        Ok(())
     }
 
     /// Ends the export: the waiting files replace the old ones, and then the files of `last`
@@ -340,7 +373,13 @@ impl ExportFolder {
     /// A kill during this leaves files of both exports, and so does an error that nobody could
     /// see before. The next run repairs it.
     pub fn publish(&self, last: Vec<(ExportFile, &str)>) -> Result<(), Error> {
+        // Nothing in the target changes before all of this is right.
+        self.check_turn()?;
+        self.scratch.check()?;
         let waiting = self.waiting()?;
+        for (new, _) in &last {
+            self.drafts.check(&new.path)?;
+        }
         for (_, name) in &waiting {
             self.look(name)?;
         }
@@ -353,7 +392,10 @@ impl ExportFolder {
         )?;
         let mark = self.work.join(MIXED);
         if self.is_mixed() {
-            check_marker(&mark)?;
+            check_mark(&mark)?;
+            if !mark.exists() {
+                return Err(Error::ExportChanged { path: mark });
+            }
         } else {
             File::create_new(&mark).map_err(|error| Error::at(&mark, error))?;
         }
@@ -365,7 +407,7 @@ impl ExportFolder {
             source: Box::new(source),
         })?;
         // Without the mark, the next export believes the manifest. With it, it reads more.
-        if check_marker(&mark).is_ok() && fs::remove_file(&mark).is_ok() {
+        if check_mark(&mark).is_ok() && fs::remove_file(&mark).is_ok() {
             self.is_mixed.store(false, Ordering::Relaxed);
         }
         self.mark_as_export();
@@ -380,8 +422,7 @@ impl ExportFolder {
         for (path, name) in waiting {
             let place = Place::new(&self.root, name)?;
             let folder = place.create_folder_with(FOLDER_MODE)?;
-            renameat(CWD, path, &folder, place.file)
-                .map_err(|errno| Error::at(place.path(), errno))?;
+            self.drafts.publish(path, &place, &folder)?;
         }
         if !waiting.is_empty() {
             self.sync()?;
@@ -395,25 +436,18 @@ impl ExportFolder {
 
     /// The files that wait for the end, and their names in the target.
     fn waiting(&self) -> Result<Vec<(PathBuf, String)>, Error> {
-        let mut waiting = Vec::new();
-        let mut open = vec![(self.scratch.path.join(WAITING), String::new())];
-        while let Some((path, below)) = open.pop() {
-            let failed = |error| Error::at(&path, error);
-            let entries = match fs::read_dir(&path) {
-                Err(error) if error.kind() == ErrorKind::NotFound => continue,
-                entries => entries.map_err(failed)?,
-            };
-            for entry in entries {
-                let entry = entry.map_err(failed)?;
-                let part = entry.file_name();
-                let name = format!("{below}{}", part.to_str().unwrap_or_default());
-                match entry.file_type().map_err(failed)?.is_dir() {
-                    true => open.push((entry.path(), name + "/")),
-                    false => waiting.push((entry.path(), name)),
-                }
-            }
+        self.drafts.below(&self.scratch.path.join(WAITING))
+    }
+
+    /// Whether this export still has the lock that the next one looks at.
+    fn check_turn(&self) -> Result<(), Error> {
+        let path = self.work.join(TURN);
+        let here = fs::symlink_metadata(&path).ok();
+        let own = self.turn.metadata().ok();
+        match here.zip(own) {
+            Some((here, own)) if is_one(&here, &own) => Ok(()),
+            _ => Err(Error::ExportChanged { path }),
         }
-        Ok(waiting)
     }
 
     /// Looks whether files in these folders can get other names. An error is no harm yet.
@@ -491,26 +525,26 @@ impl ExportFolder {
 
 impl ExportFile {
     fn rename(mut self, place: &Place<'_>, folder: &File) -> Result<(), Error> {
-        renameat(CWD, &self.path, folder, place.file)
-            .map_err(|errno| Error::at(place.path(), errno))?;
+        self.drafts.publish(&self.path, place, folder)?;
         self.is_placed = true;
         Ok(())
     }
 }
 
 impl Drop for ExportFolder {
-    /// Drop only this run's private files. Earlier runs may need manual review.
+    /// Removes only what this run has made.
     fn drop(&mut self) {
-        self.scratch.clear();
+        self.drafts.discard_all();
+        self.scratch.remove();
         if *self.has_export.get_mut() && !*self.is_mixed.get_mut() {
             for name in [EMPTY_START, OTHER_START] {
                 let path = self.work.join(name);
-                if check_marker(&path).is_ok() {
+                if check_mark(&path).is_ok() {
                     let _ = fs::remove_file(path);
                 }
             }
             let lock = self.work.join(TURN);
-            if check_marker(&lock).is_ok() {
+            if self.check_turn().is_ok() && check_mark(&lock).is_ok() {
                 let _ = fs::remove_file(lock);
             }
             let _ = fs::remove_dir(&self.work);
@@ -699,7 +733,7 @@ fn take_turn(root: &Path, work: &Path) -> Result<File, Error> {
         if !fs::symlink_metadata(work).is_ok_and(|metadata| metadata.is_dir()) {
             return Err(Error::NotAFolder { path: work.into() });
         }
-        check_marker(&place)?;
+        check_mark(&place)?;
         match try_lock(&place) {
             Ok(Some(turn)) => return Ok(turn),
             // The other export has ended, and has removed the folder.
@@ -710,19 +744,34 @@ fn take_turn(root: &Path, work: &Path) -> Result<File, Error> {
     Err(Error::ExportRuns { path: root.into() })
 }
 
-/// An earlier run may leave an empty lock or marker. A link or a file
-/// with data could belong to somebody else.
-fn check_marker(path: &Path) -> Result<(), Error> {
+/// The marks of an export are empty. A link or a file with data is from somebody else, and
+/// writing or deleting it could take something from them.
+fn check_mark(path: &Path) -> Result<(), Error> {
     match fs::symlink_metadata(path) {
-        Ok(info) if info.is_file() && info.nlink() == 1 && info.len() == 0 => Ok(()),
-        Ok(_) => Err(Error::AlreadyExists { path: path.into() }),
+        Ok(file) if file.is_file() && file.nlink() <= 1 && file.len() == 0 => Ok(()),
+        Ok(_) => Err(Error::NotAnExportMark { path: path.into() }),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(Error::at(path, error)),
     }
 }
 
-/// Keep pending files private to this process. A directory left by an
-/// interrupted run cannot become input to a later publication.
+fn is_one(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    (a.dev(), a.ino()) == (b.dev(), b.ino())
+}
+
+/// How many files and folders are in the folder for work beside the marks.
+fn leftovers(work: &Path) -> Result<usize, Error> {
+    let failed = |error| Error::at(work, error);
+    let mut count = 0;
+    for entry in fs::read_dir(work).map_err(failed)? {
+        let name = entry.map_err(failed)?.file_name();
+        count += usize::from(!MARKS.iter().any(|mark| name == *mark));
+    }
+    Ok(count)
+}
+
+/// The folder for the unfinished files of one run. Its name is new, so what a stopped run has
+/// left never becomes a part of a later export.
 #[derive(Debug)]
 struct Scratch {
     path: PathBuf,
@@ -740,13 +789,22 @@ impl Scratch {
         Ok(Self { path, directory })
     }
 
-    fn clear(&self) {
-        if let (Ok(own), Ok(here)) = (self.directory.metadata(), fs::symlink_metadata(&self.path))
-            && here.is_dir()
-            && own.dev() == here.dev()
-            && own.ino() == here.ino()
-        {
-            let _ = fs::remove_dir_all(&self.path);
+    /// Whether the path still leads to the folder that this run has made.
+    fn check(&self) -> Result<(), Error> {
+        let here = fs::symlink_metadata(&self.path).ok();
+        match here.zip(self.directory.metadata().ok()) {
+            Some((here, own)) if here.is_dir() && is_one(&here, &own) => Ok(()),
+            _ => Err(Error::ExportChanged {
+                path: self.path.clone(),
+            }),
+        }
+    }
+
+    /// The files of the run are gone already. If something else is there, the folder stays.
+    fn remove(&self) {
+        if self.check().is_ok() {
+            guard::remove_empty_folders(&self.directory);
+            let _ = fs::remove_dir(&self.path);
         }
     }
 }
@@ -776,8 +834,11 @@ mod tests {
             fs::write(&manifest, b"old manifest").unwrap();
             let image = folder.write(b"new photo").unwrap().0;
             let records = folder.write(b"new manifest").unwrap().0;
-            let changed = if last { records.path.clone() } else { image.path.clone() };
             folder.place(image, "photo", true).unwrap();
+            let changed = match last {
+                true => records.path.clone(),
+                false => folder.scratch.path.join(WAITING).join("photo"),
+            };
             fs::write(&changed, b"keep this change").unwrap();
             assert!(folder.publish(vec![(records, "manifest.json")]).is_err());
             drop(folder);
@@ -863,6 +924,28 @@ mod tests {
             assert_eq!(fs::read(scratch.join("0")).unwrap(), b"keep");
             assert!(result.is_err());
         }
+    }
+
+    #[test]
+    fn a_stopped_run_leaves_its_files_and_the_next_one_counts_them() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        assert!(folder.leftovers().is_none());
+        folder
+            .place(folder.write(b"draft").unwrap().0, "a.txt", true)
+            .unwrap();
+        let left = folder.scratch.path.join(WAITING).join("a.txt");
+        // A kill runs no destructor. The system then ends the lock.
+        folder.turn.unlock().unwrap();
+        std::mem::forget(folder);
+        let folder = ExportFolder::open(target.path()).unwrap();
+        assert_eq!(folder.leftovers(), Some((folder.work.as_path(), 1)));
+        folder
+            .publish(vec![(folder.write(b"new").unwrap().0, "manifest.json")])
+            .unwrap();
+        drop(folder);
+        assert_eq!(fs::read(left).unwrap(), b"draft");
+        assert!(!target.path().join("a.txt").exists());
     }
 
     #[test]

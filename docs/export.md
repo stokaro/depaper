@@ -88,7 +88,7 @@ The command writes a fresh copy in a private folder, then packs it with ArcForge
 
 An existing file can be replaced only if Depaper recognizes it as a previous export. This also applies without `-d`. Replacement is atomic. If the file system lacks atomic exchange, use a new name. After a sudden stop or an error writing to disk, look for a previous copy in a private `.depaper-previous-…` directory. Check both copies before choosing which one to keep. Later runs leave that directory alone.
 
-Use a different directory for folder exports. A document in a folder export can itself be a ZIP file with the name you chose. Depaper refuses to write a ZIP beside a manifest or an unfinished folder export. After a sudden stop, the next export reclaims the private work space under the export lock.
+Use a different directory for folder exports. A document in a folder export can itself be a ZIP file with the name you chose. Depaper refuses to write a ZIP beside a manifest or an unfinished folder export. After a sudden stop, unfinished copies stay in the `.depaper-export` folder, see [what a stopped export leaves](#what-a-stopped-export-leaves).
 
 Large backups use ZIP64. The writer and the importer both allow up to two million files, including thumbnails, shared ZIPs and manifests. If you reach that limit, try a single manifest and omit thumbnails with `-nt`.
 
@@ -124,6 +124,14 @@ The check reads originals, their versions and documents in the trash. It does no
 | Interrupted folder replacement | The folder can contain parts of two exports. Preserve it and retry in a new empty directory without `-d`. |
 
 For a missing or changed original, [restore a known good backup](#import-an-export) on a separate machine or [restore a stopped copy](restore.md#restore-the-stopped-copy). Run the file check there too. Compare the original with its recorded checksum. Account for changes since that backup before switching. Keep the current installation intact until you have verified the recovery. Never move files by hand in the media folder.
+
+### What a stopped export leaves
+
+After a kill or a loss of power, unfinished copies can stay in the folder `.depaper-export` of the target. They can contain documents and passwords, and they take space. **The next export does not use them and does not delete them,** because Depaper cannot tell them from files that somebody else has put there. It writes a warning to the log with the path and the number of files and folders.
+
+Wait until no export runs. Look at the folder, and delete what you do not need. Leave the empty files `lock`, `mixed`, `empty-start` and `other-start` where they are: the next export needs them to repair the target.
+
+If one of these four files is a link, has data or has a second name, the export stops before it writes anything. Move that file away, and start the export again.
 
 ## Import an export
 
@@ -360,7 +368,9 @@ A test compares each field of an old installation with the export after the take
 
 **Files that move or go meanwhile.** The checksum in the database says which file is the right one. If the file is not at its old place anymore, the export asks the database for its new name. A shared lock on `documents/.depaper-archive` says that an export runs. Whoever deletes files of the media folder looks for this lock first, and leaves them if there is one: the files of documents that somebody removed from the trash, and archive files that were made again. Their [notes](database-tables.md) stay in the database, and the server looks every minute whether the export has ended. The lock ends with the process, also after a kill.
 
-**The last export stays.** The folder `.depaper-export` in the target has everything that is not in its place yet. A file with a new name goes to its place as soon as it is complete. A file that replaces another one waits. At the end, everything is written to the disk, all waiting files get their names, and then `metadata.json` and `manifest.json`. The file `mixed` in this folder exists only during this step. If the next export finds it, it does not believe the old manifest. After a kill, the next export also removes what is left. The folder also has the lock that keeps a second export away from the same target.
+**The last export stays.** The folder `.depaper-export` in the target has everything that is not in its place yet. A file with a new name goes to its place as soon as it is complete. A file that replaces another one waits. Each run has a folder of its own in there. At the end, everything is written to the disk, all waiting files get their names, and then `metadata.json` and `manifest.json`. The file `mixed` in this folder exists only during this step. If the next export finds it, it does not believe the old manifest. The folder also has the lock that keeps a second export away from the same target.
+
+**Only files of this run count.** The export remembers each file that it writes: its number on the disk, its size, its times and its checksum. Before a file gets its name, and right after, the export compares the file with this. If only the number or a time has changed, as on some memory sticks and network shares, the checksum decides. If another program has changed or replaced a file, the export stops with an error that names it. The old export stays as it is if this happens before the last step. At the end, the export removes only its own files and empty folders.
 
 **Which copies are new.** The size and the time of a file say nothing if its name has another owner now, for example after somebody swapped two titles: two scans can have the same size and the same second. So the export reads the last `manifest.json` first. It believes the size and the time only if the name had the same document and the same checksums there, and compares the content otherwise. This is also so for the first export into a folder of paperless-ngx.
 

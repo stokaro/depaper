@@ -89,6 +89,20 @@ pub enum Error {
     )]
     AlreadyExists { path: PathBuf },
 
+    #[error(
+        "another program changed {} during the export, so the export stopped there; find that \
+         program, and start the export again",
+        path.display()
+    )]
+    ExportChanged { path: PathBuf },
+
+    #[error(
+        "{} is a link, has data or has a second name, so it is not from an export; move it away, \
+         and start the export again",
+        path.display()
+    )]
+    NotAnExportMark { path: PathBuf },
+
     #[error("{} is not a regular file; move it away and restore the file", path.display())]
     NotAFile { path: PathBuf },
 

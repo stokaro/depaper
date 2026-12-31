@@ -569,6 +569,19 @@ impl PreparedExport {
     }
 }
 
+/// Nobody can tell the unfinished files of a stopped export from files of the user, so they stay
+/// until somebody looks at them.
+pub fn tell_leftovers(folder: &ExportFolder) {
+    if let Some((work, count)) = folder.leftovers() {
+        tracing::warn!(
+            "{} has {count} files or folders from before this export, for example of an export \
+             that was stopped; they are in no export and nothing removes them, so look at them, \
+             and delete what you do not need",
+            crate::escaped(work.display())
+        );
+    }
+}
+
 /// Opens the target, and refuses a deletion in a folder that is not for exports.
 fn prepare(target: &Path, deletes: bool) -> Result<ExportFolder, Error> {
     let has_export = |folder: &Path| {
@@ -577,6 +590,7 @@ fn prepare(target: &Path, deletes: bool) -> Result<ExportFolder, Error> {
         (has(METADATA) || has("version.json")) && is_manifest(&folder.join(MAIN_MANIFEST))
     };
     let folder = ExportFolder::open(target)?;
+    tell_leftovers(&folder);
     let first = if has_export(folder.path()) {
         folder.mark_as_export();
         None
