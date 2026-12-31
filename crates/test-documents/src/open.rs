@@ -88,6 +88,15 @@ fn file(kind: &str, title: &str, styles: &str, masters: &str, own: &str, body: &
     ]
 }
 
+/// An OpenDocument letter with a single picture anchored in the text.
+pub fn illustrated_letter() -> Parts {
+    let body = r#"<office:text><text:p>Headingword</text:p><text:p>
+        <draw:frame draw:name="Postcard" text:anchor-type="as-char" svg:width="3cm" svg:height="2cm">
+        <draw:image xlink:href="Pictures/image1.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame></text:p></office:text>"#;
+    file("text", "Letter", "", "", "", body)
+}
+
 /// A place in centimeters: the left and the upper side, the width, the height.
 fn place([x, y, wide, high]: [f32; 4]) -> String {
     format!(r#"svg:x="{x}cm" svg:y="{y}cm" svg:width="{wide}cm" svg:height="{high}cm""#)

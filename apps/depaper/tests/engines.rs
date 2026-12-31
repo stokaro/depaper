@@ -1741,6 +1741,73 @@ async fn an_embedded_book_is_searchable_under_the_outer_document() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn office_imports_report_missing_pictures_in_letters_and_talks() {
+    use office::embedded::change;
+    let importer = importer().await;
+    let working = importer.start().await;
+    let mut failures = Vec::new();
+    for (extension, fixture, picture) in [
+        ("odt", open::illustrated_letter(), "Pictures/image1.png"),
+        ("pptx", office::pptx().parts, "ppt/media/image1.png"),
+    ] {
+        for case in ["original", "damaged", "linked"] {
+            let name = format!("{case}.{extension}");
+            let mut parts = fixture.clone();
+            let remote = "https://images.invalid/postcard.png";
+            if case == "linked" {
+                if extension == "odt" {
+                    change(&mut parts, "content.xml", picture, remote);
+                } else {
+                    change(
+                        &mut parts,
+                        "ppt/slides/slide1.xml",
+                        r#"r:embed="rId3""#,
+                        r#"r:link="rId3""#,
+                    );
+                    change(
+                        &mut parts,
+                        "ppt/slides/_rels/slide1.xml.rels",
+                        r#"Target="../media/image1.png""#,
+                        &format!(r#"Target="{remote}" TargetMode="External""#),
+                    );
+                }
+            } else if case == "damaged" {
+                let (_, bytes) = parts.iter_mut().find(|(path, _)| path == picture).unwrap();
+                bytes.truncate(bytes.len() / 2);
+            }
+            let bytes = pack(&parts);
+            let record = import(&importer, &working, &name, &bytes).await;
+            if record.status != "success" {
+                failures.push(format!("{name}: {record:?}"));
+                continue;
+            }
+            let id = record.result["document_id"].as_i64().unwrap();
+            let document = importer.document(&Actor::system(), id).await;
+            assert!(document.content.contains("Headingword"), "{name}");
+            assert!(has_archive_file(&document), "{name}");
+            assert!(
+                stored(&importer, "originals", id, extension).as_ref() == Some(&bytes),
+                "{name}"
+            );
+            let missing = &record.result["missing"];
+            let count = missing
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|item| item["kind"] == "pictures")
+                .map(|item| item["count"].as_i64().unwrap())
+                .sum::<i64>();
+            assert!(!missing.to_string().contains("images.invalid"), "{name}");
+            if count != i64::from(case != "original") {
+                failures.push(format!("{name}: {missing}"));
+            }
+        }
+    }
+    working.stop().await;
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn office_imports_report_diagrams_without_a_picture() {
     use office::embedded::{add, change};
 
