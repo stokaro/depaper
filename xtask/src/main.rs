@@ -27,9 +27,9 @@ Usage: cargo xtask <command>
                          this word in their name, `rules` has everything else
   check --part <part> <half>
                          Only the test programs of one half: `a-m` or `n-z`, by
-                         the first letter. `a-m` also has the unit tests and the
-                         tests in the documentation, and `n-z` of `rules` has
-                         the checks that are no tests.
+                         the first letter. `a-m` also has the unit tests, and
+                         `n-z` has the tests in the documentation. For `rules`,
+                         it also has the checks that are no tests.
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
@@ -175,10 +175,10 @@ fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
     let mut targets: Vec<_> = programs.iter().flat_map(|name| ["--test", name]).collect();
     if half == Half::First {
         targets.extend(["--lib", "--bins"]);
-        let documentation = run(&["--doc"]);
-        return run(&targets).and(documentation);
+        return run(&targets);
     }
-    run(&targets)
+    let documentation = run(&["--doc"]);
+    run(&targets).and(documentation)
 }
 
 /// The names of all test programs in one half.
