@@ -7,7 +7,7 @@
 //! checksum decides, so that a backup there does not fail for no reason.
 
 use std::collections::BTreeMap;
-use std::fs::{File, Metadata};
+use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Seek};
 use std::os::fd::AsFd;
 use std::os::unix::fs::MetadataExt;
@@ -15,13 +15,21 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rustix::fs::{AtFlags, CWD, Dir, Mode, OFlags, openat, renameat, unlinkat};
+use rustix::io::Errno;
 
 use crate::checksum::{CopyError, copy};
 use crate::place::{OPEN_FILE, OPEN_FOLDER, Place};
 use crate::{Error, StoredFile};
 
 #[derive(Debug, Default)]
-pub(super) struct Drafts(Mutex<BTreeMap<PathBuf, State>>);
+pub(super) struct Drafts(Mutex<Known>);
+
+#[derive(Debug, Default)]
+struct Known {
+    files: BTreeMap<PathBuf, State>,
+    /// The export has ended, and takes no other file.
+    is_closed: bool,
+}
 
 #[derive(Debug)]
 enum State {
@@ -57,6 +65,11 @@ impl Look {
             modified: (file.mtime(), file.mtime_nsec()),
             changed: (file.ctime(), file.ctime_nsec()),
         })
+    }
+
+    fn at(file: &File, path: &Path) -> Result<Self, Error> {
+        let file = file.metadata().map_err(|error| Error::at(path, error))?;
+        Self::of(&file).ok_or_else(|| changed(path))
     }
 
     fn is_file_of(&self, other: &Self) -> bool {
@@ -95,44 +108,58 @@ impl Sealed {
         is_renamed: bool,
     ) -> Result<Look, Error> {
         // This follows no link in the last part, and a pipe does not stop it.
-        let open = openat(folder, name, OPEN_FILE, Mode::empty()).map_err(|_| changed(path))?;
-        let mut file = File::from(open);
-        let failed = |error| Error::at(path, error);
-        let look = |file: &File| -> Result<Look, Error> {
-            Look::of(&file.metadata().map_err(failed)?).ok_or_else(|| changed(path))
-        };
-        let now = look(&file)?;
+        let open = openat(folder, name, OPEN_FILE, Mode::empty());
+        let mut file = File::from(open.map_err(|errno| match errno {
+            Errno::NOENT | Errno::LOOP | Errno::NOTDIR => changed(path),
+            // A disk that is gone is not a program that changes files.
+            errno => Error::at(path, errno),
+        })?);
+        let now = Look::at(&file, path)?;
         if self.look.is_same(&now, is_renamed) {
             return Ok(now);
         }
         let Some(content) = &self.content else {
             return Err(changed(path));
         };
-        if now.size != content.size || read(&mut file).map_err(failed)? != *content {
-            return Err(changed(path));
-        }
-        look(&file)
+        let is_same = now.size == content.size
+            && read(&mut file).map_err(|error| Error::at(path, error))? == *content
+            // Nobody has written during the reading.
+            && Look::at(&file, path)? == now;
+        is_same.then_some(now).ok_or_else(|| changed(path))
     }
 }
 
 impl Drafts {
-    fn all(&self) -> MutexGuard<'_, BTreeMap<PathBuf, State>> {
+    fn known(&self) -> MutexGuard<'_, Known> {
         // Each change is one step, so a panic of another thread leaves no half of one.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn sealed(&self, path: &Path) -> Result<Sealed, Error> {
-        match self.all().get(path) {
+        match self.known().files.get(path) {
             Some(State::Sealed(sealed)) => Ok(sealed.clone()),
             _ => Err(changed(path)),
         }
     }
 
-    /// The caller has just created this file, and nobody else had one with this name.
-    pub fn begin(&self, path: &Path, file: &File) -> Result<(), Error> {
-        let own = file.try_clone().map_err(|error| Error::at(path, error))?;
-        self.all().insert(path.into(), State::Writing(own));
-        Ok(())
+    /// The disk can have given the file another number. The next look must not read it again.
+    fn remember(&self, path: &Path, look: Look) {
+        if let Some(State::Sealed(sealed)) = self.known().files.get_mut(path) {
+            sealed.look = look;
+        }
+    }
+
+    /// A new file. `options` must refuse a name that is there already.
+    pub fn create(&self, path: &Path, options: &OpenOptions) -> Result<File, Error> {
+        let failed = |error| Error::at(path, error);
+        let mut known = self.known();
+        if known.is_closed {
+            return Err(Error::Missing { path: path.into() });
+        }
+        let file = options.open(path).map_err(failed)?;
+        let own = file.try_clone().map_err(failed)?;
+        known.files.insert(path.into(), State::Writing(own));
+        Ok(file)
     }
 
     /// The file has its content now. A caller that knows the checksum saves the reading.
@@ -146,15 +173,12 @@ impl Drafts {
             }
             Content::CheckedLater => None,
         };
-        let look = |file: &File| -> Result<Look, Error> {
-            Look::of(&file.metadata().map_err(failed)?).ok_or_else(|| changed(path))
-        };
         let look = {
-            let all = self.all();
-            let Some(State::Writing(own)) = all.get(path) else {
+            let known = self.known();
+            let Some(State::Writing(own)) = known.files.get(path) else {
                 return Err(changed(path));
             };
-            let (own, given) = (look(own)?, look(file)?);
+            let (own, given) = (Look::at(own, path)?, Look::at(file, path)?);
             if !own.is_file_of(&given) {
                 return Err(changed(path));
             }
@@ -162,54 +186,82 @@ impl Drafts {
         };
         let sealed = Sealed { look, content };
         sealed.check(CWD, path, path, false)?;
-        self.all().insert(path.into(), State::Sealed(sealed));
+        match self.known().files.get_mut(path) {
+            Some(state) => *state = State::Sealed(sealed),
+            // Somebody has ended the export meanwhile.
+            None => return Err(changed(path)),
+        }
         Ok(())
     }
 
     /// Whether the name still leads to the file that this export has sealed.
     pub fn check(&self, path: &Path) -> Result<(), Error> {
-        self.sealed(path)?.check(CWD, path, path, false).map(drop)
+        let look = self.sealed(path)?.check(CWD, path, path, false)?;
+        self.remember(path, look);
+        Ok(())
     }
 
     /// Gives a sealed file its name in the target, and looks at what has arrived there.
     pub fn publish(&self, path: &Path, place: &Place<'_>, folder: &File) -> Result<(), Error> {
-        self.rename(path, place, folder)?;
-        self.all().remove(path);
-        Ok(())
+        self.rename(path, place, folder, false)
     }
 
     /// The same for a place in the folder for work. The file stays a draft.
     pub fn stage(&self, path: &Path, place: &Place<'_>, folder: &File) -> Result<(), Error> {
-        let sealed = self.rename(path, place, folder)?;
-        let mut all = self.all();
-        all.remove(path);
-        all.insert(place.path(), State::Sealed(sealed));
-        Ok(())
+        self.rename(path, place, folder, true)
     }
 
-    fn rename(&self, path: &Path, place: &Place<'_>, folder: &File) -> Result<Sealed, Error> {
+    fn rename(
+        &self,
+        path: &Path,
+        place: &Place<'_>,
+        folder: &File,
+        stays: bool,
+    ) -> Result<(), Error> {
         let mut sealed = self.sealed(path)?;
         sealed.look = sealed.check(CWD, path, path, false)?;
-        renameat(CWD, path, folder, place.file).map_err(|errno| Error::at(place.path(), errno))?;
+        let new = place.path();
+        {
+            // The name and the note about it change together, so whoever ends the export
+            // meanwhile finds the file.
+            let mut known = self.known();
+            if known.files.remove(path).is_none() {
+                return Err(changed(path));
+            }
+            if let Err(errno) = renameat(CWD, path, folder, place.file) {
+                known.files.insert(path.into(), State::Sealed(sealed));
+                return Err(Error::at(new, errno));
+            }
+            if stays {
+                known
+                    .files
+                    .insert(new.clone(), State::Sealed(sealed.clone()));
+            }
+        }
         // Somebody could have been faster than the rename.
-        sealed.look = sealed.check(folder, Path::new(place.file), &place.path(), true)?;
-        Ok(sealed)
+        let look = sealed.check(folder, Path::new(place.file), &new, true)?;
+        if stays {
+            self.remember(&new, look);
+        }
+        Ok(())
     }
 
     /// The drafts below a folder, and their names there. Files of others are not in it.
     pub fn below(&self, folder: &Path) -> Result<Vec<(PathBuf, String)>, Error> {
-        let all = self.all();
-        let own = all.keys().filter_map(|path| {
+        let known = self.known();
+        let own = known.files.keys().filter_map(|path| {
             let name = path.strip_prefix(folder).ok()?.to_str()?;
             Some((path.clone(), name.to_owned()))
         });
         let own: Vec<_> = own.collect();
-        drop(all);
+        drop(known);
         for (path, name) in &own {
             // No folder on the way may be a link now.
-            Place::new(folder, name)?
-                .open_file()
-                .map_err(|_| changed(path))?;
+            let open = Place::new(folder, name)?.open_file();
+            open.map_err(|error| match error {
+                Error::Io { .. } | Error::PermissionDenied { .. } => error,
+                _ => changed(path),
+            })?;
             self.check(path)?;
         }
         Ok(own)
@@ -217,7 +269,7 @@ impl Drafts {
 
     /// Removes a file of this export that gets no name. Anything else with its name stays.
     pub fn discard(&self, path: &Path) {
-        let Some(state) = self.all().remove(path) else {
+        let Some(state) = self.known().files.remove(path) else {
             return;
         };
         let is_own = match state {
@@ -237,9 +289,14 @@ impl Drafts {
         }
     }
 
-    /// The same for all of them.
-    pub fn discard_all(&self) {
-        let paths: Vec<_> = self.all().keys().cloned().collect();
+    /// The same for all of them. After this, nobody can write another one, also not a thread
+    /// that still copies a file.
+    pub fn close(&self) {
+        let paths: Vec<_> = {
+            let mut known = self.known();
+            known.is_closed = true;
+            known.files.keys().cloned().collect()
+        };
         for path in paths {
             self.discard(&path);
         }
@@ -254,9 +311,13 @@ pub(super) enum Content {
     CheckedLater,
 }
 
-/// Removes the empty folders in an open one. The system refuses it for the others, and no
-/// link is followed.
+/// Removes the empty folders in an open one, and what the system or a storage server has added
+/// to the files that were there. Everything else stays, and no link is followed.
 pub(super) fn remove_empty_folders(folder: &File) {
+    clean(folder, false);
+}
+
+fn clean(folder: &File, is_all_of_the_system: bool) {
     let Ok(entries) = Dir::read_from(folder) else {
         return;
     };
@@ -265,9 +326,14 @@ pub(super) fn remove_empty_folders(folder: &File) {
         if [c".", c".."].contains(&name) {
             continue;
         }
+        let of_the_system =
+            is_all_of_the_system || name.to_str().is_ok_and(crate::is_of_the_system);
         if let Ok(below) = openat(folder, name, OPEN_FOLDER | OFlags::NOFOLLOW, Mode::empty()) {
-            remove_empty_folders(&below.into());
+            clean(&below.into(), of_the_system);
+            // The system refuses it for a folder with something in it.
             let _ = unlinkat(folder, name, AtFlags::REMOVEDIR);
+        } else if of_the_system {
+            let _ = unlinkat(folder, name, AtFlags::empty());
         }
     }
 }
@@ -283,16 +349,16 @@ mod tests {
 
     fn draft(drafts: &Drafts, root: &TempDir, name: &str, text: &[u8]) -> PathBuf {
         let path = root.path().join(name);
-        let mut file = File::options()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .unwrap();
-        drafts.begin(&path, &file).unwrap();
+        let mut file = drafts.create(&path, &new_file()).unwrap();
         file.write_all(text).unwrap();
         drafts.seal(&path, &file, Content::Read).unwrap();
         path
+    }
+
+    fn new_file() -> OpenOptions {
+        let mut options = File::options();
+        options.read(true).write(true).create_new(true);
+        options
     }
 
     #[test]
@@ -300,9 +366,9 @@ mod tests {
         let root = tempdir().unwrap();
         let drafts = Drafts::default();
         let [file, other] = ["0", "1"].map(|name| root.path().join(name));
-        let own = File::create_new(&file).unwrap();
+        let own = drafts.create(&file, &new_file()).unwrap();
         let foreign = File::create_new(&other).unwrap();
-        drafts.begin(&file, &own).unwrap();
+        assert!(drafts.create(&other, &new_file()).is_err());
         assert!(drafts.check(&file).is_err());
         let seal = |path: &Path, file: &File| drafts.seal(path, file, Content::CheckedLater);
         assert!(seal(&file, &foreign).is_err());
@@ -310,9 +376,40 @@ mod tests {
         seal(&file, &own).unwrap();
         drafts.check(&file).unwrap();
         assert!(drafts.check(&other).is_err());
-        drafts.discard_all();
+        drafts.close();
         assert!(!file.exists());
         assert!(other.exists());
+    }
+
+    /// A signal ends the export, and a thread still copies.
+    #[test]
+    fn nothing_new_comes_after_the_end() {
+        let root = tempdir().unwrap();
+        let drafts = Drafts::default();
+        let unfinished = root.path().join("1");
+        let ready = draft(&drafts, &root, "0", b"report");
+        let mut file = drafts.create(&unfinished, &new_file()).unwrap();
+        drafts.close();
+        file.write_all(b"more").unwrap();
+        assert!(drafts.seal(&unfinished, &file, Content::Read).is_err());
+        let late = root.path().join("2");
+        assert!(drafts.create(&late, &new_file()).is_err());
+        let place = Place::new(root.path(), "report").unwrap();
+        let folder = place.open_folder().unwrap();
+        assert!(drafts.stage(&ready, &place, &folder).is_err());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn another_file_in_the_place_of_an_unfinished_one_stays() {
+        let root = tempdir().unwrap();
+        let drafts = Drafts::default();
+        let path = root.path().join("0");
+        let _own = drafts.create(&path, &new_file()).unwrap();
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, b"private").unwrap();
+        drafts.close();
+        assert_eq!(fs::read(path).unwrap(), b"private");
     }
 
     #[test]
@@ -363,9 +460,30 @@ mod tests {
             .unwrap()
             .set_modified(earlier)
             .unwrap();
+        let number = |drafts: &Drafts| drafts.sealed(&path).unwrap().look;
+        let before = number(&drafts);
         drafts.check(&path).unwrap();
+        // The last step of an export must not read everything again.
+        let now = Look::of(&fs::metadata(&path).unwrap()).unwrap();
+        assert_ne!(before, now);
+        assert_eq!(number(&drafts), now);
         drafts.discard(&path);
         assert!(!path.exists());
+    }
+
+    /// A ZIP file has no checksum here, and a rename changes one of its times.
+    #[test]
+    fn a_new_name_needs_no_checksum() {
+        let root = tempdir().unwrap();
+        let drafts = Drafts::default();
+        let path = root.path().join("0");
+        let file = drafts.create(&path, &new_file()).unwrap();
+        drafts.seal(&path, &file, Content::CheckedLater).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        let place = Place::new(root.path(), "archive.zip").unwrap();
+        let folder = place.open_folder().unwrap();
+        drafts.publish(&path, &place, &folder).unwrap();
+        assert!(place.path().exists());
     }
 
     #[test]
@@ -390,7 +508,11 @@ mod tests {
         assert!(drafts.below(&waiting).is_err());
         fs::remove_file(waiting.join("one")).unwrap();
         fs::rename(&moved, waiting.join("one")).unwrap();
-        drafts.discard_all();
+        // A storage server and a Mac add files of their own.
+        fs::create_dir(waiting.join("one/@eaDir")).unwrap();
+        fs::write(waiting.join("one/@eaDir/report@SynoEAStream"), b"x").unwrap();
+        fs::write(waiting.join("one/._report"), b"x").unwrap();
+        drafts.close();
         remove_empty_folders(&File::open(root.path()).unwrap());
         assert!(!waiting.join("one").exists());
         assert_eq!(fs::read(other).unwrap(), b"private");

@@ -10,7 +10,7 @@ mod files;
 mod log;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -1304,6 +1304,63 @@ async fn an_export_refuses_an_existing_marker_with_data_or_a_link() {
             assert_eq!(fs::read_to_string(&path).unwrap(), "other material");
         }
     }
+}
+
+/// `docker stop` ends the program at once. It does not wait for the thread that copies a file,
+/// so this thread cannot be the one that cleans up.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_export_that_stops_in_a_copy_leaves_no_file() {
+    let backup = Backup::on_sqlite().await;
+    backup.document("Rent", "a.pdf").await;
+    backup.run_well(ExportChoices::default()).await;
+    let original = backup.files.path(Folder::Originals, "a.pdf");
+    let original = File::options().write(true).open(original).unwrap();
+    original.set_len(256 * 1024 * 1024).unwrap();
+    let work = backup.path(".depaper-export");
+    let copies = || async {
+        loop {
+            let runs = fs::read_dir(&work).into_iter().flatten().flatten();
+            let files = runs.flat_map(|run| fs::read_dir(run.path()).into_iter().flatten());
+            let sizes = files
+                .flatten()
+                .map(|file| file.metadata().map_or(0, |file| file.len()));
+            if sizes.max() > Some(1024 * 1024) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    let export = backup.export(ExportChoices::default());
+    tokio::select! {
+        _ = backup.test.archive.export(export, &|_, _| ()) => panic!("nothing was slow enough"),
+        () = copies() => {}
+    }
+    let left = fs::read_dir(&work).unwrap();
+    let left: BTreeSet<_> = left.map(|entry| entry.unwrap().file_name()).collect();
+    let marks = ["lock", "mixed", "empty-start", "other-start"];
+    assert!(
+        left.iter()
+            .all(|name| marks.iter().any(|mark| name == *mark)),
+        "{left:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_log_names_what_a_killed_export_has_left() {
+    let backup = Backup::on_sqlite().await;
+    backup.document("Rent", "a.pdf").await;
+    let log = Log::start();
+    backup.run_well(ExportChoices::default()).await;
+    assert!(log.lines("from before this export").is_empty());
+    write(&backup.path(".depaper-export/old/a.pdf"), "a copy");
+    backup.run_well(ExportChoices::default()).await;
+    let lines = log.lines("from before this export");
+    assert_eq!(lines.len(), 1);
+    assert!(
+        lines[0].contains(".depaper-export has 1 files or folders"),
+        "{lines:?}"
+    );
+    assert_eq!(backup.read(".depaper-export/old/a.pdf"), "a copy");
 }
 
 #[tokio::test]

@@ -362,6 +362,8 @@ impl Archive {
             })
             .await?,
         );
+        let unfinished = Unfinished(Some(Arc::clone(&folder)));
+        tell_leftovers(&folder);
         self.check_media(&media).await?;
         let mark = {
             let media = media.clone();
@@ -449,6 +451,7 @@ impl Archive {
         }
         let (done, damaged, foreign) = (copier.done, copier.damaged, copier.foreign);
         drop(mark);
+        unfinished.keep();
         Ok(PreparedExport {
             format: out.format,
             crypto,
@@ -468,6 +471,24 @@ impl Archive {
                 problems: problems + done.problems,
             },
         })
+    }
+}
+
+/// A signal drops the export while a thread copies a file for it, and the program does not wait
+/// for this thread. So the folder would still be in use, and its copies would stay.
+struct Unfinished(Option<Arc<ExportFolder>>);
+
+impl Unfinished {
+    fn keep(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if let Some(folder) = self.0.take() {
+            folder.abandon();
+        }
     }
 }
 
@@ -575,8 +596,9 @@ pub fn tell_leftovers(folder: &ExportFolder) {
     if let Some((work, count)) = folder.leftovers() {
         tracing::warn!(
             "{} has {count} files or folders from before this export, for example of an export \
-             that was stopped; they are in no export and nothing removes them, so look at them, \
-             and delete what you do not need",
+             that was killed; they are in no export and nothing removes them, so look at them, \
+             and delete what you do not need, but keep the files lock, mixed, empty-start and \
+             other-start",
             crate::escaped(work.display())
         );
     }
@@ -590,7 +612,6 @@ fn prepare(target: &Path, deletes: bool) -> Result<ExportFolder, Error> {
         (has(METADATA) || has("version.json")) && is_manifest(&folder.join(MAIN_MANIFEST))
     };
     let folder = ExportFolder::open(target)?;
-    tell_leftovers(&folder);
     let first = if has_export(folder.path()) {
         folder.mark_as_export();
         None

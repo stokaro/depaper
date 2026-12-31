@@ -97,11 +97,12 @@ pub enum Error {
     ExportChanged { path: PathBuf },
 
     #[error(
-        "{} is a link, has data or has a second name, so it is not from an export; move it away, \
-         and start the export again",
-        path.display()
+        "{} is not the empty file that an export has there, or it has a second name; move it \
+         away{}, and start the export again",
+        path.display(),
+        if *is_needed { ", put a new empty file with this name there" } else { "" }
     )]
-    NotAnExportMark { path: PathBuf },
+    NotAnExportMark { path: PathBuf, is_needed: bool },
 
     #[error("{} is not a regular file; move it away and restore the file", path.display())]
     NotAFile { path: PathBuf },
