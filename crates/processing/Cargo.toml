@@ -44,15 +44,15 @@ tempfile = "3.23.0"
 thiserror = "2.0.21"
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
-uturis-base = { git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
-uturis-picture = { features = ["svg"], git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
+uturis-base = { git = "https://github.com/stokaro/uturis", rev = "d3a6352434001f7275a4e6f4fccde245f999f0b7" }
+uturis-picture = { features = ["svg"], git = "https://github.com/stokaro/uturis", rev = "d3a6352434001f7275a4e6f4fccde245f999f0b7" }
 
 [dev-dependencies]
 base64 = "0.22.1"
-deckcraft-fonts = { package = "uturis-deckcraft-fonts", git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
+deckcraft-fonts = { package = "uturis-deckcraft-fonts", git = "https://github.com/stokaro/uturis", rev = "d3a6352434001f7275a4e6f4fccde245f999f0b7" }
 deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
-deckcraft-render = { package = "uturis-deckcraft-render", git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
-depaper-slide-pdf = { package = "uturis-slide-pdf", git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
+deckcraft-render = { package = "uturis-deckcraft-render", git = "https://github.com/stokaro/uturis", rev = "d3a6352434001f7275a4e6f4fccde245f999f0b7" }
+depaper-slide-pdf = { package = "uturis-slide-pdf", git = "https://github.com/stokaro/uturis", rev = "d3a6352434001f7275a4e6f4fccde245f999f0b7" }
 depaper-test-documents = { path = "../test-documents" }
 tiff = "0.11.3"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
