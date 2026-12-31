@@ -28,7 +28,7 @@ use std::time::{Duration, SystemTime};
 use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat, unlinkat};
 use rustix::io::Errno;
 
-use self::guard::{Content, Drafts};
+use self::guard::{Content, Drafts, Extra};
 use crate::checksum::{CopyError, copy};
 use crate::lock::{LOCK, LOCK_RETRY, try_lock};
 use crate::place::{OPEN_FOLDER, Place};
@@ -177,6 +177,8 @@ impl ExportFolder {
     /// this value and copy a file. Its next step fails then.
     pub fn abandon(&self) {
         self.drafts.close();
+        let doubtful = self.drafts.has_doubtful();
+        self.scratch.has_doubtful.store(doubtful, Ordering::Relaxed);
         self.scratch.remove();
     }
 
@@ -799,6 +801,8 @@ fn leftovers(work: &Path) -> Result<usize, Error> {
 struct Scratch {
     path: PathBuf,
     directory: File,
+    /// See [`Drafts::has_doubtful`].
+    has_doubtful: AtomicBool,
 }
 
 impl Scratch {
@@ -809,7 +813,11 @@ impl Scratch {
             .create(&path)
             .map_err(|error| Error::at(&path, error))?;
         let directory = File::open(&path).map_err(|error| Error::at(&path, error))?;
-        Ok(Self { path, directory })
+        Ok(Self {
+            path,
+            directory,
+            has_doubtful: AtomicBool::new(false),
+        })
     }
 
     /// Whether the path still leads to the folder that this run has made.
@@ -827,7 +835,11 @@ impl Scratch {
     /// The files of the run are gone already. If something else is there, the folder stays.
     fn remove(&self) {
         if self.check().is_ok() {
-            guard::remove_empty_folders(&self.directory);
+            let extra = match self.has_doubtful.load(Ordering::Relaxed) {
+                true => Extra::Nothing,
+                false => Extra::OfTheSystem,
+            };
+            guard::remove_empty_folders(&self.directory, extra);
             let _ = fs::remove_dir(&self.path);
         }
     }
@@ -892,6 +904,35 @@ mod tests {
         let (new, _) = folder.write(b"new").unwrap();
         fs::write(&new.path, b"old").unwrap();
         assert!(folder.has_same("manifest.json", &new).is_err());
+    }
+
+    /// With the folders of the media directory in it, a name can be like one of a storage server.
+    #[test]
+    fn a_changed_draft_stays_also_under_a_name_of_the_system() {
+        let target = tempfile::tempdir().unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let place = |name: &str| {
+            let new = folder.write(b"new").unwrap().0;
+            folder.place(new, name, true).unwrap();
+            folder.scratch.path.join(WAITING).join(name)
+        };
+        let [own, changed] = [place("Bills/a.pdf"), place("lost+found/b.pdf")];
+        fs::write(&changed, b"keep this change").unwrap();
+        drop(folder);
+        assert!(!own.exists());
+        assert_eq!(fs::read(changed).unwrap(), b"keep this change");
+    }
+
+    #[test]
+    fn only_the_mark_of_a_mixed_folder_has_to_come_back() {
+        for (mark, is_needed) in [(TURN, false), (MIXED, true), (EMPTY_START, false)] {
+            let target = tempfile::tempdir().unwrap();
+            let work = target.path().join(EXPORT_WORK);
+            fs::create_dir(&work).unwrap();
+            fs::write(work.join(mark), b"x").unwrap();
+            let error = ExportFolder::open(target.path()).unwrap_err().to_string();
+            assert_eq!(error.contains("put a new empty file"), is_needed, "{error}");
+        }
     }
 
     /// A thread that copies a file still has the folder when a signal ends the export.

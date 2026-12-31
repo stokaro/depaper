@@ -127,7 +127,7 @@ For a missing or changed original, [restore a known good backup](#import-an-expo
 
 ### What a stopped export leaves
 
-An export that ends with an error or after the signal of `docker stop` removes its unfinished copies. After a kill or a loss of power, they can stay in the folder `.depaper-export` of the target. They can contain documents and passwords, and they take space. **The next export does not use them and does not delete them,** because Depaper cannot tell them from files that somebody else has put there. It writes a warning to the log with the path and the number of files and folders.
+An export that ends with an error or after the signal of `docker stop` removes its unfinished copies, if it has enough time. After a kill or a loss of power, they can stay in the folder `.depaper-export` of the target. They can contain documents and passwords, and they take space. **The next export does not use them and does not delete them,** because Depaper cannot tell them from files that somebody else has put there. It writes a warning to the log with the path and the number of files and folders.
 
 Wait until no export runs. Look at the folder, and delete what you do not need. Leave the empty files `lock`, `mixed`, `empty-start` and `other-start` where they are: the next export needs them to repair the target.
 

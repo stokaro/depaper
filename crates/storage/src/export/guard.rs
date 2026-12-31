@@ -29,6 +29,8 @@ struct Known {
     files: BTreeMap<PathBuf, State>,
     /// The export has ended, and takes no other file.
     is_closed: bool,
+    /// Something that is not from this export has the name of one of its files.
+    has_doubtful: bool,
 }
 
 #[derive(Debug)]
@@ -157,7 +159,11 @@ impl Drafts {
             return Err(Error::Missing { path: path.into() });
         }
         let file = options.open(path).map_err(failed)?;
-        let own = file.try_clone().map_err(failed)?;
+        let own = file.try_clone().map_err(|error| {
+            // Nobody else knows about this empty file.
+            let _ = std::fs::remove_file(path);
+            failed(error)
+        })?;
         known.files.insert(path.into(), State::Writing(own));
         Ok(file)
     }
@@ -225,7 +231,7 @@ impl Drafts {
             // The name and the note about it change together, so whoever ends the export
             // meanwhile finds the file.
             let mut known = self.known();
-            if known.files.remove(path).is_none() {
+            if known.is_closed || known.files.remove(path).is_none() {
                 return Err(changed(path));
             }
             if let Err(errno) = renameat(CWD, path, folder, place.file) {
@@ -286,7 +292,14 @@ impl Drafts {
         };
         if is_own {
             let _ = std::fs::remove_file(path);
+        } else if path.symlink_metadata().is_ok() {
+            self.known().has_doubtful = true;
         }
+    }
+
+    /// Whether a file stayed that somebody has changed or replaced.
+    pub fn has_doubtful(&self) -> bool {
+        self.known().has_doubtful
     }
 
     /// The same for all of them. After this, nobody can write another one, also not a thread
@@ -311,13 +324,20 @@ pub(super) enum Content {
     CheckedLater,
 }
 
-/// Removes the empty folders in an open one, and what the system or a storage server has added
-/// to the files that were there. Everything else stays, and no link is followed.
-pub(super) fn remove_empty_folders(folder: &File) {
-    clean(folder, false);
+/// What goes away together with the empty folders.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Extra {
+    /// Nothing. A document can have a name like a file of the system, so with a doubtful file
+    /// in the folder, the names say nothing.
+    Nothing,
+    /// What the system or a storage server has added to the files that were there.
+    OfTheSystem,
+    /// The content of a folder of the system.
+    All,
 }
 
-fn clean(folder: &File, is_all_of_the_system: bool) {
+/// Removes the empty folders in an open one. Everything else stays, and no link is followed.
+pub(super) fn remove_empty_folders(folder: &File, extra: Extra) {
     let Ok(entries) = Dir::read_from(folder) else {
         return;
     };
@@ -326,13 +346,16 @@ fn clean(folder: &File, is_all_of_the_system: bool) {
         if [c".", c".."].contains(&name) {
             continue;
         }
-        let of_the_system =
-            is_all_of_the_system || name.to_str().is_ok_and(crate::is_of_the_system);
+        let is_of_the_system = name.to_str().is_ok_and(crate::is_of_the_system);
+        let extra = match extra {
+            Extra::OfTheSystem if is_of_the_system => Extra::All,
+            extra => extra,
+        };
         if let Ok(below) = openat(folder, name, OPEN_FOLDER | OFlags::NOFOLLOW, Mode::empty()) {
-            clean(&below.into(), of_the_system);
+            remove_empty_folders(&below.into(), extra);
             // The system refuses it for a folder with something in it.
             let _ = unlinkat(folder, name, AtFlags::REMOVEDIR);
-        } else if of_the_system {
+        } else if extra == Extra::All {
             let _ = unlinkat(folder, name, AtFlags::empty());
         }
     }
@@ -343,7 +366,7 @@ mod tests {
     use super::*;
     use std::fs;
     use std::io::Write;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::time::{Duration, SystemTime};
     use tempfile::{TempDir, tempdir};
 
@@ -400,6 +423,35 @@ mod tests {
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
     }
 
+    /// The end notes the names, and then removes the files. No file may get another name between
+    /// the two.
+    #[test]
+    fn no_file_gets_a_name_while_the_export_ends() {
+        let root = tempdir().unwrap();
+        let drafts = Drafts::default();
+        let path = draft(&drafts, &root, "0", b"report");
+        drafts.known().is_closed = true;
+        let place = Place::new(root.path(), "report").unwrap();
+        let folder = place.open_folder().unwrap();
+        assert!(drafts.stage(&path, &place, &folder).is_err());
+        assert!(path.exists() && !place.path().exists());
+        drafts.close();
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn an_error_of_the_disk_is_no_change_of_a_program() {
+        let root = tempdir().unwrap();
+        let drafts = Drafts::default();
+        let path = draft(&drafts, &root, "0", b"report");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        let error = drafts.check(&path).unwrap_err();
+        assert!(matches!(error, Error::PermissionDenied { .. }), "{error}");
+        fs::remove_file(&path).unwrap();
+        let error = drafts.check(&path).unwrap_err();
+        assert!(matches!(error, Error::ExportChanged { .. }), "{error}");
+    }
+
     #[test]
     fn another_file_in_the_place_of_an_unfinished_one_stays() {
         let root = tempdir().unwrap();
@@ -409,6 +461,7 @@ mod tests {
         fs::remove_file(&path).unwrap();
         fs::write(&path, b"private").unwrap();
         drafts.close();
+        assert!(drafts.has_doubtful());
         assert_eq!(fs::read(path).unwrap(), b"private");
     }
 
@@ -513,7 +566,8 @@ mod tests {
         fs::write(waiting.join("one/@eaDir/report@SynoEAStream"), b"x").unwrap();
         fs::write(waiting.join("one/._report"), b"x").unwrap();
         drafts.close();
-        remove_empty_folders(&File::open(root.path()).unwrap());
+        assert!(!drafts.has_doubtful());
+        remove_empty_folders(&File::open(root.path()).unwrap(), Extra::OfTheSystem);
         assert!(!waiting.join("one").exists());
         assert_eq!(fs::read(other).unwrap(), b"private");
     }
