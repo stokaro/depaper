@@ -123,9 +123,11 @@ impl Placed {
         options.read(true).append(true);
         options.custom_flags(OFlags::NOFOLLOW.bits().cast_signed());
         let mut file = options.open(&self.path).map_err(failed)?;
-        let mut head = vec![0; HEAD.len()];
-        let is_own = file.read_exact(&mut head).is_ok() && head == HEAD.as_bytes();
-        match is_own && file.metadata().map_err(failed)?.nlink() <= 1 {
+        let mut head = Vec::new();
+        let read = (&mut file).take(HEAD.len() as u64).read_to_end(&mut head);
+        read.map_err(failed)?;
+        // A full disk or a kill can have cut the first line. Then no note was lost.
+        match HEAD.as_bytes().starts_with(&head) && file.metadata().map_err(failed)?.nlink() <= 1 {
             true => Ok(Some(file)),
             false => Err(foreign()),
         }
@@ -154,6 +156,11 @@ impl Placed {
             file.write_all(HEAD.as_bytes()).map_err(failed)?;
             return Ok(file);
         };
+        if file.metadata().map_err(failed)?.len() < HEAD.len() as u64 {
+            file.set_len(0).map_err(failed)?;
+            file.write_all(HEAD.as_bytes()).map_err(failed)?;
+            return Ok(file);
+        }
         // A full disk can have cut the last line. The next one must not become a part of it.
         file.seek(SeekFrom::End(-1)).map_err(failed)?;
         let mut last = [0];
@@ -234,6 +241,24 @@ mod tests {
         assert!(all(&begin()).is_empty());
     }
 
+    /// Otherwise one full disk would stop each later backup.
+    #[test]
+    fn a_cut_first_line_does_not_stop_the_next_export() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("placed");
+        for length in [0, 1, 20, HEAD.len() - 1] {
+            fs::write(&path, &HEAD[..length]).unwrap();
+            let placed = Placed::new(path.clone()).unwrap();
+            assert!(all(&placed).is_empty());
+            placed
+                .note(&written_line("a.pdf", &"0".repeat(64)))
+                .unwrap();
+            assert_eq!(all(&placed), ["a.pdf"], "{length}");
+            placed.forget();
+            assert!(!path.exists());
+        }
+    }
+
     #[test]
     fn a_file_of_somebody_else_is_no_note() {
         let folder = tempfile::tempdir().unwrap();
@@ -242,7 +267,7 @@ mod tests {
         let begin = || Placed::new(path.clone());
         let lines = format!("{HEAD}{}", written_line("photo.jpg", &"0".repeat(64)));
         fs::write(&other, &lines).unwrap();
-        for text in ["", "my notes", &lines[HEAD.len()..]] {
+        for text in ["my notes", "# Files of my own\n", &lines[HEAD.len()..]] {
             fs::write(&path, text).unwrap();
             assert!(
                 matches!(begin(), Err(Error::NotAnExportMark { .. })),

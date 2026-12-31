@@ -821,7 +821,7 @@ async fn a_deletion_takes_only_files_of_earlier_exports_and_only_in_an_export() 
     let exported = backup.run_well(delete()).await;
     // The three files of the old document.
     assert_eq!(exported.deleted, 3);
-    let lines = log.lines("because they have changed or no complete export");
+    let lines = log.lines("because they have changed, or nobody knows");
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains("3 files or links in"), "{lines:?}");
     assert!(lines[0].contains("photos/1.jpg"), "{lines:?}");
@@ -930,6 +930,157 @@ async fn a_later_deletion_still_knows_the_files_of_earlier_exports() {
         "metadata.json",
     ];
     assert_eq!(backup.names(), expected);
+    assert!(!backup.path("2023").exists());
+}
+
+/// The first export has stopped before its last step. Then the archive has changed.
+#[tokio::test]
+async fn a_deletion_knows_the_files_of_an_export_that_has_stopped() {
+    for is_first in [true, false] {
+        let backup = Backup::on_sqlite().await;
+        backup.document("Bill", "Bill.pdf").await;
+        if !is_first {
+            backup.run_well(ExportChoices::default()).await;
+        }
+        let id = backup.document("Rent", "Rent.pdf").await;
+        let export = backup.export(ExportChoices::default());
+        drop(
+            backup
+                .test
+                .archive
+                .export(export, &|_, _| ())
+                .await
+                .unwrap(),
+        );
+        assert_eq!(backup.path("manifest.json").exists(), !is_first);
+        assert!(backup.path("2024-03-31 Rent-thumbnail.webp").exists());
+        write(&backup.path("notes.txt"), "my notes");
+        damage(&backup.path("2024-03-31 Rent.pdf"), "a note in the copy");
+        remove(&backup, id).await;
+        assert_eq!(backup.run_well(delete()).await.deleted, 2);
+        let expected = [
+            "2024-03-31 Bill-archive.pdf",
+            "2024-03-31 Bill-thumbnail.webp",
+            "2024-03-31 Bill.pdf",
+            "2024-03-31 Rent.pdf",
+            "manifest.json",
+            "metadata.json",
+            "notes.txt",
+        ];
+        assert_eq!(backup.names(), expected);
+        assert!(!backup.path(".depaper-export").exists());
+    }
+}
+
+/// A kill came after the new list, and before the metadata with its checksum.
+#[tokio::test]
+async fn a_list_that_a_killed_export_has_noted_is_right() {
+    let backup = Backup::on_sqlite().await;
+    let id = backup.document("Rent", "Rent.pdf").await;
+    backup.run_well(ExportChoices::default()).await;
+    backup.document("Bill", "Bill.pdf").await;
+    let export = backup.export(ExportChoices::default());
+    drop(
+        backup
+            .test
+            .archive
+            .export(export, &|_, _| ())
+            .await
+            .unwrap(),
+    );
+    let metadata = backup.read("metadata.json");
+    let list = sum(backup.read(LIST).as_bytes());
+    fs::write(
+        backup.path("metadata.json"),
+        metadata.replace(&list, &sum(b"another list")),
+    )
+    .unwrap();
+    let placed = backup.path(".depaper-export/placed");
+    let notes = fs::read_to_string(&placed).unwrap();
+    fs::write(&placed, format!("{notes}{list}  {LIST}\n")).unwrap();
+    write(&backup.path(".depaper-export/mixed"), "");
+    remove(&backup, id).await;
+    // Only the list has the checksum of the thumbnail.
+    assert_eq!(backup.run_well(delete()).await.deleted, 3);
+    assert_eq!(backup.names().len(), 5);
+    // The next list leaves out what is gone.
+    backup.run_well(ExportChoices::default()).await;
+    assert_eq!(backup.listed().len(), 3);
+    assert!(backup.listed().into_values().all(|is_right| is_right));
+}
+
+/// The archive has lost the content of a document, and the export of last week still has it.
+#[tokio::test]
+async fn a_deletion_leaves_all_old_files_if_the_archive_has_a_damaged_one() {
+    let backup = Backup::on_sqlite().await;
+    let id = backup.document("Rent", "Rent.pdf").await;
+    backup.run_well(ExportChoices::default()).await;
+    backup.files.write(Folder::Originals, "Rent.pdf", "damaged");
+    let sql = format!("UPDATE depaper_documents SET title = 'Lease' WHERE id = {id}");
+    backup.test.sql(&sql).await;
+    let log = Log::start();
+    let exported = backup.run(delete()).await.unwrap();
+    assert_eq!((exported.problems, exported.deleted), (1, 0));
+    assert_eq!(log.lines("nothing was deleted").len(), 1);
+    assert_eq!(
+        backup.read("2024-03-31 Rent.pdf"),
+        format!("Originals of {id}")
+    );
+    // Somebody brings it back.
+    fs::copy(
+        backup.path("2024-03-31 Rent.pdf"),
+        backup.files.path(Folder::Originals, "Rent.pdf"),
+    )
+    .unwrap();
+    assert_eq!(backup.run_well(delete()).await.deleted, 3);
+}
+
+/// The manifest names it as a thumbnail, so a restore would show it for this document.
+#[tokio::test]
+async fn a_file_with_the_name_of_a_missing_thumbnail_gets_another_name() {
+    let backup = Backup::on_sqlite().await;
+    let id = backup.document("Rent", "Rent.pdf").await;
+    fs::remove_file(
+        backup
+            .files
+            .path(Folder::Thumbnails, &format!("{id:07}.webp")),
+    )
+    .unwrap();
+    let name = "2024-03-31 Rent-thumbnail.webp";
+    write(&backup.path(name), "a picture of somebody");
+    let log = Log::start();
+    backup.run_well(ExportChoices::default()).await;
+    assert!(!backup.path(name).exists());
+    let kept: Vec<_> = { backup.names() }
+        .into_iter()
+        .filter(|name| name.starts_with("kept-"))
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(backup.read(&kept[0]), "a picture of somebody");
+    assert_eq!(log.lines(&kept[0]).len(), 1);
+}
+
+/// A server can have lost its right to one folder of the backup for a day.
+#[tokio::test]
+async fn files_in_a_folder_that_one_export_cannot_read_stay_in_the_list() {
+    let backup = Backup::on_sqlite().await;
+    let choices = |delete| ExportChoices {
+        use_filename_format: true,
+        delete,
+        ..Default::default()
+    };
+    let id = backup.document("Rent", "2023/Rent.pdf").await;
+    backup.document("Bill", "Bill.pdf").await;
+    backup.run_well(choices(false)).await;
+    remove(&backup, id).await;
+    let allow = |mode| {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(backup.path("2023"), mode).unwrap();
+    };
+    allow(0o000);
+    backup.run_well(choices(false)).await;
+    allow(0o700);
+    assert_eq!(backup.run_well(choices(true)).await.deleted, 3);
     assert!(!backup.path("2023").exists());
 }
 
@@ -1159,6 +1310,26 @@ async fn the_log_has_no_address_of_a_bundle() {
     let log = Log::start();
     backup.run_well(ExportChoices::default()).await;
     assert_eq!(log.lines("the share link bundle 17 is not in").len(), 1);
+    // The file of an earlier export, in a folder that nobody can change now.
+    let name = format!("share_link_bundles/{slug}.zip");
+    write(&backup.path(&name), "a bundle");
+    let list = format!("{}{}  {name}\n", backup.read(LIST), sum(b"a bundle"));
+    let metadata = backup.read("metadata.json");
+    let proof = sum(backup.read(LIST).as_bytes());
+    write(&backup.path(LIST), &list);
+    write(
+        &backup.path("metadata.json"),
+        &metadata.replace(&proof, &sum(list.as_bytes())),
+    );
+    let allow = |mode| {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(backup.path("share_link_bundles"), mode).unwrap();
+    };
+    allow(0o500);
+    let exported = backup.run(delete()).await.unwrap();
+    allow(0o700);
+    assert_eq!((exported.deleted, exported.problems), (0, 1));
+    assert_eq!(log.lines("cannot delete an old file").len(), 1);
     assert!(log.lines(&slug).is_empty());
 }
 
@@ -1702,7 +1873,8 @@ async fn a_full_disk_keeps_the_last_export() {
         assert!(error.to_string().contains("is full"), "{error}");
         assert_eq!(backup.read("manifest.json"), before.1);
         assert!(before.0.iter().all(|name| backup.path(name).exists()));
-        assert!(!backup.path(".depaper-export").exists());
+        // The notes about the files that had enough space.
+        assert_eq!(names(&backup.path(".depaper-export")), ["placed"]);
     }
     backup
         .test

@@ -325,7 +325,15 @@ impl<'a> Copier<'a> {
                 self.last.known.has(&file.name, &file.owner)
             };
             match keeps {
-                true => self.has(&file, file.checksum.as_deref())?,
+                true => {
+                    let mut sum = file.checksum.clone();
+                    if sum.is_none() && !self.last.files.list.is_there() {
+                        let (folder, name) = (Arc::clone(&self.folder), file.name.clone());
+                        let read = blocking(move || folder.read(&name)).await;
+                        sum = read.ok().map(|content| content.sha256);
+                    }
+                    self.has(&file, sum.as_deref())?;
+                }
                 false => self.foreign.push(file.name.clone()),
             }
             return Ok(());

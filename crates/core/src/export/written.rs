@@ -12,7 +12,10 @@ use std::fs::File;
 use std::io::{self, BufWriter, Seek, Write};
 use std::path::PathBuf;
 
-use depaper_storage::{ExportFile, ExportFolder, OldFiles, StoredFile, each_written, written_line};
+use depaper_storage::{
+    Error as StorageError, ExportFile, ExportFolder, OldFiles, StoredFile, each_written,
+    written_line,
+};
 use serde_json::{Value, json};
 
 use super::known::each_checksum;
@@ -105,37 +108,55 @@ impl Written {
     }
 
     /// Adds the files of earlier exports that are still there. The second value is for the
-    /// deletion. `gone` has the names that this export removes itself.
+    /// deletion. `gone` has the names that this export takes away itself.
     pub fn finish(
         self,
         folder: &ExportFolder,
         names: Names,
-        last: LastFiles,
+        mut last: LastFiles,
         gone: &[String],
     ) -> Result<(Option<(ExportFile, String)>, Old), Error> {
-        let mut old = Old {
-            needed: names,
-            names: HashSet::new(),
-            files: HashSet::new(),
-        };
+        let mut old = Old::new(names);
         let Some(mut lines) = self.0 else {
             return Ok((None, old));
         };
-        let mut failed = Ok(());
+        let gone: HashSet<_> = gone.iter().map(String::as_str).collect();
         last.each(folder, |name, sha256| {
-            if failed.is_err() {
-                return;
-            }
-            let stays = match old.needed.has(name) {
-                true => lines.unread.remove(&sum_of(name)) && !gone.iter().any(|gone| gone == name),
-                // A name that leads out of the folder is an error here, and so is a folder.
-                false => matches!(folder.look(name), Ok(Some(_))) && old.add(name, sha256),
-            };
-            if stays {
-                failed = lines.file.write_all(written_line(name, sha256).as_bytes());
+            if gone.contains(name) || !old.needed.has(name) {
+                match folder.look(name) {
+                    Ok(None) => old.add_folders(name),
+                    // Perhaps only this run cannot read it.
+                    Ok(Some(_))
+                    | Err(StorageError::PermissionDenied { .. } | StorageError::Io { .. }) => {
+                        old.add(name, sha256);
+                    }
+                    // A folder, a link, or a name that leads out of the target.
+                    Err(_) => {}
+                }
             }
         });
-        failed.map_err(|error| at_target(folder, error))?;
+        let mut ended = Ok(());
+        let mut has_line = HashSet::new();
+        last.each(folder, |name, sha256| {
+            let key = old.needed.key(name);
+            let is_wanted = match old.needed.has(name) {
+                true => !gone.contains(name) && lines.unread.remove(&sum_of(name)),
+                false => old.names.contains(&key) && !has_line.contains(&key),
+            };
+            if ended.is_err() || !is_wanted {
+                return;
+            }
+            // A killed export can have given the name another content. The file says which.
+            if old.doubled.contains(&key)
+                && let Ok(content) = folder.read(name)
+                && content.sha256 != sha256
+            {
+                return;
+            }
+            has_line.insert(key);
+            ended = lines.file.write_all(written_line(name, sha256).as_bytes());
+        });
+        ended.map_err(|error| at_target(folder, error))?;
         let file = lines.file.into_inner();
         let file = file.map_err(|error| at_target(folder, error.into_error()))?;
         let list = folder.seal(lines.path, &file)?;
@@ -152,22 +173,20 @@ impl Written {
 /// Everything that the last exports say about their files.
 pub(super) struct LastFiles {
     pub list: LastList,
-    /// Its metadata.
+    /// The metadata of the last one.
     pub metadata: Value,
-    /// The target can have files of two exports.
-    pub is_mixed: bool,
 }
 
 impl LastFiles {
-    /// Without a list, the manifest has the checksums of the documents.
-    fn each(mut self, folder: &ExportFolder, mut take: impl FnMut(&str, &str)) {
+    /// Without a list, the manifest has the checksums of the documents. The notes come last,
+    /// because they can be older than the list.
+    fn each(&mut self, folder: &ExportFolder, mut take: impl FnMut(&str, &str)) {
         // An unreadable part gives fewer names, so fewer files go. That is safe.
-        let _ = folder.each_placed(&mut take);
         let read = self.list.each(&mut take);
-        if self.list.is_there() && read.is_ok() && !self.is_mixed {
-            return;
+        if !self.list.is_there() || read.is_err() {
+            let _ = each_checksum(folder.path(), &self.metadata, &mut take);
         }
-        let _ = each_checksum(folder.path(), &self.metadata, &mut take);
+        let _ = folder.each_placed(&mut take);
     }
 }
 
@@ -177,14 +196,37 @@ pub(super) struct Old {
     needed: Names,
     names: HashSet<[u8; 16]>,
     files: HashSet<[u8; 16]>,
+    /// The folders of these files, also of files that are gone already.
+    folders: HashSet<[u8; 16]>,
+    /// Names with more than one checksum.
+    doubled: HashSet<[u8; 16]>,
 }
 
 impl Old {
-    /// Whether it was new.
-    fn add(&mut self, name: &str, sha256: &str) -> bool {
+    fn new(needed: Names) -> Self {
+        Self {
+            needed,
+            names: HashSet::new(),
+            files: HashSet::new(),
+            folders: HashSet::new(),
+            doubled: HashSet::new(),
+        }
+    }
+
+    fn add(&mut self, name: &str, sha256: &str) {
         let key = self.needed.key(name);
-        self.names.insert(key);
-        self.files.insert(both(key, sha256))
+        let is_known = !self.names.insert(key);
+        let is_new = self.files.insert(both(key, sha256));
+        if is_known && is_new {
+            self.doubled.insert(key);
+        }
+        self.add_folders(name);
+    }
+
+    fn add_folders(&mut self, name: &str) {
+        for (slash, _) in name.match_indices('/') {
+            self.folders.insert(self.needed.key(&name[..slash]));
+        }
     }
 }
 
@@ -203,5 +245,9 @@ impl OldFiles for Old {
 
     fn has_file(&self, name: &str, sha256: &str) -> bool {
         self.files.contains(&both(self.needed.key(name), sha256))
+    }
+
+    fn has_folder(&self, name: &str) -> bool {
+        self.folders.contains(&self.needed.key(name))
     }
 }

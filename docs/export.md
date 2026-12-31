@@ -237,12 +237,14 @@ For a folder export, `-d` deletes the files of earlier exports that this one doe
 
 The log says how many files stay, and names some of them. Look at them, and delete them yourself if you do not need them. **They can be pages of a document that you have removed from the archive.**
 
+**Nothing is deleted if the export has a damaged file.** An old file in the folder can be the last good copy of it, perhaps under another name. Repair the archive first, see [If something is wrong](#if-something-is-wrong).
+
 The command knows the files from three places in the target:
 
 | Place | Files |
 | --- | --- |
-| [`depaper-files.sha256`](#the-list-of-the-files) | All files of the last exports of Depaper. The command believes the list only if `metadata.json` has its checksum. |
-| `manifest.json` and the manifests of the documents | Originals, archive files and saved scans of an export without the list, for example one of paperless-ngx v3.6.3. The thumbnails, the logo and the ZIP files of share links have no checksum there, so they stay. |
+| [`depaper-files.sha256`](#the-list-of-the-files) | All files of the last exports of Depaper. The command believes the list only if `metadata.json` or a note of a killed export has its checksum. |
+| `manifest.json` | Originals, archive files and saved scans of an export without the list, for example one of paperless-ngx v3.6.3. The thumbnails, the logo and the ZIP files of share links have no checksum there, so they stay. From an export of paperless-ngx with a JSON file for each document, everything stays. |
 | `.depaper-export/placed` | Files of exports that did not get complete |
 
 After a loss of power, the last lines of these files can be missing. Then some old files stay too.
@@ -371,7 +373,7 @@ The records have the types and fields of paperless-ngx v3.6.3. IDs are those of 
 
 A folder export has `depaper-files.sha256` beside the manifest. It has a line with the SHA-256 checksum and the name of each file that Depaper has written into the folder, without the manifest, `metadata.json` and itself. Files of earlier exports stay in the list as long as they are there. `metadata.json` has the checksum of the list in `depaper.files_sha256`.
 
-The form is the one of `sha256sum`. This command checks a copy of the folder:
+The form is the one of `sha256sum`. This command finds files of a copy that have changed. **It does not find a missing file.** Only an [import](#import-an-export) into an isolated installation shows that a backup is complete.
 
 ```sh
 cd /path/to/export && sha256sum --check --ignore-missing --quiet depaper-files.sha256
@@ -407,9 +409,13 @@ A test compares each field of an old installation with the export after the take
 
 **Only files of this run count.** The export remembers each file that it writes: its number on the disk, its size, its times and its checksum. Before a file gets its name, and right after, the export compares the file with this. If only the number or a time has changed, as on some memory sticks and network shares, the checksum decides. If another program has changed or replaced a file, the export stops with an error that names it. The old export stays as it is if this happens before the last step. At the end, the export removes only its own files and empty folders.
 
+**Which old files can go.** Each export into a folder writes the list `depaper-files.sha256`, and publishes it before its metadata. A file with a new name gets it before the export is complete. So the export writes a line into `.depaper-export/placed` first, and does the same for all other files at the beginning of the last step. After a kill, the next export knows the files from there. The notes go away when the new list is in its place. An old file stays in the list until an export finds that it is gone, so a kill during a deletion loses nothing either.
+
+If a thumbnail or the logo is missing in the archive, and the folder has another file with its name, the manifest would name the wrong file. The export deletes this file if an earlier export has written it. Otherwise it gives the file a new name that begins with `kept-`, and the log says so. A ZIP file with the address of a share link always goes away in this case, because nobody else can know this name, and a restore would give the file to everybody with the link.
+
 **Which copies are new.** The size and the time of a file say nothing if its name has another owner now, for example after somebody swapped two titles: two scans can have the same size and the same second. So the export reads the last `manifest.json` first. It believes the size and the time only if the name had the same document and the same checksums there, and compares the content otherwise. This is also so for the first export into a folder of paperless-ngx.
 
-**Memory.** One portion of documents is in the memory at a time, and the list of files is on the disk. The last manifest is read record by record. For the names, 16 bytes for each file are enough, once for the last export and once or twice for this one. Only the files that wait for the last step need more, some hundred bytes each.
+**Memory.** One portion of documents is in the memory at a time, and the list of files is on the disk. The last manifest is read record by record. For the names, 16 bytes for each file are enough, once for the last export and once or twice for this one. The list of the files needs up to three times as much again, for the thumbnails that stay as they are and for the old files in the folder. Only the files that wait for the last step need more, some hundred bytes each.
 
 
 ### How an import works

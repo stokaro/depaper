@@ -573,6 +573,7 @@ impl PreparedExport {
             return Ok(exported);
         }
         let target = folder.path().to_owned();
+        let (deletes, is_damaged) = (choices.delete, !damaged.is_empty());
         let mut metadata = json!({
             "version": version,
             OWN: {
@@ -611,15 +612,39 @@ impl PreparedExport {
             }
             folder.publish(last)?;
             folder.forget_placed();
+            let mut moved = Vec::new();
             for name in foreign {
-                folder.remove(&name)?;
+                if name.starts_with(BUNDLES) {
+                    // Nobody can guess such a name, so it is from an export. A restore would
+                    // give a wrong file to everybody who has the link.
+                    folder.remove(&name)?;
+                } else if let Some(new) = folder.remove_old(&name, &old)? {
+                    moved.push((name, new));
+                }
             }
-            Ok::<_, Error>(match choices.delete {
+            // The only good copy of a damaged file can have an old name here.
+            let cleaned = match choices.delete && !is_damaged {
                 true => folder.delete_old(&old)?,
                 false => Cleaned::default(),
-            })
+            };
+            Ok::<_, Error>((cleaned, moved))
         });
-        let cleaned = cleaned.await?;
+        let (cleaned, moved) = cleaned.await?;
+        for (name, new) in moved {
+            tracing::warn!(
+                "{} is not the file of this export, and has changed or is not from an export, so \
+                 it has the name {} now",
+                crate::escaped(target.join(name).display()),
+                crate::escaped(new.display())
+            );
+        }
+        if deletes && is_damaged {
+            tracing::warn!(
+                "nothing was deleted in {}, because files of the archive are damaged, and an old \
+                 file there can be the last good copy",
+                crate::escaped(target.display())
+            );
+        }
         if cleaned.kept > 0 {
             // Whoever knows the name of a bundle can open its link.
             let examples = cleaned
@@ -630,9 +655,9 @@ impl PreparedExport {
                 .map(|path| crate::escaped(path.display()))
                 .collect();
             tracing::warn!(
-                "{} files or links in {} stay, because they have changed or no complete export has \
-                 written them{}{}; use a folder only for exports, and delete them yourself if you \
-                 do not need them",
+                "{} files or links in {} stay, because they have changed, or nobody knows whether \
+                 an export has written them{}{}; use a folder only for exports, and delete them \
+                 yourself if you do not need them",
                 cleaned.kept,
                 crate::escaped(target.display()),
                 if examples.is_empty() {
@@ -652,7 +677,11 @@ impl PreparedExport {
         }
         for problem in cleaned.problems {
             exported.problems += 1;
-            tracing::error!("cannot delete an old file: {}", crate::reasons(&problem));
+            let mut reason = crate::reasons(&problem);
+            if reason.contains(BUNDLES) {
+                reason = format!("a file in {BUNDLES}: {}", problem.without_path());
+            }
+            tracing::error!("cannot delete an old file: {reason}");
         }
         Ok(exported)
     }
@@ -727,7 +756,6 @@ impl Last {
             known: Known::read(folder, &last),
             files: LastFiles {
                 list: LastList::read(folder, &last),
-                is_mixed: folder.is_mixed(),
                 metadata: last,
             },
         }
