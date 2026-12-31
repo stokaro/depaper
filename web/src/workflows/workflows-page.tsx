@@ -300,7 +300,8 @@ function Waiting({ workflow }: { workflow: Workflow }) {
   const { text } = useLanguage();
   const { settings } = useMyself();
   const running = runningOf(settings, workflow);
-  if (running === 'all') return null;
+  const trash = trashNotice(settings, workflow);
+  if (running === 'all' && !trash) return null;
   const names = [
     ...workflow.triggers
       .filter(({ type }) => !isRunning(settings, 'triggers', type))
@@ -309,12 +310,11 @@ function Waiting({ workflow }: { workflow: Workflow }) {
       .filter(({ type }) => !isRunning(settings, 'actions', type, workflow.triggers))
       .map(({ type }) => text(actionNames[type as ActionType])),
   ];
-  const trash = trashNotice(settings, workflow);
   return (
     <span className={styles.warning}>
       <AlarmIcon />
       <span>
-        {text(running === 'some' ? 'workflow-runs-partly' : 'workflow-runs-not')}{' '}
+        {running !== 'all' && text(running === 'some' ? 'workflow-runs-partly' : 'workflow-runs-not')}{' '}
         {names.length > 0 && text('workflow-parts-missing', { names: [...new Set(names)].join(', ') })}
         {trash && ` ${text(trash)}`}
       </span>

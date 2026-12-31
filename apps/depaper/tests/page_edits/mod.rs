@@ -904,6 +904,29 @@ on_every_system! {
         world.stop().await;
     }
 
+    async fn a_skipped_output_keeps_the_old_document_without_a_pending_edit(database: TestDatabase) {
+        let world = World::new(database).await;
+        let id = world.upload("a.pdf", &["Boathouse", "Storeroom"]).await;
+        crate::skip_at_start(&world.importer, "*_edit_2.pdf").await;
+        let edit = PageEdit::Choose {
+            results: vec![vec![choice(1, 0)], vec![choice(2, 0)]],
+            output: PageOutput { has_metadata: false, ..IN_PLACE_OF_THE_OLD },
+        };
+        let before = world.importer.records().await.len();
+        let task = world.start(&world.actor, &[id], edit).await.unwrap();
+        world.importer.end_of(&task).await;
+        let mut ends = Vec::new();
+        for (import, _) in world.importer.records().await.split_off(before + 1) {
+            ends.push(world.importer.end_of(&import).await);
+        }
+        assert_eq!(ends.len(), 2);
+        assert!(ends[0].result["document_id"].is_number());
+        assert_eq!(ends[1].result["workflow_skipped"], true, "{ends:?}");
+        assert!(!world.is_in_trash(id).await);
+        is_success(&world.importer.record(&task).await, "edit_pdf", 1);
+        world.working.stop().await;
+    }
+
     async fn the_old_document_stays_after_a_failed_import(database: TestDatabase) {
         let world = World::new(database).await;
         let id = world.upload("a.pdf", &["Boathouse", "Storeroom"]).await;

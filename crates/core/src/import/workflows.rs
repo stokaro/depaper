@@ -30,6 +30,7 @@ const LONGEST_TITLE: usize = 128;
 /// What the workflows at the start of an import have left for its end.
 #[derive(Debug, Default)]
 pub(super) struct Started {
+    pub skip: bool,
     pub remote_ocr: bool,
     pub owner: NewOwner,
     pub runs: Vec<(i64, Event)>,
@@ -50,24 +51,9 @@ impl Imports {
         let database = self.0.archive.database();
         let file = arrival(task, name);
         let event = Event::ConsumptionStarted;
-        let begun = self.persist(task, name, || async {
-            let workflows = Workflows::read(&self.0.archive, event).await?;
-            let mut connection = database.connection().await?;
-            let of_task = progress::owner(&mut connection, task).await?;
-            let (mut subject, outcome) = workflows.begin(&file);
-            let checked = check_owner(&mut connection, &mut subject, of_task).await?;
-            Ok(checked.map(|()| (subject, outcome)))
-        });
-        let begun = begun.await?;
-        let (subject, outcome) = begun.map_err(|nobody| nobody.end(name))?;
-        if outcome.ran.is_empty() {
-            // An earlier attempt can have told others.
-            if progress::has_audience(task) {
-                self.tell_these(task, name, None).await?;
-            }
-            return Ok(Started::default());
-        }
-        let runs = tell_log(&outcome, event, &format!("the file {}", for_log(name)));
+        let workflows = self
+            .persist(task, name, || Workflows::read(&self.0.archive, event))
+            .await?;
         let about = About {
             name,
             added_at: now(),
@@ -75,27 +61,69 @@ impl Imports {
             stored_name: None,
         };
         let title = super::values::title(values.title.as_deref(), name);
-        let messages = self
-            .persist(task, name, || {
-                self.prepare_deliveries(&outcome, &about, &title, Some(task.id))
-            })
-            .await?;
-        let (deliveries, immediate): (Vec<_>, Vec<_>) = messages
-            .into_iter()
-            .partition(|message| message.needs_file());
-        if !immediate.is_empty() {
-            self.persist(task, name, || async {
-                let mut transaction = database.begin().await?;
-                let system = crate::Actor::system();
-                let mut change = self.0.archive.change(&mut transaction, &system);
-                enqueue(&mut change, None, &immediate).await?;
-                transaction.commit().await?;
-                Ok(())
-            })
-            .await?;
-        }
+        let mut may_skip = true;
+        let (subject, outcome, deliveries, skip) = loop {
+            let begun = self.persist(task, name, || async {
+                let mut connection = database.connection().await?;
+                let of_task = progress::owner(&mut connection, task).await?;
+                let (mut subject, outcome) = workflows.begin(&file, may_skip);
+                let checked = check_owner(&mut connection, &mut subject, of_task).await?;
+                Ok(checked.map(|()| (subject, outcome)))
+            });
+            let (subject, outcome) = begun.await?.map_err(|nobody| nobody.end(name))?;
+            let skip = may_skip && outcome.goes_to_trash;
+            let messages = self
+                .persist(task, name, || {
+                    self.prepare_deliveries(&outcome, &about, &title, Some(task.id))
+                })
+                .await?;
+            let complete = messages.len() == outcome.messages.len();
+            let (deliveries, immediate): (Vec<_>, Vec<_>) = messages
+                .into_iter()
+                .partition(|message| message.needs_file());
+            if skip && (!complete || !deliveries.is_empty()) {
+                // A failed template prevents the skip. Apply the remaining
+                // workflows too, including any later owner assignment.
+                may_skip = false;
+                continue;
+            }
+            if !immediate.is_empty() {
+                let accepted = self
+                    .persist(task, name, || async {
+                        let mut transaction = database.begin().await?;
+                        let system = crate::Actor::system();
+                        let mut change = self.0.archive.change(&mut transaction, &system);
+                        if !enqueue(&mut change, None, &immediate).await? && skip {
+                            // Approval changed. Roll back this partial batch
+                            // before preparing the full set of actions.
+                            return Ok(false);
+                        }
+                        transaction.commit().await?;
+                        Ok(true)
+                    })
+                    .await?;
+                if !accepted {
+                    may_skip = false;
+                    continue;
+                }
+            }
+            break (subject, outcome, deliveries, skip);
+        };
+        let runs = tell_log(&outcome, event, &format!("the file {}", for_log(name)));
         self.0.archive.left_out().report(outcome.left_out);
+        if skip || runs.is_empty() {
+            // Only the original sender or an administrator can download a
+            // skipped file, regardless of workflow assignments.
+            if progress::has_audience(task) {
+                self.tell_these(task, name, None).await?;
+            }
+            return Ok(Started {
+                skip,
+                ..Started::default()
+            });
+        }
         let started = Started {
+            skip: false,
             remote_ocr: outcome.remote_ocr,
             deliveries,
             owner: match subject.owner {

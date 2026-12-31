@@ -86,6 +86,45 @@ on_every_system! {
         assert_eq!(world.last().await.0, "FAILED");
     }
 
+    async fn a_skipped_attachment_counts_only_with_its_private_original(raw: TestDatabase) {
+        let world = World::new(raw).await;
+        let test = world.test();
+        let (anna, _) = test.user("anna", &["view_document"]).await;
+        let mut trigger = WorkflowTriggerInput::default();
+        trigger.kind = Some(1);
+        trigger.is_for_every_file = true;
+        let mut skip = WorkflowActionInput::default();
+        skip.kind = Some(6);
+        test.create::<Workflow>(WorkflowInput {
+            name: Some("Leave the attachment in the task".into()),
+            triggers: Some(vec![trigger]),
+            actions: Some(vec![skip]),
+            ..WorkflowInput::default()
+        }).await;
+        world.rule_of(Some(anna), "Of Anna", with_action(1)).await;
+        world.server.put("INBOX", &letter("First"));
+        world.server.put("INBOX", &letter("Second"));
+        world.fetch_all().await;
+        assert!(world.titles().await.is_empty());
+        let tasks = world.importer.records().await;
+        assert_eq!(tasks.len(), 2);
+        for (key, task) in tasks {
+            assert_eq!(task.status, "success", "{task:?}");
+            assert_eq!(task.owner, Some(anna));
+            assert_eq!(task.result["workflow_skipped"], true);
+            let path = world.importer.path("media/documents/depaper-scans").join(key);
+            match std::fs::read_to_string(&path).unwrap().as_str() {
+                "The letter First" => {}
+                "The letter Second" => std::fs::write(path, "A different file").unwrap(),
+                other => panic!("unexpected attachment {other:?}"),
+            }
+        }
+        let actions = world.act().await;
+        assert_eq!(actions.done, 2, "{actions:?}");
+        assert_eq!(world.inbox(), [2]);
+        assert_eq!(world.act().await, NOTHING);
+    }
+
     async fn a_mail_goes_after_all_its_files_are_stored(raw: TestDatabase) {
         let world = World::new(raw).await;
         world.rule("All", with_action(1)).await;
