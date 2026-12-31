@@ -1,4 +1,4 @@
-h1:qigNr9pWcOrcok3g+i7qnzDJeYZs2QnYGyeyxx6ebwg=
+h1:QPcEIsbiAgD6F8fk/e5QmO4UmITsBDZGu22A2uqzGzA=
 0000000001_installation.down.sql h1:8Ak34cQ/ZslTf4dH/pJB8dXjnciySD3rUvOEObcIxuo=
 0000000001_installation.up.sql h1:CUanKjRhc3dbZFzcTinv4T1E3aNBtJLtQ9ozwF4sPAs=
 0000000002_add_archive.down.sql h1:bbIsrCyR75fy1sW59ZBuHFtI8IFiev1D6FzvoNONfFc=
@@ -55,3 +55,5 @@ h1:qigNr9pWcOrcok3g+i7qnzDJeYZs2QnYGyeyxx6ebwg=
 0000000027_add_workflow_deliveries.up.sql h1:lNcTQQtiocEaEHlYdmos/f4IDhVpfZuB5hYhkeruXGw=
 0000000028_approve_webhooks.down.sql h1:RvI7M7FJwXO0Pa1N7Zpo83drqTAngHptRDXiUFncK34=
 0000000028_approve_webhooks.up.sql h1:96hFHwI97lKO31K2kfx9t/VmVnA7w2vAyt21ltactvA=
+0000000029_version_ai_workflows.down.sql h1:mOnTRd/vTJ8NOz1VUdlrO/K1z7q0UWUz20uB2JP+m0E=
+0000000029_version_ai_workflows.up.sql h1:LDoUzoUCQW/4KfL534QJYmKoTGhtFIxQLCdgX0glad0=

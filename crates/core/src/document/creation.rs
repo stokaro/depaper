@@ -45,6 +45,8 @@ pub(crate) struct NewDocument {
     /// The workflows that ran for it already. What they did is in the other values.
     pub runs: Vec<(i64, Event)>,
     pub deliveries: Vec<run::Prepared>,
+    pub suggestions: Vec<crate::configuration::automation::Request>,
+    pub trash_after_suggestions: Option<crate::configuration::automation::Trash>,
     /// Whether `tags` has the inbox tags. A workflow can have removed them, and then they
     /// must not come back.
     pub has_inbox_tags: bool,
@@ -293,7 +295,15 @@ pub(crate) async fn create_document(
     search::update_later(change.connection, this).await?;
     run::store(change.connection, new.id, &new.runs).await?;
     let queued = run::enqueue(change, Some(new.id), &new.deliveries).await?;
-    if new.goes_to_trash && queued {
+    let trash = new.goes_to_trash && queued;
+    let pending = crate::configuration::automation::enqueue(
+        change.connection,
+        new.id,
+        &new.suggestions,
+        new.trash_after_suggestions.as_ref().filter(|_| trash),
+    )
+    .await?;
+    if trash && !pending {
         move_into_trash(change.connection, &[new.id]).await?;
     }
     Ok(Ok(()))

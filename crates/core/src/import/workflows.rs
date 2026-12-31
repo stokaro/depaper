@@ -223,6 +223,8 @@ impl Imports {
         new.goes_to_trash = outcome.goes_to_trash && ready;
         let runs = tell_log(&outcome, event, &format!("the new document {id}"));
         new.runs.extend(runs);
+        new.suggestions.extend(outcome.suggestions);
+        new.trash_after_suggestions = outcome.trash_after_suggestions;
         self.0.archive.left_out().report(outcome.left_out);
         // A retry can discard the result of these workflows. Only the
         // transaction that creates the document may change its audience.

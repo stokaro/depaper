@@ -11,6 +11,7 @@ These defaults apply when a setting is absent. Leave the variable out to get its
 | `DEPAPER_AI_CHAT_APPROVAL` | no pair approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_AI_EMBEDDING_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_AI_LLM_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
+| `DEPAPER_AI_WORKFLOW_APPROVAL` | no workflows approved | [Application configuration](settings.md#application-configuration) |
 | `DEPAPER_CONSUME_SCRIPT_ENV` | no extra variables | [Import scripts](settings.md#import-scripts) |
 | `DEPAPER_CONTAINER` | `false` outside the image, `true` in the image | [Container](settings.md#container) |
 | `DEPAPER_ENABLE_CONSUME_SCRIPTS` | `false` | [Import scripts](settings.md#import-scripts) |

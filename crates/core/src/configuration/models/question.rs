@@ -24,8 +24,15 @@ pub struct Labels {
 
 impl Labels {
     pub(super) async fn visible(archive: &Archive, actor: &Actor) -> Result<Self, Error> {
-        use depaper_database::sea_query::ExprTrait;
         let mut connection = archive.database().connection().await?;
+        Self::in_transaction(&mut connection, actor).await
+    }
+
+    pub(super) async fn in_transaction(
+        connection: &mut depaper_database::Connection,
+        actor: &Actor,
+    ) -> Result<Self, Error> {
+        use depaper_database::sea_query::ExprTrait;
         let mut names = Vec::new();
         for kind in [
             Kind::Tag,
@@ -34,6 +41,11 @@ impl Labels {
             Kind::StoragePath,
         ] {
             let mut query = actor.visible(kind);
+            // An ownerless document has no account whose private labels it
+            // could use. Never let the server's own privileges select them.
+            if actor.user_id().is_none() {
+                query.and_where(kind.column("owner_id").is_null());
+            }
             query.exprs([kind.column("id"), kind.column("name")]);
             if kind == Kind::Tag {
                 query.and_where(kind.column("is_inbox_tag").eq(false));
@@ -80,8 +92,8 @@ pub struct Question {
     pub labels: Labels,
     pub language: Option<String>,
     pub data: Value,
-    modified: i64,
-    version: i64,
+    pub(super) modified: i64,
+    pub(super) version: i64,
     similar: Vec<i64>,
 }
 
@@ -120,13 +132,18 @@ impl Question {
         service: &Service,
     ) -> Result<Self, AiError> {
         let document = main_document(archive, actor, id).await?;
-        let similar = match archive.indexed_examples(actor, id).await {
-            Ok(Some(ids)) => ids,
-            _ => archive
-                .similar_documents(actor, id)
-                .await
-                .map(|result| result.best_ids(5))
-                .unwrap_or_default(),
+        // Without an owner there is no reader to authorize examples.
+        let similar = if actor.user_id().is_none() {
+            Vec::new()
+        } else {
+            match archive.indexed_examples(actor, id).await {
+                Ok(Some(ids)) => ids,
+                _ => archive
+                    .similar_documents(actor, id)
+                    .await
+                    .map(|result| result.best_ids(5))
+                    .unwrap_or_default(),
+            }
         };
         Self::assemble(archive, actor, document, similar, service).await
     }
@@ -141,6 +158,7 @@ impl Question {
         let labels = Labels::visible(archive, actor).await?;
         let language = match &service.language {
             Some(language) => Some(language.clone()),
+            None if actor.user_id().is_none() => None,
             None => archive
                 .preferences(actor)
                 .await?
@@ -194,8 +212,26 @@ impl Question {
         service: &Service,
     ) -> Result<(), AiError> {
         let actor = current(archive, user).await?;
-        let doc = main_document(archive, &actor, id).await?;
-        let now = Self::assemble(archive, &actor, doc, self.similar.clone(), service).await?;
+        self.recheck_as(archive, &actor, id, service).await
+    }
+
+    pub(super) async fn recheck_as(
+        &self,
+        archive: &Archive,
+        actor: &Actor,
+        id: i64,
+        service: &Service,
+    ) -> Result<(), AiError> {
+        let doc = main_document(archive, actor, id).await?;
+        let mut now = Self::assemble(archive, actor, doc, self.similar.clone(), service).await?;
+        // A rename updates the timestamp even when the version, original
+        // name, text, examples and permissions all stayed the same.
+        if self.modified != now.modified {
+            let mut connection = archive.database().connection().await.map_err(Error::from)?;
+            if crate::moves::is_only_moved(&mut connection, id, self.modified).await? {
+                now.modified = self.modified;
+            }
+        }
         if self != &now {
             return Err(AiError::Failed);
         }

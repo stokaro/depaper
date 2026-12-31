@@ -323,6 +323,20 @@ passages after final deletion even if AI is off. See the
 
 Chat needs both approved services and a separate local decision. Run
 `depaper check --ai` after configuring them. Review both destinations.
+Automatic suggestions have a separate permission. Run `depaper check --ai`
+on this installation. Review the model address and the triggers, filters,
+fields and actions of each listed workflow. The model can receive a file
+name, document text and up to five examples with titles, text and labels.
+Suggestions can change documents and create labels without a user present.
+
+Set `DEPAPER_AI_WORKFLOW_APPROVAL` locally to the printed backend, address
+and comma-separated entries for the workflow IDs you approve. Remove the
+other entries. Keep the space before the first entry and no spaces between
+entries. Restart all servers. Changing a rule, changing the destination or
+restoring an export requires a new review. Remove the setting and restart
+all servers to withdraw permission. Do not copy it into a trial installation.
+Manual suggestions, chat and indexing have their own permissions.
+
 To allow chat, set `DEPAPER_AI_CHAT_APPROVAL` to the full pair shown by
 the command, including the spaces around the vertical bar. Restart the
 server. Changing either address or backend needs a new review. Remove

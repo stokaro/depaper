@@ -94,6 +94,44 @@ fn secrets(test: &Test, workflow: &Workflow) -> (Value, Value) {
 }
 
 on_every_system! {
+    async fn a_workflow_edit_invalidates_local_suggestion_approval(database: TestDatabase) {
+        let test = with_key(database).await;
+        let mut suggest = action(8);
+        suggest.ai_suggestion_fields = Some(json!(["title", "tags"]));
+        let rule: Workflow = create(&test, WorkflowInput {
+            name: Some("Tax letters".into()),
+            triggers: Some(vec![trigger(2)]),
+            actions: Some(vec![suggest]),
+            ..WorkflowInput::default()
+        }).await;
+        let revision = async || {
+            let query = Query::select()
+                .column(Alias::new("ai_revision"))
+                .from(Alias::new("depaper_workflows"))
+                .take();
+            let mut connection = test.database.connection().await.unwrap();
+            let (value,): (Option<String>,) = connection.fetch_one(&query).await.unwrap();
+            value.unwrap()
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        assert!(seen.insert(revision().await));
+        let mut edit = WorkflowTriggerInput::default();
+        edit.filter_filename = Some(Some("*.pdf".into()));
+        change::<WorkflowTrigger>(&test, rule.triggers[0].id, edit).await.unwrap();
+        assert!(seen.insert(revision().await));
+        let mut edit = WorkflowActionInput::default();
+        edit.ai_create_missing = Some(true);
+        change::<WorkflowAction>(&test, rule.actions[0].id, edit).await.unwrap();
+        assert!(seen.insert(revision().await));
+        for enabled in [false, true] {
+            change::<Workflow>(&test, rule.id, WorkflowInput {
+                is_enabled: Some(enabled),
+                ..WorkflowInput::default()
+            }).await.unwrap();
+            assert!(seen.insert(revision().await));
+        }
+    }
+
     async fn disabling_a_workflow_cancels_its_waiting_deliveries(database: TestDatabase) {
         let test = with_key(database).await;
         let mut ids = Vec::new();

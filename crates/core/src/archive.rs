@@ -49,6 +49,7 @@ pub struct Archive {
     templates: Templates,
     left_out: Reported,
     workflow_bell: Arc<Notify>,
+    pub(crate) workflow_models: Option<crate::Models>,
     pub(crate) workflow_mail: Option<depaper_mail::Mailer>,
     pub(crate) workflow_address: Option<String>,
     pub(crate) webhooks: Option<Arc<dyn crate::WebhookSender>>,
@@ -80,6 +81,7 @@ impl Archive {
             templates: Templates::default(),
             left_out: Reported::default(),
             workflow_bell: Arc::default(),
+            workflow_models: None,
             workflow_mail: None,
             workflow_address: None,
             webhooks: None,
@@ -276,6 +278,13 @@ impl Archive {
     /// It rings after each commit, see `ring`.
     pub(crate) fn workflow_bell(&self) -> &Notify {
         &self.workflow_bell
+    }
+
+    /// Workflow approvals come from the local configuration of the server.
+    #[must_use]
+    pub fn with_workflow_suggestions(mut self, models: crate::Models) -> Self {
+        self.workflow_models = Some(models);
+        self
     }
 
     /// Only a configured server prepares mail for workflows.
