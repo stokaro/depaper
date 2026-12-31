@@ -533,6 +533,8 @@ impl Imports {
                 owner: started.owner,
                 runs: started.runs,
                 deliveries: started.deliveries,
+                suggestions: Vec::new(),
+                trash_after_suggestions: None,
                 has_inbox_tags: false,
                 goes_to_trash: false,
                 unanswered: 0,

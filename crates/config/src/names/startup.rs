@@ -49,6 +49,10 @@ pub(super) fn values() -> Index {
         ("DEPAPER_AI_LLM_APPROVAL", "no service approved".into()),
         ("DEPAPER_AI_CHAT_APPROVAL", "no pair approved".into()),
         (
+            "DEPAPER_AI_WORKFLOW_APPROVAL",
+            "no workflows approved".into(),
+        ),
+        (
             "DEPAPER_AI_EMBEDDING_APPROVAL",
             "no service approved".into(),
         ),

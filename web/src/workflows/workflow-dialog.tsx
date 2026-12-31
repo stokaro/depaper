@@ -1,11 +1,13 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccountDialogFrame, useNotices } from '../accounts/dialog-frame.tsx';
 import { type RecordKind, useRecordForm } from '../accounts/use-record-form.ts';
+import { isChanged } from '../documents/draft.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { CheckField } from '../parts/check-field.tsx';
 import type { Typed } from '../parts/choice-fields.tsx';
 import { TextInputField, WholeNumberField } from '../parts/fields.tsx';
 import { PlusIcon, TrashIcon } from '../parts/icons.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { hasMouse } from '../parts/media.ts';
 import { Message } from '../parts/message.tsx';
 import { OrderList } from '../parts/order-list.tsx';
@@ -13,7 +15,6 @@ import { ignoreSecondClick } from '../parts/second-click.ts';
 import { useMyself } from '../start/app.tsx';
 import type { PlainMessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
-import { ActionFields } from './action-fields.tsx';
 import type { EntryForm } from './entry-fields.tsx';
 import { isRunning, offeredActions, trashNotice } from './parts.ts';
 import {
@@ -92,6 +93,8 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
 }
+
+const loadActionFields = async () => (await import('./action-fields.tsx')).ActionFields;
 
 /** Creates or changes a workflow. */
 export function WorkflowDialog(props: Props) {
@@ -331,6 +334,7 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
     values &&
     trashNotice(settings, {
       ...workflowOf(values),
+      id: form.draft && !isChanged(form.draft) ? form.stored?.id : undefined,
       mail_needs_review: needsReview && !values.actions.approveMail,
       webhook_needs_review: reviewHooks && !values.actions.approveWebhooks,
     });
@@ -486,7 +490,8 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
               <>
                 <OtherReasons reasons={otherReasons('actions', one, reasonsOf('actions', one))} />
                 {one.type === 6 && trash && <Message kind="alarm">{text(trash)}</Message>}
-                <ActionFields
+                <LaterPart
+                  load={loadActionFields}
                   form={formOf('actions', one)}
                   offered={offeredActions(settings, values.triggers.entries).filter(
                     (type) => user.is_superuser || (type !== actions.mail && type !== actions.webhook),

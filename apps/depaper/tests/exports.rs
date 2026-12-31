@@ -484,11 +484,16 @@ const OTHER_COLUMNS: &[(&str, &[&str])] = &[
     ("depaper_workflow_action_objects", &["object_kind"]),
     ("depaper_workflow_trigger_objects", &["object_kind"]),
     ("depaper_workflow_triggers", &["position"]),
-    // Mail and webhook approvals are local. At restore time the triggers
+    // Approvals and workflow versions are local. At restore time the triggers
     // determine which schedules need review because exports omit run history.
     (
         "depaper_workflows",
-        &["mail_revision", "schedule_needs_review", "webhook_revision"],
+        &[
+            "ai_revision",
+            "mail_revision",
+            "schedule_needs_review",
+            "webhook_revision",
+        ],
     ),
 ];
 

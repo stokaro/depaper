@@ -9,6 +9,8 @@ mod log;
 #[allow(dead_code)]
 #[path = "../../../crates/mail/tests/common/mod.rs"]
 mod smtp;
+#[path = "workflow_runs/suggestions.rs"]
+mod suggestions;
 
 use std::fs;
 use std::time::Duration;

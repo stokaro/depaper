@@ -150,7 +150,12 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "auditlog_enabled": own.keeps_history,
         "email_enabled": own.mail.is_configured(),
         // Workflows can have more, and a client has to say that it does not run.
-        "workflow_parts": { "triggers": RUNNING_PARTS.triggers, "actions": RUNNING_PARTS.actions, "skip_at_start": true },
+        "workflow_parts": {
+            "triggers": RUNNING_PARTS.triggers,
+            "actions": RUNNING_PARTS.actions,
+            "skip_at_start": true,
+            "approved_suggestions": state.archive.approved_workflows(&call.actor).await?,
+        },
         "zone_ocr": true,
         // For the addresses that users give to others. The one in the browser of a
         // user can be good only at home.

@@ -43,7 +43,8 @@ impl Copy<'_, '_> {
         // A direct takeover also copies the run history. The export format omits it.
         // Even a workflow with several kinds of triggers has a single switch.
         let mut scheduled = HashSet::new();
-        if self.writer.is_restore() {
+        let restore = self.writer.is_restore();
+        if restore {
             let sql = "SELECT DISTINCT link.workflow_id FROM documents_workflow_triggers AS link \
                        JOIN documents_workflowtrigger AS event ON event.id = link.workflowtrigger_id \
                        WHERE event.type = 4";
@@ -67,6 +68,9 @@ impl Copy<'_, '_> {
                     // Even when replacing the same ID, never reuse the old approval.
                     mail_revision: Option::<String>::None,
                     webhook_revision: Option::<String>::None,
+                    // Restoring into the same installation must invalidate its
+                    // local approval, even for an identical workflow ID.
+                    ai_revision: restore.then(|| uuid::Uuid::new_v4().to_string()),
                 },
             );
             Ok(())

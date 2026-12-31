@@ -148,8 +148,9 @@ fn pending(kinds: &[Kind], waiting: &Waiting) -> SelectStatement {
         .take()
 }
 
-/// The task that starts next. One that [reads all files](Kind::reads_all_files) waits for
-/// the end of the one before it, also on another server.
+/// Single jobs wait across servers. Two suggestion actions can share both the
+/// same document and the same set of labels. Let each see its predecessor's
+/// changes before it selects examples or asks the model.
 async fn first_free(
     connection: &mut Connection,
     kinds: &[Kind],
@@ -161,7 +162,8 @@ async fn first_free(
         let Some(kind) = next.as_ref().map(|task| task.kind) else {
             return Ok(None);
         };
-        if !kind.reads_all_files() || !is_running_now(connection, kind).await? {
+        let single = kind.reads_all_files() || kind == Kind::ApplyAiSuggestions;
+        if !single || !is_running_now(connection, kind).await? {
             return Ok(next);
         }
         kinds.retain(|other| *other != kind);

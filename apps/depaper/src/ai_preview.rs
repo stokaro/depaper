@@ -49,13 +49,14 @@ pub async fn show(settings: &Settings) -> Result<()> {
         bail!("cannot count documents")
     };
     let active = total - trash;
+    let ids: Vec<(String, Option<i64>)> = snapshot
+        .all("SELECT uuid, takeover_finished_at FROM depaper_installation".into())
+        .await?;
+    let [(uuid, takeover)] = ids.as_slice() else {
+        bail!("cannot identify the archive")
+    };
+    let rules = workflows(&mut snapshot, &language, uuid, *takeover).await?;
     let approval = if embeddings.starts_with("openai-like ") || embeddings.starts_with("ollama ") {
-        let ids: Vec<(String, Option<i64>)> = snapshot
-            .all("SELECT uuid, takeover_finished_at FROM depaper_installation".into())
-            .await?;
-        let [(uuid, takeover)] = ids.as_slice() else {
-            bail!("cannot identify the archive")
-        };
         let confirmation = depaper_core::Embeddings::approval(
             &embeddings,
             uuid,
@@ -81,10 +82,78 @@ pub async fn show(settings: &Settings) -> Result<()> {
          Documents: {total} total, {active} active, {trash} in the trash\n\
          With approval, opening an inbox document can request suggestions.\n\
          This can send its file name and text, plus excerpts, titles and labels from up to five similar documents.\n\
-         An index rebuild can include text, notes and custom fields.{approval}{chat}\n\
+         An index rebuild can include text, notes and custom fields.{approval}{chat}{rules}\n\
          Preview only. No data sent to a model. No permission granted."
     )?;
     Ok(())
+}
+
+/// A name can come from an imported rule. Escape control characters, expose
+/// only supported field names and leave all other action data in the archive.
+async fn workflows(
+    snapshot: &mut Snapshot,
+    service: &str,
+    uuid: &str,
+    takeover: Option<i64>,
+) -> Result<String> {
+    use std::fmt::Write as _;
+    if service == "off" {
+        return Ok(String::new());
+    }
+    type Action = (i64, String, Option<String>, Option<String>, bool, bool);
+    let actions: Vec<Action> = snapshot.all(
+        "SELECT w.id, w.name, w.ai_revision, a.ai_suggestion_fields, a.ai_create_missing, a.ai_overwrite_existing \
+         FROM depaper_workflows w JOIN depaper_workflow_actions a ON a.workflow_id = w.id \
+         WHERE w.is_enabled AND a.kind = 8 ORDER BY w.position, w.id, a.position, a.id".into()
+    ).await?;
+    if actions.is_empty() {
+        return Ok(String::new());
+    }
+    let mut output = String::from(
+        "\nAutomatic suggestions can send a file name, document text and up to five examples with titles, text and labels to the language model. They can change the fields below.",
+    );
+    let mut approved = Vec::new();
+    let mut last = None;
+    let yes = |flag: bool| if flag { "yes" } else { "no" };
+    for (id, name, revision, fields, create, overwrite) in actions {
+        if last != Some(id) {
+            write!(output, "\nWorkflow {id} {name:?}")?;
+            last = Some(id);
+        }
+        let fields = fields
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_default();
+        let Some(fields) = depaper_core::WorkflowAction::suggested_names(&fields) else {
+            output.push_str("\n  Skipped action with missing or unsupported fields.");
+            continue;
+        };
+        write!(
+            output,
+            "\n  {} (create missing: {}, overwrite: {})",
+            fields.join(", "),
+            yes(create),
+            yes(overwrite)
+        )?;
+        let marker = depaper_core::Models::workflow_receipt(
+            service,
+            uuid,
+            takeover,
+            id,
+            revision.as_deref(),
+        );
+        if approved.last() != Some(&marker) {
+            approved.push(marker);
+        }
+    }
+    if !approved.is_empty() {
+        write!(
+            output,
+            "\nReview the triggers and actions first. Keep only the entries for the workflow IDs you approve.\nDEPAPER_AI_WORKFLOW_APPROVAL: {service} {}",
+            approved.join(",")
+        )?;
+    }
+    Ok(output)
 }
 
 struct Models<'a> {
