@@ -643,7 +643,10 @@ async fn a_signal_during_a_copy_leaves_the_last_export_and_no_copy() {
     }
     let work = backup.target.path().join(depaper_storage::EXPORT_WORK);
     let copied = || {
-        let files = work.is_dir().then(|| names(&work)).unwrap_or_default();
+        if !work.is_dir() {
+            return 0;
+        }
+        let files = names(&work);
         let sizes = files
             .iter()
             .filter_map(|name| Some(fs::metadata(work.join(name)).ok()?.len()));
