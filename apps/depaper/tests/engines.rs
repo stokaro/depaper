@@ -10,18 +10,21 @@ mod common;
 mod files;
 mod importer;
 #[allow(dead_code)]
+mod installation;
+#[allow(dead_code)]
 mod killed;
 mod mailroom;
 mod page_edits;
 #[allow(dead_code)]
 mod program;
+mod remote_ocr;
 mod renewals;
 mod signed;
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -620,6 +623,26 @@ async fn form_zones_with_a_broken_rule_do_not_report_a_successful_batch() {
     working.stop().await;
 }
 
+async fn skip_at_start(importer: &Importer, pattern: &str) {
+    use depaper_core::{Workflow, WorkflowActionInput, WorkflowInput, WorkflowTriggerInput};
+
+    let mut trigger = WorkflowTriggerInput::default();
+    trigger.kind = Some(1);
+    trigger.filter_filename = Some(Some(pattern.into()));
+    trigger.is_for_every_file = true;
+    let mut skip = WorkflowActionInput::default();
+    skip.kind = Some(6);
+    importer
+        .test
+        .create::<Workflow>(WorkflowInput {
+            name: Some("Leave the second output in its task".into()),
+            triggers: Some(vec![trigger]),
+            actions: Some(vec![skip]),
+            ..WorkflowInput::default()
+        })
+        .await;
+}
+
 async fn importer() -> Importer {
     with_engines(Importer::new(TestDatabase::create(System::Sqlite).await).await)
 }
@@ -635,7 +658,7 @@ fn programs() -> Programs {
     let pdfium = std::env::var_os("DEPAPER_PDFIUM").map_or_else(
         || {
             let name = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
-            let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let workspace = std::env::current_dir().unwrap().join("../..");
             workspace.join("target/pdfium").join(name)
         },
         PathBuf::from,
@@ -1674,6 +1697,86 @@ fn office_numbers_in_an_event_still_count_when_the_task_id_matches() {
     }
     let line = r#" WARN task{id="4711"}: imported"#;
     assert_eq!(office_event(line), line);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_embedded_book_is_searchable_under_the_outer_document() {
+    let (importer, keeper) = searching_importer().await;
+    let working = importer.start().await;
+    for (name, content) in office::embedded::books() {
+        let record = import(&importer, &working, name, &content).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        let extension = name.rsplit_once('.').unwrap().1;
+        assert_eq!(
+            stored(&importer, "originals", id, extension).as_ref(),
+            Some(&content)
+        );
+        for word in ["Amountword", "Resultword"] {
+            assert!(document.content.contains(word), "{name}: {word}");
+            let search = SearchText {
+                words: Some((word.to_string(), Within::TitleAndContent)),
+                query: None,
+            };
+            assert!(
+                found(&importer, &search).await.contains(&id),
+                "{name}: {word}"
+            );
+        }
+    }
+    working.stop().await;
+    keeper.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn office_imports_report_losses_in_parts_with_unusual_names_and_in_styles() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    let mut failures = Vec::new();
+    for (name, mut file, part, xml, loss) in [
+        (
+            "endnotes.docx",
+            office::docx(),
+            "WoRd/Endnotes.XML",
+            "<endnotes><t>Lostnote</t></endnotes>",
+            json!({"kind": "words", "count": 1, "names": ["Lostnote"]}),
+        ),
+        (
+            "notes.pptx",
+            office::pptx(),
+            "PPT/NotesSlides/notesslide8.XML",
+            "<notes><t>Lostnote</t></notes>",
+            json!({"kind": "words", "count": 1, "names": ["Lostnote"]}),
+        ),
+        (
+            "styles.docx",
+            office::docx(),
+            "word/styles.xml",
+            "<styles><style>",
+            json!({"kind": "damaged_parts", "count": 1}),
+        ),
+    ] {
+        file.parts.push((part.into(), xml.as_bytes().to_vec()));
+        let bytes = pack(&file.parts);
+        let record = import(&importer, &working, name, &bytes).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        assert!(document.content.contains("Headingword"), "{name}");
+        assert!(has_archive_file(&document), "{name}");
+        let extension = name.rsplit_once('.').unwrap().1;
+        assert!(
+            stored(&importer, "originals", id, extension).as_ref() == Some(&bytes),
+            "{name}"
+        );
+        let missing = record.result["missing"].as_array().unwrap();
+        if !missing.contains(&loss) {
+            failures.push(format!("{name}: {missing:?}"));
+        }
+    }
+    working.stop().await;
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

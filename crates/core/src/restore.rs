@@ -10,7 +10,7 @@
 //! and leaves the notes alone.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -20,6 +20,8 @@ use depaper_storage::{
     Error as StorageError, ExportSource, ExportedContent, Folder, Identity, LOCK_LIMIT, LOCK_RETRY,
     MediaLock, MediaStore, PreparedFile, free_space,
 };
+use futures_util::TryStreamExt;
+use futures_util::future::join_all;
 
 use crate::document::holders::{Asker, OldNames, Question};
 use crate::import::{ExportNote, OwnFile, blocking, delete_note};
@@ -31,6 +33,9 @@ const RESTORE: Purpose = Purpose(4, 0);
 
 /// So many versions get their files under one lock. Everybody else waits for it meanwhile.
 const PORTION: usize = 20;
+
+/// Bound the open source files and the blocking workers waiting for disk writes.
+const COPIES_AT_ONCE: usize = 16;
 
 /// After so much work, the others get a turn.
 const TURN: Duration = Duration::from_secs(5);
@@ -142,10 +147,39 @@ pub struct InterruptedRestores {
 pub struct Restored {
     attempt: uuid::Uuid,
     notes: usize,
+    names: HashSet<(Folder, i64)>,
     pub files: usize,
     /// The versions whose record names a thumbnail that is missing.
     pub without_thumbnail: usize,
     last_turn: Option<Instant>,
+}
+
+impl Restored {
+    /// Remember only keys for the names we actually wrote into our own notes.
+    /// A collision costs a full lookup and never makes a name look free.
+    fn recorded(&mut self, note: &ExportNote) {
+        self.notes += 1;
+        self.names.extend(
+            note.files
+                .iter()
+                .map(|(file, ..)| (file.folder, depaper_database::path_key(&file.name))),
+        );
+    }
+
+    fn asking(&self, places: &[FilePlace]) -> Asker {
+        let overlaps = |(folder, name): &FilePlace| {
+            self.names
+                .contains(&(*folder, depaper_database::path_key(name)))
+        };
+        if self.notes == 0 || self.attempt.is_nil() || places.iter().any(overlaps) {
+            Asker::Nobody
+        } else {
+            Asker::Restoring {
+                attempt: self.attempt,
+                first: -i64::try_from(self.notes).unwrap_or(i64::MAX),
+            }
+        }
+    }
 }
 
 impl Restore {
@@ -215,7 +249,7 @@ impl Restore {
         for portion in versions.chunks(PORTION) {
             let files: Vec<_> = portion.iter().flat_map(|one| &one.files).cloned().collect();
             let lock = Arc::new(self.noted.lock().await?);
-            self.expect_free(&lock, &files).await?;
+            self.expect_free(&lock, &files, None).await?;
             let this = self.clone();
             size += blocking(move || {
                 files.iter().try_fold(0, |size, file| {
@@ -274,12 +308,38 @@ impl Restore {
         }
         let lock = Arc::new(self.noted.lock().await?);
         let names: Vec<_> = files.iter().map(|(_, file)| file.clone()).collect();
-        self.expect_free(&lock, &names).await?;
-        let (this, own_lock) = (self.clone(), Arc::clone(&lock));
+        self.expect_free(&lock, &names, Some(restored)).await?;
+        // A failed copy can remove an empty subfolder that another worker
+        // just opened. The media roots themselves always stay in place.
+        let limit = if files.iter().any(|(_, file)| file.to.contains('/')) {
+            1
+        } else {
+            COPIES_AT_ONCE
+        };
+        // Only the private copies can overlap. Wait for every worker in the
+        // group, even after an error, and examine its results in input order.
+        let mut copies = files.into_iter().map(|(version, file)| {
+            let (this, own_lock) = (self.clone(), Arc::clone(&lock));
+            blocking(move || {
+                this.prepare(&own_lock, &file)
+                    .map(|ready| (version, file, ready))
+            })
+        });
+        let mut done = Vec::with_capacity(copies.len());
+        while copies.len() > 0 {
+            let group = join_all(copies.by_ref().take(limit)).await;
+            let failed = group.iter().any(Result::is_err);
+            done.extend(group);
+            if failed {
+                break;
+            }
+        }
+        // On error, dropping temporary files also does disk I/O.
         let (prepared, without) = blocking(move || {
             let (mut prepared, mut without) = (Vec::new(), Vec::new());
-            for (version, file) in files {
-                match this.prepare(&own_lock, &file)? {
+            for result in done {
+                let (version, file, ready) = result?;
+                match ready {
                     Some(ready) => prepared.push((version, ready, file.from)),
                     None => without.extend(version.map(|version| (version, file.folder))),
                 }
@@ -309,11 +369,11 @@ impl Restore {
         let number = -i64::try_from(restored.notes + 1).unwrap_or(i64::MAX);
         note.write(&mut self.database().writer().await?, number)
             .await?;
-        restored.notes += 1;
+        restored.recorded(&note);
         restored.files += prepared.len();
         blocking(move || {
-            let mut files = prepared.into_iter();
-            files.try_for_each(|(_, (file, _), _)| file.keep(&lock).map(drop))
+            let files = prepared.into_iter().map(|(_, (file, _), _)| file).collect();
+            lock.keep_recorded(files)
         })
         .await?;
         Ok(())
@@ -362,9 +422,11 @@ impl Restore {
         &self,
         lock: &Arc<MediaLock>,
         files: &[RestoredFile],
+        restored: Option<&Restored>,
     ) -> Result<(), Error> {
         let places: Vec<_> = files.iter().map(RestoredFile::place).collect();
-        let holders = self.noted.holders(lock, Asker::Nobody, &places).await?;
+        let asker = restored.map_or(Asker::Nobody, |saved| saved.asking(&places));
+        let holders = self.noted.holders(lock, asker, &places).await?;
         let Some(place) = holders.first() else {
             return Ok(());
         };
@@ -422,6 +484,59 @@ impl Restore {
 }
 
 impl InterruptedRestores {
+    /// Before startup, account for original files in an otherwise empty
+    /// installation. Never remove anything here. Recovery will take the
+    /// media lock and repeat the checks before removing any copies.
+    pub async fn verified_originals(
+        snapshot: &mut depaper_database::Snapshot,
+        media: &MediaStore,
+        export: &Path,
+    ) -> Result<HashSet<(String, Identity)>, depaper_database::Error> {
+        let query = "SELECT note FROM depaper_unfinished_imports WHERE task_id < 0";
+        let mut rows = snapshot.rows::<(String,)>(query.into());
+        let mut verified = VerifiedZip::default();
+        let mut copies = HashSet::new();
+        let mut attempt = None;
+        while let Some((text,)) = rows.try_next().await? {
+            let Some(note) = ExportNote::read(&text) else {
+                return Ok(HashSet::new());
+            };
+            if note.export != export || *attempt.get_or_insert(note.attempt) != note.attempt {
+                return Ok(HashSet::new());
+            }
+            let store = media.clone();
+            let check = blocking(move || {
+                if !verified.still_backed_up(&note) {
+                    return None;
+                }
+                for (file, _, checksum, _) in note.files {
+                    if file.folder != Folder::Originals || !file.is_there(&store).ok()? {
+                        continue;
+                    }
+                    if store.checksum(file.folder, &file.name).ok()?.sha256 != checksum {
+                        return None;
+                    }
+                    // Storage ignores redundant separators and current-directory
+                    // components. A directory listing never contains them.
+                    let name = file
+                        .name
+                        .split('/')
+                        .filter(|part| !["", "."].contains(part))
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    copies.insert((depaper_database::folded_path(&name), file.identity));
+                }
+                Some((verified, copies))
+            })
+            .await;
+            let Some(checked) = check else {
+                return Ok(HashSet::new());
+            };
+            (verified, copies) = checked;
+        }
+        Ok(copies)
+    }
+
     pub fn new(archive: &Archive, media: MediaStore, old_files: OldFiles) -> Self {
         Self {
             database: archive.database().clone(),
@@ -508,17 +623,17 @@ impl InterruptedRestores {
         let mut seen = verified.clone();
         let (safe, note, seen) = blocking(move || (seen.still_backed_up(&note), note, seen)).await;
         *verified = seen;
-        let files: Vec<_> = note.files.into_iter().map(|(file, ..)| file).collect();
         // Without the export, one of them can be the last copy: the database is perhaps an old
         // backup, and does not know the documents yet.
         if safe {
-            let places: Vec<_> = files.iter().map(OwnFile::place).collect();
+            let places: Vec<_> = note.files.iter().map(|(file, ..)| file.place()).collect();
             let known = self.holders(&lock, Asker::Import(number), &places).await?;
             let known: HashSet<_> = known.into_iter().collect();
             let (media, lock) = (self.media.clone(), Arc::clone(&lock));
             blocking(move || {
-                let mut files = files.iter();
-                files.try_for_each(|file| file.delete(&media, &lock, &known))
+                note.files.iter().try_for_each(|(file, _, checksum, _)| {
+                    file.delete_restored(&media, &lock, &known, checksum)
+                })
             })
             .await?;
         } else if unsure == Unsure::Wait {
@@ -528,6 +643,7 @@ impl InterruptedRestores {
             );
             return Ok(false);
         } else {
+            let files: Vec<_> = note.files.into_iter().map(|(file, ..)| file).collect();
             tracing::warn!(
                 "cannot verify the contents of the interrupted import against {}. Keeping {} in the media folder without a document, for example {}",
                 escaped(note.export.display()),
@@ -714,5 +830,47 @@ impl RestoreError {
             return Self::Bundle(what);
         }
         Self::Place { what, source }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_disjoint_batch_can_use_the_shorter_lookup() {
+        let attempt = uuid::Uuid::new_v4();
+        let mut restored = Restored {
+            attempt,
+            ..Restored::default()
+        };
+        let original = |name: &str| (Folder::Originals, name.to_owned());
+        let file = OwnFile {
+            folder: Folder::Originals,
+            name: "Résumé.pdf".into(),
+            identity: Identity::from_text("4-5-6.7"),
+        };
+        let note = ExportNote {
+            attempt,
+            export: "/backup".into(),
+            zip_checksum: None,
+            files: vec![(file, Some(1), "ab".into(), "1.pdf".into())],
+            left_out: Vec::new(),
+        };
+
+        assert_eq!(restored.asking(&[original("next.pdf")]), Asker::Nobody);
+        restored.recorded(&note);
+        let short = Asker::Restoring { attempt, first: -1 };
+        assert_eq!(restored.asking(&[original("next.pdf")]), short);
+        assert_eq!(
+            restored.asking(&[(Folder::ArchiveFiles, "Résumé.pdf".into())]),
+            short
+        );
+        for name in ["Résumé.pdf", "RÉSUMÉ.PDF", "re\u{301}sume\u{301}.pdf"] {
+            assert_eq!(
+                restored.asking(&[original("next.pdf"), original(name)]),
+                Asker::Nobody
+            );
+        }
     }
 }

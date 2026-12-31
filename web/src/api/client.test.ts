@@ -8,6 +8,7 @@ vi.mock('../address.ts', () => ({
 
 import { api, longestSilence } from './client.ts';
 import { isAway } from './failure.ts';
+import { askModel } from './model.ts';
 import { hasLostChange, isCalm } from './server-state.ts';
 
 /** Answers nothing until somebody gives up, as a server behind a broken network. */
@@ -53,6 +54,14 @@ it('a question without an answer is a failure after a time, and the clock hears 
   await vi.advanceTimersByTimeAsync(1000);
   expect(isAway(question.end)).toBe(true);
   expect(isCalm()).toBe(false);
+});
+
+it('allows time for suggestions and translation but still detects a silent model', async () => {
+  const request = followed(askModel(1, new AbortController().signal));
+  await vi.advanceTimersByTimeAsync(240_000);
+  expect(request.end).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(longestSilence);
+  expect(isAway(request.end)).toBe(true);
 });
 
 const questions = {

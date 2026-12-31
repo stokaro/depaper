@@ -8,33 +8,64 @@ The first parts are for administrators. The [format](#the-format) and the [last 
 
 ## Make a backup
 
-The folder must exist, and it should have nothing else:
+Give each installation a private backup directory on encrypted storage. Keep it separate from the data, media, consumption and trash folders. Only the server account should be able to write there. Never mix folder exports, ZIP backups and unrelated files in one directory.
+
+For regular backups, use a dedicated ZIP directory and the [nightly job](#schedule-a-nightly-backup). For a folder export, create a **new empty directory for each run**. Check the destination before starting. Even without `-d`, a link at a temporary file name can damage another file. See [#989](https://github.com/stokaro/depaper/issues/989) and [#991](https://github.com/stokaro/depaper/issues/991).
+
+For example, for a one-time folder export from a standalone installation, run these commands as the server account. Use the same settings as the service. Start with a private parent directory and a [passphrase file](#protect-credentials) outside it. Choose a new name each time. If the directory exists, `mkdir` fails and the export does not run.
 
 ```sh
-docker compose exec webserver document_exporter ../export
+umask 077
+mkdir /srv/backups/folder-01 &&
+    depaper document_exporter /srv/backups/folder-01 --passphrase-file /run/secrets/backup
 ```
 
-The [image](image.md) has a volume for this at `/usr/src/paperless/export`. Call it from cron every night. The server can run meanwhile, and nobody has to wait: imports, searches and changes go on.
+The server can keep accepting imports, searches and changes during the export.
 
 - **The export has the state of its start.** A document that arrives a moment later is in the next one.
-- **The next call only copies what is new.** It compares the size and the time of the last change. If a name belonged to another document in the last export, it compares the content. With `-c`, it reads the copies and compares their content, which finds a copy that is damaged.
-- **The last export stays until the new one is complete.** If the disk is full, if the computer stops, or if a file is missing, the folder still has the old `manifest.json` with all of its files. Only the last step replaces files, and it needs a moment. Before it, the export looks whether it can change all folders. If the computer stops in just this moment, or the disk has an error, the folder can have files of both. The next call finds that out, compares every file and repairs it.
-- **Files that nobody needs anymore stay**, for example those of a deleted document. With `-d`, they go. Read [Delete old files](#delete-old-files) first.
+- **Existing jobs may reuse a folder.** The exporter compares size and modification time to decide what to copy again. If a name belonged to a different document it compares contents. With `-c` it reads and checks the copies. A crash while replacing files can leave a mixture of two backups. Keep both the interrupted directory and the last verified backup separate. Retry in a fresh directory.
+- **Old files can remain**, including copies of deleted documents. [Folder cleanup](#delete-old-files) can also remove unrelated files. Leave `-d` out of scheduled jobs.
 
-Look at the exit code. Cron sends the messages of a command by mail, so send them to somebody who reads them.
+Check the exit code before copying the backup elsewhere.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The export is complete. |
-| 1 | It is not complete, or something is wrong with a file. The messages say what to do. |
-| 2 | An option is wrong, and nothing was done. |
+| 1 | A file needs attention, the export failed or the command refused a combination such as `-z -c`. [Check the result](#if-something-is-wrong) before retrying. |
+| 2 | The command could not parse the arguments, for example an unknown option. The export did not start. |
+
+## Schedule a nightly backup
+
+The [Compose installation](install.md) mounts the export volume at `/usr/src/paperless/export`. Start with an empty volume reserved for ZIP backups of this installation. Mount a separate [passphrase file](#protect-credentials) read-only at `/run/secrets/backup` in the webserver container. The standard installation does not include this file. Check that the server account can read it.
+
+Run this once from the installation directory. Replace `archive` with your Docker context. Use the same Compose project and environment as the running server. The `-T` option lets the command run without a terminal.
+
+```sh
+docker --context archive compose exec -T webserver depaper document_exporter ../export -z --passphrase-file /run/secrets/backup
+```
+
+For a standalone installation, create a private directory at `/srv/backups/depaper` for the ZIP files. Run this as the server account with its usual configuration.
+
+```sh
+depaper document_exporter /srv/backups/depaper -z --passphrase-file /run/secrets/backup
+```
+
+After a successful restore test, schedule one command. For example, this entry in the crontab of the user who runs Compose starts at 02:15 on the host. Adjust the installation path, Docker executable and context. Make sure that user can reach the engine from cron.
+
+```cron
+15 2 * * * cd /srv/depaper && /usr/bin/docker --context archive compose exec -T webserver depaper document_exporter ../export -z --passphrase-file /run/secrets/backup
+```
+
+The job writes `export-YYYY-MM-DD.zip` using the archive time zone. A second successful run on the same date can **replace that day's ZIP**. To keep both, give the second run a new [name](#write-one-zip-file). Keep an independent copy of the last verified backup. Monitor the exit status and available space. This job keeps earlier days. Allow room for those files, a full working copy and the new ZIP. Set a retention policy for the independent copies.
+
+Treat a failed job or a missed run as a missing backup, even if a ZIP with today's date exists. Check the error and fix the cause before retrying. Copy successful backups to private storage on a separate machine. Regularly [import a ZIP](#import-an-export) with its passphrase on an [isolated destination](restore.md#prepare-an-isolated-destination). Run `depaper document_sanity_checker --fail-on-errors` there and [compare the document count and selected originals](restore.md#check-the-restored-archive). Keep the passphrase separately. An export alone cannot recover [everything](#what-is-not-in-it).
 
 ## Protect credentials
 
 Use a fresh destination and keep it private. Store a long, unique passphrase in a separate file that only the server account can read. Keep another copy of the passphrase in a password manager. For example, with the file mounted at `/run/secrets/backup`, use
 
 ```sh
-docker compose exec webserver document_exporter ../export -z -zn letters.2026 --passphrase-file /run/secrets/backup
+docker --context archive compose exec -T webserver depaper document_exporter ../export -z -zn letters.2026 --passphrase-file /run/secrets/backup
 ```
 
 For a folder export, omit `-z -zn letters.2026`. Use a regular UTF-8 file of up to 64 KiB outside the target, without hard links. One final LF or CRLF is optional. The command keeps spaces and refuses an empty passphrase. Both commands also accept `--passphrase <text>`. That option exposes the passphrase in the process list and can leave it in shell history.
@@ -72,28 +103,43 @@ To keep previous backups, choose a different name and omit `-d`. With `-z -d`, D
 
 ## If something is wrong
 
-| What | What the export does | What to do |
-| --- | --- | --- |
-| An original or an archive file is missing in the media folder | It copies all others and names each missing file. The last export stays, also its `manifest.json`. The exit code is 1. | Bring the file back, or delete the document. If it was there at the last export, this folder still has it, and the old `manifest.json` has its name. Otherwise look in an older backup. Until then, no new export gets complete. |
-| It is missing, but the folder has a good copy from an earlier export | It uses this copy and is complete. The message names the copy, and the exit code is 1. | Copy the file back to its place in the media folder. |
-| A file has another content than at its import | The export is complete. It has the file as it is, and `metadata.json` names it. The exit code is 1. A good copy from an earlier export stays. | Bring a good file back, from the export or from an older backup. |
-| A thumbnail is missing | The export is complete, with a line in the messages. The exit code is 0. | `document_thumbnails` draws it again. |
-| A password was encrypted with another `PAPERLESS_SECRET_KEY` | A protected export stops before publication. A plain folder export omits the unreadable password and returns 1. | Call the command with the key of the server, or enter the password again. |
-| The last step failed | The message says that the folder can have files of two exports. The exit code is 1. | Repair the reason, for example the rights of a folder, and call the command again soon. |
+**Keep the last verified backup and the failed attempt separate.** Pause scheduled backups and other writers. Check the disk, mount and permissions first. Keep the document record and any remaining files. Never delete the document to make an export pass.
 
-The export finds a damaged original only when it reads the file: the first time, or after a change of its size or its time. A program that looks at all files is planned with [#146](https://github.com/stokaro/depaper/issues/146).
+Run the [file check](file-check.md) against the affected installation. For example, as the service account with the server settings, run
+
+```sh
+depaper document_sanity_checker --fail-on-errors
+```
+
+The check reads originals, their versions and documents in the trash. It does not repair files. With this option the command returns 1 for a document error. Without it, the same report can have exit code 0. Read warnings too. A folder export can skip reading an unchanged file based on size and modification time. A successful export alone cannot rule out damage.
+
+| Problem | What to keep and check |
+| --- | --- |
+| Missing original | Look for a missing volume or a read error. A new folder export without a usable copy returns 1 and publishes no new manifest. A reused folder may still have the old manifest. |
+| Changed original | A new folder export can contain the changed bytes and a manifest. Check `depaper.damaged` in `metadata.json`. The command returns 1. Treat the result as evidence of the damage. |
+| An older folder has a good copy | Depaper can keep that copy and still return 1. Preserve the whole folder. Check the backup independently before using it. |
+| Missing or changed original during a ZIP export | The command returns 1 and leaves the previous ZIP in place. Its name and date can match the failed attempt. |
+| Missing or damaged archive file or thumbnail | Check the original first. The [file report](file-check.md#what-it-finds) explains how to rebuild these files. A missing thumbnail alone can leave the export exit code at 0. |
+| Unreadable password after a server key change | A protected export stops before publication. A plain folder export omits the unreadable password and returns 1. Check the server key and the [stored credentials](decisions/stored-secrets.md). |
+| Interrupted folder replacement | The folder can contain parts of two exports. Preserve it and retry in a new empty directory without `-d`. |
+
+For a missing or changed original, [restore a known good backup](#import-an-export) on a separate machine or [restore a stopped copy](restore.md#restore-the-stopped-copy). Run the file check there too. Compare the original with its recorded checksum. Account for changes since that backup before switching. Keep the current installation intact until you have verified the recovery. Never move files by hand in the media folder.
 
 ## Import an export
 
 An import fills an empty archive with everything from an export: after the loss of a computer, on another computer, or with another type of database. It also reads an export of paperless-ngx v3.6.3, so this is a second way from there, beside the [start with its data](migration.md).
 
-1. Install Depaper with an empty database and an empty media folder, and start it. You can create a first user or not.
-2. Put the export directory or ZIP file where the container can read it, for example at `/usr/src/paperless/export`. The top level must contain `manifest.json`.
-3. Import it, and then sign in with a user and a password from the export:
+**Isolate the destination before the first start.** Use a trusted backup. A restore can reconnect real mail accounts and make public links work again. The server can empty the trash on its next scheduled run. An export lacks mail history, so a rule can process old messages again.
+
+1. Prepare an [isolated destination](restore.md#prepare-an-isolated-destination) with an empty database, empty media and consumption folders and its own server key. Keep it offline and disconnected from clients, scanners and mail. For a standalone trial, set `PAPERLESS_EMAIL_TASK_CRON=disable`, `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable` and `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON=disable` in the trial configuration.
+2. Put a copy of the export where the trial can read it. For Compose, use the trial export volume at `/usr/src/paperless/export`. The top level of the folder or ZIP must contain `manifest.json`. For a [protected backup](#restore-a-backup-with-a-passphrase), supply the passphrase file separately.
+3. Start the isolated installation. Use the trial directory and verify the destination before importing. The examples below use the Docker context `my-trial` and the project `archive-rehearsal`. Replace both with your trial names. Choose **one** import command. For a plain folder, run
 
 ```sh
-docker compose exec webserver document_importer ../export
+docker --context my-trial compose -p archive-rehearsal exec -T webserver depaper document_importer ../export
 ```
+
+After a successful import, [check the restored archive](restore.md#check-the-restored-archive) with an account from the backup. Compare document counts, original files and permissions. Review [scheduled workflows](workflows.md#run-a-workflow-on-a-schedule), mail rules, public links and trash retention before reconnecting anything. Keep only one installation connected to writers.
 
 **The database gets all records together.** The command checks the records and file names first. It copies the files and checks their contents before it commits the records. After a failure, it removes its copies only if it can verify that the export still has the same data. The next server start checks interrupted imports too. Keep the original backup in place until the command finishes.
 
@@ -108,7 +154,6 @@ docker compose exec webserver document_importer ../export
 - **IDs, names of files and times stay.** The import starts no workflow, and gives no file another name. If you want the names of your own [format](file-names.md), call `document_renamer` later.
 - **The server can run meanwhile**, and the search finds the documents some minutes later.
 - **Workflow mail stays paused after a restore.** An export includes the rule and its recipients. Pending messages and the administrator's approval stay on the original server. A local superuser must [review the mail action](workflows.md#send-mail) before it can send again. Check the original server for pending deliveries before retiring it.
-- **The mail accounts work at once.** A running server reads the mails of the accounts in the export, and does with them what the rules say. An export does not say which mails were read before, so a rule can fetch an old mail again. If you only try an export, set `PAPERLESS_EMAIL_TASK_CRON=disable` first.
 - **If the command says that somebody here has the name of a user in the export**, give the user here another name. This happens if your first user has a name that has another ID in the export.
 - **Use a trusted backup.** A passphrase in paperless-ngx v3.6.3 protects four values. It does not protect the files, user records or addresses of mail servers against changes.
 
@@ -117,7 +162,14 @@ docker compose exec webserver document_importer ../export
 For a protected folder or ZIP file from Depaper or paperless-ngx v3.6.3, supply the passphrase you saved at export time. For example, with the file mounted at `/run/secrets/backup`, run
 
 ```sh
-docker compose exec webserver document_importer ../export/letters.2026.zip --passphrase-file /run/secrets/backup
+docker --context my-trial compose -p archive-rehearsal exec -T webserver depaper document_importer ../export/letters.2026.zip --passphrase-file /run/secrets/backup
+```
+
+For a standalone installation, use the trial server account and configuration. Give the importer the actual path to the ZIP. Run the file check if the import succeeds.
+
+```sh
+depaper document_importer /srv/backups/depaper/letters.2026.zip --passphrase-file /run/secrets/backup &&
+    depaper document_sanity_checker --fail-on-errors
 ```
 
 Depaper checks its own manifest and the protected values before preparing the destination database. Mail credentials, API keys, workflow passwords and request headers enter temporary storage encrypted under the new server key. The remaining protected fields stay encrypted until needed for the restore. The [database](security.md#which-copies-need-protection) contains readable values such as authenticator secrets after recovery.
@@ -129,7 +181,7 @@ For v3.6.3 backups Depaper checks mail passwords, refresh tokens and both values
 The default import stops on a missing or incorrect passphrase or a damaged protected field. There is no way to recover the lost values from the export. Keep the original backup. To recover the remaining records and files, start with an empty, isolated installation and use only a trusted backup. This mode cannot verify the protected manifest.
 
 ```sh
-docker compose exec webserver document_importer ../export/letters.2026.zip --skip-secrets
+docker --context my-trial compose -p archive-rehearsal exec -T webserver depaper document_importer ../export/letters.2026.zip --skip-secrets
 ```
 
 The command drops protected credentials and disables mail rules. For Depaper backups it also omits public links, clears protected settings and webhook details, disables workflows and deactivates users whose second factors would be lost. If necessary, create a new administrator with `createsuperuser`. Verify identities and set up new second factors before returning accounts to use. Check destinations, credentials and rules before enabling automation.
@@ -167,7 +219,7 @@ So all files and folders of an export belong to the user of the server, and nobo
 
 For a folder export, `-d` deletes everything in the folder that is outside the export. It does this only after the export is complete. A [ZIP export](#write-one-zip-file) has separate rules. A wrong folder could cost you other files, so the command refuses
 
-- a folder with other files and without an export. Call it once without `-d`, or use an empty folder,
+- a folder with other files and without an export. Leave it untouched and use a new empty directory,
 - a folder that has the media folder, the data folder, the folder for new documents or the one for removed documents in it, or that is in one of them,
 - a folder that has the documents of any archive at any depth, for example through a mount.
 
@@ -175,7 +227,7 @@ For this deletion check, a complete export has `metadata.json` or the older `ver
 
 The files of the documents go too if this export does not have them. So `--data-only` with `-d` deletes all of them, `-na` with `-d` the archive files, and `-nt` with `-d` the thumbnails.
 
-It never follows a link: only the link itself goes. It deletes nothing on another disk that is mounted in the folder. Files and folders that systems and sync tools make for themselves stay, such as `lost+found`, `.DS_Store`, `@eaDir` and `.stfolder`.
+The cleanup step removes a link itself and skips other disks mounted in the folder. It leaves some system files and folders such as `lost+found`, `.DS_Store`, `@eaDir` and `.stfolder`. These exceptions do not protect unrelated files during the rest of the export.
 
 ## Options
 
@@ -209,7 +261,7 @@ By default, a document has the name `<date> <correspondent> <title>` with the en
 - If two documents have the same name, the second one gets `_01`. This is also so if only the case is different, because `Rent.pdf` and `rent.pdf` are one file on many disks.
 - Files of share links for several documents are in `share_link_bundles`, and the logo is in `logo`.
 - At the top level, `.depaper-export` is reserved for the export in progress. A media path such as `.depaper-export/one.pdf` becomes `_.depaper-export/one.pdf` with `-f` and no folder prefix. The manifest uses the new name.
-- A scan that Depaper split or tried to split is in `scan_sources` under a unique storage name. The folder also includes the saved inputs of [two-sided scans](imports.md#scan-both-sides-in-two-passes). Treat these originals as private. They can include separator sheets, attachments and pages that did not become documents. An export keeps the saved fronts but ends the wait for backs. After a restore, download the fronts from the task and start both passes again.
+- A scan that Depaper split or tried to split is in `scan_sources` under a unique storage name. The folder also includes originals from imports skipped by [a workflow](workflows.md) and the saved inputs of [two-sided scans](imports.md#scan-both-sides-in-two-passes). Treat these originals as private. They can include separator sheets, attachments and pages that did not become documents. An export keeps the saved fronts but ends the wait for backs. After a restore, download the fronts from the task and start both passes again.
 
 The export keeps each ZIP file until it finishes copying the snapshot, even if somebody removes the link in the meantime. The server uses a packing number, a checksum and a list of files awaiting removal to manage these ZIP files. Those details stay in the database.
 
@@ -252,7 +304,7 @@ A name can change when documents come and go. `manifest.json` says which file be
 
 An export without `depaper` is from paperless-ngx. `split_manifest`, `data_only`, `no_archive` and `no_thumbnail` are the options of the call. With the last three, files are missing on purpose. With `data_only`, the records name files that this export did not write. `damaged` names the files whose content was not the one of the database, with the checksum that they have in the export.
 
-For plain backups Depaper writes format 2 when it has original scans to preserve. Otherwise it writes format 1. In formats 2 and 3 the `depaper.installation` record can list the scans in `scan_sources`, with the original name, storage ID, checksum, sender and import result. Keep the files with the records. The importer checks each supplied scan against its checksum before it saves the records.
+For plain backups Depaper writes format 2 when it has original scans to preserve. Otherwise it writes format 1. In formats 2 and 3 the `depaper.installation` record can list the scans in `scan_sources`, with the original name, storage ID, checksum, sender and import result. Keep the files with the records. These formats record whether the task succeeded. They do not distinguish a successful workflow skip from a successful import. After a restore, the task confirms that the original was saved. The importer checks each supplied scan against its checksum before it saves the records.
 
 **Format 3** uses `__crypto__` in `metadata.json` with a fresh 16-byte salt, PBKDF2-HMAC-SHA-256 (one million iterations, 32 bytes), `__cipher__` set to `depaper-aes256-gcm-v1` and an encrypted SHA-256 checksum of the exact main manifest in `__manifest__`. The main manifest covers the checksums of split records. Each protected value has a `__protected__` member bound to its model, record ID and field. Null and empty strings stay unchanged.
 
@@ -323,6 +375,10 @@ A test compares each field of an old installation with the export after the take
 
 **Memory.** The manifest is read record by record, so its size does not matter. The numbers of all records are in the memory, to find a link to a record that is missing.
 
-**Files first, and then the records.** A [note](database-tables.md) records each group of files before they reach their final paths. The transaction checks the import ID on every note and deletes its notes as it commits the records. Recovery checks the identities of the destination files and compares SHA-256 checksums against the source files or the original ZIP. If somebody has moved or replaced the backup, Depaper keeps the copies and warns the administrator.
+**Files first, and then the records.** Depaper writes and syncs each file in a group under a temporary name. It saves a [note](database-tables.md) with the file identities and checksums. While holding the media lock it gives each file its final name without replacing an existing file. It then syncs the directories. Only after all groups succeed can the transaction commit the records. It checks the import ID on every note and deletes its notes in the same transaction.
+
+**After an interruption**, keep the backup at its original path and repeat the same command. Some names in the last group may have reached disk and others may be missing. Recovery checks the backup and each destination file against the note. It keeps a file that has changed, even if its length and modification time stayed the same.
+
+An empty installation with originals can also mean that a database volume is missing. When you retry a full import, Depaper checks that every original belongs to the interrupted restore. Ordinary startup still stops if the database appears to be missing. If Depaper still reports a missing database, check the volumes, the backup path and any extra originals before retrying. Keep any unrelated files safe.
 
 **The server beside it.** The import holds a lock in the database, and the server leaves the notes alone as long as somebody has it. The import takes the lock of the media folder only for a few documents at a time. A full restore checks again for documents in the final transaction. It inserts documents and versions without replacing concurrent uploads. The counter for the next document advances only if the transaction succeeds.

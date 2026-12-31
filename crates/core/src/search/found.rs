@@ -89,6 +89,14 @@ impl SearchResult {
         Filter::ids(self.hits(order).iter().map(|hit| hit.id).collect())
     }
 
+    pub(crate) fn best_ids(&self, count: usize) -> Vec<i64> {
+        self.hits(SearchOrder::BestFirst)
+            .iter()
+            .take(count)
+            .map(|hit| hit.id)
+            .collect()
+    }
+
     fn hits(&self, order: SearchOrder) -> &[Hit] {
         let least = self.least_relation;
         let Some(least) = least.filter(|_| order != SearchOrder::Usual) else {
@@ -127,7 +135,7 @@ impl Archive {
         // The database decides who sees what, at this moment.
         let (reader, asked) = (actor.clone(), Arc::clone(&search));
         let work = |mut connection| async move {
-            let among = ids::<Document>(&mut connection, visible::<Document>(&reader)).await?;
+            let among = entries::visible_ids(&mut connection, &reader).await?;
             Ok((among, names(&mut connection, &reader, asked.names()).await?))
         };
         let (mut among, names) = self.read(false, work).await?;
@@ -188,7 +196,11 @@ impl Archive {
     ) -> Result<Vec<String>, Error> {
         actor.require(Right::To(Action::View, Kind::Document))?;
         let term = term.trim();
-        if term.is_empty() || term.chars().count() > LONGEST || term.contains([' ', '-']) {
+        if limit == 0
+            || term.is_empty()
+            || term.chars().count() > LONGEST
+            || term.contains([' ', '-'])
+        {
             return Ok(Vec::new());
         }
         let search = self.search_index().ok_or(Error::NoSearch)?;
@@ -197,12 +209,57 @@ impl Archive {
             return Ok(Vec::new());
         };
         let turn = search.0.turns.take(actor.user_id()).await?;
+        let kinds = [Named::Correspondent, Named::DocumentType, Named::Tag];
+        // A different response time for one word and two could reveal
+        // a competing word in a private document. Only try this for a
+        // reader who can see all the documents.
+        let (turn, labels, budget) = if actor.is_superuser() {
+            let reader = actor.clone();
+            let labels = self
+                .read(false, move |mut connection| async move {
+                    names(&mut connection, &reader, kinds).await
+                })
+                .await?;
+            let typed = term.to_owned();
+            let lookup = index.clone();
+            let attempt = blocking(move || {
+                let start = Instant::now();
+                let candidate =
+                    lookup.single_completion(&typed, &labels, start + LONGEST_COMPLETION)?;
+                let left = LONGEST_COMPLETION.saturating_sub(start.elapsed());
+                Ok((turn, labels, left, candidate))
+            })
+            .await;
+            let (turn, labels, left, candidate) = match attempt {
+                Ok(result) => result,
+                Err(Error::SearchIndex(depaper_search::Error::TooExpensive)) => {
+                    return Ok(Vec::new());
+                }
+                Err(error) => return search.suspect(error).map(|_| Vec::new()),
+            };
+            if let Some(word) = candidate {
+                let reader = actor.clone();
+                let valid = self
+                    .read(false, move |mut connection| async move {
+                        entries::current(&mut connection, &reader, word.document, word.state).await
+                    })
+                    .await?;
+                if valid {
+                    return Ok(vec![word.word]);
+                }
+            }
+            (turn, Some(labels), left)
+        } else {
+            (turn, None, LONGEST_COMPLETION)
+        };
         let reader = actor.clone();
         let (states, names) = self
-            .read(false, |mut connection| async move {
+            .read(false, move |mut connection| async move {
                 let states = entries::visible_states(&mut connection, &reader).await?;
-                let kinds = [Named::Correspondent, Named::DocumentType, Named::Tag];
-                let names = names(&mut connection, &reader, kinds).await?;
+                let names = match labels {
+                    Some(labels) => labels,
+                    None => names(&mut connection, &reader, kinds).await?,
+                };
                 Ok((states, names))
             })
             .await?;
@@ -213,7 +270,7 @@ impl Archive {
                 .into_iter()
                 .filter_map(|(id, stamp)| stamp.map(|stamp| (id, stamp)))
                 .collect();
-            let until = Instant::now() + LONGEST_COMPLETION;
+            let until = Instant::now() + budget;
             index.complete(&term, &among, &names, limit, until)
         })
         .await;

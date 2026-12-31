@@ -72,13 +72,14 @@ pub use account::{
     CONFIRMATION_LINK, Confirmation, NEW_PASSWORD_LINK, NewAccount, NewPasswordLink, Renewed,
     SignUp, SignUpRules,
 };
-pub use account_log::name_in_log;
+pub use account_log::{AccountChange, AccountNotice, name_in_log};
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
 pub use automatic::{AutomaticMatching, Trained, Training};
 pub use backup_key::{BackupDestination, BackupKey, private_field};
 pub use bundle::{BundleInput, BundleStatus, PackedFile, ShareLinkBundle};
+pub use configuration::{AiError, Chat, Embeddings, Models};
 pub use configuration::{
     CONFIGURATION, ConfigurationInput, ConfigurationSnapshot, Form, InUse, NewLogo, ValueSource,
     has_effect, rejects_all_options, variable,
@@ -103,14 +104,16 @@ pub use export::{Export, ExportChoices, Exported, PreparedExport};
 pub use group::{Group, GroupInput};
 pub use history::{HistoryActor, HistoryEntry, Pruned};
 pub use import::{
-    FolderFile, FolderFiles, IMPORT_AREA, Import, ImportSettings, ImportTarget, ImportValues,
-    Imports, Known, Leftover, MOST_WAITING, Offered, PlacesById, PrintedDates, Received,
+    FolderFile, FolderFiles, IMPORT_AREA, Import, ImportScripts, ImportSettings, ImportTarget,
+    ImportValues, Imports, Known, Leftover, MOST_WAITING, Offered, PlacesById, PrintedDates,
+    Received,
 };
 pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, ImportTask, Listener,
     ListenerEnd, LiveMessage, PageFailures,
 };
+pub use mail_account::provider::{MailGrant, MailProvider, MailTokenSource, MailTokens};
 pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};
 pub use mails::{Actions, Fetch, Mailroom, ProcessedMail, Round};
@@ -138,8 +141,8 @@ pub use sanity::{
 };
 pub use saved_view::{FilterRule, SavedView, SavedViewInput};
 pub use search::{
-    Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,
-    SearchText, name_for_search,
+    IndexAction, IndexHealth, Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult,
+    SearchState, SearchStatus, SearchText, name_for_search,
 };
 pub use secret::Secret;
 pub use session::{CodeCheck, LoginClient, LoginMethods, PendingProviderStep, SECOND_STEP};
@@ -171,7 +174,9 @@ pub use workflow::{
     ActionSecrets, InputSecret, RUNNING_PARTS, ReferenceField, ReferenceInput, References,
     RunningParts, Workflow, WorkflowAction, WorkflowActionInput, WorkflowEmail, WorkflowEmailInput,
     WorkflowInput, WorkflowTrigger, WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
-    run::{ScheduledRuns, WorkflowRuns},
+    run::{
+        ScheduledRuns, WebhookContent, WebhookRequest, WebhookResult, WebhookSender, WorkflowRuns,
+    },
 };
 
 /// Makes a text safe for a line of the log. The queue for background work needs

@@ -128,6 +128,9 @@ impl Stack<'_> {
         private["scan_part"] =
             serde_json::to_value(self.reading(first, last)).expect("a scan is JSON");
         private["scan_path"] = scan_path.into();
+        if parent.hides_details() {
+            private[Task::HIDE_DETAILS] = true.into();
+        }
         NewTask {
             kind: Kind::ConsumeFile,
             trigger: parent.trigger_source,
@@ -150,22 +153,78 @@ pub(super) async fn source(
     connection.fetch_optional(&query).await
 }
 
+async fn record_source(
+    connection: &mut Connection,
+    task: &Running,
+    checksum: &str,
+    parts: i32,
+) -> Result<Option<i64>, Error> {
+    let sender = progress::owner(connection, task).await?;
+    let insert = Query::insert()
+        .into_table(Alias::new(SOURCES))
+        .columns(["task_id", "sender_id", "storage_id", "checksum", "parts"].map(Alias::new))
+        .values_panic([
+            task.id.into(),
+            sender.into(),
+            task.task_id.clone().into(),
+            checksum.to_owned().into(),
+            parts.into(),
+        ])
+        .take();
+    connection.execute(&insert).await?;
+    Ok(sender)
+}
+
+enum Saved {
+    Pages,
+    Fronts,
+    Skipped,
+}
+
+#[derive(Default)]
+struct Completed {
+    imported: usize,
+    skipped: usize,
+}
+
 async fn completed(
     connection: &mut Connection,
     task: i64,
-) -> Result<usize, depaper_database::Error> {
+) -> Result<Completed, depaper_database::Error> {
     let ids = Query::select()
         .column(Alias::new("task_id"))
         .from(Alias::new(PARTS))
         .and_where(Expr::col(Alias::new("source_id")).eq(task))
         .take();
     let done = Query::select()
-        .column(Alias::new("id"))
+        .columns(["status", "document_id", "result"].map(Alias::new))
         .from(Alias::new("depaper_tasks"))
         .and_where(Expr::col(Alias::new("id")).in_subquery(ids))
-        .and_where(Expr::col(Alias::new("status")).eq("success"))
         .take();
-    Ok(connection.fetch_all::<(i64,)>(&done).await?.len())
+    let rows: Vec<(String, Option<i64>, Option<String>)> = connection.fetch_all(&done).await?;
+    // A skip leaves a private source. It completes the child task without
+    // creating a document. Retrying the whole stack would repeat the rest.
+    let mut parts = Completed::default();
+    for (status, document, result) in rows {
+        let flags = result
+            .as_deref()
+            .and_then(|text| serde_json::from_str::<Value>(text).ok());
+        if status == "success"
+            && flags
+                .as_ref()
+                .is_some_and(|result| result["workflow_skipped"] == true)
+        {
+            parts.skipped += 1;
+        } else if status == "success"
+            || (status == "failure"
+                && document.is_some()
+                && flags.is_some_and(|result| result["stored"] == true))
+        {
+            // The part is in the archive even when its post-import script failed.
+            parts.imported += 1;
+        }
+    }
+    Ok(parts)
 }
 
 impl Imports {
@@ -315,21 +374,8 @@ impl Imports {
                 if let Some((_, _, _, sender)) = source(&mut transaction, task.id).await? {
                     return Ok(Some(sender));
                 }
-                let sender = progress::owner(&mut transaction, task).await?;
-                let insert = Query::insert()
-                    .into_table(Alias::new(SOURCES))
-                    .columns(
-                        ["task_id", "sender_id", "storage_id", "checksum", "parts"].map(Alias::new),
-                    )
-                    .values_panic([
-                        task.id.into(),
-                        sender.into(),
-                        task.task_id.clone().into(),
-                        file.checksum.clone().into(),
-                        expected.into(),
-                    ])
-                    .take();
-                transaction.execute(&insert).await?;
+                let sender =
+                    record_source(&mut transaction, task, &file.checksum, expected).await?;
                 if let Some(pair) = pair {
                     pair.commit(&mut transaction, task.id).await?;
                 }
@@ -348,11 +394,16 @@ impl Imports {
         stack: Stack<'_>,
         stop: &Stop,
     ) -> Result<Outcome, End> {
-        self.save_scan(task, stack.file, name, stop).await?;
+        let input = stack
+            .file
+            .unedited
+            .as_ref()
+            .map_or(stack.file, |copy| &copy.file);
+        self.save_scan(task, input, name, stop).await?;
         let expected =
             i32::try_from(stack.ranges.len()).expect("the page count fits in a database integer");
         let sender = self
-            .register_scan(task, name, stack.file, expected, None)
+            .register_scan(task, name, input, expected, None)
             .await?;
         if stack.incomplete {
             let reason = "The tag rules did not finish. The scan could not be split safely.";
@@ -486,7 +537,7 @@ impl Imports {
                 let mut connection = self.0.archive.database().connection().await?;
                 let done = completed(&mut connection, task.id).await?;
                 let waiting = expected == 1
-                    && done == 0
+                    && done.imported + done.skipped == 0
                     && super::collate::is_waiting(&mut connection, task.id).await?;
                 Ok((done, waiting))
             })
@@ -495,7 +546,7 @@ impl Imports {
             Some("The original scan could not be verified. The input file stays in place.")
         } else if expected == 0 {
             Some("No pages remained after removing separator sheets.")
-        } else if !waiting && usize::try_from(expected).ok() != Some(done) {
+        } else if !waiting && usize::try_from(expected).ok() != Some(done.imported + done.skipped) {
             Some("Some parts of the scan could not be imported.")
         } else {
             None
@@ -505,7 +556,8 @@ impl Imports {
                 .with("reason", message)
                 .with("scan_original", valid)
                 .with("parts", expected)
-                .with("imported", done);
+                .with("imported", done.imported)
+                .with("skipped", done.skipped);
             return Err(End::Failed(problem, Fate::Stays, ImportStep::Failed));
         }
         let outcome = Outcome::default().with("scan_original", true);
@@ -515,18 +567,90 @@ impl Imports {
                 "Front pages saved. Scan the backs in reverse order within 30 minutes.",
             )
         } else {
-            outcome
-                .with("reason", format!("Imported {done} parts of the scan."))
-                .with("parts", expected)
-                .with("imported", done)
+            let imported = done.imported;
+            let outcome = outcome.with("parts", expected).with("imported", imported);
+            if done.skipped == 0 {
+                outcome.with("reason", format!("Imported {imported} parts of the scan."))
+            } else {
+                let skipped = done.skipped;
+                outcome.with("skipped", skipped).with(
+                    "reason",
+                    format!(
+                        "Imported {imported} parts of the scan. Skipped {skipped} by workflow. \
+                         The originals are saved with the tasks."
+                    ),
+                )
+            }
         };
+        let kind = if waiting { Saved::Fronts } else { Saved::Pages };
+        self.finish_source(task, name, checksum, outcome, kind)
+            .await
+            .map(Some)
+    }
+
+    /// Keep a workflow's skipped input as a single private file. There are no
+    /// child imports. The source record and successful task commit together.
+    pub(super) async fn keep_skipped(
+        &self,
+        task: &Running,
+        name: &str,
+        file: &Arc<Opened>,
+        stop: &Stop,
+    ) -> Result<Outcome, End> {
+        self.save_scan(task, file, name, stop).await?;
+        let media = self.0.media.clone();
+        let key = task.task_id.clone();
+        let check = file.checksum.clone();
+        blocking(move || {
+            media
+                .open_verified(Folder::ScanSources, &key, &check)
+                .map(drop)
+        })
+        .await
+        .map_err(|error| self.cannot_store(name, &error))?;
+        let outcome = Outcome::default()
+            .with("scan_original", true)
+            .with("workflow_skipped", true)
+            .with(
+                "reason",
+                "A workflow skipped the import. The original is saved with the task.",
+            );
+        self.finish_source(task, name, file.checksum.clone(), outcome, Saved::Skipped)
+            .await
+    }
+
+    async fn finish_source(
+        &self,
+        task: &Running,
+        name: &str,
+        checksum: String,
+        outcome: Outcome,
+        kind: Saved,
+    ) -> Result<Outcome, End> {
         let saved = self
             .persist(task, name, || async {
                 let mut transaction = self.0.archive.database().begin().await?;
                 if !task.hold_for_step(&mut transaction).await? {
                     return Ok(task.has_succeeded(&mut transaction).await?);
                 }
-                if let Some(mut note) = notes::of_task(&mut transaction, task.id).await? {
+                let mut note = notes::of_task(&mut transaction, task.id).await?;
+                if matches!(kind, Saved::Skipped) {
+                    let Some(note) = note.as_mut() else {
+                        return Ok(false);
+                    };
+                    // The archive takes responsibility for the copy that save_scan
+                    // put in the recovery note. Keep the note for the input only.
+                    if !matches!(&note.files[..], [copy] if copy.folder == Folder::ScanSources && copy.name == task.task_id) {
+                        return Ok(false);
+                    }
+                    record_source(&mut transaction, task, &checksum, 1).await?;
+                    note.files.pop();
+                    if let Some(part) = crate::pages::part_of(task) {
+                        // A skipped output cannot replace the original pages.
+                        crate::pages::forget(&mut transaction, part).await?;
+                    }
+                }
+                if let Some(mut note) = note {
                     match &note.source {
                         Place::Area(_) => {
                             note.delete_source = true;
@@ -551,7 +675,7 @@ impl Imports {
                     Err(depaper_tasks::Error::Lost) => return Ok(false),
                     Err(depaper_tasks::Error::Database(error)) => return Err(Error::from(error)),
                 }
-                let step = if waiting {
+                let step = if matches!(kind, Saved::Fronts) {
                     ImportStep::FrontPagesSaved
                 } else {
                     ImportStep::Finished
@@ -568,6 +692,6 @@ impl Imports {
         if let Some(place) = task.private_input.as_deref().and_then(Place::read) {
             self.0.hand_over(&place, &checksum);
         }
-        Ok(Some(outcome))
+        Ok(outcome)
     }
 }

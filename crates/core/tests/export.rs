@@ -313,6 +313,238 @@ on_every_system! {
 }
 
 #[tokio::test]
+async fn a_restore_retries_after_only_some_recorded_names_survive() {
+    use depaper_core::{Restore, RestoreError, RestoredFile, RestoredFiles};
+    use depaper_storage::ExportSource;
+
+    let backup = Backup::on_sqlite().await;
+    fs::write(backup.path("manifest.json"), "[]").unwrap();
+    fs::write(backup.path("letter.txt"), "A letter").unwrap();
+    let folder = Folder::Originals;
+    let originals = backup.files.path(folder, "");
+    backup.files.write(folder, "elsewhere.txt", "unrelated");
+    let start = || {
+        Restore::new(
+            &backup.test.archive,
+            backup.files.media.clone(),
+            files::OldDatabase::default().question(),
+            ExportSource::new(backup.target.path()),
+            backup.path("manifest.json"),
+            None,
+        )
+    };
+    let batch = [RestoredFiles {
+        files: ["one.txt", "two.txt", "three.txt", "four.txt"]
+            .map(|name| RestoredFile {
+                what: name.into(),
+                from: "letter.txt".into(),
+                folder,
+                to: name.into(),
+                checksum: None,
+            })
+            .into(),
+        ..RestoredFiles::default()
+    }];
+
+    // Stop with the journal still present and no committed document.
+    let first = start();
+    first
+        .alone(async |restored| first.store(restored, &batch).await)
+        .await
+        .unwrap()
+        .unwrap();
+    drop(first);
+    // A crash before directory sync can lose any subset of the new names.
+    // A different file could then occupy one of them.
+    fs::remove_file(originals.join("two.txt")).unwrap();
+    let held = backup.files.root().join("held.txt");
+    fs::rename(originals.join("three.txt"), &held).unwrap();
+    backup.files.write(folder, "three.txt", "other writer");
+    damage(&originals.join("four.txt"), "new text");
+    let second = start();
+    let result = second
+        .alone(async |restored| {
+            assert_eq!(
+                names(&originals),
+                ["elsewhere.txt", "four.txt", "three.txt"]
+            );
+            second.store(restored, &batch).await
+        })
+        .await;
+    assert!(
+        matches!(
+            &result,
+            Err(Error::Restore(RestoreError::Place {
+                what,
+                source: depaper_storage::Error::AlreadyExists { .. },
+            })) if what == "three.txt"
+        ),
+        "{result:?}"
+    );
+    assert_eq!(
+        fs::read(originals.join("three.txt")).unwrap(),
+        b"other writer"
+    );
+    fs::rename(
+        originals.join("three.txt"),
+        backup.files.root().join("other.txt"),
+    )
+    .unwrap();
+    assert_eq!(fs::read(originals.join("four.txt")).unwrap(), b"new text");
+    fs::rename(
+        originals.join("four.txt"),
+        backup.files.root().join("changed.txt"),
+    )
+    .unwrap();
+    let retry = start();
+    retry
+        .alone(async |restored| retry.store(restored, &batch).await)
+        .await
+        .unwrap()
+        .unwrap();
+    for file in &batch[0].files {
+        assert_eq!(fs::read(originals.join(&file.to)).unwrap(), b"A letter");
+    }
+    assert_eq!(
+        fs::read(originals.join("elsewhere.txt")).unwrap(),
+        b"unrelated"
+    );
+    assert_eq!(fs::read(backup.path("letter.txt")).unwrap(), b"A letter");
+    assert_eq!(fs::read(held).unwrap(), b"A letter");
+}
+
+#[tokio::test]
+async fn a_restore_reports_the_first_bad_file_and_can_retry_the_whole_batch() {
+    use depaper_core::{Restore, RestoreError, RestoredFile, RestoredFiles};
+    use depaper_storage::ExportSource;
+
+    for prefix in ["", "letters/"] {
+        let backup = Backup::on_sqlite().await;
+        fs::write(backup.path("manifest.json"), "[]").unwrap();
+        fs::write(backup.path("letter.txt"), "A letter").unwrap();
+        let folder = Folder::Originals;
+        let originals = backup.files.path(folder, "");
+        backup.files.write(folder, "elsewhere.txt", "unrelated");
+        let restore = Restore::new(
+            &backup.test.archive,
+            backup.files.media.clone(),
+            files::OldDatabase::default().question(),
+            ExportSource::new(backup.target.path()),
+            backup.path("manifest.json"),
+            None,
+        );
+        let batch = |bad: bool, collision: bool| RestoredFiles {
+            files: (0..20)
+                .map(|i| {
+                    let number = if collision && i == 17 { 3 } else { i };
+                    RestoredFile {
+                        what: format!("letter {i}"),
+                        from: "letter.txt".into(),
+                        folder,
+                        to: format!("{prefix}{number}.txt"),
+                        checksum: (bad && (i == 2 || i == 5)).then(|| "0".repeat(64)),
+                    }
+                })
+                .collect(),
+            ..RestoredFiles::default()
+        };
+        for bad in [true, false] {
+            let result = restore
+                .alone(async |restored| restore.store(restored, &[batch(bad, !bad)]).await)
+                .await;
+            if bad {
+                assert!(
+                    matches!(&result, Err(Error::Restore(RestoreError::Content(what))) if what == "letter 2"),
+                    "{result:?}"
+                );
+            } else {
+                // The first file at this name is already in the journal and on disk.
+                assert!(
+                    matches!(
+                        &result,
+                        Err(Error::Storage(depaper_storage::Error::AlreadyExists { .. }))
+                    ),
+                    "{result:?}"
+                );
+            }
+            assert_eq!(names(&originals), ["elsewhere.txt"]);
+            assert_eq!(
+                fs::read(originals.join("elsewhere.txt")).unwrap(),
+                b"unrelated"
+            );
+            assert_eq!(fs::read(backup.path("letter.txt")).unwrap(), b"A letter");
+        }
+        let result = restore
+            .alone(async |restored| {
+                restore.store(restored, &[batch(false, false)]).await?;
+                Ok::<_, Error>(restored.files)
+            })
+            .await
+            .unwrap();
+        assert_eq!(result, Some(20));
+        for i in 0..20 {
+            assert_eq!(
+                fs::read(originals.join(format!("{prefix}{i}.txt"))).unwrap(),
+                b"A letter"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_note_of_an_earlier_restore_batch_keeps_a_missing_name() {
+    use depaper_core::{Restore, RestoreError, RestoredFile, RestoredFiles};
+    use depaper_storage::ExportSource;
+
+    let backup = Backup::on_sqlite().await;
+    fs::write(backup.path("manifest.json"), "[]").unwrap();
+    fs::write(backup.path("letter.txt"), "A letter").unwrap();
+    let restore = Restore::new(
+        &backup.test.archive,
+        backup.files.media.clone(),
+        files::OldDatabase::default().question(),
+        ExportSource::new(backup.target.path()),
+        backup.path("manifest.json"),
+        None,
+    );
+    let batch = |name: &str| {
+        [RestoredFiles {
+            files: vec![RestoredFile {
+                what: name.into(),
+                from: "letter.txt".into(),
+                folder: Folder::Originals,
+                to: name.into(),
+                checksum: None,
+            }],
+            ..RestoredFiles::default()
+        }]
+    };
+    let first = backup.files.path(Folder::Originals, "Letter.txt");
+    for (number, name) in ["Letter.txt", "LETTER.TXT"].into_iter().enumerate() {
+        let held = backup.files.root().join(format!("held-{number}.txt"));
+        let result = restore
+            .alone(async |restored| {
+                restore.store(restored, &batch("Letter.txt")).await?;
+                // A missing file still belongs to the first note. A disjoint
+                // batch can proceed before we encounter the same name again.
+                fs::rename(&first, &held).unwrap();
+                restore.store(restored, &batch("second.txt")).await?;
+                restore.store(restored, &batch(name)).await
+            })
+            .await;
+        assert!(
+            matches!(&result, Err(Error::Restore(RestoreError::Taken(what))) if what == name),
+            "{result:?}"
+        );
+        assert_eq!(fs::read(&held).unwrap(), b"A letter");
+        assert_eq!(fs::read(backup.path("letter.txt")).unwrap(), b"A letter");
+        assert!(!first.exists());
+        assert!(!backup.files.path(Folder::Originals, name).exists());
+        assert!(!backup.files.path(Folder::Originals, "second.txt").exists());
+    }
+}
+
+#[tokio::test]
 async fn a_missing_file_keeps_the_last_export() {
     let backup = Backup::on_sqlite().await;
     let first = backup.document("First", "First.pdf").await;

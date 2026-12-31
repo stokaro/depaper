@@ -144,6 +144,10 @@ shapes:
     like: '/.+/([^/]+)'
     write: "<folder>/$1"
     sample: /tmp/new/upload.txt
+  private copy for a script:
+    like: '/.+/depaper-work-[A-Za-z0-9]{6}/documents/([\w-]+)/\d{7}\.(\w+)'
+    write: "<private>/documents/$1/<number with seven digits>.$2"
+    sample: /tmp/depaper-work-2Xb32z/documents/originals/0000001.txt
   path of a stored file:
     like: '<media>/documents/([\w-]+)/\d{7}\.(\w+)'
     write: "<media>/documents/$1/<number with seven digits>.$2"
@@ -462,5 +466,6 @@ fields:
   - {on: variables, field: DOCUMENT_ADDED, is: time for a script}
   - {on: variables, field: DOCUMENT_MODIFIED, is: time for a script}
   - {on: variables before-import/, field: "*", is: path of a new file}
+  - {on: variables after-import/, field: "*", is: private copy for a script}
   - {on: variables, field: "*", is: path of a stored file}
   - {on: variables, field: "*", is: address of a file}

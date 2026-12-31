@@ -346,7 +346,11 @@ A change writes many rows in parts, and PostgreSQL would plan the statements of 
 After the request task succeeds, use its `task_id` as `parent_task_id` on `GET /api/tasks/`. Each reading names this request in `input_data.parent_task_id`. Filter by `status` for the number of pending, started, successful, failed or revoked readings. The same request filter works on `GET /api/tasks/status_counts/`. It counts only the current attempt per document. A previous attempt remains in the history and names its replacement in `result_data.next_task_id`. Access to tasks still applies. Readings made before migration 26 have no request number.
 
 - **What changes:** the newest version gets another text, another thumbnail and another archive file. The number of pages is the one of the new reading. If the settings want no archive file, the old one stays. The pages of a [mail](imports.md#mails) get the layout that the settings have now. **The original never changes**, and the title, the tags and the time of the last change stay too.
-- **`remote_ocr` changes nothing yet.** Depaper has no other service that reads scans. With `true`, it reads the documents itself, and the log says so. [#200](https://github.com/stokaro/depaper/issues/200) will add the service.
+- **`remote_ocr` records a request.** With `true`, each task keeps that request
+  when it waits or starts again. This selects eligible files in `workflow_only`
+  mode. With `always`, the service reads every eligible file. Without
+  [approval and complete settings](settings.md#external-ocr), the worker
+  logs an explicit request and reads the document locally.
 - **A text that somebody has corrected is lost to the reading, and not to the history.** The new text takes its place without a question, as in v3.6.3. The [history](#history) has an entry with the old and the new text, so nothing is gone for good. The entry has no user, because the task of a document belongs to nobody.
 - **Reading takes long, and nobody waits for it.** Others can change, move and delete the document meanwhile. The engines read a private copy. When they are done, Depaper looks again under the lock of the media folder: the document is not in the trash, the version is still the newest one, its file is the one that was read, and nobody has corrected its text since the engines began. If not, the task fails, says why, and changes nothing. A correction that somebody makes while the document still waits for its turn is replaced.
 - **A failure leaves everything as it was.** The text, the archive file and the thumbnail change in one step or not at all. If only the picture of the first page fails, the old thumbnail stays.
@@ -569,6 +573,36 @@ A workflow with the deleted object in a filter is turned off, because without th
 - **An old answer is never used again.** It can change with the text, with a rule, with the learned labels and with the rights of the user. So the `ETag` comes from the answer itself, and `If-Modified-Since` alone always gets a new answer.
 - **A search needs a place.** Each user has one at a time, and four run at once on the server, because a slow regular expression can take seconds. Who waits for 20 seconds gets the answer that the server is busy.
 - **Slow rules end after five seconds.** This is the time for all rules of one request together, by the clock. Then the answer has what was found until then, and the log says how many rules were left out. The learned labels and the dates are there in any case, and so are the rules for words. An import has more time, see [matching.md](matching.md#regular-expressions).
+
+### Suggestions from a language model
+
+After an administrator [approves a language service](settings.md#ai), choose
+**Your filed documents**, **Language model** or **Both** above the title.
+A dot marks a temporary choice that differs from your preference. **Look
+for suggestions** uses the selected sources. With both sources selected,
+each value appears once. If one fails, you can still use the other.
+The editor waits up to five minutes for the language service. If you
+change the saved text outside the inbox, ask again for the new version.
+
+Check your preferences before opening an inbox document. By default the
+editor requests suggestions for inbox documents as soon as you open them.
+When the service is available, the default source is the language model.
+This can send document text to the provider and incur a charge. Choose
+**Your filed documents** to keep requests local or turn off automatic
+suggestions to ask by hand.
+
+Select a suggestion to fill in the form. Select the previous title to put
+it back. **New names** opens a list of tags, correspondents and document
+types you may create. Review each name before creating the entry. Creating
+an entry saves that entry immediately. The document changes only when you
+save the form. A new storage path also needs a template, so the editor
+offers existing paths only.
+
+`GET /api/documents/{id}/ai_suggestions/` requires permission to view
+and change documents and to edit this one. It returns IDs for existing
+labels, names for proposed labels, a title and dates. It never writes to
+the document. The editor uses the current version. A model can be wrong,
+so compare its proposals with the paper.
 
 ## Notes
 

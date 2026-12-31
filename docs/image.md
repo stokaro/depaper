@@ -41,9 +41,12 @@ To check a build without running it, open the CI run in GitHub Actions. The
 image jobs keep `software-amd64` and `software-arm64` as artifacts for seven
 days. These are inventories of test builds. Check the job result separately.
 
-The first three lines give the revision, local image ID and platform. The
-first list gives the version and source of each part. In the second list,
-look up a path such as `usr/local/bin/tesseract` to see the components and
+The first three lines give the revision, local image ID and platform.
+Then come the [build images](#update-a-build-image) from that revision.
+CI uses these defaults. If you override a build argument locally, the list
+still shows the defaults. The versions list gives the version and source
+of each part. In the file list, look up a path such as
+`usr/local/bin/tesseract` to see the components and
 licenses of that file. The check compares both entries for Tesseract with
 the program in the image. Full license texts stay in the image.
 
@@ -64,7 +67,7 @@ the program in the image. Full license texts stay in the image.
 
 - The image has no `apt-get` and no Python. If your scripts need them, build [the image on Debian](#the-image-on-debian).
 - Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
-- `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.
+- The image omits `gpg` (GPL). Only [decryption of incoming mail](mail.md#encrypted-mail) needs a separate installation.
 
 ## Other languages
 
@@ -331,7 +334,7 @@ docker compose exec webserver python3 manage.py document_index reindex
 docker compose run --rm webserver manage_superuser
 ```
 
-They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. [commands.md](commands.md) has the list. Depaper does not have all of them yet. A missing one, such as `document_llmindex`, prints the issue that brings it, and the exit code is not zero. So a backup script notices it.
+They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. [commands.md](commands.md) has the list. Review the [local approval for indexing](settings.md#index-document-passages) before running `document_llmindex`.
 
 `docker compose exec webserver depaper check` looks for mistakes in the installation and changes nothing. `docker compose run --rm webserver depaper check` does the same before the first start: it creates no folder and changes no owner. It does not report what the next start repairs, such as a missing folder or a wrong owner.
 
@@ -347,19 +350,57 @@ The image has no file under the GPL, the LGPL or the AGPL. It has no Linux distr
 
 ### Updates
 
+The [release checks](../.github/workflows/release.yml) repeat the Rust
+dependency check on the tagged commit without restoring the CI cache.
+If the fetch or policy check fails, the workflow fails even if the screen
+reader check passes. Both checks must pass before the native Linux builds
+start. Each runner builds the tagged tree with `--no-cache`, generates its
+own sample documents and runs the same installation, image and list checks
+as CI. It verifies the revision and architecture before packaging.
+
+The workflow has read access to the repository. Look for the [trial
+packages](linux.md#find-the-files), checksums, software lists and guide in
+the **Release checks** run for the tag. A failed job can leave artifacts
+from another job, so check the entire run. The workflow does not sign files,
+push images to a registry or create a release.
+
+#### Update a build image
+
+The five global arguments at the top of [the Dockerfile](../image/Dockerfile)
+name the images for the build stages. Each tag has a SHA-256 digest for
+one index with both Linux platforms. The final stage starts from `scratch`.
+These digests do not fix the versions of packages fetched during a build.
+For example, the Alpine package server can have a newer version of OpenSSL.
+
+The weekly **Check build images** job compares those tags with Docker Hub.
+To repeat the check, use Python 3 and Docker Buildx from the repository root.
+
+```sh
+python3 -B image/test/bases.py --check-tags "$context" < image/Dockerfile
+```
+
+If a tag moved, review the new index and its upstream changes. Check for
+both `linux/amd64` and `linux/arm64` before updating the matching `ARG`.
+Run the check again and test both native builds in CI. A network failure
+also stops the weekly check. Retry it before changing a digest. The job
+never edits the Dockerfile. Pull requests check for missing digests without
+requiring the tag to keep its old value.
+
+#### Update a component
+
 No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first:
 
 | Part | Where its version is | Where news about security come from |
 | --- | --- | --- |
-| Rust packages in Depaper | `Cargo.lock`, `cargo update --package <name>` | CI compares them with the [RustSec](https://rustsec.org) list for each pull request. |
+| Rust packages in Depaper | `Cargo.lock`, `cargo update --package <name>` | CI and version tags use the [same dependency check](../.github/actions/dependencies/action.yml), including the [RustSec](https://rustsec.org) list. |
 | `coreutils`, `diffutils`, `find`, `xargs`, `grep` | `cargo install` in `image/Dockerfile` | the releases of [uutils](https://github.com/uutils), and RustSec for the packages in `rust-tools.txt` |
 | Tesseract, Leptonica | [`tools/install-tesseract.sh`](../tools/install-tesseract.sh) | the releases of [Tesseract](https://github.com/tesseract-ocr/tesseract/releases) and [Leptonica](https://github.com/DanBloomberg/leptonica/releases) |
 | PDFium | [`tools/install-pdfium.sh`](../tools/install-pdfium.sh) | [the releases of Chrome](https://chromereleases.googleblog.com). PDFium reads files of strangers, so it needs a new version often. |
 | qpdf, `file`, curl, `awk`, pigz, tini, toybox, Oils, dash | `ADD` lines in `image/Dockerfile` | the page of each project in `versions.txt`, and for curl [its own list](https://curl.se/docs/security.html) |
 | Ptah | [`tools/install-ptah.sh`](../tools/install-ptah.sh) and `crates/database/src/ptah.rs` | its [releases](https://github.com/stokaro/ptah/releases) |
 | gosu | `ADD` line, and the version of Go in `GO` | its [notes about security](https://github.com/tianon/gosu/blob/master/SECURITY.md) |
-| musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | none: the build takes the newest packages of the Alpine version in `ALPINE` and `RUST` | [the list of Alpine](https://security.alpinelinux.org) |
-| Fonts | none: the newest packages of Debian 13 | [the list of Debian](https://www.debian.org/security/) |
+| musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | The pinned `ALPINE` and `RUST` images and packages installed by `apk` | [the list of Alpine](https://security.alpinelinux.org) |
+| Fonts | Packages installed from Debian 13 | [the list of Debian](https://www.debian.org/security/) |
 | Packages of the web interface | `web/pnpm-lock.yaml` | `pnpm audit` in `web/` |
 
 To update a part, change its version and its checksum, build the image and run its [tests](#tests). With a wrong checksum the build stops. A new version of `bash` or `sh` can change the [list of differences](#the-shell), and the tests say so. Three of the files in `image/shells/repairs` go away with the next version of Oils, and each file says when. The build stops if one does not fit any more. The packages of Alpine and Debian have no checksum in this repository, but the signature of the distribution. For new ones, build without old layers:
@@ -368,7 +409,11 @@ To update a part, change its version and its checksum, build the image and run i
 docker build --pull --no-cache --file image/Dockerfile --tag depaper .
 ```
 
-`versions.txt` says what a finished image has.
+This refreshes downloads during the build. Packages already in a pinned
+image can keep their old versions. For example, the musl loader comes
+from the `files` stage based on `RUST`. To pick up a new loader from that
+image, [update its digest](#update-a-build-image) too. Check the installed
+versions in `/usr/share/licenses/depaper/versions.txt` after rebuilding.
 
 ### Speed
 

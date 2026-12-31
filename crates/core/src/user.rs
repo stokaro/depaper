@@ -461,9 +461,12 @@ impl Editable for User {
     fn tell(actor: &Actor, old: &Self, new: &Self) {
         if new.new_password.is_some() {
             account_log::tell(actor, &new.username, Did::SetPassword);
+            // A single edit can change both. The new address may belong to a stranger.
+            crate::AccountChange::Password.record(old.id, &old.email);
         }
         if new.email != old.email {
             account_log::tell(actor, &new.username, Did::ChangeAddress);
+            crate::AccountChange::Address.record(old.id, &old.email);
         }
     }
 

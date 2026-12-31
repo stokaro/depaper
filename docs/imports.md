@@ -11,7 +11,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
 6. The [rules](matching.md) of tags, correspondents, types and paths look at the text, and the document gets those that fit. Then it gets the labels that [similar documents](automatic-matching.md) have.
 7. It stores the files in the media folder, under the name that a [template](file-names.md) gives, or under the number of the new document.
-8. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
+8. One transaction creates the document with its text, tags, fields, permissions and history and leaves the mark for the search index. This ends the task unless an [import script](#import-scripts) still has to run.
 9. The import deletes the file at the source: the copy of an upload, or the file in the consumption folder.
 
 A number of a document is never used twice, also when an import fails or when the document is deleted later. So there can be gaps.
@@ -45,6 +45,72 @@ The recognition reads a tilted scan on a level copy. The page in the archive fil
 
 A damaged picture is imported too, if a part of it can be read. The task has a line in `missing` that names the pages, for example "A part of page 2 is missing or can be wrong". **Compare such a page with the paper or with another copy**, because a number on it can be wrong. The log has more: how many rows are missing, and whether the file is cut or damaged. A picture with almost nothing left is refused. **No note does not prove that a JPEG is right:** the format has no checksum, so a single wrong byte can change the picture, and nothing shows it.
 
+### Import scripts
+
+Only a local administrator can [enable scripts](settings.md#import-scripts).
+Each setting names one executable. Depaper starts it directly with no
+arguments. Give an interpreted script a first line such as `#!/bin/sh`
+and check that the interpreter is available. The program runs in a private
+working directory. The import waits for it and the worker time limit
+includes both scripts.
+
+Both programs receive `TASK_ID`, the UUID of the import. New versions
+and individual parts of a split scan have their own import tasks.
+
+**Before processing.** After identifying the file, Depaper gives
+`PAPERLESS_PRE_CONSUME_SCRIPT` two independent copies.
+
+- `DOCUMENT_SOURCE_PATH` holds the input as it arrived.
+- `DOCUMENT_WORKING_PATH` holds the file the script may change in place.
+  Leave a nonempty regular file of the same format. Depaper checks the
+  type, size and checksum before processing the result.
+
+If the content changes, the edited file becomes the document original.
+The supplied bytes remain separate. The sender or an administrator can
+download them with `GET /api/tasks/{id}/original/` using the numeric task
+ID and the right to read that task. Only an administrator can download
+the input of a task with no owner. The backup includes these files.
+If the script fails, no new document or version appears and the input
+stays available for recovery.
+
+**After saving.** Depaper commits the document and its files before
+starting `PAPERLESS_POST_CONSUME_SCRIPT`. On a server with a search
+index, the script waits for the index to catch up. If the index is
+unavailable, the task reports a failure. The program can use the API
+with its own authorization. If a workflow has already put the document
+in the trash, the import succeeds and Depaper skips the second script.
+It records the skip in the log and gives the script no files.
+
+| Variable | Value |
+| --- | --- |
+| `DOCUMENT_ID` | ID of the new file or version |
+| `DOCUMENT_FILE_NAME` | Download name with the date, correspondent if known, and title |
+| `DOCUMENT_ORIGINAL_FILENAME` | Incoming name or `None` |
+| `DOCUMENT_CREATED` | Document date, such as `2026-03-20` |
+| `DOCUMENT_ADDED`, `DOCUMENT_MODIFIED` | UTC time, such as `2026-03-21 14:30:00.123456+00:00` |
+| `DOCUMENT_CORRESPONDENT`, `DOCUMENT_TYPE` | Name or `None` |
+| `DOCUMENT_OWNER` | Username or an empty string |
+| `DOCUMENT_TAGS` | Names joined by commas or an empty string |
+| `DOCUMENT_SOURCE_PATH` | Temporary copy of the saved original |
+| `DOCUMENT_THUMBNAIL_PATH` | Temporary copy of the thumbnail |
+| `DOCUMENT_ARCHIVE_PATH` | Temporary copy of the archive file or `None` |
+| `DOCUMENT_DOWNLOAD_URL`, `DOCUMENT_THUMBNAIL_URL` | API paths ending in `/download/` and `/thumb/`, including the configured base path |
+
+Use the paths only while the script runs. Depaper checks copies against
+the stored checksums. Edits to those copies do not affect the document.
+A nonzero exit code fails the task. The result includes `stored: true`
+and the document ID. The document remains available and normal source
+cleanup still applies. Check the external system before repeating an
+action. A restart during the second script cannot tell whether it
+already finished its work. Depaper records a failure instead of
+automatically repeating the action.
+
+The log records the exit code and up to 100 lines per stream by number,
+at info level for standard output and warning level for standard error.
+It omits the contents because a script can print the document. More than
+64 KiB on either stream fails the script. Keep detailed diagnostics in
+a private log controlled by the administrator.
+
 ### Office files
 
 Depaper reads these office files itself. It needs no Tika, no Gotenberg and no LibreOffice, and `PAPERLESS_TIKA_ENABLED=false` refuses them.
@@ -55,6 +121,8 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 | a file with a password, and a file from before Office 97 | refused with this reason |
 
 - The text comes from the file. It has the notes, the comments with their authors, and the hidden slides and sheets too.
+- A `docx`, `pptx`, `ppsx`, `xlsx` or `rtf` file can have another file inside it. Search also finds the outer document by words from an embedded office file, PDF or plain text file (`.txt`, `.text`, `.csv`). The name, when available, and the extra text follow the outer text. The PDF still has only the outer pages. A format Depaper cannot read has an entry in `missing`. External links are never followed.
+- Everyone who can read the document can read this additional text, including hidden sheets. The same applies to services already authorized to receive document text. Previously imported documents keep their content until you process them again. The [conversion limits](decisions/office-files.md#text-from-embedded-files) cover all the files together.
 - The pages show the sheets of a table with the size of paper and the area for printing that the file has. `####` stands for a number that is wider than its column, as in Excel. The text has the number.
 - An `ods` file shows each cell with the text that the author saw. Some programs do not save this text. Then Depaper makes it from the value and its form, and the author can have seen it in another language or with more digits. A page without a value, a line or a drawing is left out, as LibreOffice does it.
 - A part that somebody cut away from a picture in an Excel file is not on the pages. The original still has it.
@@ -132,7 +200,7 @@ For example, the parts of `letters.tiff` are `letters_document_0.pdf`, `letters_
 
 Open **Tasks** to see how the whole scan ended. The parent succeeds only when at least one part was created and all parts succeeded. It has no document ID. A scan consisting only of separators or one with a failed part has a failed parent. Successful parts stay. Before trying again, check which ones were imported and correct any conflicting numbers.
 
-Choose **Download original scan** on the parent task to recover the exact input, including a TIFF or the attachments of a PDF. This requires permission to view the task. Only the sender or a superuser can download it. For an input with no sender, ask an administrator. A workflow recipient does not get the original by receiving a part. The archive keeps a separate copy in `documents/depaper-scans` even after a successful split. Include it in backups and allow space for both the originals and the parts.
+Choose **Download original** on the parent task to recover the exact input, including a TIFF or the attachments of a PDF. This requires permission to view the task. Only the sender or a superuser can download it. For an input with no sender, ask an administrator. A workflow recipient does not get the original by receiving a part. The archive keeps a separate copy in `documents/depaper-scans` even after a successful split. Include it in backups and allow space for both the originals and the parts.
 
 ### Serial numbers and tags
 
@@ -287,7 +355,7 @@ Set `PAPERLESS_CONSUMER_RECURSIVE=true` and `PAPERLESS_CONSUMER_ENABLE_COLLATE_D
 
 The [scanner settings](settings.md) let you change the folder name and allow TIFF input. The combined document is always a PDF. A file in another format stays in the folder.
 
-Each saved input has its own task. A superuser can choose **Download original scan** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the task changes to a failure and appears again among the unacknowledged tasks. The original stays available. Start the next pair with the fronts.
+Each saved input has its own task. A superuser can choose **Download original** on that task. The first task succeeds when the fronts are safe. If no backs arrive within 30 minutes, the task changes to a failure and appears again among the unacknowledged tasks. The original stays available. Start the next pair with the fronts.
 
 Depaper checks for expired scans when it starts and every 30 seconds while it runs. The arrival time in the queue decides whether a pair is in time. A delay in processing the backs does not break up a pair.
 
@@ -448,6 +516,10 @@ A failure of the installation is not a failure of the file. When Tesseract is mi
 While the database does not answer, an import waits and goes on later. It does not lose its work. If the database answers others and ends the connection at the same step five times, the import fails, so that the queue goes on.
 
 ### The file after a failure
+
+First check for `stored: true` in the task result. A failed
+[post-import script](#import-scripts) leaves a saved document. Do not
+upload it again. The recovery steps below apply to an unfinished import.
 
 Depaper deletes a file only after a success, or when it refuses a duplicate, because the archive has the file then. It reads the stored file before it refuses one. A document whose file is missing, damaged or at the place of another document does not count. After every other failure the file stays, also when a program calls it damaged: a new version or another setting can perhaps read it. The app that sent it has perhaps deleted its own copy after the answer.
 

@@ -429,6 +429,7 @@ fn without_grants(method: &str, template: &str) -> u16 {
         | ("GET", "/api/profile/social_account_providers/" | "/api/profile/totp/")
         | ("GET", "/api/remote_version/" | "/api/release_notes/")
         | ("GET", "/api/statistics/" | "/api/search/") => 200,
+        ("GET", "/api/oauth/callback/") => 400,
         ("DELETE", "/api/profile/totp/") | ("GET", "/api/trash/restore/{id}/") => 404,
         (
             "POST",

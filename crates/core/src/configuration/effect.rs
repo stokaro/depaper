@@ -18,6 +18,8 @@ pub struct Saved(pub BTreeMap<String, String>);
 #[derive(Debug, PartialEq)]
 pub struct Effect {
     pub settings: Settings,
+    /// Only a local reading requires a valid language.
+    pub(crate) language_error: Option<SettingsError>,
     /// The same snapshot without OCR options, also used to prepare a stack of scans.
     pub(crate) before_options: Settings,
     /// Texts for the log.
@@ -70,6 +72,16 @@ impl Saved {
         base: &Settings,
         arguments: &UserArguments,
     ) -> Result<Effect, SettingsError> {
+        let effect = self.for_reading(base, arguments);
+        match effect.language_error {
+            Some(error) => Err(error),
+            None => Ok(effect),
+        }
+    }
+
+    /// Keep a bad local language until we know whether the local engine
+    /// needs it. File eligibility and barcode rules still apply.
+    pub(crate) fn for_reading(&self, base: &Settings, arguments: &UserArguments) -> Effect {
         let mut settings = base.clone();
         let mut warnings = Vec::new();
         let mut unknown = |name: &str, expected: &str| {
@@ -114,14 +126,18 @@ impl Saved {
             Some(_) => unknown("unpaper_clean", "none, clean or clean-final"),
             None => {}
         }
+        let mut language_error = None;
         if let Some(language) = text(LANGUAGE) {
-            settings.languages = Languages::parse(&language).map_err(|error| match error {
-                SettingsError::Value { reason, .. } => SettingsError::Value {
-                    name: "the OCR language in the application configuration".into(),
-                    reason,
-                },
-                other => other,
-            })?;
+            match Languages::parse(&language) {
+                Ok(languages) => settings.languages = languages,
+                Err(SettingsError::Value { reason, .. }) => {
+                    language_error = Some(SettingsError::Value {
+                        name: "the OCR language in the application configuration".into(),
+                        reason,
+                    });
+                }
+                Err(other) => language_error = Some(other),
+            }
         }
         match self.number("pages") {
             Some(count) if count > 0.0 => settings.pages = Pages::first(count as i64),
@@ -217,12 +233,13 @@ impl Saved {
             effect
         };
         let Some(saved) = self.0.get("user_args") else {
-            return Ok(Effect {
+            return Effect {
+                language_error,
                 settings: apply(arguments),
                 before_options: settings,
                 warnings,
                 pixels_from,
-            });
+            };
         };
         let (saved, refusals) = UserArguments::read(saved);
         warnings.extend(refusals.into_iter().map(|refusal| {
@@ -236,12 +253,13 @@ impl Saved {
         if applied.max_image_pixels != settings.max_image_pixels {
             pixels_from = Some("user_args");
         }
-        Ok(Effect {
+        Effect {
+            language_error,
             settings: applied,
             before_options: settings,
             warnings,
             pixels_from,
-        })
+        }
     }
 }
 
@@ -311,6 +329,7 @@ mod tests {
         };
         let result = saved.over(&base(), &UserArguments::default());
         let effect = Effect {
+            language_error: None,
             before_options: expected.clone(),
             settings: expected,
             warnings: Vec::new(),
@@ -333,6 +352,7 @@ mod tests {
         ]);
         let result = saved.over(&base(), &UserArguments::default());
         let effect = Effect {
+            language_error: None,
             before_options: base(),
             settings: base(),
             warnings: Vec::new(),

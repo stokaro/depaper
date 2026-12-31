@@ -29,7 +29,7 @@ For `WARNING`, `ERROR` and `DISABLED`, the field ending in `error` explains the 
 | `tasks.index_status` | the [search index](search.md#a-new-index) | The server still builds it, or cannot open or write it. |
 | `tasks.classifier_status` | [learning from the documents](automatic-matching.md) | The server has never learned, or the last training has failed. |
 | `tasks.sanity_check_status` | the check of the stored files | It has never run, the last one has failed, or it has found errors. With warnings only, it is a `WARNING`. A server that cannot check the files yet says `DISABLED`. |
-| `tasks.llmindex_status` | Depaper does not have it yet. | It is always `DISABLED`. |
+| `tasks.llmindex_status` | The [passage index](settings.md#index-document-passages). | `DISABLED` when off, `WARNING` before the first complete run, `ERROR` after a failure or `OK` after success. `llmindex_last_modified` gives the last successful update. `llmindex_error` explains a problem. |
 | `depaper.mail` | the regular [fetch of mails](mail.md) | It has never run, the last one has failed, or no mail account could be read. If only some accounts have a problem, it is a `WARNING` with their number. Without a schedule or an account with a rule, it is `DISABLED`. A fetch that somebody starts by hand does not count, and neither does one that has found another at work. |
 | `depaper.imports` | the files that wait for their import | No import is running, and a file has waited for more than an hour. Or the consumption folder is missing or does not answer. |
 | `depaper.folders` | the folders of the server: `data`, `media`, `scratch` and `consumption` | See below. |

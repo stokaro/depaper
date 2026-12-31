@@ -62,8 +62,12 @@ impl FreeFonts {
         Self(files)
     }
 
+    pub fn original(&self, name: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.0.get(name)?).ok()
+    }
+
     fn read(&self, name: &str) -> Option<Vec<u8>> {
-        let mut data = std::fs::read(self.0.get(name)?).ok()?;
+        let mut data = self.original(name)?;
         hide_macintosh_table(&mut data);
         Some(data)
     }

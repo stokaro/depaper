@@ -236,6 +236,20 @@ impl Value for IpAddr {
     }
 }
 
+/// An empty list means all ports. Reject a bad entry instead of losing the limit.
+impl Value for Vec<u16> {
+    const EMPTY_IS_UNSET: bool = true;
+
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        text.split(',')
+            .map(|entry| match Port::parse(entry) {
+                Ok(Port(number)) if number > 0 => Ok(number),
+                _ => Refusal::expected("a comma-separated list of ports from 1 to 65535"),
+            })
+            .collect()
+    }
+}
+
 /// A list, separated by commas.
 impl Value for Vec<String> {
     fn shown(text: &str) -> Vec<String> {
@@ -562,6 +576,10 @@ fn json(text: &str) -> Result<Json, Refusal> {
     })
 }
 
+/// Names from the parsers, including the old spellings for each value.
+#[cfg(test)]
+pub(crate) type Choices = &'static [(&'static str, &'static [&'static str])];
+
 /// Defines a type with a fixed set of values. The message of a refusal lists
 /// the first text of each value. The others are old names.
 macro_rules! choice {
@@ -572,6 +590,11 @@ macro_rules! choice {
         $(#[$attribute])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         $visibility enum $name { $($value),* }
+
+        #[cfg(test)]
+        impl $name {
+            pub(crate) const CHOICES: $crate::value::Choices = &[$(($text, &[$($old),*])),*];
+        }
 
         impl $crate::value::Value for $name {
             fn shown(_: &str) -> Vec<String> {
@@ -596,6 +619,13 @@ pub(crate) fn unknown_choice(allowed: &[&str]) -> Refusal {
         [] => String::new(),
     };
     Refusal::Expected(list)
+}
+
+choice! {
+    pub(crate) enum RemoteMode {
+        Always = "always",
+        WorkflowOnly = "workflow_only",
+    }
 }
 
 choice! {

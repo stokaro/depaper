@@ -2,6 +2,7 @@
 
 mod bulk;
 pub(crate) mod bulk_download;
+mod chat;
 mod counts;
 mod email;
 pub(crate) mod files;
@@ -181,7 +182,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 29] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 31] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -229,6 +230,8 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 29] {
         version,
         metadata,
         suggestions,
+        suggestions::ai_endpoint(),
+        chat::endpoint(),
         notes,
         history,
         bulk,

@@ -164,6 +164,19 @@ mail-no-account =
     Somebody entered this mail address to get a new password in { $title }. No active account there has this address.
 
     If this was you, try another address, or ask your administrator. If not, you can ignore this mail.
+mail-address-changed = Your email address changed
+mail-password-changed = Your password changed
+mail-token-created = Someone created a new API token for your account
+mail-second-factor-off = Someone turned off the second factor for your account
+mail-unknown-address = unknown
+# $event is also the subject. $address is the IP address of the visitor.
+mail-account-change =
+    { $event }.
+    Time: { $time }
+    IP address: { $address }
+
+    If you did not make this change, use the forgotten password link on the sign-in page to set a new password, or ask your administrator for help. Create a new API token to disconnect other apps.
+
 # After signing up, and after a user has changed the address.
 mail-confirm-subject = Confirm your mail address
 mail-confirm =
@@ -485,6 +498,11 @@ choice-id-twice = Two choices have the ID { $id }.
 # Also a number with a fraction, such as 1.5.
 number-too-small = This must be a number, and at least { $first }.
 no-web-address = This must be an address with http or https and a host, for example https://ai.example.test/v1.
+model-public-address = The model service must resolve only to public IP addresses.
+ocr-base-address = Enter the base address of the OCR service without credentials, a query or a fragment.
+ocr-public-address = The OCR service must resolve only to public IP addresses.
+ocr-key-for-service = Enter the key for this OCR service. The existing key belongs to a different address.
+ocr-service-changed = Someone changed the OCR service or its key. Reload the settings and try again.
 # An object of JSON, for example with patterns and the names of tags.
 no-object-with-texts = This must be an object, and all its values must be texts.
 # Tesseract is the program that reads text in pictures. $language is what
@@ -819,6 +837,7 @@ tasks-not-unique = A number in this list is there twice, or you see no task with
 # Work in the background that a person starts, for example the check of all files.
 job-needs-superuser = Only a superuser can start this work.
 workflow-mail-admin = Only a superuser can configure a workflow that sends email.
+workflow-webhook-admin = Only a superuser can configure a workflow that sends webhooks.
 job-not-by-hand = Nobody can start this work by hand.
 job-planned = This version of Depaper cannot do this work yet.
 
@@ -862,7 +881,15 @@ query-year-missing = { $field }: "{ $text }" needs a year, because the range end
 status-database-silent = The database does not answer.
 status-database-fails = The database gives an error. The log of the server has the reason.
 status-not-known = Not known, because the database does not answer or needs too long.
+ai-disabled = AI is off. Ask an administrator to enable it.
+chat-no-content = I found no matching content in the index.
+chat-failed = I could not answer this question.
+ai-settings = Ask an administrator to check the model settings and the local approval for this service.
+ai-service-failed = The model did not return usable suggestions. Try again or ask an administrator to check the service.
+ai-service-timeout = The model took too long to answer. Try again later.
 status-no-ai = This server has no AI index.
+status-model-waiting = The AI index has not finished its first update.
+status-model-failed = The AI index could not be updated. Check the embedding service and its local approval, then run document_llmindex update.
 status-no-index = This server has no search index.
 status-no-schedule = Scheduled mail fetching is off or has no accounts to check.
 status-job-off = This server does not run this job.

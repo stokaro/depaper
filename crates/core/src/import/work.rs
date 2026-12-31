@@ -3,6 +3,7 @@
 mod barcodes;
 mod collate;
 mod forms;
+mod scripts;
 mod stack;
 
 pub(super) use collate::{check_fronts, hold_scanner};
@@ -23,7 +24,7 @@ use depaper_file_names::Runner;
 use depaper_matching::Limit;
 use depaper_processing::{
     Error as ProcessingError, FileError, Identified, MailLayout, MailPages, Missing, Processed,
-    Processor, Settings, Source, Stop, neutral_thumbnail,
+    Processor, RemoteScan, Settings, Source, Stop, neutral_thumbnail,
 };
 use depaper_storage::{
     Apart, Folder, Identity, MediaLock, MediaStore, NotApart, PreparedFile, SourceFolder,
@@ -51,7 +52,7 @@ use super::values::title;
 use super::workflows::Started;
 use super::{Imports, Inner, blocking, progress};
 use crate::automatic::{AutomaticLabels, Reader};
-use crate::configuration::{Effect, Saved};
+use crate::configuration::{Effect, OcrService, Saved};
 use crate::document::creation::{
     ArchiveCopy, FileNotes, NewDocument, NewFile, NewOwner, create_document, viewer_of_new,
 };
@@ -125,6 +126,8 @@ struct Opened {
     /// The private copy of a file that belongs to a user. It disappears with
     /// this value.
     _copy: Option<Incoming>,
+    /// Keep a separate source when the administrator's working copy changed.
+    unedited: Option<scripts::Unedited>,
     checksum: String,
     modified: SystemTime,
 }
@@ -133,9 +136,25 @@ struct Opened {
 #[derive(Default)]
 struct Traces {
     files: StoredFiles,
+    /// Once the files belong to a document, an error in the remaining
+    /// script must not trigger ordinary import cleanup or another import.
+    committed: Option<i64>,
     attachments: usize,
     /// The answer to a commit was lost, so perhaps there is a document.
     is_commit_unclear: bool,
+}
+
+tokio::task_local! {
+    /// A template, an engine report or a storage error can repeat a private name.
+    static DECRYPTED_MAIL: bool;
+}
+
+pub(super) fn for_log(value: impl std::fmt::Display) -> String {
+    if DECRYPTED_MAIL.try_with(|private| *private).unwrap_or(false) {
+        "[encrypted mail]".into()
+    } else {
+        escaped(value)
+    }
 }
 
 impl Work for Imports {
@@ -145,7 +164,8 @@ impl Work for Imports {
 
     async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
         let stop = Stop::new();
-        let mut attempt = pin!(self.attempt(&task, &stop));
+        let attempt = DECRYPTED_MAIL.scope(task.hides_details(), self.attempt(&task, &stop));
+        let mut attempt = pin!(attempt);
         tokio::select! {
             end = &mut attempt => return end,
             () = task.stopped() => stop.stop(),
@@ -161,6 +181,12 @@ impl Work for Imports {
 
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
         let name = file_name(task);
+        if let Some(id) = task.committed_document() {
+            return failure(cause.error_type(), &name, format!(
+                "{} The document was saved. Check the post-import script before taking further action.",
+                cause.message(task)
+            )).with("document_id", id).with("stored", true);
+        }
         if cause.is_interruption() && task.starts_again() {
             return failure(cause.error_type(), &name, cause.message(task));
         }
@@ -185,6 +211,17 @@ impl Work for Imports {
         words: &str,
         was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
+        if let Some(id) = task.committed_document() {
+            let people = progress::people(connection, task).await?;
+            return progress::end(
+                connection,
+                task,
+                people,
+                ImportStep::PostConsumeScriptError,
+                Some(id),
+            )
+            .await;
+        }
         let place = task.private_input.as_deref().and_then(Place::read);
         let end = if matches!(place, Some(Place::Folder(_)))
             && collate::abandon(connection, task.id).await?
@@ -211,6 +248,9 @@ impl Work for Imports {
         connection: &mut Connection,
         task: &Task,
     ) -> Result<bool, depaper_database::Error> {
+        if task.committed_document().is_some() {
+            return Ok(true);
+        }
         // A task that handed over its parts must keep its ID on a restart.
         if stack::source(connection, task.id).await?.is_some() {
             return Ok(false);
@@ -272,6 +312,11 @@ impl Imports {
         };
         match end {
             Ok(outcome) => {
+                if let Some(id) = traces.committed {
+                    let result = self.after_script(task, id, stop).await;
+                    self.tidy_up(stop).await;
+                    return result.map_err(Into::into);
+                }
                 self.tidy_up(stop).await;
                 Ok(outcome)
             }
@@ -329,6 +374,9 @@ impl Imports {
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
         self.note_content(task, &name, &file).await?;
+        if started.skip {
+            return self.keep_skipped(task, &name, &file, stop).await;
+        }
         let is_page_edit = version_before_edit(task).is_some();
         if is_page_edit {
             self.check_target(task, &name, &target).await?;
@@ -344,8 +392,17 @@ impl Imports {
             },
             false => self.identify(&name, &file, stop).await?,
         };
+        let file = self
+            .before_script(task, &name, file, &identified, stop)
+            .await?;
+        let lost = if file.unedited.is_some() {
+            self.look_for_duplicates(task, &name, &file).await?
+        } else {
+            lost
+        };
         self.tell(task, ImportStep::ParsingDocument).await;
-        let effect = self.effect(task, &name).await?;
+        let (effect, saved) = self.effect(task, &name).await?;
+        let service = self.remote_reading(&saved).for_document(started.remote_ocr);
         let rules = effect.settings.barcode_rules.clone();
         let mut store = effect.settings.barcodes.store_values;
         let mut reading = effect;
@@ -359,7 +416,7 @@ impl Imports {
         let picture_settings = (rules.split && identified.media_type == "image/tiff")
             .then(|| reading.before_options.clone());
         let (processed, mut barcodes) = self
-            .read(task, &name, &file, &identified, reading, stop)
+            .read(task, &name, &file, &identified, (reading, service), stop)
             .await?;
         if let ImportTarget::Document(values) = &mut target {
             if let Some(part) = part {
@@ -576,7 +633,10 @@ impl Imports {
         };
         drop(turn);
         let id = new.id();
-        let file = escaped(&name);
+        if self.has_after_script() {
+            traces.committed = Some(id);
+        }
+        let file = for_log(&name);
         match new {
             New::Document(_) => tracing::info!(document = id, %file, "imported a document"),
             New::Version(new) => {
@@ -744,12 +804,14 @@ impl Imports {
         text: String,
         stop: &Stop,
     ) -> Result<(String, Option<Date>), End> {
+        // The blocking thread does not inherit the task's logging scope.
+        let log_name = for_log(name);
         let (imports, name, own_stop) = (self.clone(), name.to_owned(), stop.clone());
         let found = blocking(move || {
             let settings = &imports.0.settings;
             let today = dates::day_of(SystemTime::now(), &settings.time_zone);
             let dates = &settings.printed_dates;
-            let date = dates.first(&name, &text, today, &own_stop);
+            let date = dates.first(&name, &log_name, &text, today, &own_stop);
             (text, date)
         });
         let found = found.await;
@@ -910,7 +972,7 @@ impl Imports {
             return Err(self.refuse_duplicate(task, name, file, &found).await);
         }
         tracing::warn!(
-            file = %escaped(name),
+            file = %for_log(name),
             document = found.id,
             "the archive has this file already, and gets it once more"
         );
@@ -1108,22 +1170,18 @@ impl Imports {
         name: &str,
         file: &Arc<Opened>,
         identified: &Identified,
-        effect: Effect,
+        (effect, service): (Effect, Option<OcrService>),
         stop: &Stop,
     ) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), End> {
         let pixels_from = effect.pixels_from;
-        let settings = effect.into_settings(identified.processor);
-        let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
-        let identified = identified.clone();
         let layout = made::layout_of(task);
-        let read = blocking(move || {
-            let Identified {
-                media_type,
-                processor,
-            } = &identified;
-            let kind = (&**media_type, *processor, layout);
-            read_file(&imports, &opened.path, kind, &settings, &stop)
-        });
+        let kind = (identified.media_type.clone(), identified.processor, layout);
+        let read = async {
+            let scan = self
+                .remote_scan(&file.path, identified.processor, &effect, service, stop)
+                .await?;
+            read_file(self, &file.path, kind, effect, scan, stop).await
+        };
         read.await
             .map_err(|error| match about_pixels(&error, pixels_from) {
                 Some(message) => failed(name, ImportStep::Failed, message),
@@ -1131,27 +1189,50 @@ impl Imports {
             })
     }
 
+    /// Do expensive local checks before the final permission check for a
+    /// queued reading. There is no request to the service at this stage.
+    pub(crate) async fn remote_scan(
+        &self,
+        path: &Path,
+        processor: Processor,
+        effect: &Effect,
+        service: Option<OcrService>,
+        stop: &Stop,
+    ) -> Result<Option<(OcrService, RemoteScan)>, ProcessingError> {
+        let (Some(service), Processor::Depaper(Source::Pdf | Source::Picture)) =
+            (service, processor)
+        else {
+            return Ok(None);
+        };
+        let (own, source) = (self.clone(), path.to_owned());
+        let (options, cancel) = (effect.before_options.clone(), stop.clone());
+        let scan =
+            blocking(move || own.0.processing.remote_scan(&source, &options, &cancel)).await?;
+        Ok(scan.map(|scan| (service, scan)))
+    }
+
     /// An administrator can change the settings while the server runs, so each
     /// document looks at the saved ones.
-    async fn effect(&self, task: &Running, name: &str) -> Result<Effect, End> {
+    async fn effect(&self, task: &Running, name: &str) -> Result<(Effect, Saved), End> {
         let archive = &self.0.archive;
         let saved = self.persist(task, name, || archive.saved_configuration());
-        let effect = self.effect_of(&saved.await?);
-        effect.map_err(|error| end_of(name, &error))
+        let saved = saved.await?;
+        let effect = self.effect_of(&saved);
+        Ok((effect, saved))
     }
 
     /// The saved settings over the ones of the environment.
-    pub(crate) fn effect_of(&self, saved: &Saved) -> Result<Effect, ProcessingError> {
+    pub(crate) fn effect_of(&self, saved: &Saved) -> Effect {
         let super::ImportSettings {
             processing,
             arguments,
             ..
         } = &self.0.settings;
-        let effect = saved.over(processing, arguments)?;
+        let effect = saved.for_reading(processing, arguments);
         for warning in &effect.warnings {
             tracing::warn!("{}", escaped(warning));
         }
-        Ok(effect)
+        effect
     }
 
     /// A page that nobody can draw is no reason to refuse a document.
@@ -1184,10 +1265,10 @@ impl Imports {
             Err(ProcessingError::Canceled) => Err(End::Stopped),
             Err(error) => {
                 tracing::warn!(
-                    file = %escaped(name),
+                    file = %for_log(name),
                     "the document gets a neutral thumbnail, because its first page cannot be \
                      drawn: {}",
-                    escaped(error)
+                    for_log(error)
                 );
                 Ok(neutral_thumbnail().webp)
             }
@@ -1233,9 +1314,9 @@ impl Imports {
         let (wanted, bases) = bases;
         if let Err(error) = wanted {
             tracing::warn!(
-                file = %escaped(name),
+                file = %for_log(name),
                 "the template gives no name for the files, so they get their default names: {}",
-                reasons(&error)
+                for_log(crate::causes(&error))
             );
         }
         let lock = Arc::new(self.lock_media(name, stop).await?);
@@ -1260,10 +1341,10 @@ impl Imports {
                 });
             }
             tracing::warn!(
-                file = %escaped(name),
+                file = %for_log(name),
                 "the files cannot have the name {}, so they get their default names: {}",
-                escaped(&base),
-                reasons(&error)
+                for_log(&base),
+                for_log(crate::causes(&error))
             );
         };
         new.take(id, version, stored);
@@ -1467,9 +1548,9 @@ impl Imports {
             return End::Stopped;
         }
         tracing::error!(
-            file = %escaped(name),
+            file = %for_log(name),
             "cannot store the files of a document: {}",
-            escaped(error)
+            for_log(error)
         );
         let reason = match error {
             depaper_storage::Error::DiskFull { .. } => "the disk of the media folder is full",
@@ -1535,7 +1616,8 @@ impl Imports {
         match committed? {
             Ok(()) => {
                 traces.files.clear();
-                self.0.hand_over(&file.place, &file.checksum);
+                let source = file.unedited.as_ref().map_or(file, |copy| &copy.file);
+                self.0.hand_over(&file.place, &source.checksum);
                 Ok(true)
             }
             Err(Refused::OtherNames) => Ok(false),
@@ -1548,11 +1630,7 @@ impl Imports {
                 *forms = None;
                 Ok(false)
             }
-            Err(Refused::Lost) => {
-                // The transaction saw the record, so nothing is unclear now.
-                traces.is_commit_unclear = false;
-                Err(End::Stopped)
-            }
+            Err(Refused::Lost) => Err(End::Stopped),
             Err(Refused::Number(number, problem)) => {
                 if let Some(forms) = forms
                     && forms.skip_number(number)
@@ -1593,8 +1671,17 @@ impl Imports {
             .take();
         transaction.fetch_all::<(i64,)>(&line_up).await?;
         if is_unclear.load(Ordering::Relaxed) {
-            if task.has_succeeded(&mut transaction).await? {
+            if task.has_succeeded(&mut transaction).await?
+                || (self.has_after_script()
+                    && task.committed_import(&mut transaction).await?.is_some())
+            {
                 return Ok(());
+            }
+            // A timeout can end the task and clear the script marker after
+            // a successful commit. Leave cleanup to the durable note when
+            // we no longer own the task and cannot tell which happened.
+            if self.has_after_script() && !task.is_ours(&mut transaction).await? {
+                return Err(Refused::Lost);
             }
             is_unclear.store(false, Ordering::Relaxed);
         }
@@ -1689,6 +1776,22 @@ impl Imports {
                 .await
                 .map_err(Refused::WithoutForms)?;
         }
+        if let Some(copy) = &file.unedited {
+            let insert = Query::insert()
+                .into_table(Alias::new("depaper_scan_sources"))
+                .columns(
+                    ["task_id", "sender_id", "storage_id", "checksum", "parts"].map(Alias::new),
+                )
+                .values_panic([
+                    task.id.into(),
+                    owner.into(),
+                    copy.key.clone().into(),
+                    copy.file.checksum.clone().into(),
+                    1.into(),
+                ])
+                .take();
+            transaction.execute(&insert).await?;
+        }
         match &file.place {
             Place::Area(_) => {
                 let note = Note {
@@ -1704,30 +1807,45 @@ impl Imports {
             }
         }
         if let Some(part) = mails::part_of(task) {
-            let checksum = file.checksum.clone();
-            let stored = match new {
+            let given_to = match new {
                 New::Document(new) => match new.owner {
-                    NewOwner::Chosen(Some(owner)) => StoredFile::Given {
-                        checksum,
-                        document: new.id,
-                        owner,
-                    },
-                    NewOwner::Chosen(None) | NewOwner::OfTask => StoredFile::Seen(checksum),
+                    NewOwner::Chosen(owner) => owner,
+                    NewOwner::OfTask => None,
                 },
-                New::Version(_) => StoredFile::Seen(checksum),
+                New::Version(_) => None,
+            };
+            let checksum = file.checksum.clone();
+            let stored = match (&file.unedited, given_to) {
+                (Some(copy), _) => StoredFile::Edited {
+                    edited: task.id,
+                    supplied: copy.file.checksum.clone(),
+                    file: id,
+                    checksum,
+                    given_to,
+                },
+                (None, Some(owner)) => StoredFile::Given {
+                    checksum,
+                    document: id,
+                    owner,
+                },
+                (None, None) => StoredFile::Seen(checksum),
             };
             mails::settle(&mut transaction, part, FileEnd::Stored(&stored)).await?;
         }
-        let people = progress::people(&mut transaction, task).await?;
-        task.succeed(&mut transaction, &outcome).await?;
-        progress::end(
-            &mut transaction,
-            task,
-            people,
-            ImportStep::Finished,
-            Some(id),
-        )
-        .await?;
+        if self.has_after_script() {
+            task.await_import_script(&mut transaction, &outcome).await?;
+        } else {
+            let people = progress::people(&mut transaction, task).await?;
+            task.succeed(&mut transaction, &outcome).await?;
+            progress::end(
+                &mut transaction,
+                task,
+                people,
+                ImportStep::Finished,
+                Some(id),
+            )
+            .await?;
+        }
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
         archive.ring();
@@ -1851,6 +1969,65 @@ impl Imports {
     ) -> Result<bool, Error> {
         let checksum = match file {
             StoredFile::Seen(checksum) | StoredFile::Given { checksum, .. } => checksum,
+            StoredFile::Edited {
+                edited,
+                supplied,
+                file,
+                checksum,
+                given_to,
+            } => {
+                // The mail action can be due while the post-import script
+                // still runs. Verify both files committed by this task.
+                let Some((key, recorded, 1, sender)) = stack::source(connection, *edited).await?
+                else {
+                    return Ok(false);
+                };
+                if &recorded != supplied || sender != owner {
+                    return Ok(false);
+                }
+                let task = Query::select()
+                    .column(Alias::new("owner_id"))
+                    .from(Alias::new("depaper_tasks"))
+                    .and_where(Expr::col(Alias::new("id")).eq(*edited))
+                    .take();
+                if connection.fetch_optional::<(Option<i64>,)>(&task).await? != Some((owner,)) {
+                    return Ok(false);
+                }
+                let media = self.0.media.clone();
+                if !blocking(move || {
+                    media
+                        .open_verified(Folder::ScanSources, &key, &recorded)
+                        .is_ok()
+                })
+                .await
+                {
+                    return Ok(false);
+                }
+                let mut found = duplicate::find(connection, checksum).await?;
+                found.retain(|item| item.file_id == *file && !item.is_in_trash);
+                let reader = match owner {
+                    Some(_) => Actor::for_messages(connection, owner).await?,
+                    None => Actor::system(),
+                };
+                let seen = duplicate::seen(connection, &reader, &found).await?;
+                let transferred = if let Some(user) = given_to {
+                    let given = Query::select()
+                        .column(Alias::new("id"))
+                        .from(Alias::new("depaper_documents"))
+                        .and_where(Expr::col(Alias::new("id")).eq(*file))
+                        .and_where(Expr::col(Alias::new("owner_id")).eq(*user))
+                        .take();
+                    connection.fetch_optional::<(i64,)>(&given).await?.is_some()
+                } else {
+                    false
+                };
+                found.retain(|item| seen.contains(&item.id) || (transferred && item.id == *file));
+                return Ok(self
+                    .first_with(found, |item, media| item.has_file(media))
+                    .await
+                    .0
+                    .is_some());
+            }
             StoredFile::Scan { scan, checksum } => {
                 let Some((key, recorded, parts, sender)) = stack::source(connection, *scan).await?
                 else {
@@ -2135,6 +2312,20 @@ impl Contents {
             prepared.stored.archive = Some(ArchiveCopy { path, checksum });
         }
         let thumbnail = &mut &self.thumbnail[..];
+        if let Some(copy) = &self.file.unedited {
+            let mut original = open(&copy.file.path)?;
+            let sum = prepared.add(
+                lock,
+                Folder::ScanSources,
+                &copy.key,
+                &mut original,
+                modified,
+            )?;
+            if sum != copy.file.checksum {
+                let changed = io::Error::other("the input changed during the import script");
+                return Err(depaper_storage::Error::ReadSource(changed));
+            }
+        }
         let name = thumbnail_name(id);
         let checksum = prepared.add(lock, Folder::Thumbnails, &name, thumbnail, None)?;
         let stored = &mut prepared.stored;
@@ -2157,12 +2348,12 @@ impl Prepared {
         let file = lock.prepare(folder, name, source, modified)?;
         let identity = Identity::of(&file.metadata()?);
         let notes = &mut self.stored.notes;
-        let note = match folder {
-            Folder::Originals => &mut notes.original,
-            Folder::ArchiveFiles => &mut notes.archive,
-            _ => &mut notes.thumbnail,
-        };
-        *note = Some(identity.clone());
+        match folder {
+            Folder::Originals => notes.original = Some(identity.clone()),
+            Folder::ArchiveFiles => notes.archive = Some(identity.clone()),
+            Folder::Thumbnails => notes.thumbnail = Some(identity.clone()),
+            _ => {}
+        }
         self.own.push(OwnFile {
             folder,
             name: name.into(),
@@ -2195,19 +2386,62 @@ fn mail_layout(number: i32) -> Option<MailLayout> {
 
 /// The text, archive file and optional barcode reading of one original.
 /// A successful empty reading clears a previous one. No reading preserves it.
-pub(crate) fn read_file(
+pub(crate) async fn read_file(
+    imports: &Imports,
+    path: &Path,
+    (media_type, processor, layout): (String, Processor, Option<i32>),
+    mut effect: Effect,
+    scan: Option<(OcrService, RemoteScan)>,
+    stop: &Stop,
+) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), ProcessingError> {
+    let remote = match scan {
+        Some((service, scan)) => {
+            let text = service.read(path, &scan.archive, stop).await?;
+            Some((scan, text))
+        }
+        None => None,
+    };
+    if remote.is_none()
+        && let Some(error) = effect.language_error.take()
+    {
+        return Err(error.into());
+    }
+    let settings = effect.into_settings(processor);
+    let (own, source, cancel) = (imports.clone(), path.to_owned(), stop.clone());
+    blocking(move || {
+        let kind = (media_type.as_str(), processor, layout);
+        let reading = match remote {
+            Some((scan, text)) => own
+                .0
+                .processing
+                .remote_result(scan, text, &cancel)
+                .map_err(|error| match error {
+                    ProcessingError::File(_) => depaper_processing::InstallationError::RemoteOcr {
+                        reason: "the service returned an unreadable document".into(),
+                    }
+                    .into(),
+                    other => other,
+                })?,
+            None => read_local(&own, &source, kind, &settings, &cancel)?,
+        };
+        with_codes(&own, &source, kind, &settings, &cancel, reading)
+    })
+    .await
+}
+
+fn read_local(
     imports: &Imports,
     path: &Path,
     (media_type, processor, layout): (&str, Processor, Option<i32>),
     settings: &Settings,
     stop: &Stop,
-) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), ProcessingError> {
+) -> Result<Processed, ProcessingError> {
     let Inner {
         processing,
         settings: own,
         ..
     } = &*imports.0;
-    let processed = match processor {
+    match processor {
         Processor::Depaper(source) => processing.process(path, source, settings, stop),
         Processor::Office => processing.process_office(path, media_type, settings, stop),
         Processor::Mail => {
@@ -2217,7 +2451,18 @@ pub(crate) fn read_file(
             };
             processing.process_mail(path, &pages, settings, stop)
         }
-    }?;
+    }
+}
+
+fn with_codes(
+    imports: &Imports,
+    path: &Path,
+    (media_type, processor, _): (&str, Processor, Option<i32>),
+    settings: &Settings,
+    stop: &Stop,
+    processed: Processed,
+) -> Result<(Processed, Option<Vec<depaper_processing::PageCode>>), ProcessingError> {
+    let processing = &imports.0.processing;
     let mut codes = settings.barcodes;
     let source = match (processor, media_type) {
         (Processor::Depaper(Source::Pdf), _) => Source::Pdf,
@@ -2257,9 +2502,9 @@ pub(crate) fn about_pixels(
 
 /// Writes what the engines say about a document into the log.
 pub(crate) fn tell_log(name: &str, processed: &Processed) {
-    let file = escaped(name);
+    let file = for_log(name);
     for line in processed.report.lines() {
-        let text = escaped(line.text);
+        let text = for_log(line.text);
         if line.is_warning {
             tracing::warn!(%file, "{text}");
         } else {
@@ -2267,7 +2512,7 @@ pub(crate) fn tell_log(name: &str, processed: &Processed) {
         }
     }
     for part in &processed.missing {
-        let text = escaped(depaper_processing::LogLine(part));
+        let text = for_log(depaper_processing::LogLine(part));
         if part.is_loss() {
             tracing::warn!(%file, "{text}");
         } else {
@@ -2478,6 +2723,7 @@ fn open_own(name: String, area: &Area, stop: impl Fn() -> bool) -> io::Result<Op
         path: area.path(&name),
         place: Place::Area(name),
         _copy: None,
+        unedited: None,
         modified: metadata.modified()?,
         checksum: checksum(&mut file, stop)?,
     })
@@ -2535,6 +2781,7 @@ fn copy_from(
         path: copy.path().into(),
         checksum: copy.checksum(),
         _copy: Some(copy),
+        unedited: None,
         modified,
     })
 }
@@ -2616,7 +2863,12 @@ fn refused(name: &str, file: &Opened, found: &Match, step: ImportStep) -> End {
         .with_duplicate(found.id, found.file_id)
         .with("duplicate_in_trash", found.is_in_trash);
     let found = Box::new(found.clone());
-    let fate = Fate::Goes(file.identity.clone(), file.checksum.clone(), found);
+    // The result may be a duplicate even when the input was unique.
+    let fate = if file.unedited.is_some() {
+        Fate::Stays
+    } else {
+        Fate::Goes(file.identity.clone(), file.checksum.clone(), found)
+    };
     End::Failed(failure, fate, step)
 }
 
@@ -2659,9 +2911,9 @@ fn not_stored(name: &str, error: &Error) -> End {
     };
     // The debug form of the error can have the whole row, with the text of the document.
     tracing::error!(
-        file = %escaped(name),
+        file = %for_log(name),
         "the database refuses an import: {}",
-        reasons(error)
+        for_log(crate::causes(error))
     );
     broken(
         name,

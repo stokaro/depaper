@@ -83,6 +83,13 @@ function StateText({ name, state }: { name: Setting; state: State }) {
   if (name === 'user_args' && from !== 'default') {
     if (from === 'here') say('config-options-here', text('config-options-here'));
     else say('config-options-outside', text('config-options-outside', { variable }));
+  } else if (
+    state.value === null &&
+    (name === 'remote_ocr_api_key' || name === 'remote_ocr_endpoint' || name.startsWith('llm_')) &&
+    (from === 'here' || from === 'outside')
+  ) {
+    if (from === 'here') say('config-hidden-here', text('config-hidden-here'));
+    else say('config-hidden-outside', text('config-hidden-outside', { variable }));
   } else if (from === 'here') say('config-now-here', text('config-now-here', { value }));
   else if (from === 'outside') say('config-now-outside', text('config-now-outside', { value, variable }));
   else if (from === 'default') say('config-now-default', text('config-now-default', { value }));

@@ -1,6 +1,8 @@
 //! Office files. The crate `depaper-office` does the work, and this part looks
 //! whether all words arrived.
 
+mod embedded;
+
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -52,7 +54,9 @@ pub fn convert(
     write(viewer, &pdfs, output)?;
     drop(pdfs);
     let pages = drawn(viewer, context, output)?;
-    let text = compare(text, &shown, source.as_deref(), &pages, &mut missing)?;
+    let mut text = compare(text, &shown, source.as_deref(), &pages, &mut missing)?;
+    // The comparison concerns the pages of the outer file alone.
+    embedded::append(viewer, context, input, kind, &mut text, &mut missing)?;
     let mut properties = depaper_office::properties(input).into_iter();
     let created = properties.find(|property| property.key == "dcterms:created");
     Ok(Contents {

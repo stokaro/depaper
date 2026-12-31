@@ -33,6 +33,32 @@ struct Text {
     secret: bool,
 }
 
+/// Only the five model settings that an administrator can preview offline.
+/// An address may have embedded credentials. Never include a value in Debug.
+#[derive(Clone)]
+pub struct ModelDefaults(BTreeMap<&'static str, Option<serde_json::Value>>);
+
+impl std::fmt::Debug for ModelDefaults {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelDefaults").finish_non_exhaustive()
+    }
+}
+
+impl ModelDefaults {
+    /// The fallback for an unset application field, or the field name if the
+    /// value came from a secret file and must stay out of the preview.
+    ///
+    /// # Errors
+    ///
+    /// A secret file supplies this setting.
+    pub fn preview(&self, field: &str) -> Result<&serde_json::Value, &'static str> {
+        match self.0.get_key_value(field) {
+            None => Ok(&serde_json::Value::Null),
+            Some((name, value)) => value.as_ref().ok_or(*name),
+        }
+    }
+}
+
 /// The values from all sources, and what a user has to know about them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Values {
@@ -124,6 +150,24 @@ impl Values {
             let is_set = self.values.contains_key(file.name);
             if is_set || !file.is_needed() || unused.contains(&file.name) {
                 self.warnings.push(file.without_effect());
+            } else if matches!(
+                file.name,
+                "PAPERLESS_AI_LLM_ENDPOINT"
+                    | "PAPERLESS_AI_LLM_API_KEY"
+                    | "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT"
+                    | "PAPERLESS_AI_LLM_EMBEDDING_API_KEY"
+            ) {
+                // A saved endpoint can take precedence. LanguageModel keeps
+                // the error for every use that needs the environment.
+                self.warnings.push(format!(
+                    "{}. This model needs a saved {}.",
+                    file.without_effect(),
+                    if file.name.ends_with("_ENDPOINT") {
+                        "address"
+                    } else {
+                        "key"
+                    }
+                ));
             } else if file.name != SECRET_KEY {
                 self.problems.push(file.explain());
             }
@@ -253,7 +297,7 @@ impl Values {
     /// Checks the values that have no field in `Settings`, and tells the user
     /// about names without an effect.
     pub fn check_names(&mut self) {
-        let (mut unknown, mut planned) = (vec![], vec![]);
+        let mut unknown = Vec::new();
         let mut read_cache = Vec::new();
         let (mut of_broker, mut of_converter, mut not_needed) = (vec![], vec![], vec![]);
         for (name, text) in &self.values {
@@ -265,7 +309,6 @@ impl Values {
             };
             match setting.state {
                 State::Used => {}
-                State::Planned(_) => planned.push(setting.name),
                 State::NotNeeded => not_needed.push(setting.name),
                 State::OfBroker => of_broker.push(setting.name),
                 State::OfConverter => of_converter.push(setting.name),
@@ -292,12 +335,6 @@ impl Values {
                 "Depaper does not know these settings and does not use them, look for a spelling \
                  mistake: {}",
                 unknown.join(", ")
-            ));
-        }
-        if !planned.is_empty() {
-            self.warnings.push(format!(
-                "this version of Depaper does not use these settings yet: {}",
-                planned.join(", ")
             ));
         }
         if !of_broker.is_empty() {
@@ -414,6 +451,41 @@ impl Values {
             .filter(|name| name.starts_with("PAPERLESS_"))
             .cloned()
             .collect()
+    }
+
+    /// Validation stays in `check_names`.
+    pub fn model_defaults(&self) -> ModelDefaults {
+        let mut settings = BTreeMap::new();
+        for (field, name) in [
+            ("ai_enabled", "PAPERLESS_AI_ENABLED"),
+            ("llm_backend", "PAPERLESS_AI_LLM_BACKEND"),
+            ("llm_endpoint", "PAPERLESS_AI_LLM_ENDPOINT"),
+            (
+                "llm_embedding_backend",
+                "PAPERLESS_AI_LLM_EMBEDDING_BACKEND",
+            ),
+            (
+                "llm_embedding_endpoint",
+                "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT",
+            ),
+        ] {
+            if self.is_unread(name) || self.values.get(name).is_some_and(|text| text.secret) {
+                settings.insert(field, None);
+            } else if let Some(value) = self
+                .values
+                .get(name)
+                .and_then(|text| text.value.to_str())
+                .filter(|value| !value.trim().is_empty())
+            {
+                let value = if field == "ai_enabled" {
+                    serde_json::Value::Bool(bool::parse(value).unwrap_or(false))
+                } else {
+                    serde_json::Value::String(value.to_owned())
+                };
+                settings.insert(field, Some(value));
+            }
+        }
+        ModelDefaults(settings)
     }
 
     pub fn is_set(&self, name: &str) -> bool {

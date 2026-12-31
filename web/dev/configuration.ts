@@ -9,6 +9,7 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 const outside = {
   PAPERLESS_OCR_LANGUAGE: 'deu+eng',
   PAPERLESS_CONSUMER_ENABLE_BARCODES: true,
+  PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT: 'https://models.invalid/fixture',
   PAPERLESS_OCR_IMAGE_DPI: undefined,
 } as const;
 
@@ -31,6 +32,10 @@ const defaults: Partial<Record<Setting, unknown>> = {
   barcode_retain_split_pages: false,
   barcode_store_values: false,
   barcode_tag_split: false,
+  ai_enabled: false,
+  llm_context_size: 8192,
+  llm_request_timeout: 120,
+  llm_embedding_chunk_size: 1024,
   barcode_max_pages: 0,
   barcode_dpi: 300,
   barcode_upscale: 0,
@@ -62,22 +67,30 @@ function variableOf(name: string): string {
   return `PAPERLESS_${prefix}${name.toUpperCase()}`;
 }
 
-const isLater = (name: string) => /^(remote_ocr_|ai_|llm_)/.test(name);
-
 type Saved = Partial<Record<Setting, unknown>> & { app_logo?: string | null };
 
 function inUse(saved: Saved, name: Setting | 'app_logo') {
   const variable = variableOf(name);
-  if (isLater(name)) return { variable, has_effect: false, source: null, value: null };
+  if (name === 'remote_ocr_engine') {
+    const value = saved[name] ?? null;
+    return {
+      variable,
+      has_effect: true,
+      source: value ? 'configuration' : 'default',
+      value,
+      inactive_reason: value ? 'approval_required' : 'disabled',
+    };
+  }
   const set = outside[variable as keyof typeof outside];
   const options = saved.user_args ? (JSON.parse(String(saved.user_args)) as Record<string, unknown>) : {};
   if (name in options) return { variable, has_effect: true, source: 'user_args', value: options[name] };
-  const isSecretValue = name === 'user_args' || name === 'app_logo';
+  const isSecretValue = name === 'user_args' || name === 'app_logo' || name.endsWith('_api_key');
   if (saved[name] != null) {
     const value = isSecretValue ? null : saved[name];
     return { variable, has_effect: true, source: 'configuration', value };
   }
-  const value = set ?? (name === 'app_logo' ? null : defaults[name]) ?? null;
+  const value =
+    set && name.startsWith('llm_') ? null : (set ?? (name === 'app_logo' ? null : defaults[name]) ?? null);
   return { variable, has_effect: true, source: set ? 'environment' : 'default', value };
 }
 

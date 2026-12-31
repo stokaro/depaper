@@ -34,6 +34,7 @@ import {
   actionFields,
   actions,
   firstWorkflow,
+  mailChanged,
   newAction,
   newTrigger,
   nextKey,
@@ -49,6 +50,12 @@ import {
   workflowFieldsOf,
 } from './workflow.ts';
 import styles from './workflows.module.css';
+
+const namesOf = (pairs: readonly { name: string }[]) =>
+  pairs
+    .map((p) => p.name)
+    .filter(Boolean)
+    .join(', ');
 
 const listNames = {
   tags: 'title-tags',
@@ -318,11 +325,14 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
 
   const mail = values?.actions.entries.filter((one) => one.type === actions.mail) ?? [];
   const needsReview = !!form.stored?.mail_needs_review && mail.length > 0;
+  const hooks = values?.actions.entries.filter((one) => one.type === actions.webhook) ?? [];
+  const reviewHooks = !!form.stored?.webhook_needs_review && hooks.length > 0;
   const trash =
     values &&
     trashNotice(settings, {
       ...workflowOf(values),
       mail_needs_review: needsReview && !values.actions.approveMail,
+      webhook_needs_review: reviewHooks && !values.actions.approveWebhooks,
     });
   return (
     <AccountDialogFrame
@@ -334,8 +344,7 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
       canSave={
         (!needsReview ||
           !!values?.actions.approveMail ||
-          JSON.stringify(values?.actions.entries) ===
-            JSON.stringify(form.stored && workflowFieldsOf(form.stored).actions.entries)) &&
+          !!(values && form.stored && !mailChanged(values.actions.entries, form.stored))) &&
         (!schedule || (count !== undefined && (!values?.enabled || count.result?.due != null)))
       }
       note={
@@ -363,6 +372,49 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
           {missing.length > 0 && <MissingLists names={missing} onAgain={loadAgain} />}
           {form.stored?.schedule_needs_review && (
             <Message kind="alarm">{text('workflow-restored-schedule')}</Message>
+          )}
+          {reviewHooks && (
+            <>
+              <Message kind="alarm">{text('workflow-hook-paused')}</Message>
+              <ul>
+                {hooks.map(({ key, webhook }) => (
+                  <li key={key}>
+                    <bdi className={styles.recipients}>{webhook.url}</bdi>
+                    <strong>
+                      {text(
+                        webhook.use_params && webhook.include_document
+                          ? 'workflow-mail-original'
+                          : 'workflow-hook-no-file',
+                      )}
+                    </strong>
+                    {webhook.include_document && (
+                      <div>{text(webhook.use_params ? 'workflow-hook-form' : 'workflow-hook-text-only')}</div>
+                    )}
+                    {webhook.use_params && webhook.params.some((pair) => pair.name) && (
+                      <dl className={styles.recipients}>
+                        <dt>{text('workflow-params')}</dt>
+                        <dd>
+                          <bdi>{namesOf(webhook.params)}</bdi>
+                        </dd>
+                      </dl>
+                    )}
+                    {webhook.headers.some((pair) => pair.name) && (
+                      <dl className={styles.recipients}>
+                        <dt>{text('workflow-headers')}</dt>
+                        <dd>
+                          <bdi>{namesOf(webhook.headers)}</bdi>
+                        </dd>
+                      </dl>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <CheckField
+                label={text('workflow-hook-approve')}
+                value={!!values.actions.approveWebhooks}
+                onChange={(approveWebhooks) => form.change('actions', { ...values.actions, approveWebhooks })}
+              />
+            </>
           )}
           {needsReview && (
             <>
@@ -421,7 +473,7 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
             {...partProps('actions')}
             entries={values.actions.entries}
             titleOf={({ type }) => text(actionNames[type])}
-            isWaiting={({ type }) => !isRunning(settings, 'actions', type)}
+            isWaiting={({ type }) => !isRunning(settings, 'actions', type, values.triggers.entries)}
             isSorting={isSorting}
             onSort={setSorting}
             onOrder={(keys) =>
@@ -437,7 +489,7 @@ function OpenDialog({ id, first = firstWorkflow, onClose }: Props) {
                 <ActionFields
                   form={formOf('actions', one)}
                   offered={offeredActions(settings, values.triggers.entries).filter(
-                    (type) => type !== actions.mail || user.is_superuser,
+                    (type) => user.is_superuser || (type !== actions.mail && type !== actions.webhook),
                   )}
                 />
               </>

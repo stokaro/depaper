@@ -1970,7 +1970,7 @@ task-dismissed = Dismissed
 # Links to documents: the new one, the one that the task is about, and the one that had the same file before
 task-document = Open the document
 task-subject = Show the document
-task-scan-download = Download original scan
+task-scan-download = Download original
 task-older = Open the document that was there before
 task-older-trash = The document that was there before is in the trash
 # Controls of an entry. $name is the name of the file or of the operation.
@@ -2424,6 +2424,9 @@ viewer-thumbnail = Show a small picture until the file is loaded
 settings-suggestions = Suggestions
 suggestions-auto = Ask for suggestions when you open a document from the inbox
 suggestions-source = Source of the suggestions
+# An alternative to the preferred source, for the current document only.
+suggestions-changed = Different from your preference
+suggestions-new = New names
 # Depaper compares a new document with those that are filed already.
 suggestions-learned = Your filed documents
 suggestions-ai = Language model
@@ -2487,6 +2490,8 @@ config-now-default = Now: { $value }, the default.
 config-now-options = Now: { $value }. An entry in “{ $field }” decides this, and not this field.
 # The name of the variable must not be translated.
 config-now-options-outside = Now: { $value }. An entry in PAPERLESS_OCR_USER_ARGS decides this, and not this field.
+config-hidden-here = Hidden value saved here.
+config-hidden-outside = The server uses a hidden value from { $variable }.
 config-options-here = The options here count.
 config-options-outside = The options in { $variable } count. This page does not show them, because they can contain a password.
 config-ignored = The saved value has no effect, because Depaper does not know it.
@@ -2560,7 +2565,11 @@ config-options-hint = Use OCRmyPDF option names. Options override individual set
 
 # A service on the internet that reads the text of scans.
 config-remote = External text recognition
-config-remote-note = Depaper does not send documents to this service yet. When enabled, external text recognition would send entire documents.
+config-remote-note = When active, Azure receives the entire file. Depaper keeps the original and uses the returned text and PDF.
+config-remote-approval = Depaper uses local OCR. To send files, a server administrator must approve this address and mode with DEPAPER_REMOTE_OCR_APPROVAL.
+config-remote-incomplete = Depaper uses local OCR. Check the service, address and API key.
+config-remote-key = Depaper uses local OCR. Enter a key for this service address.
+config-remote-off = External recognition is off. Depaper uses local OCR.
 config-service = Service
 config-address = Address
 config-key = API key
@@ -2568,9 +2577,9 @@ config-key-stored = A key is saved, and nobody can read it again. Type another o
 config-key-goes = The saved key goes away when you save.
 config-key-hidden = A key needs something else than asterisks.
 config-remote-mode = Send documents
-config-remote-mode-hint = With “Only for a workflow”, nothing leaves the server until a workflow asks for it.
-config-remote-always = All that need text recognition
-config-remote-workflow = Only for a workflow
+config-remote-mode-hint = A workflow can request recognition when an import starts. Users can also request it when reading a document again.
+config-remote-always = All supported pictures and PDFs that need an archive copy
+config-remote-workflow = Only on request
 
 config-separators = Separate documents in a stack
 config-separator = Begin a new document at each separator page
@@ -2593,7 +2602,26 @@ config-barcode-contents = Contents of barcodes
 config-barcode-values = Keep the contents with the document
 
 config-llm = Language model
-config-llm-note = Depaper does not send document text to a model yet. An external model would receive that text.
+config-llm-note = Suggestions can send the file name, document text and excerpts with visible labels from up to five similar documents. Opening an inbox item may start a request. First review the service with depaper check --ai and approve it on the server with DEPAPER_AI_LLM_APPROVAL.
+chat-title = Ask about documents
+chat-one = This document
+chat-all = All documents you can view
+chat-notice = Each question goes to both services. The language model can also receive up to five passages, including notes, custom values and labels you can view.
+chat-question = Your question
+chat-independent = Ask one question at a time. Earlier messages stay in this tab only.
+chat-send = Ask
+chat-stop = Stop
+chat-clear = Clear chat
+chat-pending = Looking for an answer…
+chat-long = Still waiting for the model. You can stop at any time.
+chat-sources = Sources
+chat-more = Show all sources
+chat-less = Show fewer sources
+chat-failed = The answer was interrupted. Try asking again.
+chat-stopped = Stopped
+chat-limit = Use up to 4,000 characters.
+chat-unnamed = Document { $id }
+
 config-ai-on = Use a language model
 config-model = Model
 config-context = Longest text for the model, in tokens
@@ -2601,8 +2629,8 @@ config-timeout = Seconds until a request ends
 config-answer-language = Language of the answers
 # For the search by meaning. A model turns texts into numbers for it.
 config-embedding = Search by meaning
-config-embedding-note = Depaper does not build a search index with this model yet. Changing models would require rebuilding the index. An external model would receive document text.
-config-chunk = Length of a part of a text, in tokens
+config-embedding-note = Indexing sends text, notes and custom fields from all active documents to this service. A model change can send them again. Check the address and document count with depaper check --ai and set DEPAPER_AI_EMBEDDING_APPROVAL on the server. A new address needs new approval. For local indexing use Ollama. The built-in Hugging Face model is unavailable.
+config-chunk = Estimated tokens per text segment
 
 ## Preview
 
@@ -3015,6 +3043,11 @@ global-search-rename = Change name in { $group }
 mail-accounts = Mail accounts
 # Title of the dialog, and the button that opens it.
 new-mail-account = New mail account
+mail-connect-gmail = Connect Gmail
+mail-connect-outlook = Connect Outlook
+mail-connected = Mailbox connected. Enter the full email address as the user name and save the account.
+mail-connected-readonly = Mailbox connected. Ask an administrator to add the email address to the account.
+mail-connect-failed = Depaper could not connect the mailbox. Try again or ask an administrator to check the server log.
 edit-mail-account = Edit mail account
 mail-accounts-none = There are no mail accounts yet.
 mail-accounts-none-help = With an account, Depaper fetches documents from a mailbox.
@@ -3047,6 +3080,7 @@ mail-password-again = The stored password belongs to the old server, port or enc
 mail-password-missing = Enter the password.
 # In the place of the password, when the box below is on.
 mail-token-field = Access token
+mail-provider-token-hint = Leave this empty to keep the current token. Saving a replacement stops automatic renewal.
 mail-token = The password is an access token
 mail-token-hint = Only for providers with OAuth2.
 mail-character-set = Character set
@@ -3054,7 +3088,7 @@ mail-character-set-hint = For the search in the mailbox. UTF-8 is right for near
 # A button. It signs in to the mailbox with the entries of the form.
 mail-test = Test the connection
 mail-testing = Depaper signs in to the mailbox. This can take two minutes.
-mail-test-good = The connection works. Nothing is saved yet.
+mail-test-good = The connection works. Your edits have not been saved.
 mail-test-help = Your mail provider names the server, the port and the encryption in its help for "IMAP". Some want you to allow IMAP first, or to make a password only for Depaper.
 # Buttons for a mail account or a mail rule. The first text is in a menu, the second one names a button with only a sign.
 mail-fetch = Fetch mails now
@@ -3501,6 +3535,11 @@ workflow-trashes-all = Without a filter, this workflow moves every document to t
 workflow-turn-on-ask = Turn this workflow on?
 workflow-restored-schedule = Run history is missing. Exports leave it out. This workflow is off because it could process the same documents again.
 workflow-mail-paused = Mail is paused. An administrator must review and approve the mail actions on this server.
+workflow-hook-paused = Webhooks are paused. An administrator must review the destinations, fields and files on this server.
+workflow-hook-no-file = No file attached
+workflow-hook-approve = I reviewed all destinations, headers, fields and files. Allow these webhooks to run.
+workflow-hook-form = The original and all parameters will go together as form data, even when JSON is selected.
+workflow-hook-text-only = A text body is sent without the file. Use parameters to attach the original.
 workflow-mail-original = Original file attached
 workflow-mail-text = Text only
 workflow-mail-approve = I reviewed the recipients and attachments. Allow this workflow to send mail when it runs.
@@ -3516,6 +3555,8 @@ workflow-runs-partly = Only a part of this workflow runs.
 workflow-runs-not = This workflow does not run yet.
 workflow-parts-missing = Depaper does not have this yet: { $names }.
 workflow-trash-waits = "Move to trash" waits for the other actions.
+workflow-skip-import = At the start of an import, "Move to trash" saves the original with the task. It creates no document or trash entry. An earlier action that needs an attachment can prevent this.
+workflow-skip-needs-document = An attachment needs a stored document. The import continues and skips “Move to trash” at this step.
 workflow-trash-at-start = "Move to trash" skips the start of an import. It can run after a document is added or changed.
 workflow-changed = The workflow changed. Review it before turning it on.
 workflow-header-again = Enter a value for the new address or remove this header.

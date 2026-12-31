@@ -82,7 +82,8 @@ async fn initialize(call: Call, _: Body<Nothing>) -> Result<Json<Saved>, Failure
 async fn save(call: Call, body: Body<Preferences>) -> Result<WithCookie<Json<Saved>>, Failure> {
     let mut cookie = None;
     // A wrong content does not get here, so the stored object stays.
-    if let Preferences(Some(preferences)) = body.read(&call.request).await? {
+    if let Preferences(Some(mut preferences)) = body.read(&call.request).await? {
+        crate::mail_oauth::remove_links(&mut preferences);
         let state = &call.request.state;
         let language = preferences.get("language").and_then(Value::as_str);
         cookie = language.and_then(|code| state.cookies.new_language(code, state.base()));
@@ -105,6 +106,7 @@ async fn read(call: Call) -> Result<WithCookie<Json<UiSettings>>, Failure> {
         cookies.missing_language(code, state.base(), call.headers())
     });
     add_own_values(&call, &mut settings).await?;
+    crate::mail_oauth::offers(&call, &mut settings).await?;
     let content = Json(UiSettings {
         user: Myself {
             id: user.id,
@@ -134,7 +136,7 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
     let state = &call.request.state;
     let own = &state.settings;
     let appearance = state.archive.appearance().await?;
-    let ocr_mode = appearance.remote_ocr_mode.as_deref();
+    let (active, ocr_mode) = state.imports.remote_ocr_status().await?;
     let values = json!({
         "version": REFERENCE_VERSION,
         "depaper_version": env!("CARGO_PKG_VERSION"),
@@ -148,17 +150,21 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "auditlog_enabled": own.keeps_history,
         "email_enabled": own.mail.is_configured(),
         // Workflows can have more, and a client has to say that it does not run.
-        "workflow_parts": { "triggers": RUNNING_PARTS.triggers, "actions": RUNNING_PARTS.actions },
+        "workflow_parts": { "triggers": RUNNING_PARTS.triggers, "actions": RUNNING_PARTS.actions, "skip_at_start": true },
         "zone_ocr": true,
         // For the addresses that users give to others. The one in the browser of a
         // user can be good only at home.
         "public_address": public_address(&own.proxy),
-        // Depaper has none of these functions yet: #200 and #209.
-        "remote_ocr": { "configured": false, "mode": ocr_mode.unwrap_or("always") },
-        "ai_enabled": false,
+        "remote_ocr": { "configured": active, "mode": ocr_mode },
+        "ai_enabled": own.models.enabled(&state.archive).await?,
     });
     if let Value::Object(values) = values {
         settings.extend(values);
+    }
+    // Local consent for the two destinations is independent of suggestions.
+    settings.remove("ai_chat_enabled");
+    if own.models.chat_enabled(&state.archive).await? {
+        settings.insert("ai_chat_enabled".into(), json!(true));
     }
     // The user has a choice of their own next to the one of the server.
     let update_check = settings

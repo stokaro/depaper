@@ -116,6 +116,14 @@ pub struct Processing {
     places: OnceLock<Vec<PathBuf>>,
 }
 
+/// A checked source and a private place for the service PDF.
+pub struct RemoteScan {
+    pub archive: ArchiveFile,
+    pages: usize,
+    is_pdf: bool,
+    missing: Vec<Missing>,
+}
+
 /// The result for a document.
 #[derive(Debug, Default)]
 pub struct Processed {
@@ -180,6 +188,23 @@ pub struct OfficeFile {
     /// The pages as a person sees them. It is no archive file yet.
     pub pdf: ArchiveFile,
     pub missing: Vec<Missing>,
+}
+
+/// A private folder shared between two mail parsing jobs. The parser
+/// never receives the key directory or the agent socket.
+pub struct EncryptedMail {
+    folder: PrivateFolder,
+    /// The mailbox only knows the headers on the outside.
+    pub outer: Envelope,
+}
+
+impl EncryptedMail {
+    /// Ciphertext in, plaintext out. Neither file needs a name in a command.
+    pub fn streams(&self) -> std::io::Result<(File, File)> {
+        let input = File::open(self.folder.path().join(job::pgp::CIPHER))?;
+        let output = File::create_new(self.folder.path().join(job::pgp::INNER))?;
+        Ok((input, output))
+    }
 }
 
 /// A mail and its files. They are in a private folder, which is gone with this
@@ -343,6 +368,98 @@ impl Processing {
             }),
             None => Err(FileError::Unsupported { media_type }.into()),
         }
+    }
+
+    /// Check the type of the working copy before considering external OCR.
+    /// A file name or a media type from an older database is not enough.
+    /// This checks the document only. The caller must also check approval
+    /// and the service settings.
+    pub fn remote_scan(
+        &self,
+        file: &Path,
+        settings: &Settings,
+        stop: &Stop,
+    ) -> Result<Option<RemoteScan>> {
+        let media_type = self.media_type(file, "", false, stop)?;
+        let mut pages = None;
+        let mut missing = Vec::new();
+        if !rules::allows_remote(&media_type, settings, || {
+            let facts = self.facts(file, stop)?;
+            pages = Some(facts.pages.len());
+            missing.clone_from(&facts.missing);
+            Ok(facts)
+        })? {
+            return Ok(None);
+        }
+        let folder = self.folder()?;
+        let pages = match pages {
+            Some(count) => count,
+            None => {
+                let _place = self.place(stop)?;
+                // Decode one frame at a time in the isolated worker. The
+                // dimensions alone cannot reveal lost rows in a readable
+                // picture. Do not run OCR or produce a local archive.
+                let task = Task::Convert {
+                    source: Source::Picture,
+                    reading: Reading::Own,
+                    archive: false,
+                    settings: Box::new(Settings {
+                        input_pixels: settings.input_pixels,
+                        max_image_pixels: Some(0.0),
+                        ..Settings::default()
+                    }),
+                };
+                match self.work(file, folder.path(), task, 1, self.usual_end(), stop)? {
+                    Answer::Converted(picture) => {
+                        missing = picture.missing;
+                        picture.pages.len()
+                    }
+                    _ => return Err(unexpected()),
+                }
+            }
+        };
+        if pages == 0 {
+            return Err(FileError::Empty.into());
+        }
+        Ok(Some(RemoteScan {
+            archive: ArchiveFile::new(folder, "reading.pdf"),
+            pages,
+            is_pdf: media_type == PDF,
+            missing,
+        }))
+    }
+
+    /// Validate the returned PDF with the isolated reader. Do not convert
+    /// it again or normalize the text supplied by the service.
+    pub fn remote_result(&self, input: RemoteScan, text: String, stop: &Stop) -> Result<Processed> {
+        let pdf = &input.archive;
+        if self.media_type(pdf, "", false, stop)? != PDF {
+            return Err(Error::answer("remote OCR", "expected a PDF"));
+        }
+        let facts = self.facts(pdf, stop)?;
+        if facts.protection != Protection::None
+            || !facts.damage.is_empty()
+            || !facts.missing.is_empty()
+            || facts.pages.len() != input.pages
+        {
+            return Err(Error::answer(
+                "remote OCR",
+                "expected all pages in a readable PDF",
+            ));
+        }
+        if text.contains('\0') {
+            return Err(Error::answer(
+                "remote OCR",
+                "the text contains a null character",
+            ));
+        }
+        checked(Processed {
+            text,
+            page_count: input.is_pdf.then_some(input.pages),
+            missing: input.missing,
+            archive: Some(input.archive),
+            ..Processed::default()
+        })
     }
 
     /// What a PDF says about itself. No text recognition runs.
@@ -650,6 +767,43 @@ impl Processing {
     pub fn office(&self, file: &Path, media_type: &str, stop: &Stop) -> Result<OfficeFile> {
         let clock = Clock::new(self.limits.time.min(self.limits.office_time));
         self.drawn_until(file, office_task(media_type)?, &clock, stop)
+    }
+
+    /// Extract only the payload of a PGP/MIME envelope.
+    pub fn encrypted_mail(
+        &self,
+        file: &Path,
+        zone: &TimeZone,
+        stop: &Stop,
+    ) -> Result<Option<EncryptedMail>> {
+        let _place = enter(&self.mail_gate, 1, stop)?;
+        let folder = self.folder()?;
+        let end = Instant::now() + self.limits.time.min(self.limits.office_time);
+        let task = Task::PgpEnvelope { zone: zone.clone() };
+        match self.work(file, folder.path(), task, 1, end, stop)? {
+            Answer::PgpEnvelope(found) => Ok(found.map(|outer| EncryptedMail { folder, outer })),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// Return a complete mail after GnuPG reported success.
+    pub fn decrypted_mail(
+        &self,
+        mail: EncryptedMail,
+        limit: u64,
+        stop: &Stop,
+    ) -> Result<ArchiveFile> {
+        let _place = enter(&self.mail_gate, 1, stop)?;
+        let folder = mail.folder.path();
+        let file = folder.join(job::pgp::INNER);
+        if file.metadata()?.len() > limit {
+            return Err(FileError::EncryptedMail.into());
+        }
+        let end = Instant::now() + self.limits.time.min(self.limits.office_time);
+        match self.work(&file, folder, Task::PgpMail { limit }, 1, end, stop)? {
+            Answer::PgpMail => Ok(ArchiveFile::new(mail.folder, job::pgp::JOINED)),
+            _ => Err(unexpected()),
+        }
     }
 
     /// Reads what a mail says about itself, and takes its files out. `zone` is for a

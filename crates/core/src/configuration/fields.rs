@@ -130,11 +130,9 @@ pub fn variable(name: &str) -> String {
     format!("PAPERLESS_{prefix}{}", name.to_ascii_uppercase())
 }
 
-/// Whether Depaper uses the setting. It stores the others for a function that comes later,
-/// so that a takeover loses nothing.
+/// All recognized configuration fields have a consumer.
 pub fn has_effect(name: &str) -> bool {
-    let later = ["remote_ocr_", "ai_", "llm_"];
-    !later.iter().any(|beginning| name.starts_with(beginning))
+    CONFIGURATION.iter().any(|(field, _)| *field == name)
 }
 
 /// What the API shows in place of a secret.

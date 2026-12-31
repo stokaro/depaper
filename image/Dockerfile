@@ -10,11 +10,11 @@
 # Each stage for a part writes /out/versions: the name of the part, its version
 # and the place of its source.
 
-ARG ALPINE=alpine:3.25
-ARG DEBIAN=debian:trixie-slim
-ARG RUST=rust:1.100.1-alpine3.25
-ARG GO=golang:1.27-trixie
-ARG NODE=node:24-trixie-slim
+ARG ALPINE=alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+ARG DEBIAN=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+ARG RUST=rust:1.100.1-alpine3.25@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32
+ARG GO=golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
+ARG NODE=node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 
 # The programs that Depaper starts. Each one is a single file without libraries
 # beside it. Depaper gives Tesseract only one simple kind of pictures, so it

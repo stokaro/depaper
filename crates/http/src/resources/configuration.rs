@@ -103,6 +103,9 @@ struct SettingInUse {
     /// Null if there is no value, and for `user_args` and `app_logo`. The options can have the
     /// password of a service
     value: Option<Plain>,
+    /// Why the worker uses local OCR. Present only for an inactive remote OCR engine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inactive_reason: Option<&'static str>,
 }
 
 fn description(form: Form) -> Option<&'static str> {
@@ -207,7 +210,9 @@ async fn change(call: Call, body: Body<ConfigurationInput>) -> Result<Json<Chang
         input.values.remove(LOGO);
     }
     let imports = &call.request.state.imports;
-    imports.change_configuration(&call.actor, input).await?;
+    imports
+        .change_configuration_with_models(&call.actor, input, &call.request.state.settings.models)
+        .await?;
     let may_read = call.actor.may(Right::To(Action::View, Kind::Configuration));
     Ok(Json(match may_read {
         true => Changed::Shown(shown(&call).await?),
@@ -237,10 +242,11 @@ async fn shown(call: &Call) -> Result<Configuration, Failure> {
     let settings = &state.settings;
     let is_set =
         |name: &str| has(&settings.variables, name) && !has(&settings.without_effect, name);
-    let snapshot = state
+    let mut snapshot = state
         .imports
         .configuration_in_use(&call.actor, is_set)
         .await?;
+    settings.models.describe(&mut snapshot);
     for (name, value) in snapshot.values {
         let value = match (name, value) {
             (LOGO, Value::String(path)) => logo_address(call, &path)?.into(),
@@ -255,12 +261,22 @@ async fn shown(call: &Call) -> Result<Configuration, Failure> {
         .filter(|title| !title.is_empty())
         .map(str::to_owned);
     let title = title.or_else(|| settings.app_title.clone());
-    let effective = in_use(&snapshot.in_use, title, settings.app_logo.is_some());
+    let effective = in_use(
+        &snapshot.in_use,
+        title,
+        settings.app_logo.is_some(),
+        snapshot.remote_ocr_inactive,
+    );
     object.insert("settings_in_use".into(), effective);
     Ok(Configuration(object))
 }
 
-fn in_use(found: &BTreeMap<&str, InUse>, title: Option<String>, has_logo: bool) -> Value {
+fn in_use(
+    found: &BTreeMap<&str, InUse>,
+    title: Option<String>,
+    has_logo: bool,
+    remote_ocr_inactive: Option<&'static str>,
+) -> Value {
     let settings = CONFIGURATION.map(|(name, _)| {
         let InUse { source, value } = match found.get(name) {
             Some(found) => found.clone(),
@@ -284,6 +300,11 @@ fn in_use(found: &BTreeMap<&str, InUse>, title: Option<String>, has_logo: bool) 
         let setting = SettingInUse {
             variable: variable(name),
             has_effect: has_effect(name),
+            inactive_reason: if name == "remote_ocr_engine" {
+                remote_ocr_inactive
+            } else {
+                None
+            },
             source: has_effect(name).then_some(source),
             value: match value {
                 _ if name == "app_title" => title.clone().map(Plain::Text),

@@ -92,6 +92,58 @@ test.describe('the list', () => {
     });
   });
 
+  test('approves a webhook without enabling mail on a restored rule', async ({ page }) => {
+    const webhook = {
+      url: 'https://receiver.example.test/invoices',
+      headers: { 'X-Team': 'office' },
+      use_params: true,
+      params: { title: '{{ doc_title }}' },
+      as_json: true,
+      body: null,
+      include_document: true,
+    };
+    const setup = await page.request.patch('api/workflows/2/', {
+      data: {
+        webhook_needs_review: true,
+        actions: [
+          { id: 24, type: 3 },
+          { type: 4, webhook },
+        ],
+      },
+    });
+    expect(setup.ok()).toBe(true);
+    const requests = sent(page);
+    await page.goto('workflows');
+    const rule = row(page, 'Tell the accountant');
+    await expect(rule).toContainText('Webhooks are paused');
+    await button(page, /^Edit \W*Tell the accountant/).click();
+    const box = dialog(page).getByRole('checkbox', { name: /I reviewed all destinations/ });
+    await expect(box).not.toBeChecked();
+    await expect(dialog(page)).toContainText(webhook.url);
+    await expect(dialog(page).getByText('title', { exact: true })).toBeVisible();
+    await expect(dialog(page).getByText('X-Team', { exact: true })).toBeVisible();
+    const hook = await openEntry(page, '2. Send a webhook');
+    await expect(hook).toContainText('The original and all parameters');
+    await field(hook, 'Address').fill('https://receiver.example.test/bills');
+    const headers = hook.getByRole('group', { name: 'Headers' });
+    const value = headers.getByRole('textbox', { name: /^Value\W*1\b/ });
+    await expect(value).toHaveValue('');
+    await value.fill('office');
+    await box.press('Space');
+    await expect(box).toBeChecked();
+    await button(dialog(page), 'Save').click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(rule).not.toContainText('Webhooks are paused');
+    await expect(rule).toContainText('Mail is paused');
+    expect(requests.at(-1)?.data).toEqual({
+      approve_webhooks: true,
+      actions: [
+        { id: 24, type: 3 },
+        { id: 101, type: 4, webhook: { ...webhook, url: 'https://receiver.example.test/bills' } },
+      ],
+    });
+  });
+
   test('does not offer an editor control of outgoing mail', async ({ page }) => {
     await asUser(page, {
       is_superuser: false,
@@ -249,6 +301,20 @@ test.describe('the editor', () => {
     await expect(dialog(page)).toContainText('Somebody else has changed this entry');
     await expect(dialog(page)).toContainText('moves every document to the trash');
     expect(requests).toEqual([]);
+  });
+
+  test('explains where the original goes when the workflow skips an import', async ({ page }) => {
+    const saved = await page.request.patch('api/workflows/1/', {
+      data: { triggers: [{ type: 1, filter_filename: '*.txt' }], actions: [{ type: 6 }] },
+    });
+    expect(saved.ok()).toBe(true);
+    await page.goto('workflows');
+    const workflow = row(page, 'Letters of the bank');
+    await expect(workflow).toContainText('"Move to trash" saves the original with the task');
+    await expect(workflow).not.toContainText('Only a part of this workflow runs.');
+    await button(page, /^Edit \W*Letters of the bank/).click();
+    const action = await openEntry(page, '1. Move to trash');
+    await expect(action).toContainText('It creates no document or trash entry.');
   });
 
   test('renames an old workflow without rewriting its unfiltered import trigger', async ({ page }) => {

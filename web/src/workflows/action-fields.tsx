@@ -452,6 +452,11 @@ function Hook({ form }: { form: EntryForm<Action> }) {
         value={webhook.include_document}
         onChange={(include_document) => change({ include_document })}
       />
+      {webhook.include_document && (
+        <Message kind={webhook.use_params ? 'info' : 'alarm'}>
+          {text(webhook.use_params ? 'workflow-hook-form' : 'workflow-hook-text-only')}
+        </Message>
+      )}
     </>
   );
 }

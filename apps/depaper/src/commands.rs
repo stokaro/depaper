@@ -21,7 +21,7 @@ use std::path::Path;
 use std::pin::Pin;
 
 use anyhow::bail;
-use clap::{Arg, ArgMatches, Args};
+use clap::{ArgMatches, Args};
 use depaper_config::Settings;
 use depaper_core::Archive;
 
@@ -54,7 +54,7 @@ const COMMANDS: [Entry; 18] = [
     here::<Exporter>(),
     here::<crate::fuzzy::Fuzzy>(),
     here::<Importer>(),
-    missing("document_llmindex", 211),
+    here::<crate::search::ModelIndexCommand>(),
     here::<crate::retagger::Retagger>(),
     here::<SanityChecker>(),
     here::<Thumbnails>(),
@@ -117,8 +117,6 @@ enum Kind {
         read: fn(&ArgMatches) -> Result<Box<dyn Run>, clap::Error>,
         short: &'static [(&'static str, &'static str)],
     },
-    /// The number is the issue that brings the command.
-    Missing(u16),
 }
 
 const fn here<T: Maintenance>() -> Entry {
@@ -129,13 +127,6 @@ const fn here<T: Maintenance>() -> Entry {
             read: |matches| Ok(Box::new(T::from_arg_matches(matches)?)),
             short: T::SHORT,
         },
-    }
-}
-
-const fn missing(name: &'static str, issue: u16) -> Entry {
-    Entry {
-        name,
-        kind: Kind::Missing(issue),
     }
 }
 
@@ -165,8 +156,6 @@ impl<T: Maintenance> Run for T {
 /// What the user has chosen.
 pub enum Chosen {
     Here(Box<dyn Run>),
-    /// What the user of a command has to know that Depaper does not have yet.
-    Missing(String),
 }
 
 /// The arguments with `depaper` in the front, however somebody has called the
@@ -205,9 +194,7 @@ fn use_long_names(words: &mut [OsString]) {
     else {
         return;
     };
-    let Kind::Here { short, .. } = entry.kind else {
-        return;
-    };
+    let Kind::Here { short, .. } = entry.kind;
     // What follows two dashes is no option.
     for word in words.iter_mut().skip(2).take_while(|word| *word != "--") {
         if let Some((_, long)) = short.iter().find(|(short, _)| word == short) {
@@ -224,40 +211,15 @@ pub fn define(program: clap::Command) -> clap::Command {
 /// Finds the command that `define` has added under this name.
 pub fn find(name: &str, matches: &ArgMatches) -> Option<Result<Chosen, clap::Error>> {
     let entry = COMMANDS.iter().find(|entry| entry.name == name)?;
-    Some(match entry.kind {
-        Kind::Here { read, .. } => read(matches).map(Chosen::Here),
-        Kind::Missing(issue) => Ok(Chosen::Missing(format!(
-            "Depaper has no command {name} yet, and nothing was done; {}",
-            about_issue(issue)
-        ))),
-    })
-}
-
-fn about_issue(number: u16) -> String {
-    format!("https://github.com/stokaro/depaper/issues/{number} is about it")
+    let Kind::Here { read, .. } = entry.kind;
+    Some(read(matches).map(Chosen::Here))
 }
 
 impl Entry {
     fn define(&self) -> clap::Command {
         let command = clap::Command::new(self.name);
-        match self.kind {
-            Kind::Here { define, .. } => define(command),
-            // The options are not known, so the message about the command comes
-            // before one about them.
-            Kind::Missing(issue) => command
-                .about(format!(
-                    "Depaper does not have this command yet; {}",
-                    about_issue(issue)
-                ))
-                .hide(true)
-                .arg(
-                    Arg::new("options")
-                        .num_args(0..)
-                        .trailing_var_arg(true)
-                        .allow_hyphen_values(true)
-                        .hide(true),
-                ),
-        }
+        let Kind::Here { define, .. } = self.kind;
+        define(command)
     }
 }
 

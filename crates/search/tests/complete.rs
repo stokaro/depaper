@@ -99,6 +99,53 @@ fn only_the_allowed_documents_count() {
     assert!(complete(&index, "a", 10, &[]).is_empty());
 }
 
+// One live entry can prove an answer only if there can be no other word.
+#[test]
+fn a_single_completion_names_the_entry_to_check() {
+    let mut index = index(None);
+    let candidate = |index: &TestIndex| {
+        index
+            .index
+            .single_completion("CAF", &index.names, in_a_minute())
+            .unwrap()
+    };
+    index.put([Entry {
+        stamp: 78,
+        modified: 39,
+        ..entry(7, "", "Café")
+    }]);
+    let word = candidate(&index).unwrap();
+    assert_eq!(word.word, "cafe");
+    assert_eq!(
+        (word.document, word.state.stamp, word.state.modified),
+        (7, 78, 39)
+    );
+    index.put([entry(9, "", "café")]);
+    assert_eq!(candidate(&index).unwrap().word, "cafe");
+    index
+        .names
+        .add(Named::Tag, [(3, "At the cafeteria".into())]);
+    assert!(candidate(&index).is_none());
+    index.names = Names::default();
+    index.put([entry(10, "", "cafeteria")]);
+    assert!(candidate(&index).is_none());
+}
+
+#[test]
+fn a_single_completion_never_uses_a_removed_entry() {
+    let mut index = index(None);
+    index.put([entry(1, "", "former"), entry(2, "", "current")]);
+    index.writer.remove(1);
+    index.writer.commit().unwrap();
+    assert!(
+        index
+            .index
+            .single_completion("form", &index.names, in_a_minute())
+            .unwrap()
+            .is_none()
+    );
+}
+
 #[test]
 fn an_old_text_of_a_document_does_not_count() {
     let mut index = index(None);

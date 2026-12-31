@@ -5,6 +5,7 @@ mod entries;
 mod found;
 mod keeper;
 mod rebuild;
+mod semantic;
 mod turns;
 
 use std::path::PathBuf;
@@ -26,6 +27,8 @@ use crate::{Archive, Error, now, reasons};
 
 pub use found::{SearchHit, SearchOrder, SearchResult, SearchText, name_for_search};
 pub use rebuild::Rebuild;
+pub use semantic::{IndexAction, IndexHealth};
+pub(crate) use semantic::{Passage, identity as embedding_identity};
 use turns::Turns;
 
 const STAMPS: &str = "depaper_search_stamps";
@@ -95,7 +98,7 @@ pub(crate) async fn stamp(
 /// The search index of an archive. Clones share it. `Archive::keep_search_index`
 /// does the work.
 #[derive(Clone, Debug)]
-pub struct SearchIndex(Arc<Shared>);
+pub struct SearchIndex(Arc<Shared>, Option<Arc<semantic::Settings>>);
 
 struct Shared {
     folder: PathBuf,
@@ -162,20 +165,23 @@ impl SearchIndex {
         least_relation: Option<f64>,
     ) -> Self {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        Self(Arc::new(Shared {
-            folder,
-            language,
-            time_zone,
-            // The best document itself is always good enough.
-            least_relation: least_relation.map(|least| least.min(1.0)),
-            index: RwLock::default(),
-            progress: Mutex::new(Progress::Unknown),
-            looked_at: AtomicI64::new(0),
-            is_suspicious: AtomicBool::new(false),
-            steps: watch::Sender::new(0),
-            wake: Notify::new(),
-            turns: Turns::new(cores),
-        }))
+        Self(
+            Arc::new(Shared {
+                folder,
+                language,
+                time_zone,
+                // The best document itself is always good enough.
+                least_relation: least_relation.map(|least| least.min(1.0)),
+                index: RwLock::default(),
+                progress: Mutex::new(Progress::Unknown),
+                looked_at: AtomicI64::new(0),
+                is_suspicious: AtomicBool::new(false),
+                steps: watch::Sender::new(0),
+                wake: Notify::new(),
+                turns: Turns::new(cores),
+            }),
+            None,
+        )
     }
 
     pub fn state(&self) -> SearchState {
@@ -239,6 +245,12 @@ impl SearchIndex {
         self.0.is_suspicious.store(true, Ordering::Relaxed);
         self.0.wake.notify_one();
         Ok(Text::IndexChecked)
+    }
+
+    /// A post-import script can search for the new document immediately.
+    pub(crate) async fn ready_for_script(&self, archive: &Archive) -> Result<bool, Error> {
+        let (index, warning) = self.settle(archive).await?;
+        Ok(index.is_some() && warning.is_none())
     }
 
     /// Waits until the index has all changes that ended before this call, and

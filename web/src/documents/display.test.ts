@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readDisplay } from './display.ts';
+import { fieldIds, fields, readDisplay } from './display.ts';
 
 vi.mock('../address.ts', () => ({ basePath: '/' }));
 vi.mock('../start/app.tsx', () => ({}));
@@ -7,6 +7,10 @@ vi.mock('../pages/table.ts', () => ({}));
 
 describe('the remembered display', () => {
   const standard = { form: 'smallCards', fields: {}, list: '' };
+
+  it('offers the stored columns in their display order', () => {
+    expect(Object.keys(fields)).toEqual(fieldIds);
+  });
 
   it('starts with small cards', () => {
     expect(readDisplay(null)).toEqual(standard);

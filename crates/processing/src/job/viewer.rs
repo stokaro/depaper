@@ -12,7 +12,7 @@ use pdfium_render::prelude::*;
 
 use super::free_fonts::{FreeFonts, Replacement};
 use super::geometry::{Frame, POINTS_PER_INCH, Word};
-use super::lost_letters::lost_letters;
+use super::lost_letters::{indirect_letters, lost_letters};
 use super::named_fonts::UNKNOWN;
 use super::order::{self, Letter};
 use super::picture::Picture;
@@ -37,7 +37,7 @@ pub struct Viewer {
 
 pub struct OpenFile<'a> {
     document: PdfDocument<'a>,
-    free: &'a FreeFonts,
+    pub(super) free: &'a FreeFonts,
     /// What the pages show in the fonts that are not in the file, if there are
     /// any. PDFium leaves some of these letters out.
     pub pieces: Vec<Pieces>,
@@ -55,6 +55,10 @@ pub struct Undrawn {
     pub unlisted: usize,
     /// The names in the PDF.
     pub fonts: BTreeSet<String>,
+    /// The glyphs are present but lack a text equivalent. Keep them out of
+    /// the count of missing glyphs that determines whether to draw a page.
+    pub unmapped: BTreeSet<String>,
+    pub indirect: BTreeSet<String>,
     /// The fonts with replacements, and how many letters these seem to have.
     replaced: BTreeMap<String, usize>,
 }
@@ -287,17 +291,17 @@ impl OpenFile<'_> {
         })
     }
 
-    /// Whether a page, or one of the notes above it, has a text in a font that
-    /// is not in the file.
-    pub fn has_named_fonts(&self) -> bool {
+    /// Drawing a page needs substitutes for missing fonts. Reading the text
+    /// also needs the meaning of private codes in embedded symbol fonts.
+    pub fn may_need_font_tables(&self, for_text: bool) -> bool {
         let mut pages = (0..self.page_count()).filter_map(|page| self.page(page).ok());
         pages.any(|page| {
             guarded(|| {
-                have_named_fonts(page.objects().iter())
+                need_tables(page.objects().iter(), for_text)
                     || page
                         .annotations()
                         .iter()
-                        .any(|note| have_named_fonts(note.objects().iter()))
+                        .any(|note| need_tables(note.objects().iter(), for_text))
             })
         })
     }
@@ -468,7 +472,10 @@ impl OpenFile<'_> {
         let pieces = self.pieces(page);
         let page = self.page(page)?;
         let text = guarded(|| page.text()).map_err(page_error)?;
-        let mut lines = guarded(|| lines_of(&text, frame))?;
+        let mut lines = guarded(|| {
+            let indirect = indirect_letters(&page, &text, &pieces.operations);
+            lines_of(&text, frame, &indirect)
+        })?;
         guarded(|| {
             lost_letters(&page, &pieces.operations, &mut |_, lost| {
                 lost.insert(&mut lines, frame);
@@ -483,6 +490,8 @@ impl OpenFile<'_> {
         static NONE: Pieces = Pieces {
             operations: Vec::new(),
             joined: Vec::new(),
+            indirect: BTreeSet::new(),
+            unrecognized: BTreeSet::new(),
         };
         self.pieces.get(page).unwrap_or(&NONE)
     }
@@ -519,7 +528,10 @@ fn undrawn_letters(
     pieces: &Pieces,
     free: &FreeFonts,
 ) -> Undrawn {
-    let mut undrawn = Undrawn::default();
+    let mut undrawn = Undrawn {
+        indirect: pieces.indirect.clone(),
+        ..Default::default()
+    };
     let mut replacements = Replacements {
         free,
         known: Vec::new(),
@@ -536,6 +548,10 @@ fn undrawn_letters(
             continue;
         };
         let font = object.font();
+        if unicode == UNKNOWN && font.is_embedded().unwrap_or(false) {
+            undrawn.unmapped.insert(own_name(&font.name()));
+            continue;
+        }
         if object.render_mode() == PdfPageTextRenderMode::Invisible
             || font.is_embedded().unwrap_or(true)
         {
@@ -597,14 +613,15 @@ fn is_named_only(letter: &PdfPageTextChar<'_>) -> bool {
     object.is_ok_and(|object| !object.font().is_embedded().unwrap_or(true))
 }
 
-/// Whether one of the objects is a text in a font that is not in the file.
-fn have_named_fonts<'a>(mut objects: impl Iterator<Item = PdfPageObject<'a>>) -> bool {
+/// A missing font or a symbolic font is worth checking before extraction.
+fn need_tables<'a>(mut objects: impl Iterator<Item = PdfPageObject<'a>>, for_text: bool) -> bool {
     objects.any(|object| {
         if let Some(text) = object.as_text_object() {
-            return !text.font().is_embedded().unwrap_or(true);
+            let font = text.font();
+            return !font.is_embedded().unwrap_or(true) || (for_text && font.is_symbolic());
         }
         let form = object.as_x_object_form_object();
-        form.is_some_and(|form| have_named_fonts(form.iter()))
+        form.is_some_and(|form| need_tables(form.iter(), for_text))
     })
 }
 
@@ -655,11 +672,16 @@ fn text_of(lines: &[Vec<Vec<Letter>>], layer: Layer) -> String {
     text.join("\n")
 }
 
-fn lines_of(text: &PdfPageText<'_>, frame: Frame) -> Result<Vec<Vec<Letter>>> {
+fn lines_of(
+    text: &PdfPageText<'_>,
+    frame: Frame,
+    indirect: &BTreeSet<usize>,
+) -> Result<Vec<Vec<Letter>>> {
     let mut lines = Vec::new();
     let mut line = Vec::new();
     for letter in text.chars().iter() {
         let unicode = match letter.unicode_char() {
+            Some(c) if !c.is_whitespace() && indirect.contains(&letter.index()) => UNKNOWN,
             // Here PDFium gives the code of the letter in the missing font.
             _ if !has_meaning(&letter) && is_named_only(&letter) => UNKNOWN,
             Some(HYPHEN_AT_END) => '-',

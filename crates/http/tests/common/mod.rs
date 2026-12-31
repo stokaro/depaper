@@ -69,8 +69,11 @@ fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSetti
     let mut settings = ImportSettings {
         processing: depaper_processing::Settings::default(),
         arguments: depaper_processing::UserArguments::default(),
+        remote_ocr: Default::default(),
+        allows_internal_model_servers: true,
         time_zone: depaper_config::TimeZone::UTC,
         deletes_duplicates: false,
+        scripts: None,
         largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
@@ -95,7 +98,7 @@ fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSetti
     Imports::new(archive, media, folder, processing, settings).unwrap()
 }
 
-fn config(secret_key: &str, variables: &[(&str, &str)]) -> depaper_config::Settings {
+pub(super) fn config(secret_key: &str, variables: &[(&str, &str)]) -> depaper_config::Settings {
     let secret = ("PAPERLESS_SECRET_KEY".into(), secret_key.into());
     let variables = variables.iter();
     let variables = variables.map(|(name, value)| ((*name).into(), (*value).into()));
@@ -124,8 +127,15 @@ impl Server {
         variables: &[(&str, &str)],
         change: impl FnOnce(&mut Settings),
     ) -> Self {
+        Self::with_test(Test::new(database).await, variables, change).await
+    }
+
+    pub async fn with_test(
+        mut test: Test,
+        variables: &[(&str, &str)],
+        change: impl FnOnce(&mut Settings),
+    ) -> Self {
         let secret_key = random_password();
-        let mut test = Test::new(database).await;
         let folder = tempfile::tempdir().unwrap();
         let index = folder.path().join("search");
         let config = config(&secret_key, variables);
@@ -134,6 +144,10 @@ impl Server {
             config.search_language,
             config.time_zone,
             config.search_threshold,
+        )
+        .with_embeddings(
+            folder.path().join("depaper-llm"),
+            config.language_model.clone(),
         );
         test.archive = test
             .archive
@@ -142,7 +156,10 @@ impl Server {
             .with_search(index);
         let archive = test.archive.clone();
         let keeper = tokio::spawn(async move { archive.keep_search_index().await });
-        let imports = imports(test.archive.clone(), folder.path(), |_| ());
+        let imports = imports(test.archive.clone(), folder.path(), |settings| {
+            settings.remote_ocr = config.remote_ocr.clone();
+            settings.allows_internal_model_servers = config.allows_internal_model_servers;
+        });
         let mut settings = settings(&secret_key, variables);
         change(&mut settings);
         let router = depaper_http::router(imports.clone(), settings);
@@ -213,7 +230,7 @@ impl Server {
         self.change_imports(|settings| settings.takes_office_files = false);
     }
 
-    fn change_imports(&mut self, change: impl FnOnce(&mut ImportSettings)) {
+    pub fn change_imports(&mut self, change: impl FnOnce(&mut ImportSettings)) {
         self.imports = imports(self.test.archive.clone(), self.folder.path(), change);
         self.router = depaper_http::router(self.imports.clone(), settings(&self.secret_key, &[]));
     }

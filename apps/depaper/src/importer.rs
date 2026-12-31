@@ -23,7 +23,7 @@ use depaper_takeover::{ExportedFile, ExportedVersion, Named, Records};
 use serde::Deserialize;
 
 use crate::commands::{Maintenance, StopSignal, Work};
-use crate::old_files;
+use crate::{Preparation, old_files};
 
 /// How long the log waits at least before it says again how far the work is.
 const PAUSE: Duration = Duration::from_secs(10);
@@ -112,12 +112,12 @@ struct Damaged {
 }
 
 impl Importer {
-    /// Returns whether the target may have the files of a records-only import.
+    /// Only a checked backup can account for copies from an earlier attempt.
     pub async fn stage(
         &mut self,
         settings: &depaper_config::Settings,
         stop: &mut StopSignal,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<Preparation> {
         let folder = std::path::absolute(&self.source).context("the export has no name")?;
         let shown = escaped(folder.display()).to_string();
         // Records and extracted files can contain passwords and private documents.
@@ -145,6 +145,11 @@ impl Importer {
             result = read => result?,
             () = stop => bail!("a signal stopped the reading and nothing was imported"),
         };
+        let preparation = if self.data_only {
+            Preparation::RecordsOnly
+        } else {
+            Preparation::Restore(export.clone())
+        };
         self.staged = Some(Staged {
             shown,
             source,
@@ -154,7 +159,7 @@ impl Importer {
             records,
             _scratch: scratch,
         });
-        Ok(self.data_only)
+        Ok(preparation)
     }
 }
 
@@ -564,7 +569,9 @@ async fn restore_scans(
         };
         let row = depaper_tasks::add(transaction, &task).await?;
         let (status, reason) = if scan.complete {
-            ("success", "The scan was imported before the export.")
+            // The export records successful retention, including inputs
+            // skipped by a workflow. It does not say a document was made.
+            ("success", "The original was saved before the export.")
         } else {
             (
                 "failure",

@@ -142,6 +142,13 @@ impl Run<'_> {
             };
             match mail.await {
                 Ok(()) => skipped = 0,
+                // A missing key says nothing about the next message.
+                Err(trouble @ Trouble::Decryption) => {
+                    skipped = 0;
+                    self.open.failed.insert((rule.id, uid));
+                    let words = format!("rule {}: mail {uid}: {trouble}", escaped(&rule.name));
+                    self.fetch.errors.push(words);
+                }
                 Err(Trouble::Mailbox(error)) if self.is_lost() && broken + 1 < ATTEMPTS => {
                     broken += 1;
                     tracing::info!(
@@ -254,6 +261,7 @@ impl Run<'_> {
         };
         let is_shorter = length < size;
         self.shorter += u64::from(is_shorter);
+        let (mail, outer) = room.open_mail(mail, largest).await?;
         let path = mail.path().to_owned();
         let imports = room.imports.clone();
         let parts = blocking(move || {
@@ -275,7 +283,9 @@ impl Run<'_> {
         let letters = Letters {
             rule: found,
             place,
-            letter: letter_of(&parts.envelope, &zone),
+            // Actions and recognition after a UID reset see the outer headers.
+            decrypted: outer.is_some(),
+            letter: outer.unwrap_or_else(|| letter_of(&parts.envelope, &zone)),
             parts: &parts,
         };
         if letters.parts.envelope.files.len() > MOST_FILES {

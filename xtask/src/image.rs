@@ -449,7 +449,7 @@ mod tests {
     /// in that list is new in the program too.
     #[test]
     fn the_line_of_the_program_has_the_licenses_of_the_rust_packages() -> Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let root = crate::root();
         let deny = fs::read_to_string(root.join("deny.toml"))?;
         let allowed = deny.lines().find(|line| line.starts_with("allow = ["));
         let table = fs::read_to_string(root.join("image/parts.txt"))?;

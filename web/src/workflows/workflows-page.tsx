@@ -121,7 +121,8 @@ export function WorkflowsPage() {
   const { data } = list;
 
   const allowed = (workflow: Workflow) =>
-    myself.user.is_superuser || !workflow.actions.some(({ type }) => type === actions.mail);
+    myself.user.is_superuser ||
+    !workflow.actions.some(({ type }) => type === actions.mail || type === actions.webhook);
   const deedsOf = (workflow: Workflow): Deed[] => {
     if (!allowed(workflow)) return [];
     const { id, name } = workflow;
@@ -179,6 +180,9 @@ export function WorkflowsPage() {
         <Waiting workflow={workflow} />
         {workflow.mail_needs_review && (
           <span className={mailStyles.alarm}>{text('workflow-mail-paused')}</span>
+        )}
+        {workflow.webhook_needs_review && (
+          <span className={mailStyles.alarm}>{text('workflow-hook-paused')}</span>
         )}
         {workflow.schedule_needs_review && (
           <span className={mailStyles.alarm}>{text('workflow-restored-schedule')}</span>
@@ -296,21 +300,21 @@ function Waiting({ workflow }: { workflow: Workflow }) {
   const { text } = useLanguage();
   const { settings } = useMyself();
   const running = runningOf(settings, workflow);
-  if (running === 'all') return null;
+  const trash = trashNotice(settings, workflow);
+  if (running === 'all' && !trash) return null;
   const names = [
     ...workflow.triggers
       .filter(({ type }) => !isRunning(settings, 'triggers', type))
       .map(({ type }) => text(triggerNames[type as TriggerType])),
     ...workflow.actions
-      .filter(({ type }) => !isRunning(settings, 'actions', type))
+      .filter(({ type }) => !isRunning(settings, 'actions', type, workflow.triggers))
       .map(({ type }) => text(actionNames[type as ActionType])),
   ];
-  const trash = trashNotice(settings, workflow);
   return (
     <span className={styles.warning}>
       <AlarmIcon />
       <span>
-        {text(running === 'some' ? 'workflow-runs-partly' : 'workflow-runs-not')}{' '}
+        {running !== 'all' && text(running === 'some' ? 'workflow-runs-partly' : 'workflow-runs-not')}{' '}
         {names.length > 0 && text('workflow-parts-missing', { names: [...new Set(names)].join(', ') })}
         {trash && ` ${text(trash)}`}
       </span>

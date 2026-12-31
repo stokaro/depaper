@@ -2,7 +2,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components';
 import { useLocation, useNavigate } from 'react-router';
 import type { Myself } from '../api/client.ts';
-import { useListAddress } from '../documents/display.ts';
+import { useListAddress } from '../documents/stored-display.ts';
 import { may, isOpen as mayVisit, pages } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { focusContent } from '../parts/focus.ts';

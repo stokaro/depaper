@@ -193,6 +193,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/chat/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_chat_chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/counts/": {
         parameters: {
             query?: never;
@@ -415,6 +431,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["documents_partial_update"];
+        trace?: never;
+    };
+    "/api/documents/{id}/ai_suggestions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_ai_suggestions_ai_suggestions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/documents/{id}/download/": {
@@ -847,6 +879,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["mail_rules_partial_update"];
+        trace?: never;
+    };
+    "/api/oauth/callback/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["oauth_callback_return"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/ocr_templates/": {
@@ -1733,6 +1781,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Model proposals for the current user. The server never applies the answer. */
+        AISuggestions: {
+            correspondents: number[];
+            dates: string[];
+            document_types: number[];
+            storage_paths: number[];
+            suggested_correspondents: string[];
+            suggested_document_types: string[];
+            suggested_storage_paths: string[];
+            suggested_tags: string[];
+            tags: number[];
+            title: string;
+        };
         AcknowledgeTasksRequest: {
             all?: boolean;
             /** @description Only Depaper has it. The parameters of the list of tasks. With them, `all` means the tasks that pass, and not every task. */
@@ -1975,7 +2036,7 @@ export interface components {
                 pages?: unknown;
                 /** @description For `remove_password`. Depaper does not store it. */
                 password?: string;
-                /** @description Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so. */
+                /** @description Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally. */
                 remote_ocr?: boolean;
                 /** @description For `modify_custom_fields` */
                 remove_custom_fields?: number[];
@@ -2069,6 +2130,10 @@ export interface components {
              * @description The number that were still waiting and are now revoked.
              */
             canceled: number;
+        };
+        ChatStreamingRequest: {
+            document_id?: number | null;
+            q: string;
         };
         Correspondent: {
             /**
@@ -4077,6 +4142,7 @@ export interface components {
                     use_params?: boolean;
                 } | null;
             }[];
+            approve_webhooks?: boolean;
             enabled?: boolean;
             name?: string;
             order?: number;
@@ -4303,7 +4369,7 @@ export interface components {
             };
             /** @description Whether a user has started this in the web interface. The record of the task shows it. */
             from_webui?: boolean;
-            /** @description Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so. */
+            /** @description Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally. */
             remote_ocr?: boolean;
         };
         RestoreFromTrashRequest: {
@@ -4555,6 +4621,8 @@ export interface components {
              *     fields below are null then
              */
             has_effect: boolean;
+            /** @description Why the worker uses local OCR. Present only for an inactive remote OCR engine. */
+            inactive_reason?: string | null;
             /**
              * @description `configuration` for a value that is saved here, `environment`, `default`, or `user_args`
              *     for an option in `user_args`, which wins over the setting
@@ -5322,6 +5390,8 @@ export interface components {
             /** @description Only after restoring a schedule from an export without run history. */
             schedule_needs_review?: boolean;
             triggers: components["schemas"]["WorkflowTrigger"][];
+            /** @description A local administrator must confirm these webhooks before delivery. */
+            webhook_needs_review?: boolean;
         };
         WorkflowAction: {
             ai_create_missing: boolean;
@@ -5540,6 +5610,7 @@ export interface components {
                     use_params?: boolean;
                 } | null;
             }[];
+            approve_webhooks?: boolean;
             enabled?: boolean;
             name: string;
             order?: number;
@@ -7261,6 +7332,51 @@ export interface operations {
             };
         };
     };
+    documents_chat_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ChatStreamingRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChatStreamingRequest"];
+                "multipart/form-data": components["schemas"]["ChatStreamingRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_counts_counts: {
         parameters: {
             query?: never;
@@ -8010,6 +8126,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_ai_suggestions_ai_suggestions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISuggestions"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
                 };
             };
             /** @description The request has no success */
@@ -9945,6 +10102,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    oauth_callback_return: {
+        parameters: {
+            query?: {
+                /** @description The one-time value from the sign-in link */
+                state?: string;
+                /** @description The authorization code from the mail provider */
+                code?: string;
+                /** @description The mail scope returned by Google. Microsoft omits it. */
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "text/plain": string;
                 };
             };
             /** @description The request has no success */

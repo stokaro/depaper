@@ -81,6 +81,10 @@ pub(crate) struct OldName {
     pub version: i64,
     pub part: Part,
     pub path: String,
+    /// Only a hard link with this identity was left by competing moves.
+    /// An independent file with the same content is not ours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 impl OldName {
@@ -398,6 +402,7 @@ pub(crate) struct MoreName {
     pub version: i64,
     pub folder: Folder,
     pub path: String,
+    pub link: Option<String>,
 }
 
 /// These versions go for good, and those of these documents that go completely.
@@ -427,6 +432,7 @@ pub(crate) async fn give_up(
                     version: file.version,
                     folder,
                     path,
+                    link: None,
                 }));
             }
         }
@@ -436,6 +442,7 @@ pub(crate) async fn give_up(
                 version: old.version,
                 folder,
                 path,
+                link: old.link.clone(),
             });
         }
         if !documents.contains(&document) {
@@ -473,21 +480,22 @@ pub(crate) async fn give_up_archive(
         let files = note
             .files
             .extract_if(.., |file| goes(file.version, file.part));
-        names.extend(files.flat_map(|file| [file.from, file.to]));
+        names.extend(files.flat_map(|file| [(file.from, None), (file.to, None)]));
     }
     row.note.take_if(|note| note.files.is_empty());
     let old = row
         .old_names
         .extract_if(.., |old| goes(old.version, old.part));
-    names.extend(old.map(|old| old.path));
+    names.extend(old.map(|old| (old.path, old.link)));
     if names.is_empty() {
         return Ok(Vec::new());
     }
     write(connection, document, row).await?;
-    let names = names.into_iter().map(|path| MoreName {
+    let names = names.into_iter().map(|(path, link)| MoreName {
         version,
         folder: Folder::ArchiveFiles,
         path,
+        link,
     });
     Ok(names.collect())
 }
@@ -631,6 +639,7 @@ mod tests {
             version: 12,
             part: Part::Original,
             path: "0000012.pdf".into(),
+            link: None,
         }];
         let text = serde_json::to_string(&names).unwrap();
         assert_eq!(read_text::<Vec<OldName>>(12, &text), Some(names));

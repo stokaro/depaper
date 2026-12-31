@@ -12,6 +12,7 @@ mod stored;
 mod subject;
 mod traces;
 mod updates;
+mod webhook;
 
 pub(crate) use by_hand::ByHand;
 pub(crate) use delivery::{Prepared, enqueue};
@@ -23,3 +24,4 @@ pub(crate) use subject::Subject;
 pub(crate) use traces::{Reported, store};
 pub use updates::WorkflowRuns;
 pub(crate) use updates::start_later;
+pub use webhook::{WebhookContent, WebhookRequest, WebhookResult, WebhookSender};

@@ -92,23 +92,141 @@ pub(super) fn without_trailer(path: &Path) -> io::Result<Option<NamedTempFile>> 
 
 pub struct Package {
     archive: Archive,
+    // Keep an unambiguous trailer repair alive as long as ArcForge uses it.
+    _clean: Option<NamedTempFile>,
 }
 
 impl Package {
     /// Nothing if it is no ZIP file, or a damaged one. ArcForge opens the
     /// formats of Office 97 too, and many others.
+    #[must_use]
     pub fn open(file: &Path) -> Option<Self> {
         let mut start = [0; 4];
         File::open(file).ok()?.read_exact(&mut start).ok()?;
         if start != *b"PK\x03\x04" {
             return None;
         }
+        Self::open_parts(file)
+    }
+
+    /// Open the same ZIP version that the outer reader sees.
+    ///
+    /// # Errors
+    ///
+    /// A trailer is ambiguous or its private copy could not be made.
+    pub fn for_objects(file: &Path) -> io::Result<Option<Self>> {
+        let clean = without_trailer(file)?;
+        let Some(mut dir) = Self::open(clean.as_ref().map_or(file, NamedTempFile::path)) else {
+            return Ok(None);
+        };
+        dir._clean = clean;
+        Ok(Some(dir))
+    }
+
+    /// The streams of an Office 97 container may wrap an embedded file.
+    /// Keep compound files separate from the ZIP input of the office reader.
+    #[must_use]
+    pub fn compound(file: &Path) -> Option<Self> {
+        let mut start = [0; 8];
+        File::open(file).ok()?.read_exact(&mut start).ok()?;
+        if start != [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] {
+            return None;
+        }
+        Self::open_parts(file).filter(|dir| dir.archive.format() == "ole-cfb")
+    }
+
+    /// A part name identifies an entry, never a path on the host.
+    pub fn files(&self) -> impl Iterator<Item = (usize, &str, Option<u64>)> {
+        self.archive
+            .entries()
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.kind == EntryKind::File)
+            .map(|(i, e)| (i, e.path.as_str(), e.size))
+    }
+
+    /// # Errors
+    ///
+    /// The entry cannot be read within the caller's remaining budget.
+    pub fn bytes(&self, id: usize, most: u64) -> Result<Vec<u8>> {
+        if self.archive.format() == "ole-cfb" {
+            return self.stream(id, most);
+        }
+        self.read(id, most, &Stop::new())
+    }
+
+    // The compound reader does not support a decoded cache. Extract
+    // exactly one known root stream into a new private directory and
+    // verify its name, type, and length before handing it to a reader.
+    fn stream(&self, id: usize, most: u64) -> Result<Vec<u8>> {
+        let entry = self.archive.entries().get(id).ok_or(Failure::MissingPart)?;
+        let name = match entry.path.as_str() {
+            "Package" => "Package",
+            "CONTENTS" => "CONTENTS",
+            "[1]Ole10Native" => "[1]Ole10Native",
+            _ => return Err(Failure::MissingPart),
+        };
+        let invalid = || Failure::damaged("incomplete embedded office stream");
+        let size = entry.size.ok_or_else(invalid)?;
+        if entry.kind != EntryKind::File
+            || self.files().filter(|(_, path, _)| *path == name).count() != 1
+        {
+            return Err(invalid());
+        }
+        if size > most {
+            return Err(Failure::Limit {
+                kind: LimitKind::WorkBytes,
+                most,
+                needed: Some(size),
+            });
+        }
+        let scratch = tempfile::tempdir_in(".").map_err(Failure::Read)?;
+        let folder = scratch.path().join("stream");
+        let options = arcforge_sdk::ExtractOptions::default()
+            .with_strict_names()
+            .with_entries([entry.id]);
+        let job = Job::new().with_limits(
+            Limits::default()
+                .with_max_output_bytes(most)
+                .with_max_memory_bytes(MOST_MEMORY),
+        );
+        let result = self
+            .archive
+            .extract(&folder, &options, &job)
+            .map_err(failure)?;
+        // OLE compound streams have no CRC. ArcForge checks allocation
+        // chains and lengths but cannot set the CRC-based verified flag.
+        // This path is only for a root stream of an ole-cfb container.
+        if result.archive_damage.is_some()
+            || result.unread != 0
+            || result.left_out != 0
+            || result.directories_created != 0
+            || result.skipped != 0
+            || result.links_created != 0
+            || !result.changed_names.is_empty()
+            || result.files_written != 1
+            || result.bytes_written != size
+        {
+            return Err(invalid());
+        }
+        let path = folder.join(name);
+        let info = path.symlink_metadata().map_err(Failure::Read)?;
+        if !info.is_file() || info.len() != size {
+            return Err(invalid());
+        }
+        std::fs::read(path).map_err(Failure::Read)
+    }
+
+    fn open_parts(file: &Path) -> Option<Self> {
         let limits = Limits::default()
             .with_max_entries(MOST_PARTS)
             .with_max_memory_bytes(MOST_MEMORY);
         let job = Job::new().with_limits(limits);
         let archive = Archive::open(file, &OpenOptions::default(), &job).ok()?;
-        Some(Self { archive })
+        Some(Self {
+            archive,
+            _clean: None,
+        })
     }
 }
 
@@ -217,6 +335,28 @@ mod tests {
             Err(Failure::Limit { .. })
         ));
         assert_eq!(directory.read(id, 6, &stop).unwrap(), b"second");
+    }
+
+    #[test]
+    fn embedded_streams_are_read_by_their_directory_ids() {
+        use depaper_test_documents::office::{compound_file, xlsx};
+        let book = pack(&xlsx().parts);
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("object");
+        for (stream, expected) in [
+            ("Package", "Package"),
+            ("\u{1}Ole10Native", "[1]Ole10Native"),
+        ] {
+            std::fs::write(&path, compound_file(stream, &book)).unwrap();
+            let dir = Package::compound(&path).expect("a compound directory");
+            let entries: Vec<_> = dir.files().collect();
+            assert_eq!(entries.len(), 1, "{entries:?}");
+            let (id, name, _) = entries[0];
+            assert_eq!(name, expected);
+            assert!(dir.bytes(id, 10).is_err());
+            let bytes = dir.bytes(id, 1 << 20).unwrap();
+            assert_eq!(&bytes[..book.len()], book);
+        }
     }
 
     #[test]

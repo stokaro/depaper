@@ -670,6 +670,20 @@ on_every_old_system! {
         backup.old.test.run_sql(&format!(
             "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9971,{owner},'{key}','{sum}',2)"
         )).await;
+        // A successful task can preserve an input without importing a document.
+        let skipped = "41f005cd-25fa-4cae-87fd-612450faaeec";
+        fs::write(scans.join(skipped), b"Skipped by a workflow").unwrap();
+        let skipped_sum = depaper_storage::MediaStore::open(media).unwrap()
+            .checksum(Folder::ScanSources, skipped).unwrap().sha256;
+        let name = r#"{"filename":"skipped.txt"}"#;
+        let result = r#"{"scan_original":true,"workflow_skipped":true}"#;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_tasks (id,task_id,kind,trigger_source,status,created_at,input,attempt,is_acknowledged,owner_id,result)
+             VALUES (9972,'{skipped}','consume_file','api_upload','success',123,'{name}',1,FALSE,{owner},'{result}')"
+        )).await;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9972,{owner},'{skipped}','{skipped_sum}',1)"
+        )).await;
         backup.run_well(&[]);
         let exported = backup.target.path().join("scan_sources").join(key);
         assert!(exported.is_file());
@@ -678,9 +692,14 @@ on_every_old_system! {
         let (code, log) = new.import(backup.target.path(), &[]);
         assert_eq!(code, Some(0), "{log}");
         let records = new.0.rows("status, owner_id, result", "depaper_tasks WHERE id IN (SELECT task_id FROM depaper_scan_sources)").await;
-        assert_eq!(records.len(),1);
-        assert!(records[0].starts_with(&format!("failure|{owner}|")), "{records:?}");
-        assert!(records[0].contains("scan_original"));
+        assert_eq!(records.len(), 2);
+        let failure = records.iter().find(|row| row.starts_with(&format!("failure|{owner}|"))).unwrap();
+        assert!(failure.contains("scan_original"));
+        let saved = records.iter().find(|row| row.starts_with(&format!("success|{owner}|"))).unwrap();
+        assert!(saved.contains("scan_original"));
+        assert!(saved.contains("The original was saved before the export."), "{saved}");
+        let kept = new.0.places.media_directory.join(Folder::ScanSources.path()).join(skipped);
+        assert_eq!(fs::read(kept).unwrap(), b"Skipped by a workflow");
         let path=new.0.places.media_directory.join(Folder::ScanSources.path()).join(key);
         assert_eq!(fs::read(path).unwrap(),scan.content);
         fs::write(exported,b"changed").unwrap();
@@ -796,6 +815,78 @@ async fn a_thumbnail_already_there_survives_the_restore() {
     assert_eq!(fs::read(path).unwrap(), b"kept");
     assert_eq!(code, Some(1), "{log}");
     assert!(new.folder(Folder::Originals).is_empty());
+}
+
+#[tokio::test]
+async fn only_an_interrupted_restore_accounts_for_the_first_originals() {
+    use depaper_core::{Archive, OldFiles, Restore, RestoredFile, RestoredFiles};
+    use depaper_storage::{ExportSource, MediaStore};
+
+    let backup = Backup::new(Installation::old(System::Sqlite).await).await;
+    backup.run_well(&[]);
+    let new = Empty::new(System::Sqlite).await;
+    let folder = backup.target.path();
+    let from = backup
+        .records()
+        .into_iter()
+        .find_map(|record| record["__exported_file_name__"].as_str().map(str::to_owned))
+        .unwrap();
+    let source = folder.join(&from);
+    let bytes = fs::read(&source).unwrap();
+    let originals = new.0.places.media_directory.join(Folder::Originals.path());
+    let archive = Archive::new(new.0.start().await.unwrap());
+    let restore = Restore::new(
+        &archive,
+        MediaStore::open(&new.0.places.media_directory).unwrap(),
+        OldFiles::new(|_| async { Ok(Vec::new()) }),
+        ExportSource::new(folder),
+        folder.join("manifest.json"),
+        None,
+    );
+    let batch = [RestoredFiles {
+        files: vec![RestoredFile {
+            what: "first".into(),
+            from,
+            folder: Folder::Originals,
+            to: "Bills//./started.txt".into(),
+            checksum: None,
+        }],
+        ..RestoredFiles::default()
+    }];
+    restore
+        .alone(async |work| restore.store(work, &batch).await)
+        .await
+        .unwrap()
+        .unwrap();
+    drop(restore);
+    archive.close().await;
+    let first = originals.join("Bills/started.txt");
+    let check = || {
+        let (code, log) = new.import(folder, &[]);
+        assert_eq!(code, Some(1), "{log}");
+        assert!(log.contains("never had a document"), "{log}");
+        assert_eq!(fs::read(&first).unwrap(), bytes);
+    };
+    // Neither ordinary startup nor a different file gets the exception.
+    new.0.start_fails(&["never had a document"]).await;
+    let other = originals.join("unrelated");
+    fs::write(&other, "not an import").unwrap();
+    check();
+    assert_eq!(fs::read(&other).unwrap(), b"not an import");
+    fs::remove_file(other).unwrap();
+    fs::write(&source, "a different source").unwrap();
+    check();
+    fs::write(&source, &bytes).unwrap();
+    let (code, log) = new.import(folder, &[]);
+    assert_eq!(code, Some(0), "{log}");
+    assert!(!first.exists());
+    assert_eq!(fs::read(&source).unwrap(), bytes);
+    assert!(
+        new.0
+            .rows("task_id", "depaper_unfinished_imports")
+            .await
+            .is_empty()
+    );
 }
 
 #[tokio::test]

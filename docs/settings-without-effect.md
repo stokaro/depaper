@@ -5,59 +5,26 @@ These names are recognized by Depaper. A configured value can still be checked o
 | Setting | Reason |
 | --- | --- |
 | `GRANIAN_WORKERS` | Depaper serves requests in one process with a thread for each processor. |
-| `PAPERLESS_AI_ENABLED` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_API_KEY` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_BACKEND` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
-| `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_ENDPOINT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_EXTRA_PARAMS` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_MODEL` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
-| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_CACHE_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CHANNELS_BACKEND` | Depaper runs without a message broker. |
 | `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |
 | `PAPERLESS_CONVERT_MEMORY_LIMIT` | The document worker has its own memory limit. |
 | `PAPERLESS_CONVERT_TMPDIR` | The document worker creates a private directory for each job. |
 | `PAPERLESS_DB_READ_CACHE_ENABLED` | Depaper has no database read cache. Restore scripts can still run [`invalidate_cachalot`](commands.md#commands-that-work). |
-| `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_FLOWER` | See running and finished tasks on the [tasks page](decisions/python-services.md) or at `/api/tasks/`. |
-| `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_FILENAME_PARSE_TRANSFORMS` | Depaper reads the input file name without applying these transformations. |
-| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
-| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_GS_BINARY` | Depaper processes PDF files with PDFium and qpdf. |
 | `PAPERLESS_INDEX_TASK_CRON` | Depaper updates its search index as documents change. |
-| `PAPERLESS_LLM_INDEX_TASK_CRON` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
 | `PAPERLESS_NLTK_DIR` | Depaper processes text without NLTK data files. |
-| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` | `PAPERLESS_ARCHIVE_FILE_GENERATION` replaces it. |
-| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
-| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
-| `PAPERLESS_POST_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
-| `PAPERLESS_PRE_CONSUME_SCRIPT` | Planned in [#198](https://github.com/stokaro/depaper/issues/198). |
 | `PAPERLESS_READ_CACHE_REDIS_URL` | Depaper does not connect to a cache service. |
 | `PAPERLESS_READ_CACHE_TTL` | A whole number from 1 to 31536000 seconds. Depaper checks the value at startup and keeps no database read cache. |
 | `PAPERLESS_REDIS` | Depaper runs without a message broker. |
 | `PAPERLESS_REDIS_PREFIX` | Depaper runs without a message broker. |
-| `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_API_KEY` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_ENDPOINT` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_ENGINE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
-| `PAPERLESS_REMOTE_OCR_MODE` | Planned in [#200](https://github.com/stokaro/depaper/issues/200). |
 | `PAPERLESS_SRC_DIR` | The compiled server runs without a directory of source files. |
 | `PAPERLESS_START_TIME_S` | Depaper starts without a timestamp from the launcher. |
 | `PAPERLESS_STATICDIR` | Use `DEPAPER_WEB_DIR` for the built web interface. |
 | `PAPERLESS_SUPERVISORD_WORKING_DIR` | The image starts Depaper without Supervisord. |
 | `PAPERLESS_TIKA_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` | Depaper reads office files itself. |
-| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Planned in [#551](https://github.com/stokaro/depaper/issues/551). |
-| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | Planned in [#551](https://github.com/stokaro/depaper/issues/551). |
-| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | Planned in [#551](https://github.com/stokaro/depaper/issues/551). |
 | `PAPERLESS_WEBSERVER_WORKERS` | Depaper serves requests in one process with a thread for each processor. |

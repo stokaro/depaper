@@ -1,5 +1,6 @@
 //! Repository checks. Run them with `cargo xtask <command>`.
 
+mod guide;
 mod image;
 mod licenses;
 mod migration;
@@ -47,6 +48,7 @@ Usage: cargo xtask <command>
                          Check that each file of the image in the folder belongs
                          to a part with an allowed license and its text, and
                          write the list
+  guide <folder>         Write the offline guide for HEAD to a new folder
   release-check <tag>    Check the screen reader record for a release tag
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
@@ -80,6 +82,7 @@ fn main() -> ExitCode {
             let tables = [table, texts, versions].map(Path::new);
             image::write_list(tables, Path::new(folder), Path::new(file))
         }
+        ["guide", folder] => guide::write(Path::new(folder)),
         ["release-check", tag] => release::ready(root(), tag),
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),
@@ -102,7 +105,15 @@ fn main() -> ExitCode {
 }
 
 fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
+    static PACKAGE: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(|| {
+        // A shared target directory can reuse a binary built in another checkout.
+        // Keep the build path only for callers outside this Cargo package.
+        std::env::var_os("CARGO_MANIFEST_DIR")
+            .filter(|_| std::env::var("CARGO_PKG_NAME").as_deref() == Ok(env!("CARGO_PKG_NAME")))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
+    });
+    PACKAGE
         .parent()
         .expect("xtask is a direct child of the workspace root")
 }
@@ -214,6 +225,19 @@ fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
 fn check_engines(root: &Path) -> Result<()> {
     install(root, "word-files")?;
     engine_tests(root, &["--lib", "--test", "engines"], &[])?;
+    // PGP/MIME needs the same PDFium and Ptah as a real import. Only
+    // the engine test environment supplies a private GnuPG agent.
+    engine_tests(
+        root,
+        &[
+            "--test",
+            "mail_fetches",
+            "encrypted::",
+            "--",
+            "--test-threads=1",
+        ],
+        &[],
+    )?;
     if std::env::var_os("DEPAPER_SMALL_DISK").is_none() {
         println!("not tested: a full disk, because DEPAPER_SMALL_DISK is not set");
         return Ok(());

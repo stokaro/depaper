@@ -1924,6 +1924,196 @@ async fn finish(world: &World) {
     world.test.sql(marks).await;
 }
 
+async fn competing_moves(database: TestDatabase) -> (World, i64, i64, PathBuf, PathBuf) {
+    competing_beside(database, None).await
+}
+
+async fn competing_beside(
+    database: TestDatabase,
+    old: Option<&OldDatabase>,
+) -> (World, i64, i64, PathBuf, PathBuf) {
+    let world = World::without_worker(database, "{{ title }}", old).await;
+    let first = world.add("First", "first.pdf").await;
+    let second = world.add("Second", "second.pdf").await;
+    let folder = Folder::ArchiveFiles;
+    let target = "Rent_v2.pdf";
+    let extra = world.files.path(folder, target);
+    for id in [first, second] {
+        world.rename(id, "Rent").await;
+        let (_, from) = world.right(id).await;
+        let (identity, checksum) = world.files.media.read_identity(folder, &from).unwrap();
+        let note = json!({"files":[{
+            "part":"archive", "version":id, "from":from, "to":target,
+            "identity":identity.as_str(), "checksum":checksum,
+        }]});
+        let update = Query::update()
+            .table(Alias::new("depaper_unfinished_moves"))
+            .value(Alias::new("note"), note.to_string())
+            .and_where(Expr::col(Alias::new("document_id")).eq(id))
+            .take();
+        let mut connection = world.test.database.connection().await.unwrap();
+        connection.execute(&update).await.unwrap();
+    }
+    // Only one name reached disk before the stop. Both versions still have
+    // their original paths in the database.
+    let (_, archive) = world.paths(first).await;
+    let kept = world.files.path(folder, &archive);
+    (world, first, second, kept, extra)
+}
+
+on_every_system! {
+    async fn two_interrupted_moves_must_not_forget_a_shared_destination(database: TestDatabase) {
+        let (world, first, second, kept, extra) = competing_moves(database).await;
+        fs::hard_link(kept, &extra).unwrap();
+        world.moves.repair().await.unwrap();
+        world.right(first).await;
+        world.right(second).await;
+        let saved = format!(
+            "depaper_unfinished_moves WHERE document_id = {first} AND old_names IS NOT NULL"
+        );
+        assert_eq!(count(&world, &saved).await, 1);
+        assert_eq!(count(&world, "depaper_unfinished_moves WHERE old_names IS NOT NULL").await, 1);
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        world.right(first).await;
+        world.right(second).await;
+        assert!(!extra.exists());
+        assert_eq!(world.open().await, 0);
+    }
+}
+
+on_every_system! {
+    async fn two_interrupted_moves_leave_an_independent_copy_alone(database: TestDatabase) {
+        let (world, first, second, kept, extra) = competing_moves(database).await;
+        fs::copy(&kept, &extra).unwrap();
+        let content = fs::read(&kept).unwrap();
+        world.moves.repair().await.unwrap();
+        assert_eq!(count(&world, "depaper_unfinished_moves WHERE old_names IS NOT NULL").await, 0);
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        world.right(first).await;
+        world.right(second).await;
+        assert_eq!(fs::read(extra).unwrap(), content);
+        assert_eq!(world.open().await, 0);
+    }
+}
+
+on_every_system! {
+    async fn two_interrupted_moves_recheck_a_link_before_cleanup(database: TestDatabase) {
+        let (world, first, second, kept, extra) = competing_moves(database).await;
+        fs::hard_link(&kept, &extra).unwrap();
+        world.moves.repair().await.unwrap();
+        fs::remove_file(&extra).unwrap();
+        let content = fs::read(&kept).unwrap();
+        fs::copy(&kept, &extra).unwrap();
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        world.right(first).await;
+        world.right(second).await;
+        assert_eq!(fs::read(extra).unwrap(), content);
+        assert_eq!(world.open().await, 0);
+    }
+}
+
+on_every_system! {
+    async fn two_interrupted_moves_recognize_a_link_after_a_time_change(database: TestDatabase) {
+        let (world, first, second, kept, extra) = competing_moves(database).await;
+        fs::hard_link(kept, &extra).unwrap();
+        let time = std::time::SystemTime::now() - Duration::from_secs(1000);
+        fs::File::open(&extra).unwrap().set_modified(time).unwrap();
+        world.moves.repair().await.unwrap();
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        world.right(first).await;
+        world.right(second).await;
+        assert!(!extra.exists());
+        assert_eq!(world.open().await, 0);
+    }
+}
+
+on_every_system! {
+    async fn two_interrupted_moves_must_not_adopt_a_replacement_when_the_file_is_missing(database: TestDatabase) {
+        let (world, first, second, kept, extra) = competing_moves(database).await;
+        fs::hard_link(&kept, &extra).unwrap();
+        world.moves.repair().await.unwrap();
+        fs::remove_file(&extra).unwrap();
+        fs::copy(&kept, &extra).unwrap();
+        let content = fs::read(&kept).unwrap();
+        let previous = world.paths(first).await.1;
+        fs::remove_file(kept).unwrap();
+        world.rename(first, "Rent_v2").await;
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.paths(first).await.1, previous);
+        // On a case-sensitive disk use two directory entries to make both
+        // spellings resolve to the same independent replacement.
+        let alias = extra.with_file_name("rent_v2.pdf");
+        if !alias.exists() {
+            fs::hard_link(&extra, &alias).unwrap();
+        }
+        world.rename(first, "rent_v2").await;
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.paths(first).await.1, previous);
+        assert_eq!(fs::read(alias).unwrap(), content);
+        assert_eq!(fs::read(extra).unwrap(), content);
+        world.right(second).await;
+    }
+
+    async fn two_interrupted_moves_cannot_give_a_replacement_to_the_trash(database: TestDatabase) {
+        let old = OldDatabase::default();
+        let (world, first, second, kept, extra) = competing_beside(database, Some(&old)).await;
+        old.names(&[(Folder::Originals, "first.pdf")]);
+        fs::hard_link(&kept, &extra).unwrap();
+        world.moves.repair().await.unwrap();
+        fs::remove_file(&extra).unwrap();
+        fs::copy(&kept, &extra).unwrap();
+        let content = fs::read(&kept).unwrap();
+        world.rename(first, "Rent_v2").await;
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_ne!(world.right(first).await.1, "Rent_v2.pdf");
+        old.names(&[]);
+        let (archive, system) = (&world.test.archive, &world.test.system);
+        archive.move_to_trash(system, first).await.unwrap();
+        let trash = world.files.trash_with_folder(archive);
+        assert_eq!(trash.empty(system, None).await.unwrap(), [first]);
+        assert_eq!(fs::read(extra).unwrap(), content);
+        world.right(second).await;
+    }
+}
+
+#[tokio::test]
+async fn the_only_name_of_one_twin_can_be_a_second_link_of_the_other() {
+    let world = World::without_worker(sqlite().await, "", None).await;
+    let target = "2024/Rent.pdf";
+    stopped_twins(&world, [target; 2], true, true).await;
+    let path = |name| world.files.path(Folder::Originals, name);
+    let extra = path(target);
+    let first = path("2023/a.pdf");
+    let second = path("2023/b.pdf");
+    fs::remove_file(&second).unwrap();
+    fs::hard_link(&extra, &second).unwrap();
+    for _ in 0..2 {
+        world.moves.repair().await.unwrap();
+    }
+    assert_eq!(fs::read_to_string(first).unwrap(), "the same file");
+    assert_eq!(fs::read_to_string(second).unwrap(), "the same file");
+    assert!(!extra.exists());
+    world.moves.rename_all(|_, _| ()).await.unwrap();
+    assert_eq!(world.open().await, 0);
+}
+
+#[tokio::test]
+async fn a_removal_leaves_an_independent_replacement_of_the_shared_link() {
+    let (world, first, second, kept, extra) = competing_moves(sqlite().await).await;
+    fs::hard_link(&kept, &extra).unwrap();
+    world.moves.repair().await.unwrap();
+    assert!(extra.exists());
+    fs::remove_file(&extra).unwrap();
+    let content = fs::read(&kept).unwrap();
+    fs::copy(&kept, &extra).unwrap();
+    let (archive, system) = (&world.test.archive, &world.test.system);
+    archive.move_to_trash(system, first).await.unwrap();
+    let trash = world.files.trash_with_folder(archive);
+    assert_eq!(trash.empty(system, None).await.unwrap(), [first]);
+    assert_eq!(fs::read(extra).unwrap(), content);
+    world.right(second).await;
+}
+
 #[tokio::test]
 async fn the_next_start_ends_a_move_that_stopped_anywhere() {
     let log = Log::start();

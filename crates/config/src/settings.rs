@@ -23,6 +23,77 @@ use crate::{
     MOST_DPI, MailLayout, OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
+/// Defaults for requests to a language model. The approval is local to
+/// this installation and must never come from the application database.
+#[derive(Clone, Default)]
+pub struct LanguageModel {
+    pub enabled: bool,
+    pub backend: Option<String>,
+    /// An unreadable address must never select the backend's public default.
+    pub endpoint: Option<Result<String, &'static str>>,
+    pub model: Option<String>,
+    /// An unreadable key cannot authorize an anonymous request.
+    pub api_key: Option<Result<String, &'static str>>,
+    pub language: Option<String>,
+    pub context: Option<i64>,
+    pub timeout: Option<i64>,
+    pub extra: serde_json::Map<String, serde_json::Value>,
+    pub approval: Option<String>,
+    pub embedding_backend: Option<String>,
+    pub embedding_model: Option<String>,
+    pub embedding_endpoint: Option<Result<String, &'static str>>,
+    pub embedding_key: Option<Result<String, &'static str>>,
+    pub embedding_approval: Option<String>,
+    pub chat_approval: Option<String>,
+    pub chunk_size: Option<i64>,
+    pub internal: bool,
+}
+
+impl std::fmt::Debug for LanguageModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LanguageModel").finish_non_exhaustive()
+    }
+}
+
+impl LanguageModel {
+    fn read(values: &mut Values) -> Self {
+        let setting = |values: &mut Values, name: &'static str| {
+            if values.is_unread(name) {
+                Some(Err(name))
+            } else {
+                values.get_filled(name).map(Ok)
+            }
+        };
+        // The checks for choices, positive numbers and JSON run in check_names.
+        let extra = values
+            .get_filled::<String>("PAPERLESS_AI_LLM_EXTRA_PARAMS")
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Self {
+            enabled: values.get("PAPERLESS_AI_ENABLED").unwrap_or(false),
+            backend: values.get_filled("PAPERLESS_AI_LLM_BACKEND"),
+            endpoint: setting(values, "PAPERLESS_AI_LLM_ENDPOINT"),
+            model: values.get_filled("PAPERLESS_AI_LLM_MODEL"),
+            api_key: setting(values, "PAPERLESS_AI_LLM_API_KEY"),
+            language: values.get_filled("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"),
+            context: values.get("PAPERLESS_AI_LLM_CONTEXT_SIZE"),
+            timeout: values.get("PAPERLESS_AI_LLM_REQUEST_TIMEOUT"),
+            extra,
+            approval: values.get_filled("DEPAPER_AI_LLM_APPROVAL"),
+            embedding_backend: values.get_filled("PAPERLESS_AI_LLM_EMBEDDING_BACKEND"),
+            embedding_model: values.get_filled("PAPERLESS_AI_LLM_EMBEDDING_MODEL"),
+            embedding_endpoint: setting(values, "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT"),
+            embedding_key: setting(values, "PAPERLESS_AI_LLM_EMBEDDING_API_KEY"),
+            embedding_approval: values.get_filled("DEPAPER_AI_EMBEDDING_APPROVAL"),
+            chat_approval: values.get_filled("DEPAPER_AI_CHAT_APPROVAL"),
+            chunk_size: values.get("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE"),
+            internal: values
+                .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
+                .unwrap_or(true),
+        }
+    }
+}
+
 /// The settings from the environment and the files. Many of them have no
 /// effect yet, see `names.rs`.
 #[derive(Clone, Debug)]
@@ -63,10 +134,14 @@ pub struct Settings {
     pub mail_schedule: Option<Schedule>,
     /// When the server looks for damaged and missing files.
     pub sanity_schedule: Schedule,
+    /// Full comparison with the approved embedding index.
+    pub embedding_schedule: Schedule,
     /// When the server removes the bundles whose links have ended.
     pub bundle_schedule: Schedule,
     pub ocr: Ocr,
+    pub remote_ocr: RemoteOcr,
     pub import: Import,
+    pub scripts: ImportScripts,
     pub dates: Dates,
     pub consumption: Consumption,
     pub connections: Connections,
@@ -101,9 +176,22 @@ pub struct Settings {
     pub without_effect: Vec<String>,
     /// The server for outgoing mail.
     pub mail: MailSettings,
+    /// Ask an administrator-installed GnuPG to open PGP/MIME messages.
+    pub decrypt_mail: bool,
+    /// The local keyring, or the default directory of the service account.
+    pub gnupg_home: Option<PathBuf>,
+    pub mail_providers: MailProviders,
     /// Whether the mail server of a mail account can be in a home network or on
     /// this computer.
     pub allows_internal_mail_servers: bool,
+    /// Whether an administrator may save a local model service address.
+    pub allows_internal_model_servers: bool,
+    /// Only for the offline preview in `check --ai`.
+    pub model_defaults: crate::ModelDefaults,
+    pub language_model: LanguageModel,
+    pub webhook_schemes: Vec<String>,
+    pub webhook_ports: Vec<u16>,
+    pub webhook_internal: bool,
 }
 
 /// Where the server accepts connections.
@@ -268,6 +356,40 @@ pub struct Connections {
     pub most_of_address: Option<NonZeroU32>,
 }
 
+/// Import hooks can run with the authority of the server. Keep both paths
+/// when reading a migrated configuration, even before local approval.
+#[derive(Clone, Debug)]
+pub struct ImportScripts {
+    pub enabled: bool,
+    pub variables: Vec<String>,
+    pub before: Option<PathBuf>,
+    pub after: Option<PathBuf>,
+}
+
+impl ImportScripts {
+    fn read(values: &mut Values) -> Self {
+        let enabled = values
+            .get_filled("DEPAPER_ENABLE_CONSUME_SCRIPTS")
+            .unwrap_or(false);
+        let path = |values: &mut Values, name| {
+            let path = values.get_filled::<AbsolutePath>(name)?.0;
+            if !enabled {
+                values.warnings.push(format!(
+                    "{name} is set but will not run. Review the script and set \
+                     DEPAPER_ENABLE_CONSUME_SCRIPTS=true to allow import scripts."
+                ));
+            }
+            Some(path)
+        };
+        Self {
+            enabled,
+            variables: values.get("DEPAPER_CONSUME_SCRIPT_ENV").unwrap_or_default(),
+            before: path(values, "PAPERLESS_PRE_CONSUME_SCRIPT"),
+            after: path(values, "PAPERLESS_POST_CONSUME_SCRIPT"),
+        }
+    }
+}
+
 /// How new documents get into the archive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Import {
@@ -333,6 +455,109 @@ pub struct Consumption {
     pub ignored_folders: Vec<String>,
 }
 
+/// The service named by the server administrator. A partial configuration
+/// is valid. In particular, a key can come from a secret file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteOcr {
+    pub azure: bool,
+    pub endpoint: Option<Url>,
+    pub api_key: Option<Password>,
+    pub workflow_only: bool,
+    pub allow_internal: bool,
+    approval: Option<OcrApproval>,
+}
+
+/// This choice belongs to the installation. A database or export must
+/// never be able to supply it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OcrApproval {
+    endpoint: Url,
+    workflow_only: bool,
+}
+
+impl OcrApproval {
+    fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        let workflow_only = match parts.next()? {
+            "always" => false,
+            "workflow_only" => true,
+            _ => return None,
+        };
+        let endpoint = Url::parse(parts.next()?).ok()?;
+        if parts.next().is_some() || !RemoteOcr::accepts(&endpoint) {
+            return None;
+        }
+        Some(Self {
+            endpoint,
+            workflow_only,
+        })
+    }
+}
+
+impl Default for RemoteOcr {
+    fn default() -> Self {
+        Self::read(&mut Values::default())
+    }
+}
+
+impl RemoteOcr {
+    /// Check the exact destination and mode after applying saved settings.
+    pub fn approves(&self, endpoint: &Url, workflow_only: bool) -> bool {
+        self.approval.as_ref().is_some_and(|choice| {
+            choice.workflow_only == workflow_only && choice.endpoint == *endpoint
+        })
+    }
+
+    /// A base address is used to build the service paths. A key belongs in
+    /// the request header, never in the address that the API shows.
+    pub fn accepts(url: &Url) -> bool {
+        matches!(url.scheme(), "http" | "https")
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    }
+
+    fn read(values: &mut Values) -> Self {
+        use crate::value::RemoteMode;
+
+        const APPROVAL: &str = "DEPAPER_REMOTE_OCR_APPROVAL";
+        let approval = values.get_filled::<String>(APPROVAL).and_then(|text| {
+            let choice = OcrApproval::parse(&text);
+            if choice.is_none() {
+                values.problems.push(format!(
+                    "{APPROVAL} needs always or workflow_only followed by a space and the exact HTTP or HTTPS base address"
+                ));
+            }
+            choice
+        });
+        let endpoint = values.get::<Url>("PAPERLESS_REMOTE_OCR_ENDPOINT").filter(|url| {
+            if Self::accepts(url) {
+                return true;
+            }
+            values.problems.push(
+                "PAPERLESS_REMOTE_OCR_ENDPOINT needs an HTTP or HTTPS base address without credentials, query or fragment".into(),
+            );
+            false
+        });
+        Self {
+            azure: values
+                .get_filled::<String>("PAPERLESS_REMOTE_OCR_ENGINE")
+                .as_deref()
+                == Some("azureai"),
+            endpoint,
+            api_key: values
+                .get_filled::<String>("PAPERLESS_REMOTE_OCR_API_KEY")
+                .map(Password::new),
+            workflow_only: values.get_or::<RemoteMode>("PAPERLESS_REMOTE_OCR_MODE", "always")
+                == RemoteMode::WorkflowOnly,
+            allow_internal: values.get_or("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS", "true"),
+            approval,
+        }
+    }
+}
+
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
@@ -388,6 +613,7 @@ impl Settings {
                     .into(),
             );
         }
+        let proxy = Proxy::read(values);
         Self {
             secret_key: values.secret_key(),
             debug,
@@ -400,7 +626,8 @@ impl Settings {
             automatic: Automatic::read(values, &directories.data),
             log_files: LogSettings::read(values, &directories.data),
             directories,
-            proxy: Proxy::read(values),
+            mail_providers: MailProviders::read(values, &proxy),
+            proxy,
             sign_in: SignIn::read(values),
             accounts: Accounts::read(values),
             administrator: Administrator::read(values),
@@ -414,6 +641,7 @@ impl Settings {
             trash_schedule: values.get_or("PAPERLESS_EMPTY_TRASH_TASK_CRON", "0 1 * * *"),
             mail_schedule: values.get("PAPERLESS_EMAIL_TASK_CRON"),
             sanity_schedule: values.get_or("PAPERLESS_SANITY_TASK_CRON", "30 0 * * sun"),
+            embedding_schedule: values.get_or("PAPERLESS_LLM_INDEX_TASK_CRON", "10 2 * * *"),
             bundle_schedule: values.get_or("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON", "0 2 * * *"),
             workflow_schedule: values.get_or("PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON", "5 * * * *"),
             search_language: values
@@ -422,7 +650,9 @@ impl Settings {
             search_threshold: values.get("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
             dates: Dates::read(values, &ocr.language),
             ocr,
+            remote_ocr: RemoteOcr::read(values),
             import: Import::read(values),
+            scripts: ImportScripts::read(values),
             consumption: Consumption::read(values),
             connections: Connections::read(values),
             file_name_format: values.get_filled("PAPERLESS_FILENAME_FORMAT"),
@@ -447,9 +677,32 @@ impl Settings {
             variables: values.variables(),
             without_effect: Vec::new(),
             mail: mail(values),
+            decrypt_mail: values
+                .get("PAPERLESS_ENABLE_GPG_DECRYPTOR")
+                .unwrap_or(false),
+            gnupg_home: values
+                .get("PAPERLESS_EMAIL_GNUPG_HOME")
+                .map(|AbsolutePath(path)| path),
             allows_internal_mail_servers: values
                 .get("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS")
                 .unwrap_or(true),
+            allows_internal_model_servers: values
+                .get("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS")
+                .unwrap_or(true),
+            model_defaults: values.model_defaults(),
+            language_model: LanguageModel::read(values),
+            webhook_schemes: values
+                .get::<Vec<String>>("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES")
+                .unwrap_or_else(|| vec!["http".into(), "https".into()])
+                .into_iter()
+                .map(|scheme| scheme.to_ascii_lowercase())
+                .collect(),
+            webhook_ports: values
+                .get("PAPERLESS_WEBHOOKS_ALLOWED_PORTS")
+                .unwrap_or_default(),
+            webhook_internal: values
+                .get("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS")
+                .unwrap_or(false),
         }
     }
 
@@ -594,6 +847,62 @@ impl ContainerFolder {
     }
 }
 
+/// The two applications an administrator can register for fetching mail.
+/// A callback always uses the configured public address, never the Host header.
+#[derive(Clone, Debug)]
+pub struct MailProviders {
+    pub callback: Option<String>,
+    pub gmail: Option<MailClient>,
+    pub outlook: Option<MailClient>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MailClient {
+    pub client_id: String,
+    pub secret: Password,
+}
+
+impl MailProviders {
+    fn read(values: &mut Values, proxy: &Proxy) -> Self {
+        const BASE: &str = "PAPERLESS_OAUTH_CALLBACK_BASE_URL";
+        let base = values.get_filled::<Url>(BASE);
+        let callback = base.as_ref().or(proxy.url.as_ref()).and_then(|url| {
+            if !matches!(url.scheme(), "http" | "https")
+                || !url.username().is_empty() || url.password().is_some()
+                || url.query().is_some() || url.fragment().is_some()
+            {
+                if base.is_some() {
+                    values.problems.push(format!("{BASE} needs an HTTP or HTTPS address without credentials, query or fragment"));
+                }
+                return None;
+            }
+            let prefix = proxy.base_path.as_str();
+            let root = url.as_str().trim_end_matches('/');
+            let root = root.strip_suffix(prefix).unwrap_or(root);
+            Some(format!("{root}{prefix}/api/oauth/callback/"))
+        });
+        let mut client = |id, key| {
+            let client_id = values.get_filled::<String>(id);
+            let secret = values.get_filled::<String>(key);
+            Some(MailClient {
+                client_id: client_id?,
+                secret: Password::new(secret?),
+            })
+        };
+        Self {
+            callback,
+            gmail: client(
+                "PAPERLESS_GMAIL_OAUTH_CLIENT_ID",
+                "PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET",
+            ),
+            outlook: client(
+                "PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID",
+                "PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET",
+            ),
+        }
+    }
+}
+
 impl Proxy {
     fn read(values: &mut Values) -> Self {
         Self {
@@ -705,6 +1014,13 @@ fn remote_header(values: &mut Values, enabled: bool) -> String {
     String::new()
 }
 
+pub(crate) const PROTOCOLS: &[(&str, bool)] = &[("https", true), ("http", false)];
+pub(crate) const CONFIRMATIONS: &[(&str, Confirmation)] = &[
+    ("optional", Confirmation::Optional),
+    ("mandatory", Confirmation::Required),
+    ("none", Confirmation::Off),
+];
+
 impl Accounts {
     fn read(values: &mut Values) -> Self {
         Self {
@@ -714,19 +1030,11 @@ impl Accounts {
             default_groups: values
                 .get("PAPERLESS_ACCOUNT_DEFAULT_GROUPS")
                 .unwrap_or_default(),
-            https_links: choice(
-                values,
-                "PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL",
-                &[("https", true), ("http", false)],
-            ),
+            https_links: choice(values, "PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL", PROTOCOLS),
             confirmation: choice(
                 values,
                 "PAPERLESS_ACCOUNT_EMAIL_VERIFICATION",
-                &[
-                    ("optional", Confirmation::Optional),
-                    ("mandatory", Confirmation::Required),
-                    ("none", Confirmation::Off),
-                ],
+                CONFIRMATIONS,
             ),
             answers_unknown_addresses: values
                 .get("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS")

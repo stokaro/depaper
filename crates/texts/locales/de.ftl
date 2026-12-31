@@ -114,6 +114,18 @@ mail-no-account =
     Jemand hat in { $title } diese E-Mail-Adresse eingegeben, um ein neues Passwort zu bekommen. Kein aktives Konto dort hat diese Adresse.
 
     Wenn Sie das waren, versuchen Sie eine andere Adresse oder fragen Sie Ihren Administrator. Wenn nicht, können Sie diese E-Mail ignorieren.
+mail-address-changed = Ihre E-Mail-Adresse wurde geändert
+mail-password-changed = Ihr Passwort wurde geändert
+mail-token-created = Für Ihr Konto wurde ein neues API-Token erstellt
+mail-second-factor-off = Der zweite Faktor für Ihr Konto wurde deaktiviert
+mail-unknown-address = unbekannt
+mail-account-change =
+    { $event }.
+    Zeitpunkt: { $time }
+    IP-Adresse: { $address }
+
+    Wenn Sie diese Änderung nicht vorgenommen haben, setzen Sie Ihr Passwort über den Link für vergessene Passwörter auf der Anmeldeseite zurück oder bitten Sie Ihren Administrator um Hilfe. Erstellen Sie ein neues API-Token, um andere Apps zu trennen.
+
 mail-confirm-subject = E-Mail-Adresse bestätigen
 mail-confirm =
     Jemand hat diese E-Mail-Adresse bei einem Konto in { $title } eingetragen.
@@ -378,6 +390,11 @@ choice-id-twice = Zwei Auswahlmöglichkeiten haben die ID { $id }.
 
 number-too-small = Das muss eine Zahl sein, und mindestens { $first }.
 no-web-address = Das muss eine Adresse mit http oder https und einem Host sein, zum Beispiel https://ai.example.test/v1.
+model-public-address = Die Adresse des Modelldienstes muss ausschließlich auf öffentliche IP-Adressen verweisen.
+ocr-base-address = Geben Sie die Basisadresse des OCR-Dienstes ohne Zugangsdaten, Abfrage oder Fragment ein.
+ocr-public-address = Die Adresse des OCR-Dienstes muss ausschließlich auf öffentliche IP-Adressen verweisen.
+ocr-key-for-service = Geben Sie den Schlüssel für diesen OCR-Dienst ein. Der bisherige Schlüssel gehört zu einer anderen Adresse.
+ocr-service-changed = Der OCR-Dienst oder sein Schlüssel wurde geändert. Laden Sie die Einstellungen neu und versuchen Sie es erneut.
 no-object-with-texts = Das muss ein Objekt sein, und alle seine Werte müssen Texte sein.
 wrong-recognition-language = „{ $language }“ nennt keine Sprachen von Tesseract. Schreiben Sie zum Beispiel deu, oder deu+eng für zwei Sprachen.
 wrong-option = Die Option { $option } ist nicht möglich: { $reason }.
@@ -654,6 +671,7 @@ filters-without-all = `filters` funktioniert nur zusammen mit `all`.
 tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen keine Aufgabe mit ihr.
 job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
 workflow-mail-admin = Nur ein Superuser kann einen Arbeitsablauf einrichten, der E-Mails sendet.
+workflow-webhook-admin = Nur ein Superuser kann einen Arbeitsablauf einrichten, der Webhooks sendet.
 job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.
 job-planned = Diese Version von Depaper kann diese Aufgabe noch nicht ausführen.
 
@@ -691,7 +709,15 @@ query-year-missing = { $field }: „{ $text }“ braucht ein Jahr, weil am Ende 
 status-database-silent = Die Datenbank antwortet nicht.
 status-database-fails = Die Datenbank meldet einen Fehler. Der Grund steht im Protokoll des Servers.
 status-not-known = Nicht bekannt, weil die Datenbank nicht antwortet.
+ai-disabled = KI ist ausgeschaltet. Bitten Sie die Administration, sie einzuschalten.
+chat-no-content = Ich habe im Index keine passenden Inhalte gefunden.
+chat-failed = Ich konnte diese Frage nicht beantworten.
+ai-settings = Bitten Sie die Administration, die Modelleinstellungen und die lokale Freigabe für diesen Dienst zu prüfen.
+ai-service-failed = Das Modell hat keine brauchbaren Vorschläge geliefert. Versuchen Sie es erneut oder lassen Sie den Dienst prüfen.
+ai-service-timeout = Die Antwort des Modells hat zu lange gedauert. Versuchen Sie es später erneut.
 status-no-ai = Dieser Server hat keinen KI-Index.
+status-model-waiting = Die erste Aktualisierung des KI-Index ist noch nicht abgeschlossen.
+status-model-failed = Der KI-Index konnte nicht aktualisiert werden. Prüfen Sie den Dienst für Einbettungen und seine lokale Freigabe. Führen Sie dann document_llmindex update aus.
 status-no-index = Dieser Server hat keinen Suchindex.
 status-no-schedule = Der regelmäßige Abruf von E-Mails ist ausgeschaltet oder es gibt keine Konten dafür.
 status-job-off = Dieser Server führt diese Aufgabe nicht aus.

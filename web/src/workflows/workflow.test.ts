@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { runningOf, trashNotice } from './parts.ts';
+import { offeredActions, runningOf, trashNotice } from './parts.ts';
 import {
   type Action,
   actions,
   atAddress,
   copyOf,
+  mailChanged,
   newAction,
   newTrigger,
   nextKey,
@@ -21,6 +22,14 @@ import {
 } from './workflow.ts';
 
 const { key: _key, ...trigger } = newTrigger(0);
+it('offers automatic suggestions only when the server runs that action', () => {
+  const available: number[] = [actions.mail];
+  const settings = { ai_enabled: true, workflow_parts: { actions: available } };
+  const when = [{ type: triggers.added }];
+  expect(offeredActions(settings, when)).not.toContain(actions.suggestions);
+  available.push(actions.suggestions);
+  expect(offeredActions(settings, when)).toContain(actions.suggestions);
+});
 const { key: _other, email: _email, webhook: _webhook, passwords: _passwords, ...action } = newAction(0);
 const stored: Workflow = {
   id: 7,
@@ -219,6 +228,27 @@ describe('trash notices', () => {
     actions: [{ type: actions.trash }],
   });
 
+  it('only counts remote reading at import with an active service', () => {
+    const active = {
+      workflow_parts: { triggers: [1, 2], actions: [6, 7] },
+      remote_ocr: { configured: true },
+    };
+    const start = { ...rule(triggers.started), actions: [{ type: actions.remoteOcr }] };
+    expect(runningOf({ ...active, remote_ocr: { configured: false } }, start)).toBe('none');
+    expect(runningOf(active, start)).toBe('all');
+    const added = {
+      ...rule(triggers.added),
+      actions: [...start.actions, { type: actions.trash }],
+    };
+    expect(runningOf(active, added)).toBe('none');
+    expect(trashNotice(active, added)).toBe('workflow-trash-waits');
+    const both = { ...rule(triggers.started, triggers.added), actions: start.actions };
+    expect(runningOf(active, both)).toBe('some');
+    const trash = { ...both, actions: added.actions };
+    expect(runningOf(active, trash)).toBe('some');
+    expect(trashNotice(active, trash)).toBe('workflow-trash-waits');
+  });
+
   it('does not throw away the incoming file before import', () => {
     const start = rule(triggers.started);
     expect(runningOf(settings, start)).toBe('none');
@@ -226,6 +256,29 @@ describe('trash notices', () => {
     const both = rule(triggers.started, triggers.added);
     expect(runningOf(settings, both)).toBe('some');
     expect(trashNotice(settings, both)).toBe('workflow-trash-at-start');
+  });
+
+  it('counts an import skip only when no attachment needs the stored document', () => {
+    const current = {
+      workflow_parts: { triggers: [1, 2], actions: [3, 4, 6], skip_at_start: true },
+    };
+    const start = rule(triggers.started);
+    expect(runningOf(current, start)).toBe('all');
+    expect(trashNotice(current, start)).toBe('workflow-skip-import');
+    expect(runningOf(current, rule(triggers.started, triggers.added))).toBe('all');
+    for (const delivery of [
+      { type: actions.mail, email: { include_document: true } },
+      { type: actions.webhook, webhook: { include_document: true, use_params: true } },
+    ]) {
+      const both = { ...start, actions: [...start.actions, delivery] };
+      expect(runningOf(current, both)).toBe('some');
+      expect(trashNotice(current, both)).toBe('workflow-skip-needs-document');
+    }
+    const note = { type: actions.mail, email: { include_document: false } };
+    expect(runningOf(current, { ...start, actions: [...start.actions, note] })).toBe('all');
+    expect(
+      trashNotice(current, { ...start, actions: [...start.actions, note], mail_needs_review: true }),
+    ).toBe('workflow-trash-waits');
   });
 
   it('distinguishes a missing action from a missing trigger', () => {
@@ -236,6 +289,68 @@ describe('trash notices', () => {
     expect(runningOf(settings, blocked)).toBe('none');
     expect(trashNotice(settings, blocked)).toBe('workflow-trash-waits');
   });
+});
+
+it('keeps restored webhooks paused until the administrator submits every destination', () => {
+  const action = stored.actions[0];
+  if (!action) throw new Error('missing action');
+  const webhook = {
+    url: 'https://receiver.example.test/',
+    headers: { 'X-Team': 'office' },
+    use_params: true,
+    params: { title: '{{ doc_title }}' },
+    as_json: true,
+    body: null,
+    include_document: true,
+  };
+  const restored = {
+    ...stored,
+    webhook_needs_review: true,
+    actions: [{ ...action, type: actions.webhook, webhook: { id: 1, ...webhook } }],
+  };
+  const current = workflowFieldsOf(restored);
+  const settings = { workflow_parts: { triggers: [1, 2, 3, 4, 5], actions: [4, 6] } };
+  expect(runningOf(settings, restored)).toBe('none');
+  expect(
+    trashNotice(settings, { ...restored, actions: [...restored.actions, { type: actions.trash }] }),
+  ).toBe('workflow-trash-waits');
+  expect(sentOf({ actions: current.actions }, restored)).toEqual({ actions: [{ id: 21, type: 4 }] });
+  const confirmed = { ...current.actions, approveWebhooks: true };
+  const dormant = {
+    ...restored,
+    webhook_needs_review: false,
+    actions: restored.actions.map((entry) => ({ ...entry, type: actions.assign })),
+  };
+  const reopened = workflowFieldsOf(dormant).actions.entries;
+  const enabled = reopened.map((entry) => ({ ...entry, type: actions.webhook }));
+  expect(sentOf({ actions: { entries: enabled } }, dormant)).toEqual({
+    actions: [{ id: 21, type: 4, webhook }],
+  });
+  expect(sentOf({ actions: confirmed }, restored)).toEqual({
+    approve_webhooks: true,
+    actions: [{ id: 21, type: 4, webhook }],
+  });
+
+  const email = { to: 'a@example.test', subject: 'Title', body: 'Letter', include_document: true };
+  const mixed = {
+    ...restored,
+    mail_needs_review: true,
+    actions: [...restored.actions, { ...action, id: 27, type: actions.mail, email: { id: 2, ...email } }],
+  };
+  const fields = workflowFieldsOf(mixed);
+  const changed = fields.actions.entries.map((one) =>
+    one.type === actions.webhook ? { ...one, webhook: { ...one.webhook, as_json: false } } : one,
+  );
+  expect(mailChanged(changed, mixed)).toBe(false);
+  expect(sentOf({ actions: { entries: changed, approveWebhooks: true } }, mixed)).toEqual({
+    approve_webhooks: true,
+    actions: [
+      { id: 21, type: 4, webhook: { ...webhook, as_json: false } },
+      { id: 27, type: 3 },
+    ],
+  });
+  const edited = changed.map((one) => ({ ...one, email: { ...email, subject: 'Other' } }));
+  expect(mailChanged(edited, mixed)).toBe(true);
 });
 
 it('sends each restored mail for approval only after review', () => {

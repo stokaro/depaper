@@ -2,8 +2,6 @@
 
 mod common;
 
-use std::path::Path;
-
 use common::browser::{Browser, LOGIN, web_folder};
 use common::{Answer, Server, TestDatabase};
 use depaper_database::System;
@@ -468,7 +466,7 @@ async fn the_manifest_has_the_title_and_the_path_of_the_installation() {
         ],
     });
     assert_eq!(answer.ok(), &expected);
-    let public = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/public");
+    let public = std::env::current_dir().unwrap().join("../../web/public");
     for icon in answer.json["icons"].as_array().unwrap() {
         let name = icon["src"].as_str().unwrap().trim_start_matches('/');
         assert!(public.join(name).is_file(), "{name}");

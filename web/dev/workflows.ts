@@ -8,7 +8,7 @@ type Trigger = Schemas['WorkflowTrigger'];
 type Action = Schemas['WorkflowAction'];
 
 /** What this server runs, as the real one says it. */
-export const workflowParts = { triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 6] };
+export const workflowParts = { triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 4, 6, 7], skip_at_start: true };
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 
@@ -120,9 +120,9 @@ export async function answerWorkflows(
     automation.workflows = automation.workflows.filter((one) => one !== found);
     return new Response(null, { status: 204 });
   }
-  const { triggers, actions, ...others } = (await request.json()) as Partial<
+  const { triggers, actions, approve_webhooks, ...others } = (await request.json()) as Partial<
     Omit<Workflow, 'triggers' | 'actions'>
-  > & { triggers?: Sent[]; actions?: Sent[] };
+  > & { triggers?: Sent[]; actions?: Sent[]; approve_webhooks?: boolean };
   if (automation.workflows.some((one) => one !== found && one.name === others.name))
     return json({ name: ['Another workflow has this name.'] }, 400);
   const wrong = actions?.findIndex(({ assign_title }) => String(assign_title ?? '').includes('{{ wrong'));
@@ -156,6 +156,8 @@ export async function answerWorkflows(
   };
   if (next.enabled || !next.triggers.some((item) => item.type === 4)) delete next.schedule_needs_review;
   if (actions?.every((action) => action.type !== 3 || action.email)) delete next.mail_needs_review;
+  if (approve_webhooks && actions?.every((action) => action.type !== 4 || action.webhook))
+    delete next.webhook_needs_review;
   if (found) automation.workflows = automation.workflows.map((one) => (one === found ? next : one));
   else automation.workflows.push(next);
   return json(next, found ? 200 : 201);

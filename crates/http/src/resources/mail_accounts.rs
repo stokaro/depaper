@@ -88,6 +88,7 @@ fn login_input(fields: &mut Fields<'_>) -> MailAccountInput {
     let (imap_server, username) = (text("imap_server"), text("username"));
     MailAccountInput {
         name: None,
+        refresh_token: None,
         imap_server,
         username,
         imap_port: fields.field("imap_port").required().number_in(PORTS),
@@ -193,15 +194,7 @@ struct TestResult {
 async fn test(call: Call, body: Body<LoginTest>) -> Result<Json<TestResult>, Failure> {
     let LoginTest { id, account } = body.read(&call.request).await?;
     let state = &call.request.state;
-    let login = state.archive.mail_login(&call.actor, id, account).await;
-    let login = login.map_err(|error| match error {
-        // An account that does not exist gets the same answer as a hidden one.
-        Error::NotFound | Error::Forbidden(_) => {
-            Failure::Plain(StatusCode::FORBIDDEN, Text::ObjectNotAllowed)
-        }
-        error => error.into(),
-    })?;
-    let login = login.for_server()?;
+    // The test can also wait for a provider to renew a token.
     let places = &state.mail_tests;
     let _own = match call.actor.user_id() {
         Some(user) => Some(places.of_user.try_enter(user).ok_or(Failure::TooMany {
@@ -213,6 +206,15 @@ async fn test(call: Call, body: Body<LoginTest>) -> Result<Json<TestResult>, Fai
         .all
         .try_acquire()
         .map_err(|_| Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::ServerOverloaded))?;
+    let login = state.archive.mail_login(&call.actor, id, account).await;
+    let login = login.map_err(|error| match error {
+        // An account that does not exist gets the same answer as a hidden one.
+        Error::NotFound | Error::Forbidden(_) => {
+            Failure::Plain(StatusCode::FORBIDDEN, Text::ObjectNotAllowed)
+        }
+        error => error.into(),
+    })?;
+    let login = login.for_server()?;
     let opened = state.mailboxes.open(&login).await;
     match opened {
         Ok(mailbox) => {

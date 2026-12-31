@@ -203,6 +203,24 @@ impl Index {
         self.len() == 0
     }
 
+    /// Find a single possible word before counting documents. This is
+    /// only for readers allowed to know the vocabulary of the whole index.
+    /// The caller still has to verify that the entry is current and visible.
+    pub fn single_completion(
+        &self,
+        term: &str,
+        names: &Names,
+        until: Instant,
+    ) -> Result<Option<crate::SingleCompletion>, Error> {
+        crate::complete::single(
+            self.reader.searcher().segment_readers(),
+            &self.fields,
+            term,
+            names,
+            until,
+        )
+    }
+
     /// Completes a whole word using only the allowed, current document entries.
     pub fn complete(
         &self,

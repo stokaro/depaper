@@ -14,6 +14,8 @@ argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "pa
 base64 = "0.22.1"
 cbc = "0.2.1"
 depaper-archive = { path = "../archive" }
+depaper-child = { path = "../child" }
+depaper-config = { path = "../config" }
 depaper-database = { path = "../database" }
 depaper-dates = { path = "../dates" }
 depaper-file-names = { path = "../file-names" }
@@ -26,7 +28,10 @@ depaper-storage = { path = "../storage" }
 depaper-tasks = { path = "../tasks" }
 depaper-texts = { path = "../texts" }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+http-body-util = "0.1.3"
+hyper = { version = "1.13.1", default-features = false }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots"] }
 ring = "0.17.14"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.145", features = ["float_roundtrip", "raw_value"] }
@@ -34,7 +39,7 @@ sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
 tempfile = "3.23.0"
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "macros"] }
-tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
 url = "2.5.9"

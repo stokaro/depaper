@@ -2,7 +2,7 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper runs workflows on import, after changes, on a schedule and on request.** A workflow can [send mail](#send-mail). [Webhooks](https://github.com/stokaro/depaper/issues/551), password removal, remote text recognition and [suggestions](https://github.com/stokaro/depaper/issues/207) are planned.
+**Depaper runs workflows on import, after changes, on a schedule and on request.** A workflow can [send mail](#send-mail), [send a webhook](#send-a-webhook) or request [external text recognition](settings.md#external-ocr). Password removal and [suggestions](https://github.com/stokaro/depaper/issues/207) are planned.
 
 At startup the server logs how many workflows have a trigger or action it cannot run yet. The **Workflows** page names the missing parts. You can edit and save them.
 
@@ -103,10 +103,11 @@ The workflows run soon after the change, in the background. The answer to the re
 | --- | --- | --- |
 | 1 | assign | built |
 | 2 | remove | built |
-| 6 | move to trash | built, except for "consumption started" |
+| 6 | move to trash | built. At the start of an import it keeps the input with the task. |
 | 3 | send a mail | built, requires local approval and SMTP |
-| 4 | send a webhook | planned |
-| 5, 7, 8 | remove passwords, read a text with a service, use suggestions | planned |
+| 4 | send a webhook | built, requires local approval |
+| 7 | read the text with a service | at the start of an import with [local approval](settings.md#external-ocr) |
+| 5, 8 | remove passwords, use suggestions | planned |
 
 - **Assign:** the title, the correspondent, the type, the storage path and the owner replace the old value. Tags come with their parent tags. Tags, rights and custom fields are added to the ones that are there. A custom field keeps its value if the action has none for it.
 - **Remove:** everything of a kind, or only the values in the list. With a tag, the tags below it go too. "All permissions" leaves the owner. **Without an owner, everybody with the right to view documents sees the document.**
@@ -115,7 +116,11 @@ The workflows run soon after the change, in the background. The answer to the re
 - **A user who gets documents from a workflow cannot be deleted**, also if the workflow is turned off. Without the user, the next documents would be there for everybody. If an old database names a user who does not exist, an upload stays with its sender, and a file from the consumption folder is not imported and stays where it is.
 - **"Move to trash" is always the last step** of its workflow, wherever it is in the list. No later workflow runs for the document.
 
-**If a workflow has an action that Depaper does not have yet, the other ones run.** There is one exception: "move to trash" does not run then. Somebody who sends a document away and then removes it would only lose it. The log names each such action once after a start of the server. At the start of an import, "move to trash" would delete the only copy of a file, so Depaper leaves it out too and imports the file ([#207](https://github.com/stokaro/depaper/issues/207)).
+**At the start of an import, "Move to trash" skips the import.** Depaper saves the original before processing the file. The task succeeds and explains why there is no document. Nothing enters the trash. Open **Tasks** and choose **Download original**. The sender needs permission to view the task. A superuser can also download the file, including an input without a sender. Assigning a document owner in a workflow does not give that person the private original.
+
+If a mail rule requires a saved attachment, Depaper checks the saved file before it acts on the mail. When a workflow skips one part of a scan, the parent task counts it separately. If a page edit needs every output to replace the old document, the old document stays.
+
+**An action that cannot run can prevent a move to the trash.** The other actions still run. The server logs the missing action. For example, when a mail or webhook needs an attached document at the start of an import, the import continues. The attachment waits for the stored document. The private input never takes its place. Check earlier workflows for attachments too.
 
 ### Send mail
 
@@ -130,6 +135,19 @@ At the start of an import, mail without an attachment can leave before the impor
 Depaper saves each message encrypted with `PAPERLESS_SECRET_KEY` in the same transaction as the change. A separate worker sends it. A missing mail server or a broken template leaves the other actions available. Depaper skips a move to the trash if it cannot prepare the mail. A document already in the trash can still be sent. Turning off, changing or deleting a rule cancels waiting messages. An SMTP transfer already in progress may finish. Document history records accepted deliveries and their recipients when history is on.
 
 Each workflow can send to 200 recipients in a rolling hour. The log reports a backlog, and the worker waits for space for the whole recipient list. A temporary failure or a failed login leads to retries after 1, 5, 15 and 60 minutes, then every 4 hours for up to 2 days. A permanent refusal of a recipient or message stops that delivery. The log identifies the workflow and the document. If a server stops after SMTP accepts a message but before it records the answer, a retry can deliver a duplicate.
+
+### Send a webhook
+
+Only a superuser can configure a workflow that sends webhooks. A request can send original files and information about other people's documents. Check the triggers, permissions and [allowed destinations](settings.md#webhooks). Prefer HTTPS. A receiver inside your network needs explicit permission in the server settings.
+
+1. Choose **Send a webhook** and enter the receiver's address. The address and header values are literal. Use [placeholders](#placeholders) for the parameter values or the text body.
+2. Choose parameters for a form or a JSON object. With an attachment, the receiver gets all parameters as form fields and the original in the field `file`, even with JSON selected. In v3.6.3 the JSON option could drop the parameters. Check that the receiver may see them.
+3. Choose a text body for plain text or one JSON string. This mode never attaches a file, even if an old rule asks for one. Depaper logs a warning. A plain body has no content type unless you supply one. Depaper sets the host, connection and transfer headers and the boundary of a multipart form.
+4. For a paused rule, review every destination, header, field and attachment before checking the approval box and saving. Mail has its own approval. In the API, check `webhook_needs_review`. Send `approve_webhooks: true` with the complete list of actions and every webhook's `url`, `use_params`, `params`, `body`, `as_json`, `headers` and `include_document`. Changing an address requires entering its secret header values again.
+
+The worker sends a POST with the values at the time of the action. It shares the encrypted queue and attachment checks with mail. At the start of an import a request without a file can leave immediately. A file waits for a successful import. For a stored document, a receiver can read it immediately if it has permission. A broken template stops that request. An unapproved action also prevents a move to the trash.
+
+Every attempt has five seconds. A status outside 200–299 leads to at most three retries, after 1, 5 and 15 minutes. Depaper never follows redirects. A blocked address, a connection error or a timeout ends the delivery. The log gives the destination without paths, queries or headers. Changing, disabling or deleting the workflow cancels waiting requests. A request already in progress can finish. A retry after an interruption can deliver a duplicate, so the receiver should tolerate it.
 
 ### Who learns of it
 

@@ -33,7 +33,7 @@ pub(crate) const EVENTS: [i32; 5] = [
     Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
-pub(crate) const ACTIONS: [i32; 4] = [1, 2, 3, 6];
+pub(crate) const ACTIONS: [i32; 6] = [1, 2, 3, 4, 6, 7];
 
 /// The enabled workflows with a trigger for one event, and what their actions need to know.
 pub(crate) struct Workflows {
@@ -45,6 +45,7 @@ pub(crate) struct Workflows {
     /// Whether they run for every document, whatever their triggers say.
     ignores_filters: bool,
     mail_configured: bool,
+    webhooks_configured: bool,
 }
 
 /// What the workflows of an event have done.
@@ -56,6 +57,8 @@ pub(crate) struct Outcome {
     /// one that gives a text counts.
     pub titles: Vec<(String, Subject)>,
     pub messages: Vec<super::delivery::Request>,
+    /// Only a workflow at the start of an import can ask for remote OCR.
+    pub remote_ocr: bool,
     /// Whether the document goes to the trash after everything else.
     pub goes_to_trash: bool,
     /// The actions that Depaper could not run.
@@ -112,6 +115,7 @@ impl Workflows {
         transaction.commit().await?;
         Ok(Self {
             mail_configured: archive.workflow_mail.is_some(),
+            webhooks_configured: archive.webhooks.is_some(),
             ..workflows
         })
     }
@@ -129,6 +133,7 @@ impl Workflows {
         Ok(Self {
             ignores_filters: !uses_filters,
             mail_configured: archive.workflow_mail.is_some(),
+            webhooks_configured: archive.webhooks.is_some(),
             ..these
         })
     }
@@ -170,6 +175,7 @@ impl Workflows {
                     "is_enabled",
                     "schedule_needs_review",
                     "mail_revision",
+                    "webhook_revision",
                 ]
                 .map(Alias::new),
             )
@@ -215,6 +221,7 @@ impl Workflows {
         let these = Self::with_actions(&mut connection, Event::Scheduled, vec![one]).await?;
         Ok(Self {
             mail_configured: archive.workflow_mail.is_some(),
+            webhooks_configured: archive.webhooks.is_some(),
             ..these
         })
     }
@@ -241,6 +248,7 @@ impl Workflows {
             workflows,
             ignores_filters: false,
             mail_configured: false,
+            webhooks_configured: false,
         })
     }
 
@@ -292,12 +300,15 @@ impl Workflows {
     }
 
     /// Collects what the workflows assign to a file before its import.
-    pub fn begin(&self, file: &Arrival) -> (Subject, Outcome) {
+    pub fn begin(&self, file: &Arrival, may_skip: bool) -> (Subject, Outcome) {
         let (mut subject, mut outcome) = (Subject::default(), Outcome::default());
         for workflow in &self.workflows {
             let mut triggers = workflow.triggers.iter();
             if triggers.any(|trigger| trigger.is_for_file(file)) {
                 self.act(workflow, &mut subject, &mut outcome);
+                if may_skip && outcome.goes_to_trash {
+                    break;
+                }
             }
         }
         (subject, outcome)
@@ -364,7 +375,7 @@ impl Workflows {
                             action: action.id,
                             titles_before: outcome.titles.len(),
                             revision: revision.clone(),
-                            mail: mail.clone(),
+                            message: super::delivery::Message::Mail(mail.clone()),
                             subject: subject.clone(),
                         });
                     } else {
@@ -376,14 +387,53 @@ impl Workflows {
                         missing.push(("send a mail", Some(remedy)));
                     }
                 }
+                Work::Webhook => {
+                    if let (true, Some(revision), Some(hook)) = (
+                        self.webhooks_configured,
+                        &workflow.webhook_revision,
+                        &action.webhook,
+                    ) {
+                        outcome.messages.push(super::delivery::Request {
+                            workflow: workflow.id,
+                            action: action.id,
+                            titles_before: outcome.titles.len(),
+                            revision: revision.clone(),
+                            message: super::delivery::Message::Webhook(hook.clone()),
+                            subject: subject.clone(),
+                        });
+                    } else {
+                        missing.push((
+                            "send a web request",
+                            Some("A local administrator must review and confirm the webhooks"),
+                        ));
+                    }
+                }
                 Work::Trash => goes_to_trash = true,
+                Work::RemoteOcr if self.event == Event::ConsumptionStarted => {
+                    outcome.remote_ocr = true;
+                }
+                Work::RemoteOcr => missing.push(("read the text with a service", None)),
                 Work::Missing(action) => missing.push((action, None)),
             }
         }
-        // The file of an import would be gone for good, so nobody has decided yet whether
-        // Depaper does this (#207).
-        if goes_to_trash && self.event == Event::ConsumptionStarted {
-            missing.push(("throw the file away before its import", None));
+        // A delivery that expects an imported document must not silently get
+        // the private, unprocessed input instead.
+        if goes_to_trash
+            && self.event == Event::ConsumptionStarted
+            && outcome
+                .messages
+                .iter()
+                .any(|request| match &request.message {
+                    super::delivery::Message::Mail(mail) => mail.include_document,
+                    super::delivery::Message::Webhook(hook) => {
+                        hook.include_document && hook.use_params
+                    }
+                })
+        {
+            missing.push((
+                "skip the import while an attachment needs the document",
+                None,
+            ));
         }
         // Somebody sends a document away and then throws it away. Without the first step, it
         // would only be gone. The trash is always the last step, wherever it is in the list.
@@ -406,7 +456,9 @@ enum Work {
     Assign,
     Remove,
     Mail,
+    Webhook,
     Trash,
+    RemoteOcr,
     Missing(&'static str),
 }
 
@@ -416,10 +468,10 @@ impl WorkflowAction {
             1 => Work::Assign,
             2 => Work::Remove,
             3 => Work::Mail,
-            4 => Work::Missing("send a web request"),
+            4 => Work::Webhook,
             5 => Work::Missing("remove the password of the file"),
             6 => Work::Trash,
-            7 => Work::Missing("read the text with a service"),
+            7 => Work::RemoteOcr,
             8 => Work::Missing("apply suggestions of a language model"),
             _ => Work::Missing("do something that Depaper does not know"),
         }

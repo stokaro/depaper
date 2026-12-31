@@ -226,6 +226,8 @@ pub(super) struct Candidate {
     is_lost: bool,
     /// Whether paperless-ngx has the wanted name for this very file.
     was_plain: bool,
+    /// A deferred link can never be reclaimed by content alone.
+    plain_link: Option<String>,
     seen: Seen,
 }
 
@@ -233,9 +235,18 @@ impl Candidate {
     pub fn new(version: &Version, part: Part, named: NamedFile, old_names: &[OldName]) -> Self {
         let (known, checksum) = version.known(part);
         let plain = named.plain_name();
-        let was_plain = old_names
+        let previous = old_names
             .iter()
-            .any(|old| (old.version, old.part, &old.path) == (version.id, part, &plain));
+            .filter(|old| old.version == version.id && old.part == part);
+        let was_plain = previous.clone().any(|old| old.path == plain);
+        // A different case or normalization can still open the same file.
+        // This stricter check can refuse a name, never grant it.
+        let plain_link = previous
+            .filter(|old| old.link.is_some())
+            .find(|old| {
+                depaper_database::folded_path(&old.path) == depaper_database::folded_path(&plain)
+            })
+            .and_then(|old| old.link.clone());
         Self {
             part,
             known: known.map(Into::into),
@@ -246,6 +257,7 @@ impl Candidate {
                 named.folder,
             ),
             was_plain,
+            plain_link,
             seen: Seen::Missing,
             named,
         }
@@ -278,10 +290,17 @@ impl Candidate {
         };
         self.content.clone_from(&checksum);
         let plain = self.named.plain_name();
+        let matches_link = |file: &Identity| {
+            self.plain_link
+                .as_deref()
+                .is_none_or(|link| link == file.as_str())
+        };
         let Some(mut found) = identity(media, self.named.folder, &self.named.path)? else {
             // An interrupted takeover or an administrator can have moved it.
             return Ok(match identity(media, self.named.folder, &plain)? {
-                Some(moved) if has_content(&plain)? => Seen::HasPlainName(moved),
+                Some(moved) if matches_link(&moved) && has_content(&plain)? => {
+                    Seen::HasPlainName(moved)
+                }
                 _ => Seen::Missing,
             });
         };
@@ -296,6 +315,7 @@ impl Candidate {
         }
         if self.was_plain
             && let Some(old) = identity(media, self.named.folder, &plain)?
+            && matches_link(&old)
             && (old == found || has_content(&plain)?)
         {
             if old != found {

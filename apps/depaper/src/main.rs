@@ -1,6 +1,7 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod ai_preview;
 mod checks;
 mod commands;
 mod consumption;
@@ -54,7 +55,10 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-#[cfg(target_env = "musl")]
+#[cfg(any(
+    target_env = "musl",
+    all(target_os = "linux", target_env = "gnu", feature = "mimalloc")
+))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -79,7 +83,11 @@ enum Command {
     },
     /// Look for mistakes in the settings and in the installation, and change
     /// nothing. The exit code is 0 if the server can start
-    Check,
+    Check {
+        /// Show model services and document counts in an existing archive without contacting a model
+        #[arg(long)]
+        ai: bool,
+    },
     /// Report that Depaper has no database read cache to clear
     #[command(name = "invalidate_cachalot")]
     InvalidateCachalot,
@@ -141,7 +149,7 @@ impl Command {
             self,
             Self::Serve
                 | Self::Migrate { .. }
-                | Self::Check
+                | Self::Check { .. }
                 | Self::CheckStart { .. }
                 | Self::Maintenance(_)
         )
@@ -158,7 +166,7 @@ impl Command {
     fn is_about_the_server(&self) -> bool {
         matches!(
             self,
-            Self::Serve | Self::Check | Self::CheckStart { server: true }
+            Self::Serve | Self::Check { .. } | Self::CheckStart { server: true }
         )
     }
 }
@@ -221,17 +229,26 @@ fn main() -> ExitCode {
         }
     };
     let command = Command::parse(&words);
-    match &command {
-        Command::Other(words) => unknown(words),
-        Command::Maintenance(Chosen::Missing(explanation)) => {
-            eprintln!("error: {explanation}");
-            return ExitCode::FAILURE;
-        }
-        _ => {}
+    if let Command::Other(words) = &command {
+        unknown(words);
     }
     let environment = Environment::new(std::env::vars_os());
     let container = environment.container();
     let is_container = container.as_ref().is_ok_and(|one| one.is_container);
+    #[cfg(target_os = "linux")]
+    let inherited = match inherited_listener() {
+        Ok(Some(_)) if is_container || !matches!(command, Command::Serve) => {
+            eprintln!("error: a socket from systemd requires depaper serve outside the container");
+            return ExitCode::FAILURE;
+        }
+        Ok(socket) => socket,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            return ExitCode::FAILURE;
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let inherited = None;
     if is_container
         && !command.is_part_of_the_image()
         && let Err(error) = container::enter_home(&words)
@@ -243,7 +260,7 @@ fn main() -> ExitCode {
         Command::CheckStart { .. } => Step::Check,
         // The next start of the container repairs some things, so they are no
         // mistakes.
-        Command::Check if is_container => Step::Check,
+        Command::Check { .. } if is_container => Step::Check,
         Command::PrepareFolders => Step::Folders,
         _ => Step::Work,
     };
@@ -306,7 +323,7 @@ fn main() -> ExitCode {
         warnings,
     };
     let parts = command.needs_installation().then(|| {
-        if step == Step::Check || matches!(command, Command::Check) {
+        if step == Step::Check || matches!(command, Command::Check { .. }) {
             checks::without_traces(&mut settings);
         }
         let responsible = match step {
@@ -318,7 +335,7 @@ fn main() -> ExitCode {
             None => checks::folders(&settings, responsible, &mut findings),
         }
         // In the container, a later step can still correct the folder.
-        if matches!(command, Command::Check) && step == Step::Work {
+        if matches!(command, Command::Check { .. }) && step == Step::Work {
             checks::log_folder(&settings, &mut findings);
         }
         let is_server = command.is_about_the_server();
@@ -360,7 +377,7 @@ fn main() -> ExitCode {
             // Without a container, nobody calls this.
             languages::install(&settings)
         }
-        (command, _) => block_on(run(command, &settings, step, parts)),
+        (command, _) => block_on(run(command, &settings, step, parts, inherited)),
     };
     if step == Step::Check && !says_warnings && result.is_err() {
         warn(&warnings);
@@ -406,6 +423,7 @@ async fn run(
     settings: &Settings,
     step: Step,
     parts: Option<Parts>,
+    inherited: Option<std::net::TcpListener>,
 ) -> anyhow::Result<()> {
     match &command {
         Command::InvalidateCachalot => {
@@ -414,9 +432,12 @@ async fn run(
         }
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
         Command::CheckStart { .. } => return checks::database(settings, step).await,
-        Command::Check => {
+        Command::Check { ai } => {
             checks::database(settings, step).await?;
             checks::history(settings).await?;
+            if *ai {
+                ai_preview::show(settings).await?;
+            }
             tracing::info!("the checks found no error");
             return Ok(());
         }
@@ -427,15 +448,15 @@ async fn run(
     // continues a migration that did not end.
     // Preparation can create a database or take over an old one. A bad backup
     // or a missing passphrase must stop the command before either change.
-    let data_only = if let Command::Maintenance(Chosen::Here(chosen)) = &mut command
+    let preparation = if let Command::Maintenance(Chosen::Here(chosen)) = &mut command
         && let Some(importer) = chosen.importer()
     {
         importer.stage(settings, &mut stop).await?
     } else {
-        false
+        Preparation::Ordinary
     };
     let prepared = tokio::select! {
-        prepared = prepare(settings, data_only) => prepared?,
+        prepared = prepare(settings, preparation) => prepared?,
         () = &mut stop => match command {
             Command::Serve => return Ok(()),
             // The next step of the caller needs the database.
@@ -443,6 +464,7 @@ async fn run(
         },
     };
     let archive = Archive::new(prepared.database)
+        .with_mail_tokens(depaper_http::mail_tokens(settings))
         .with_history(settings.keeps_history)
         .with_search(search::index(settings))
         .with_automatic(learning::matching(settings));
@@ -477,6 +499,7 @@ async fn run(
                     url.origin().ascii_serialization() + settings.proxy.base_path.as_str()
                 });
             let archive = archive
+                .with_workflow_webhooks(depaper_http::Webhooks::new(settings))
                 .with_workflow_mail(depaper_mail::Mailer::new(settings.mail.clone()), address);
             let imports = engines
                 .imports(archive, settings, old_files.clone())
@@ -495,7 +518,10 @@ async fn run(
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
             let watcher = consumption::watcher(settings, &imports)?;
-            let listener = listen(settings.listen).await?;
+            let listener = match inherited {
+                Some(socket) => TcpListener::from_std(socket)?,
+                None => listen(settings.listen).await?,
+            };
             tracing::info!("listening on {}", listener.local_addr()?);
             let archive = imports.archive().clone();
             let live = archive.clone();
@@ -617,6 +643,40 @@ async fn end_of(watching: Option<&mut JoinHandle<Away>>) -> Away {
     std::future::pending().await
 }
 
+/// Take the socket before creating threads or starting any child processes.
+/// listenfd removes LISTEN_PID and LISTEN_FDS and sets close-on-exec.
+#[cfg(target_os = "linux")]
+fn inherited_listener() -> anyhow::Result<Option<std::net::TcpListener>> {
+    use rustix::net::{ipproto, sockopt};
+    use std::env;
+
+    // systemd hands descriptors to one process. Do not opt in to listenfd's
+    // extensions for an absent PID or a different starting descriptor.
+    if env::var("LISTEN_PID").ok().and_then(|id| id.parse().ok()) != Some(std::process::id()) {
+        return Ok(None);
+    }
+    let Some(count) = env::var_os("LISTEN_FDS") else {
+        return Ok(None);
+    };
+    if count == "0" {
+        return Ok(None);
+    }
+    if count != "1" || env::var_os("LISTEN_FDS_FIRST_FD").is_some_and(|fd| fd != "3") {
+        bail!("systemd must pass one TCP listener on file descriptor 3");
+    }
+    let listener = listenfd::ListenFd::from_env()
+        .take_tcp_listener(0)
+        .context("cannot take the TCP socket from systemd")?
+        .context("systemd did not pass a socket")?;
+    if sockopt::socket_protocol(&listener)? != Some(ipproto::TCP)
+        || !sockopt::socket_acceptconn(&listener)?
+    {
+        bail!("the socket from systemd must be listening for TCP connections");
+    }
+    listener.set_nonblocking(true)?;
+    Ok(Some(listener))
+}
+
 async fn listen(Listen { address, port }: Listen) -> anyhow::Result<TcpListener> {
     let mut listener = TcpListener::bind((address, port)).await;
     // All addresses means IPv4 and IPv6, and some systems have only IPv4.
@@ -631,14 +691,31 @@ fn is_without_ipv6(error: &io::Error) -> bool {
     errno.is_some_and(|errno| [Errno::AFNOSUPPORT, Errno::ADDRNOTAVAIL].contains(&errno))
 }
 
-async fn prepare(settings: &Settings, data_only: bool) -> anyhow::Result<Prepared> {
+enum Preparation {
+    Ordinary,
+    RecordsOnly,
+    Restore(std::path::PathBuf),
+}
+
+async fn prepare(settings: &Settings, preparation: Preparation) -> anyhow::Result<Prepared> {
     tracing::info!("the archive is in {}", settings.database);
     let ptah = Ptah::find(settings.ptah.clone()).await?;
     let places = places(settings);
-    if data_only {
-        return Ok(depaper_takeover::prepare_for_data_only(&places, &ptah, VERSION).await?);
-    }
-    Ok(depaper_takeover::prepare(&places, &ptah, VERSION).await?)
+    let prepared = match preparation {
+        Preparation::Ordinary => depaper_takeover::prepare(&places, &ptah, VERSION).await?,
+        Preparation::RecordsOnly => {
+            depaper_takeover::prepare_for_data_only(&places, &ptah, VERSION).await?
+        }
+        Preparation::Restore(export) => {
+            let media = depaper_storage::MediaStore::find(&places.media_directory)?;
+            depaper_takeover::prepare_for_restore(&places, &ptah, VERSION, async |snapshot| {
+                depaper_core::InterruptedRestores::verified_originals(snapshot, &media, &export)
+                    .await
+            })
+            .await?
+        }
+    };
+    Ok(prepared)
 }
 
 /// The built web interface: the folder of the setting, or the folder `web` next

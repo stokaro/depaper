@@ -45,6 +45,14 @@ impl Archive {
     /// Keeps the search index in step with the archive. It never ends, so a
     /// server runs it as a task of its own. It is safe to drop at any time.
     pub async fn keep_search_index(&self) {
+        if self.search_index().is_some_and(|search| search.1.is_some()) {
+            tokio::join!(self.keep_text_index(), self.watch_embeddings());
+        } else {
+            self.keep_text_index().await;
+        }
+    }
+
+    async fn keep_text_index(&self) {
         let Some(search) = self.search_index() else {
             return;
         };

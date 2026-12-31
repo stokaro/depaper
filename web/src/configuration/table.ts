@@ -213,7 +213,6 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
     {
       title: 'config-remote',
       settings: ['remote_ocr_engine', 'remote_ocr_endpoint', 'remote_ocr_api_key', 'remote_ocr_mode'],
-      planned: [200],
       note: 'config-remote-note',
     },
   ],
@@ -246,7 +245,6 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
         'llm_request_timeout',
         'llm_output_language',
       ],
-      planned: [209],
       note: 'config-llm-note',
     },
     {
@@ -258,7 +256,6 @@ export const parts: Readonly<Record<ConfigurationSection, readonly Part[]>> = {
         'llm_embedding_api_key',
         'llm_embedding_chunk_size',
       ],
-      planned: [209, 211],
       note: 'config-embedding-note',
     },
   ],

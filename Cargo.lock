@@ -2093,6 +2093,7 @@ dependencies = [
  "http-body-util",
  "image",
  "jiff 1.0.3",
+ "listenfd",
  "mimalloc",
  "rcgen",
  "ring",
@@ -2146,6 +2147,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "data-encoding",
+ "depaper-storage",
  "depaper-test-documents",
  "hmac",
  "regex",
@@ -2202,6 +2204,8 @@ dependencies = [
  "base64 0.22.1",
  "cbc",
  "depaper-archive",
+ "depaper-child",
+ "depaper-config",
  "depaper-database",
  "depaper-dates",
  "depaper-file-names",
@@ -2214,7 +2218,10 @@ dependencies = [
  "depaper-tasks",
  "depaper-texts",
  "futures-util",
+ "http-body-util",
+ "hyper",
  "jiff 1.0.3",
+ "reqwest",
  "ring",
  "serde",
  "serde_json",
@@ -2293,6 +2300,7 @@ dependencies = [
  "depaper-log",
  "depaper-mail",
  "depaper-processing",
+ "depaper-search",
  "depaper-storage",
  "depaper-tasks",
  "depaper-texts",
@@ -2424,6 +2432,7 @@ dependencies = [
  "heic-rs",
  "image",
  "jiff 1.0.3",
+ "mail-parser",
  "pdfium-render",
  "read-fonts 0.47.0",
  "roxmltree",
@@ -2431,6 +2440,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "skera",
  "tempfile",
  "thiserror 2.0.21",
  "tiff",
@@ -4393,6 +4403,17 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "listenfd"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b87bc54a4629b4294d0b3ef041b64c40c611097a677d9dc07b2c67739fe39dba"
+dependencies = [
+ "libc",
+ "uuid",
+ "winapi",
+]
 
 [[package]]
 name = "litemap"
@@ -6516,6 +6537,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
+name = "skera"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02fa4a4dc04b2d2326e4cfdcf890234a58419d00953e512fbf2823d33965d26b"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.2",
+ "read-fonts 0.47.0",
+ "skrifa 0.50.0",
+ "thiserror 2.0.21",
+ "write-fonts 0.56.0",
+]
+
+[[package]]
 name = "sketches-ddsketch"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6845,7 +6880,7 @@ dependencies = [
  "kurbo",
  "rustc-hash",
  "skrifa 0.42.1",
- "write-fonts",
+ "write-fonts 0.48.1",
 ]
 
 [[package]]
@@ -7736,12 +7771,12 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 [[package]]
 name = "uturis-base"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 
 [[package]]
 name = "uturis-craft-pdf"
 version = "0.1.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "thiserror 2.0.21",
  "uturis-krilla",
@@ -7750,7 +7785,7 @@ dependencies = [
 [[package]]
 name = "uturis-deckcraft-fonts"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "craft-font-catalog",
  "harfrust 0.13.3",
@@ -7764,7 +7799,7 @@ dependencies = [
 [[package]]
 name = "uturis-deckcraft-render"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
  "deckcraft-anim",
@@ -7784,7 +7819,7 @@ dependencies = [
 [[package]]
 name = "uturis-deckcraft-text"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "chrono",
  "craft-text 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
@@ -7801,7 +7836,7 @@ dependencies = [
 [[package]]
 name = "uturis-gridcraft-engine"
 version = "0.20.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "cap-std",
  "craft-csv",
@@ -7833,7 +7868,7 @@ dependencies = [
 [[package]]
 name = "uturis-krilla"
 version = "0.8.2"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "base64 0.22.1",
  "bumpalo",
@@ -7860,12 +7895,12 @@ dependencies = [
 [[package]]
 name = "uturis-last-font"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 
 [[package]]
 name = "uturis-odf-pages"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "craft-math 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
@@ -7881,7 +7916,7 @@ dependencies = [
 [[package]]
 name = "uturis-odf-sheets"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
@@ -7899,7 +7934,7 @@ dependencies = [
 [[package]]
 name = "uturis-office"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "base64 0.22.1",
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
@@ -7941,7 +7976,7 @@ dependencies = [
 [[package]]
 name = "uturis-old-sheets"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "thiserror 2.0.21",
@@ -7950,7 +7985,7 @@ dependencies = [
 [[package]]
 name = "uturis-pdf-pictures"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "image",
  "rayon",
@@ -7959,7 +7994,7 @@ dependencies = [
 [[package]]
 name = "uturis-picture"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "data-url",
  "fax 0.3.0",
@@ -7983,7 +8018,7 @@ dependencies = [
 [[package]]
 name = "uturis-sheet-pdf"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "image",
  "unicode-bidi",
@@ -7995,7 +8030,7 @@ dependencies = [
 [[package]]
 name = "uturis-slide-pdf"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "deckcraft-geom",
  "deckcraft-model",
@@ -8013,7 +8048,7 @@ dependencies = [
 [[package]]
 name = "uturis-wordcraft-pdf"
 version = "0.22.0"
-source = "git+https://github.com/stokaro/uturis?rev=374b7fdff605bf2178816fbfc81bf375a6bcc643#374b7fdff605bf2178816fbfc81bf375a6bcc643"
+source = "git+https://github.com/stokaro/uturis?rev=ca0810878f0fd3d287b4d7a2fd6565233bdfddcf#ca0810878f0fd3d287b4d7a2fd6565233bdfddcf"
 dependencies = [
  "chrono",
  "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
@@ -8649,6 +8684,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "write-fonts"
+version = "0.56.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "944049531d52f9002812ea9de23ec8aa4e9577a7bee6869a1d0f297c679817ea"
+dependencies = [
+ "font-types 0.12.7",
+ "log",
+ "read-fonts 0.47.0",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8753,9 +8799,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "6.9.0"
+version = "6.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4adc72f1c326825fe21d3f56b348c70f0c300910f33154204b9b661f0803142"
+checksum = "864b30029321e952c93213b115aa6d5f66380f0ae60d2b754acabcf5917cec74"
 dependencies = [
  "async-trait",
  "bitflags",
@@ -8779,9 +8825,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "6.9.0"
+version = "6.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20a1d9475002d1c9c4384c132dc115c530a26780472885d271202e1c7366e375"
+checksum = "f55c0c0c70a7ac72d0d9ce68feec806e52223157877989ec2ad2367500962b99"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8791,9 +8837,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_utils"
-version = "6.2.0"
+version = "6.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b180774785a9d3ae6695dbf0d0baac91eb4facef62f7be0007d3e3965d86fc6"
+checksum = "a7e8e49bed430910cae6500b5908ba2ed2cecdcf7a1a545a28cf0b7b31bc7434"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8962,14 +9008,14 @@ dependencies = [
 
 [[package]]
 name = "zruntime"
-version = "0.2.5"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48c0667dd8e1db295f4b839a567215743351653ab1668026f47bf8ebc848eb23"
+checksum = "1b214ddfea2e1470ce2df7c276e778b459c2b5421da8d5164e30b19ebb8d3a9b"
 dependencies = [
  "futures-core",
  "futures-io",
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zocket",
 ]
 

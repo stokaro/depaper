@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn the_license_of_code_inside_a_package_is_found() {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/processing");
+        let folder = crate::root().join("crates/processing");
         let texts = texts_below(&folder).unwrap();
         assert!(
             texts

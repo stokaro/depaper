@@ -882,6 +882,8 @@ tables:
       schedule_needs_review: { type: BOOLEAN, not_null: true, default: "false" }
       # Only a local administrator who saves a mail rule can authorize delivery.
       mail_revision: { type: VARCHAR(36) }
+      # Never infer permission to send files or fields from mail approval.
+      webhook_revision: { type: VARCHAR(36) }
     indexes:
       depaper_workflows_name: { fields: [name], unique: true }
       depaper_workflows_position: { fields: [position, id] }

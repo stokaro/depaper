@@ -126,6 +126,36 @@ on_every_system! {
         assert_eq!(waiting, [("Second".into(),)]);
     }
 
+    async fn only_a_local_review_can_start_a_restored_webhook(database: TestDatabase) {
+        let test = with_key(database).await;
+        let [_, mut request] = with_secrets("unused", "example");
+        let hook = request.webhook.as_mut().unwrap();
+        hook.include_document = true;
+        hook.use_params = true;
+        hook.as_json = true;
+        hook.params = json!({"title": "{{ doc_title }}"});
+        let created: Workflow = create(&test, WorkflowInput {
+            name: Some("Receipt".into()), triggers: Some(vec![trigger(2)]),
+            actions: Some(vec![request.clone()]), ..WorkflowInput::default()
+        }).await;
+        assert!(!created.webhook_needs_review());
+        // This is the state after an upgrade or a restore. Even an approved
+        // mail on the same workflow must not enable an old webhook.
+        test.sql("UPDATE depaper_workflows SET webhook_revision = NULL, mail_revision = 'local-mail'").await;
+        request.id = Some(created.actions[0].id);
+        let renamed = change::<Workflow>(&test, created.id, WorkflowInput {
+            name: Some("Imported".into()), actions: Some(vec![request.clone()]),
+            ..WorkflowInput::default()
+        }).await.unwrap();
+        assert!(renamed.webhook_needs_review());
+        let approved = change::<Workflow>(&test, created.id, WorkflowInput {
+            approve_webhooks: true, actions: Some(vec![request]),
+            ..WorkflowInput::default()
+        }).await.unwrap();
+        assert!(!approved.webhook_needs_review());
+        assert!(!read(&test, created.id).await.webhook_needs_review());
+    }
+
     async fn a_restored_mail_action_needs_explicit_local_approval(database: TestDatabase) {
         let test = with_key(database).await;
         let mut mail = action(3);

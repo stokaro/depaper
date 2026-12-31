@@ -8,6 +8,8 @@ One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it t
 
 ## Sources
 
+**Using Docker Compose?** [Apply changes to the service](install.md#change-a-local-approval). A Compose restart keeps the previous environment, including any approval you removed.
+
 The first source that has a value wins:
 
 1. the [application configuration](#application-configuration), for the settings that it has
@@ -61,8 +63,8 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `output_type`, `pages`, `language`, `mode`, `archive_file_generation`, `image_dpi`, `unpaper_clean`, `deskew`, `rotate_pages`, `rotate_pages_threshold`, `max_image_pixels`, `color_conversion_strategy`, `user_args` | work, for the text recognition and the archive file |
 | `barcode_store_values`, `barcode_enable_tiff_support`, `barcode_upscale`, `barcode_dpi`, `barcode_max_pages` | [Read and store labels](#barcodes). |
 | `barcodes_enabled` and the remaining `barcode_…` settings | Separate stacks and assign tags and archive serial numbers. |
-| `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
-| `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
+| `remote_ocr_…` | [External OCR](#external-ocr) needs a local approval for this address and mode. |
+| `ai_enabled`, `llm_…` | [Metadata suggestions](#ai) require local approval. Embedding settings are stored for a future index. |
 
 ### Which value counts
 
@@ -86,6 +88,8 @@ A setting can have a value in three places, and an administrator should not have
 
 A change counts for new documents. The others keep their text and their archive file until somebody [reads them again](documents.md#reading-a-document-again).
 
+When moving an older configuration, replace `PAPERLESS_OCR_MODE=skip` or `PAPERLESS_OCR_MODE=skip_noarchive` with `PAPERLESS_OCR_MODE=auto`. Both older names select automatic recognition. To stop creating archive copies, also set `PAPERLESS_ARCHIVE_FILE_GENERATION=never`. See [fixed choices](settings-index.md#fixed-choices) for accepted names.
+
 | Setting | Variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `mode` | `PAPERLESS_OCR_MODE` | `auto` | When Depaper reads the picture of a page. `auto`: if the file has no usable text. `redo`: always, and visible text stays. `force`: always, and each page becomes a picture. `off`: never. |
@@ -93,7 +97,7 @@ A change counts for new documents. The others keep their text and their archive 
 | `pages` | `PAPERLESS_OCR_PAGES` | all | Only so many pages from the first one are read. |
 | `archive_file_generation` | `PAPERLESS_ARCHIVE_FILE_GENERATION` | `auto` | `auto`: an archive file for pictures and for files without usable text. `always` and `never` are the others. |
 | `output_type` | `PAPERLESS_OCR_OUTPUT_TYPE` | `pdfa` | The format of the archive file: `pdf`, `pdfa-1`, `pdfa-2` or `pdfa-3`. `pdfa` is the same as `pdfa-2`. |
-| `color_conversion_strategy` | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | the colors stay | `Gray` makes an archive file without colors. With all other values, the colors stay. |
+| `color_conversion_strategy` | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | `RGB` | `Gray` makes an archive file without colors. With `RGB`, `LeaveColorUnchanged`, `UseDeviceIndependentColor` or `CMYK`, the colors stay. |
 | `deskew` | `PAPERLESS_OCR_DESKEW` | `true` | Tilted pages become level. |
 | `rotate_pages` | `PAPERLESS_OCR_ROTATE_PAGES` | `true` | Pages that lie on the side or upside down are turned. |
 | `rotate_pages_threshold` | `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD` | `12` | How sure Tesseract must be about the direction before a page is turned. |
@@ -124,14 +128,59 @@ The file is in the folder `logo` of the media folder. A new logo deletes the las
 
 ### External OCR
 
-Depaper stores these values for [external OCR](https://github.com/stokaro/depaper/issues/200). It does not send documents to a service yet. Such a service would receive complete documents.
+Only the local administrator can approve sending scans to a service.
+Leave `DEPAPER_REMOTE_OCR_APPROVAL` unset to keep OCR local. After an
+upgrade or migration, review the destination and who can request OCR.
+To allow only a matching workflow or an explicit request, set the mode
+to `workflow_only` and use the same mode and base address on every worker.
 
-| Variable | Purpose |
-| --- | --- |
-| `PAPERLESS_REMOTE_OCR_ENGINE` | Select the service. |
-| `PAPERLESS_REMOTE_OCR_ENDPOINT` | Address of the service. |
-| `PAPERLESS_REMOTE_OCR_API_KEY` | Key for access to the service. |
-| `PAPERLESS_REMOTE_OCR_MODE` | Send all documents or only the documents a workflow selects. |
+```sh
+DEPAPER_REMOTE_OCR_APPROVAL="workflow_only https://ocr.example.org/"
+```
+
+The mode `always` includes every eligible document. Changing the mode,
+scheme, host, port or path requires a matching local approval and a
+restart. This setting stays outside the database and exports.
+
+The [service](https://github.com/stokaro/depaper/issues/200) receives the whole file.
+Use HTTPS outside a trusted private network. The worker sends a PDF only
+when the archive rules call for a copy. With `auto`, a PDF with usable
+text stays local. With `never`, all PDFs stay local. Eligible pictures
+(JPEG, PNG, TIFF, BMP, GIF and WebP) get a service PDF even with `never`.
+HEIC, office documents, mail and plain text stay local.
+Signed PDFs stay local even when local processing allows signature invalidation.
+For a queued request to read again, the original requester must still
+own the task and have permission to change the current document.
+An earlier task without a recorded requester stays local. If it asked
+for remote OCR, the log explains why.
+
+The worker requests `prebuilt-read` with API version `2024-11-30`.
+It keeps the original, the returned text and the service PDF. Local OCR
+options do not change the service output. The service PDF may lack PDF/A
+conformance. With incomplete settings or no matching approval, the local
+engine runs. A request from a workflow or a new reading then logs a warning.
+Once a transfer starts, a service failure fails the task. Correct the
+settings or restore connectivity before retrying.
+
+The worker refuses redirects and checks the address again on every call.
+The operation must belong to the same service and model. The total time
+limit is ten minutes, with up to two minutes per request. The JSON result
+can take up to 128 MiB and the PDF up to 1 GiB. The usual text size limit
+also applies. An unreadable PDF or a different page count fails the task.
+
+Enter the key when you change the host, scheme or port in the application configuration. The mask in a response means to keep the current key. It cannot authorize another service. Clearing a saved key makes the environment count again. If that would use the key at another address, change the address and key together or clear both settings in one request. A rejected request leaves all settings unchanged.
+
+You can save the first address before entering a key. When you save a key for an address from the environment, Depaper remembers the scheme, host and port privately. A different address after a restart does not get the saved key. If a restore brings a key without its address, enter the key again for the intended service.
+
+With internal endpoints disabled, each address of the service must be public when you save the endpoint or key. An address that cannot be resolved fails this check. You can still clear the settings if you supply no address and no key remains in the configuration or environment.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PAPERLESS_REMOTE_OCR_ENGINE` | none | Use `azureai` for Azure Document Intelligence. |
+| `PAPERLESS_REMOTE_OCR_ENDPOINT` | empty | HTTP or HTTPS base address. Keep credentials, queries and fragments out of the address. |
+| `PAPERLESS_REMOTE_OCR_API_KEY` | empty | Key for this service. A secret file works too. |
+| `PAPERLESS_REMOTE_OCR_MODE` | `always` | Select all eligible files or use `workflow_only` to require a workflow or an explicit request. |
+| `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | `true` | Allow a server on the internal network. |
 
 ### Barcodes
 
@@ -160,23 +209,184 @@ The following options work independently of barcode storage. They are off by def
 
 ### AI
 
-Depaper stores these settings for [AI features](https://github.com/stokaro/depaper/issues/209). They have no effect yet. An external service would receive document text. Changing the embedding model would require rebuilding the index.
+AI is off by default. An authorized client can request metadata suggestions
+with `GET /api/documents/{id}/ai_suggestions/`. The user must be able to
+view and change the document. The response proposes values. It does not
+save changes. The ordinary `suggestions/` endpoint stays local.
+Automatic workflow actions are still planned.
+
+Run `depaper check --ai` on the server to inspect an existing Depaper
+archive before you plan a transfer. After the usual checks, the command
+prints the AI switch, both model services and the document count to
+standard output. It counts each document once, lists the number in the
+trash separately and reads the saved settings and counts from one database
+snapshot. A full rebuild could include the text of documents, notes and
+custom fields. The counts describe the archive at the time of the check.
+
+The preview shows the destinations even when AI is off. A saved value,
+including `false`, takes precedence over the environment. A missing, null
+or blank text uses the environment. Without an embedding address, the
+preview uses the language model address. With neither address set, it uses
+the default for the language backend, or for the embedding backend if
+that is the only one configured. The defaults are
+`https://api.openai.com/v1` for `openai-like` and
+`http://localhost:11434` for `ollama`. Depaper accepts `huggingface` but
+has no built-in runner. The preview explains that it is unavailable.
+For local embeddings, run Ollama and configure its address explicitly.
+
+The preview reads no keys from the application configuration. If it needs
+a setting from a secret file, even one it cannot read, it stops without
+printing the value or guessing a default. It also refuses an address with
+credentials, a query or a fragment. It does not resolve or contact the
+model host, check whether
+it is allowed, download a model, build an index or approve a transfer.
+
+To allow suggestions, first review the address and document count above.
+Approval also enables [inbox suggestions](documents.md#suggestions-from-a-language-model).
+By default opening an inbox document in the editor requests suggestions
+from the model. Check the provider's costs before granting permission.
+Each request can send the file name and up to 4,000 characters of text
+from the current version. It can include up to five similar documents
+with their titles, up to 1,000 characters each and names of visible
+labels. Notes, custom fields and original files are excluded. If an
+output language is available, a second request translates the title
+and new labels except correspondents.
+
+On each server that handles requests, set `DEPAPER_AI_LLM_APPROVAL`
+to the backend and base address printed after `Language model:`, including
+the path. For example, `ollama http://localhost:11434/` approves that
+local service. Restart the server. An upgrade or import cannot grant
+approval. If the backend or address changes, review the new preview
+and replace the approval. Remove it and restart to withdraw permission.
+The application setting alone cannot change this decision.
+
+If Depaper cannot read `PAPERLESS_AI_LLM_ENDPOINT_FILE`, it warns at
+startup and never falls back to the default service. A saved address
+still takes precedence. A key from the environment stays unavailable
+until Depaper can verify its original destination.
+Similarly, an unreadable `PAPERLESS_AI_LLM_API_KEY_FILE` disables the
+service unless it has a saved key for that destination.
+
+Enter the API key after choosing the backend and base address, or in the
+same edit. A saved key works only with the full destination selected when
+you entered it. If you change services, enter a key for the new service
+or clear the saved key. Reenter keys inherited from older installations
+or restored without this association. A key from the environment belongs
+to the service configured in that environment. Approving a new address
+does not move the key to it.
+
+The server checks the destination again before connecting. It uses
+the checked addresses directly and refuses redirects. If the service
+redirects, configure its final base address and confirm it locally.
+Results can stay in memory for 50 minutes. They are private to the
+user. Access and the data for the question are checked on each request.
+
+#### Index document passages
+
+Indexing has its own approval, even when both services have the same
+address. Choose the embedding backend and model. Run `depaper check --ai`
+and review the address and active document count. To allow this transfer
+and future updates, set `DEPAPER_AI_EMBEDDING_APPROVAL` to the complete
+value after that name in the preview. Keep the spaces. Set it locally on
+each server and worker that uses the index. Restart those processes.
+To withdraw permission, remove the value and restart them.
+
+The value identifies this installation, the last database takeover, the
+backend, the base address and the initial active count. If the count has
+changed before the first run, repeat the preview and confirmation. A new
+address or backend requires a new confirmation. Keep the approval out of
+trial copies. No approval comes from the application settings or an export.
+
+With AI on and approval in place, the server queues an initial build.
+It sends text from the current version of every active document, including
+notes and custom fields. This can incur a charge. A change to the model,
+chunk size or context size rebuilds the index at the approved service.
+The application can reuse a language model key only for the same backend
+and full base address. Enter a separate key for a different destination.
+
+Depaper sends up to 16 pieces per request. Models have different tokenizers.
+To bound the text before sending it, Depaper counts groups of up to three
+ASCII letters or digits and counts each other character separately.
+The default budget is 1,024 units per piece. It must fit the configured
+context. If the model rejects a piece, the task reports a failure. Reduce
+the chunk size if needed. The next update retries missing documents.
+
+The private `depaper-llm` directory under the data directory contains text,
+metadata and the numerical vectors. Protect it like the database. Suggestions
+use body text from visible documents only. If the index is unavailable,
+suggestions can still use the local similarity search. A trashed document
+stays in the index but cannot supply an example. The server removes its
+passages after final deletion even if AI is off. See the
+[maintenance commands](commands.md#maintain-the-passage-index).
+
+#### Ask about documents
+
+Chat needs both approved services and a separate local decision. Run
+`depaper check --ai` after configuring them. Review both destinations.
+To allow chat, set `DEPAPER_AI_CHAT_APPROVAL` to the full pair shown by
+the command, including the spaces around the vertical bar. Restart the
+server. Changing either address or backend needs a new review. Remove
+the setting and restart to turn chat off without turning off suggestions.
+
+The question goes to both services. The language model can also receive
+up to five passages with their document titles, IDs and visible labels.
+Passages can come from notes and custom values if the reader can view
+them. Lists of linked document IDs do not supply passages. Check the
+retention rules of both providers. Depaper keeps the conversation only
+in the open page. Each request sends one question.
+
+Choose **Ask about documents** in the top bar. On a document page, only
+that document can supply text. Elsewhere, the search covers all documents
+you can view outside the trash. Review the sources before relying on an
+answer. A language model can make mistakes.
+
+Clients can send `POST /api/documents/chat/` with `q` (1 to 4,000
+characters) and an optional `document_id`. Omit the ID or use zero or
+null to search all visible documents. The response is a UTF-8 stream
+with type `text/event-stream` and no event framing. The optional last
+part starts with two line feeds and `__PAPERLESS_CHAT_METADATA__`,
+followed by JSON with a `references` list of unique IDs and titles.
+Closing the connection stops the answer. A failed request to a provider
+can leave a partial answer with a message and no references even on HTTP
+200. An unavailable document and an invisible one both give HTTP 400.
+With AI off, the server returns HTTP 400 with a plain text explanation.
+Unlike the recorded HTML response, this error uses `private, no-store`
+and sets no new CSRF cookie.
+
+#### Model connections
+
+The network setting below applies when an administrator saves a new
+address for either model in the application configuration. Set it on
+the server. With `false`, a name must resolve and every address must be
+public. This also excludes the translation prefix `64:ff9b::/96`.
+If either address fails, the whole edit is rejected. You can still
+clear an old address. This check does not connect to a model.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | `true` | Allow model servers on the local network. |
+
+Startup already checks the two sizes and the timeout. If you have set a size or
+timeout to zero or a negative number, remove that setting or give it a
+positive whole number before upgrading. A mistake stops startup even
+when AI is off.
 
 | Variable | Purpose |
 | --- | --- |
 | `PAPERLESS_AI_ENABLED` | Enable the AI features. |
 | `PAPERLESS_AI_LLM_BACKEND` | Type of language model service. |
+| `PAPERLESS_AI_LLM_EXTRA_PARAMS` | JSON object merged into each language request. These values take precedence. |
 | `PAPERLESS_AI_LLM_ENDPOINT` | Address of the language model service. |
 | `PAPERLESS_AI_LLM_API_KEY` | Key for access to the language model. |
 | `PAPERLESS_AI_LLM_MODEL` | Name of the language model. |
-| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Maximum size of the context for the model. |
+| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | Maximum context length in tokens, at least 1. |
 | `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | Language of the response. |
-| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | How long to wait for a response. |
+| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | Time to wait for a response in seconds, at least 1. |
 | `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | Type of service for the search index. |
 | `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | Address of that service. |
 | `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | Key for access to that service. |
 | `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | Name of the model that represents text as numbers. |
-| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | Size of the sections of text for the index. |
+| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | [Estimated token budget](#index-document-passages) per piece, at least 1. |
 
 ## Values
 
@@ -190,7 +400,7 @@ Depaper stores these settings for [AI features](https://github.com/stokaro/depap
 | Schedule | a [cron expression](#regular-jobs) with five fields, or `disable` |
 | JSON | an object or an array, or for `PAPERLESS_OCR_USER_ARGS` any JSON text |
 
-A wrong value stops the start, also for a setting without an effect yet. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
+An invalid value can stop startup even for a setting without an effect. The log names each variable with a wrong value. For JSON it gives the line and the column. It never shows a value that can be a secret.
 
 An empty value is a wrong truth value, number, choice or JSON text. For addresses, ports, paths and texts it means that the setting is not set. There are some exceptions:
 
@@ -294,6 +504,7 @@ A mistake in the template does not stop the start. The log names it, and files g
 | Setting | Default | Job |
 | --- | --- | --- |
 | `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | Remove the sessions that are over |
+| `PAPERLESS_LLM_INDEX_TASK_CRON` | `10 2 * * *` | Update the [passage index](#index-document-passages) and retry failures. Use `disable` to stop the daily run. Updates after changes continue. |
 | `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | Remove documents for good that have been in the [trash](trash.md) for too long |
 | `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | Look for damaged and missing files, see [the check of the files](file-check.md) |
 | `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | Learn from the documents which labels new ones need, see [automatic-matching.md](automatic-matching.md) |
@@ -332,6 +543,21 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 ## Address and proxy
 
 The server listens on the unspecified IPv6 address (`::`) and port 8000 by default. `GRANIAN_HOST` takes precedence over `PAPERLESS_BIND_ADDR` for the IP address. `GRANIAN_PORT` takes precedence over `PAPERLESS_PORT`. A Kubernetes service address in `PAPERLESS_PORT` is ignored.
+
+On Linux outside the container, systemd can open one TCP socket for
+`depaper serve`. For example, a `depaper.socket` unit with
+`ListenStream=127.0.0.1:80` and `Accept=no` in its `[Socket]` section lets a
+service running as an ordinary user answer on port 80 on this host. Run
+`depaper serve` directly in the matching `depaper.service`. Start the service
+at boot too if imports or scheduled jobs must run before the first request.
+See the [example units](../install/systemd/README.md) for a local service
+with a read-only program directory.
+
+When systemd passes the socket to this process, its address and port take
+precedence over the settings above. Depaper still checks the settings.
+Multiple sockets, a connected socket or a different socket type stop the
+start. Without a socket for this process the server opens the configured
+port itself. The startup log shows the address in either case.
 
 List your proxies in `PAPERLESS_TRUSTED_PROXIES`. Use the [proxy settings](reverse-proxy.md#the-settings) to choose which information Depaper accepts from them. When several installations share a host, use `PAPERLESS_COOKIE_PREFIX` to give each one its own cookie names.
 
@@ -444,16 +670,24 @@ If another service in `PAPERLESS_APPS` also has provider settings, Depaper stops
 | `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | Begin with the first provider automatically. Open `/accounts/login/?loggedout=1` for the other choices. |
 | `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | `true` | Let a new identity create an account without a password. Turn this off to admit only linked identities, including on an empty installation. |
 | `PAPERLESS_SOCIAL_AUTO_SIGNUP` | `false` | Skip the form when both the name and mail address are available. An address alone never connects two accounts. |
-| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | Empty | Add these existing groups to those of `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` at registration. Separate names with commas. |
+| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | empty | Add these existing groups to those of `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` at registration. Separate names with commas. |
 | `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | `mfa` | A method in this list satisfies the second step only when it appears in the signed ID token. Separate methods with commas. |
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | `groups` | Name of the group claim. User information takes precedence over the ID token. A string names one group. |
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | `false` | At sign-in, replace all memberships with the matching local groups, including memberships set by hand. A missing or empty claim clears them all. Only a superuser may rename groups when this is on. |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | Empty | Give superuser and staff rights to members of this group. Remove superuser rights from everyone else who signs in through a provider. |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | Empty | Give staff rights to members and superusers. Remove them from other users who sign in through a provider. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | empty | Give superuser and staff rights to members of this group. Remove superuser rights from everyone else who signs in through a provider. |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | empty | Give staff rights to members and superusers. Remove them from other users who sign in through a provider. |
 
 The two role settings work even with group synchronization off. The first account on an empty installation starts as an administrator. On later visits the provider can remove even the last administrator. If the archive asks for a local code, group and role changes wait until that code succeeds. Canceling leaves the account unchanged.
 
 Depaper writes a warning when the last active administrator loses those rights. To recover, run `depaper createsuperuser` on the server. If necessary, enable password sign-in as described above, then open `/accounts/login/?loggedout=1` and use the new account. Correct the group assignment at the provider before turning passwords off again.
+
+### Account change notices
+
+When [outgoing mail](#mail) is available, Depaper tells the account owner about a password change, a new API token, a change of mail address or the removal of the second factor. This covers the web interface and the API, including changes by an administrator. The server command `depaper changepassword` sends no notice. The message gives the event, the time in UTC and the client's IP address when known. It uses the account language and contains no credentials.
+
+Check that each account has the right address. Depaper uses the address on file just before the change, even if it is unconfirmed. When the password and address change together, both notices go to the previous address. If that address was empty, neither notice goes out. A separate confirmation link for the new address follows the verification setting below.
+
+Each server sends at most one notice of each kind per account in five minutes. It records the change before sending. A delivery failure leaves the change in place. The log gives a reason without quoting the recipient or the mail server's reply.
 
 ### New accounts and forgotten passwords
 
@@ -486,6 +720,8 @@ With `PAPERLESS_DISABLE_REGULAR_LOGIN=true`, nobody can get a new password by ma
 | `PAPERLESS_EMAIL_FROM` | the user name | The sender, for example `Archive <archive@example.com>` |
 | `PAPERLESS_EMAIL_USE_TLS` | `false` | Begin without encryption and change to it with STARTTLS, before the login |
 | `PAPERLESS_EMAIL_USE_SSL` | `false` | Encrypt from the first byte |
+| `PAPERLESS_ENABLE_GPG_DECRYPTOR` | `false` | Use a separately installed GnuPG for [PGP/MIME messages](mail.md#encrypted-mail) when fetching mail. This can put decrypted content into the archive. |
+| `PAPERLESS_EMAIL_GNUPG_HOME` | empty | GnuPG directory of the service account. Without a setting, GnuPG uses its usual directory. |
 | `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` | empty | A PEM file with more certificates that Depaper trusts, for example the one of your own authority. It counts for the servers of [mail accounts](mail.md#the-connection) too. |
 | `PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS` | `true` | Whether the server of a mail account can be in your own network or on the computer of Depaper. Turn it off if you do not trust everybody who can add mail accounts. It does not count for `PAPERLESS_EMAIL_HOST`. |
 
@@ -497,6 +733,36 @@ Depaper sends mail if `PAPERLESS_EMAIL_HOST` is not `localhost`, or if there is 
 - Account messages leave after the visitor receives an answer. When a user [sends documents](documents.md#send-documents-by-mail), the request waits for the mail server.
 
 Set `PAPERLESS_URL` for links in mail. Without it, a workflow has no public address and `{{ doc_url }}` is empty. For account mail, Depaper can use the host name of the request if `PAPERLESS_ALLOWED_HOSTS` has exactly this name. `*` and `.example.com` are insufficient because a stranger could choose the name. Without such a name, no account mail with a link leaves, and the log says why.
+
+## Gmail and Outlook
+
+Register a web application with each provider you use. Give it the public address of the archive followed by the installation prefix and `/api/oauth/callback/`. For a server at `https://docs.example.org` with `PAPERLESS_FORCE_SCRIPT_NAME=/files`, register `https://docs.example.org/files/api/oauth/callback/`. Use the same host when opening Depaper. The browser needs its session cookie when it returns.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | empty | Google web client ID |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | empty | Google client secret |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | empty | Microsoft application ID |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | empty | Microsoft client secret value |
+| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | public address | Use this address instead of `PAPERLESS_URL` for the return from either provider. Leave out the installation prefix. |
+
+Use [secret files](#secret-files) for both secrets. A connection needs an address and both credentials for that provider. [Mail](mail.md) explains how to connect an account.
+
+## Webhooks
+
+Only a superuser can configure a workflow that sends webhooks. Check the
+address, fields and file option together before approving an older rule.
+These settings limit the requests that can leave this server.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | `http,https` | Comma-separated schemes. Use `https` to require TLS. An empty list blocks every request. |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Empty | Comma-separated ports from 1 to 65535. An empty list allows every port. Without an explicit port, HTTP uses 80 and HTTPS uses 443. |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | `false` | Allow requests to this machine or a private network. Unlike paperless-ngx, Depaper requires an explicit opt-in even when installed without Compose. |
+
+With internal requests off, every address of a host must be public.
+Depaper uses only addresses from that check. Turn on internal requests
+only if you intend to give workflow administrators that access.
 
 ## Imports
 
@@ -523,7 +789,7 @@ Increasing the number of workers can use more memory and temporary storage. The 
 | `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` | How many dates of its text a document has as [suggestions](documents.md#suggestions) at most, 3 by default. 0 turns them off. |
 | `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | How certain the [automatic matching](automatic-matching.md#what-a-new-document-gets) must be of a correspondent, a type or a storage path, 0.3 by default. 0 is no limit. |
 | `PAPERLESS_MODEL_FILE` | Where the server keeps [what it has learned](automatic-matching.md#the-files), `classification_model.pickle` in the data directory by default. Depaper replaces the ending with `.depaper` and makes a folder with this name, so that the old file stays as it is. |
-| `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
+| `PAPERLESS_THUMBNAIL_FONT_NAME` | Font file for text thumbnails. Without this setting, Depaper tries `/usr/share/fonts/liberation/LiberationSerif-Regular.ttf`. If the file is missing or unusable, it uses its built-in font. It logs a warning only if you chose the file. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 
 ### Consumption folder
@@ -545,6 +811,30 @@ Increasing the number of workers can use more memory and temporary storage. The 
 | `PAPERLESS_CONSUMER_IGNORE_DIRS` | A JSON array of names, for example `["private"]`. Depaper does not look into a folder below the consumption folder that has exactly one of these names. |
 
 A wrong value or a pattern with a mistake stops the start, because Depaper would otherwise import what you want to keep out.
+
+## Import scripts
+
+`PAPERLESS_PRE_CONSUME_SCRIPT` and `PAPERLESS_POST_CONSUME_SCRIPT` each name
+one executable file. Leave the path empty to skip that step. On an upgrade
+or a migration, Depaper keeps the paths and warns about each inactive
+script. Review both files on every worker before setting
+`DEPAPER_ENABLE_CONSUME_SCRIPTS` to `true` in the local server configuration.
+Restart the workers after a change. The setting is off by default.
+
+Scripts run as the server user. They can read stored documents, change
+files and contact other systems. Keep them outside the consumption and
+media folders and outside data, scratch and trash. Only the administrator should be able to change the scripts
+or their parent directories.
+
+The script receives `PATH`, `TZ`, the public server URL when configured
+and variables for the document. Use `DEPAPER_CONSUME_SCRIPT_ENV` for a
+comma-separated list of extra environment variable names your scripts
+need. List only nonsecret values. Review this list when migrating.
+Depaper leaves other variables out so a script cannot accidentally
+print a database password, a service token or a secret key.
+
+See the [variables and recovery steps](imports.md#import-scripts) and
+[migration checklist](migration.md#review-import-scripts).
 
 ## Trash
 
@@ -614,7 +904,6 @@ See [settings without an effect](settings-without-effect.md) for all settings th
 | Message | Meaning |
 | --- | --- |
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |
-| `this version of Depaper does not use these settings yet` | The names and the values are correct, but the function does not exist yet. Do not rely on it. |
 | `Depaper works without a message broker` | `PAPERLESS_REDIS` or another setting of the broker is set. Depaper connects to no broker. If no other program uses it, you can remove its service, and the settings `PAPERLESS_REDIS`, `PAPERLESS_REDIS_PREFIX`, `PAPERLESS_CHANNELS_BACKEND` and `PAPERLESS_CACHE_BACKEND`. |
 | `Depaper reads office files itself` | `PAPERLESS_TIKA_ENDPOINT` or `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` is set. Depaper connects to neither of the two. If no other program uses them, you can [remove both services](migration.md#tika-and-gotenberg) and the settings. |
 | `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the folder for the files of the old web interface. You can remove them. |

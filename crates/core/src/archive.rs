@@ -33,6 +33,8 @@ pub struct Archive {
     slow_reads: Arc<Semaphore>,
     passwords: Passwords,
     renewals: Arc<Mutex<()>>,
+    pub(crate) mail_renewals: Arc<crate::PlacesById>,
+    pub(crate) mail_tokens: Option<Arc<dyn crate::MailTokenSource>>,
     secret_key: hmac::Key,
     seal: Option<Seal>,
     key_of_model: Option<hmac::Key>,
@@ -47,7 +49,9 @@ pub struct Archive {
     templates: Templates,
     left_out: Reported,
     workflow_bell: Arc<Notify>,
-    pub(crate) workflow_mail: Option<(depaper_mail::Mailer, Option<String>)>,
+    pub(crate) workflow_mail: Option<depaper_mail::Mailer>,
+    pub(crate) workflow_address: Option<String>,
+    pub(crate) webhooks: Option<Arc<dyn crate::WebhookSender>>,
     document_mail: Arc<Semaphore>,
 }
 
@@ -60,6 +64,8 @@ impl Archive {
             slow_reads: Arc::new(Semaphore::new(slow_reads as usize)),
             passwords: Passwords::new(),
             renewals: Arc::default(),
+            mail_renewals: Arc::new(crate::PlacesById::new(1)),
+            mail_tokens: None,
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
             seal: None,
             key_of_model: None,
@@ -75,7 +81,18 @@ impl Archive {
             left_out: Reported::default(),
             workflow_bell: Arc::default(),
             workflow_mail: None,
+            workflow_address: None,
+            webhooks: None,
             document_mail: Arc::new(Semaphore::new(2)),
+        }
+    }
+
+    /// Use the same token service for scheduled mail, manual fetches and connection tests.
+    #[must_use]
+    pub fn with_mail_tokens(self, source: Arc<dyn crate::MailTokenSource>) -> Self {
+        Self {
+            mail_tokens: Some(source),
+            ..self
         }
     }
 
@@ -268,7 +285,14 @@ impl Archive {
         mailer: depaper_mail::Mailer,
         address: Option<String>,
     ) -> Self {
-        self.workflow_mail = mailer.is_configured().then_some((mailer, address));
+        self.workflow_mail = mailer.is_configured().then_some(mailer);
+        self.workflow_address = address;
+        self
+    }
+
+    #[must_use]
+    pub fn with_workflow_webhooks(mut self, sender: impl crate::WebhookSender + 'static) -> Self {
+        self.webhooks = Some(Arc::new(sender));
         self
     }
 

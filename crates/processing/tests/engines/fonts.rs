@@ -277,6 +277,136 @@ const DOSE: [Piece<'_>; 5] = [
     (PLAIN, b" 3 times"),
 ];
 
+/// Give the test font just two signs in a Windows symbol table. The numbers
+/// and advances are those of µ and ≤ in the bundled Liberation Sans.
+fn embedded_signs(
+    folder: &Path,
+    name: &str,
+    descriptor: &str,
+    subset: bool,
+    table: bool,
+    graphics: bool,
+) -> PathBuf {
+    use read_fonts::{FontRef, TableProvider, types::GlyphId};
+    let original = include_bytes!("../../../test-documents/fonts/LiberationSans-Regular.ttf");
+    let mut font = original.to_vec();
+    let face = FontRef::new(original).unwrap();
+    let metrics = face.hmtx().unwrap();
+    let em = u32::from(face.head().unwrap().units_per_em());
+    let width = |id| {
+        let advance = metrics.advance(GlyphId::new(id)).unwrap();
+        ((u32::from(advance) * 1000 + em / 2) / em).to_string()
+    };
+    // The regular text is embedded too. No page needs to become a picture.
+    let latin: Vec<_> = (3..=97).map(width).collect();
+    let mut records = font[12..].as_chunks::<16>().0.iter();
+    let cmap = records.find(|row| row.starts_with(b"cmap")).unwrap();
+    let at = u32::from_be_bytes(cmap[8..12].try_into().unwrap()) as usize;
+    let (a, b) = if subset { (1, 2) } else { (109, 163) };
+    // One subtable in format 6.
+    let mut words = vec![0_u16, 1, 3, 0, 0, 12, 6, 522, 0, 0xf000, 256];
+    words.resize(11 + 256, 0);
+    words[11 + a] = 119;
+    words[11 + b] = 2140;
+    let bytes = words
+        .into_iter()
+        .flat_map(u16::to_be_bytes)
+        .collect::<Vec<_>>();
+    font[at..at + bytes.len()].copy_from_slice(&bytes);
+    let stream = |data: &[u8]| {
+        let mut bytes = format!("<</Length {}>>stream\n", data.len()).into_bytes();
+        bytes.extend(data);
+        bytes.extend(b"\nendstream");
+        bytes
+    };
+    let line = format!(
+        "BT 40 780 Td /H 12 Tf (Dose: 5 ) Tj /A 12 Tf <{a:02X}> Tj \
+                        /H 12 Tf (g, not more than ) Tj /A 12 Tf <{b:02X}> Tj /H 12 Tf ( 3 times) Tj ET"
+    );
+    let line = if graphics {
+        "BT 40 780 Td /H 12 Tf (Dose: 5 ) Tj /S gs (m) Tj /H 12 Tf (g) Tj ET".to_string()
+    } else {
+        line
+    };
+    let mut widths = vec![String::from("0"); 256];
+    widths[a] = width(119);
+    widths[b] = width(2140);
+    let mapped = if table { "/ToUnicode 8 0 R" } else { "" };
+    let objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>".to_vec(),
+        b"<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 595 842]>>".to_vec(),
+        b"<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</ExtGState<</S<</Font[5 0 R 12]>>>>/Font<</H 9 0 R/A 5 0 R>>>>>>"
+            .to_vec(),
+        stream(line.as_bytes()),
+        format!(
+            "<</Type/Font/Subtype/TrueType/BaseFont/{name}/FirstChar 0/LastChar 255\
+                  /Widths[{}]/FontDescriptor 6 0 R{mapped}>>",
+            widths.join(" ")
+        )
+        .into_bytes(),
+        format!(
+            "<</Type/FontDescriptor/FontName/{descriptor}/Flags 4/FontBBox[0 -200 1000 900]\
+                  /ItalicAngle 0/Ascent 900/Descent -200/CapHeight 700/StemV 80/FontFile2 7 0 R>>"
+        )
+        .into_bytes(),
+        stream(&font),
+        stream(
+            b"begincmap 1 begincodespacerange <00><FF> endcodespacerange \
+                 2 beginbfchar <6D><03BC> <A3><2264> endbfchar endcmap",
+        ),
+        format!(
+            "<</Type/Font/Subtype/TrueType/BaseFont/LiberationSans/Encoding/WinAnsiEncoding\
+                  /FirstChar 32/LastChar 126/Widths[{}]/FontDescriptor 10 0 R>>",
+            latin.join(" ")
+        )
+        .into_bytes(),
+        b"<</Type/FontDescriptor/FontName/LiberationSans/Flags 32/FontBBox[-544 -303 1301 980]\
+             /ItalicAngle 0/Ascent 905/Descent -212/CapHeight 688/StemV 80/FontFile2 11 0 R>>"
+            .to_vec(),
+        stream(original),
+    ];
+    let file = folder.join(format!("{name}-{subset}-{table}.pdf"));
+    std::fs::write(&file, crate::archive::pdf_of(&objects)).unwrap();
+    file
+}
+
+#[test]
+fn private_codes_in_an_embedded_font_do_not_change_a_dose() {
+    let folder = folder("embedded-signs");
+    for (name, subset, table, signs) in [
+        ("SymbolMT", false, true, "μ≤"),
+        ("SymbolMT", false, false, "µ≤"),
+        ("Plates", false, false, "��"),
+        ("ABCDEF+SymbolMT", true, false, "��"),
+    ] {
+        let file = embedded_signs(&folder, name, name, subset, table, false);
+        let result = read(&file, always);
+        let report = result.report.to_string();
+        let mut signs = signs.chars();
+        let line = format!(
+            "Dose: 5 {}g, not more than {} 3 times",
+            signs.next().unwrap(),
+            signs.next().unwrap()
+        );
+        assert_eq!(result.text, line, "{name} {table}: {report}");
+        if line.contains('�') {
+            assert!(
+                report.contains("page 1: 2 letters have no known meaning")
+                    && report.contains(name.split('+').next_back().unwrap()),
+                "{report}"
+            );
+        }
+        assert!(result.report.pages[0].picture.is_none(), "{report}");
+        let archive = assert_archive(&result, Output::PdfA2);
+        assert!(drawn(&file) == drawn(&archive), "{report}");
+        assert_eq!(see(&archive).text.trim(), line);
+        let text_only = read(&file, |settings| {
+            settings.archive_files = ArchiveFiles::Never
+        });
+        assert_eq!(text_only.text, line, "{}", text_only.report);
+    }
+}
+
 /// "5 µg" must not become "5 mg", neither in the picture nor in the text.
 #[test]
 fn the_signs_of_symbol_are_right_for_all_spellings_of_its_name() {
@@ -626,6 +756,274 @@ fn own_codes_with_a_table_are_drawn_as_the_table_says() {
     }
 }
 
+/// One line of figures in each common Windows face. Each pitch is in the
+/// PDF. No font program is embedded in the input.
+fn figures_in_windows_fonts(folder: &Path, change: impl FnOnce(&mut Vec<String>)) -> PathBuf {
+    let mut objects = vec![
+        "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 595 842]>>".to_owned(),
+        String::new(),
+        String::new(),
+    ];
+    let mut fonts = String::new();
+    let mut text = String::new();
+    let mut y = 780;
+    for (name, space, pitch, flags) in [
+        ("Arial", 278, 556, 32),
+        ("TimesNewRomanPS", 250, 500, 34),
+        ("CourierNewPS", 600, 600, 33),
+    ] {
+        for style in ["", "-Bold", "-Italic", "-BoldItalic"] {
+            let face = format!("{name}{style}MT");
+            let angle = if style.contains("Italic") { -12 } else { 0 };
+            let flags = flags | if angle == 0 { 0 } else { 64 };
+            let weight = if style.contains("Bold") { 700 } else { 400 };
+            let descriptor = objects.len() + 1;
+            objects.push(format!(
+                "<</Type/FontDescriptor/FontName/{face}/Flags {flags}/FontWeight {weight}\
+                 /FontBBox[-600 -300 1500 1000]/ItalicAngle {angle}/Ascent 900/Descent -200\
+                 /CapHeight 700/StemV 80>>"
+            ));
+            let widths = format!(
+                "{space} {}{}",
+                "0 ".repeat(15),
+                format!("{pitch} ").repeat(10)
+            );
+            objects.push(format!(
+                "<</Type/Font/Subtype/TrueType/BaseFont/{face}/Encoding/WinAnsiEncoding\
+                 /FontDescriptor {descriptor} 0 R/FirstChar 32/LastChar 57/Widths[{widths}]>>"
+            ));
+            let id = objects.len();
+            fonts.push_str(&format!("/F{id} {id} 0 R "));
+            text.push_str(&format!("BT /F{id} 14 Tf 50 {y} Td (01234 56789) Tj ET\n"));
+            y -= 36;
+        }
+    }
+    objects[2] =
+        format!("<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<<{fonts}>>>>>>");
+    objects[3] = format!("<</Length {}>>stream\n{text}endstream", text.len());
+    change(&mut objects);
+    let file = folder.join("figures.pdf");
+    std::fs::write(&file, crate::archive::pdf_of(&objects)).unwrap();
+    file
+}
+
+#[test]
+fn the_figures_of_missing_windows_fonts_stay_at_their_places() {
+    let folder = folder("windows-figures");
+    let file = figures_in_windows_fonts(&folder, |_| {});
+    let source = std::fs::read(&file).unwrap();
+    let preview = drawn(&file);
+    let before = see(&file);
+    assert_eq!(before.pages[0].words.len(), 24);
+    for output in [Output::PdfA1, Output::PdfA2, Output::PdfA3] {
+        let processed = read(&file, |settings| {
+            always(settings);
+            settings.output = output;
+        });
+        let report = processed.report.to_string();
+        assert_eq!(std::fs::read(&file).unwrap(), source);
+        assert!(processed.report.pages[0].picture.is_none(), "{report}");
+        let archive = assert_archive(&processed, output);
+        assert!(drawn(&archive) == preview, "{output:?}");
+        let after = see(&archive);
+        assert_eq!(after.text, before.text);
+        assert_eq!(after.pages[0].words.len(), 24);
+        for (i, (now, old)) in after.pages[0]
+            .words
+            .iter()
+            .zip(&before.pages[0].words)
+            .enumerate()
+        {
+            assert_eq!(now.text, old.text);
+            assert_near(f64::from(now.left), f64::from(old.left), 0.01);
+            assert_near(f64::from(now.right), f64::from(old.right), 0.01);
+            // Poppler uses its own ascent and descent for an absent font.
+            // The embedded one has the metrics in the descriptor of the PDF.
+            let baseline = 842.0 - 780.0 + (i / 2) as f64 * 36.0;
+            assert!(f64::from(old.top) < baseline && baseline < f64::from(old.bottom));
+            assert_near(f64::from(now.top), baseline - 14.0 * 0.9, 0.01);
+            assert_near(f64::from(now.bottom), baseline + 14.0 * 0.2, 0.01);
+        }
+        for name in ["Arial", "TimesNewRomanPS", "CourierNewPS"] {
+            for style in ["", "-Bold", "-Italic", "-BoldItalic"] {
+                assert!(
+                    report.contains(&format!("in place of {name}{style}MT")),
+                    "{report}"
+                );
+            }
+        }
+        // Twelve subsets for ten digits and a space. Keeping the whole
+        // WinAnsi repertoire instead takes more than 300 kB.
+        let bytes = std::fs::metadata(&archive).unwrap().len();
+        assert!(bytes < 150_000, "{bytes}");
+    }
+}
+
+#[test]
+fn missing_windows_fonts_still_need_the_expected_face_and_widths() {
+    let folder = folder("windows-wrong");
+    for (index, from, to) in [
+        (4, "/FontName/ArialMT", "/FontName/Arial-BoldMT"),
+        (5, "556 556", "650 556"),
+        (
+            5,
+            "/Encoding/WinAnsiEncoding",
+            "/Encoding<</BaseEncoding/WinAnsiEncoding>>",
+        ),
+    ] {
+        let file = figures_in_windows_fonts(&folder, |objects| {
+            assert!(objects[index].contains(from));
+            objects[index] = objects[index].replacen(from, to, 1);
+        });
+        let processed = read(&file, always);
+        let report = processed.report.to_string();
+        assert!(processed.report.pages[0].picture.is_some(), "{to} {report}");
+        assert!(!report.contains("in place of"), "{to} {report}");
+        assert_archive(&processed, Output::PdfA2);
+    }
+}
+
+#[test]
+fn missing_windows_fonts_do_not_mix_simple_and_composite_entries() {
+    let folder = folder("windows-child");
+    let file = figures_in_windows_fonts(&folder, |objects| {
+        objects[5] = objects[5].replace(
+            "/FirstChar",
+            "/DescendantFonts [<</FontDescriptor 5 0 R>>]/FirstChar",
+        );
+    });
+    let processed = read(&file, always);
+    assert!(
+        processed.report.pages[0].picture.is_some(),
+        "{}",
+        processed.report
+    );
+    assert_archive(&processed, Output::PdfA2);
+}
+
+#[test]
+fn missing_windows_fonts_need_a_text_for_the_family() {
+    let folder = folder("windows-family");
+    let file = figures_in_windows_fonts(&folder, |objects| {
+        objects[4] = objects[4].replace("/Flags", "/FontFamily 8 0 R/Flags");
+    });
+    let processed = read(&file, always);
+    assert!(
+        processed.report.pages[0].picture.is_some(),
+        "{}",
+        processed.report
+    );
+    assert_archive(&processed, Output::PdfA2);
+}
+
+#[test]
+fn missing_windows_fonts_draw_alternate_hyphens_and_spaces() {
+    let folder = folder("windows-spaces");
+    let file = figures_in_windows_fonts(&folder, |objects| {
+        objects.truncate(6);
+        objects[2] =
+            "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<</A 6 0 R>>>>>>".into();
+        let text = "BT /A 14 Tf 50 780 Td (A\\255B\\240C) Tj ET\n";
+        objects[3] = format!("<</Length {}>>stream\n{text}endstream", text.len());
+        let mut widths = vec!["0"; 174 - 32];
+        for (code, pitch) in [
+            (65, "667"),
+            (66, "667"),
+            (67, "722"),
+            (160, "278"),
+            (173, "333"),
+        ] {
+            widths[code - 32] = pitch;
+        }
+        objects[5] = format!(
+            "<</Type/Font/Subtype/TrueType/BaseFont/ArialMT/Encoding/WinAnsiEncoding/FontDescriptor 5 0 R/FirstChar 32/LastChar 173/Widths[{}]>>",
+            widths.join(" ")
+        );
+    });
+    let processed = read(&file, always);
+    assert!(
+        processed.report.pages[0].picture.is_none(),
+        "{}",
+        processed.report
+    );
+    let archive = assert_archive(&processed, Output::PdfA2);
+    assert_eq!(see(&file).text, see(&archive).text);
+    assert!(drawn(&file) == drawn(&archive));
+}
+
+#[test]
+fn missing_windows_fonts_are_shared_only_by_pages_that_stay() {
+    let folder = folder("windows-shared");
+    let file = figures_in_windows_fonts(&folder, |objects| {
+        objects.truncate(8);
+        objects[1] = objects[1].replace("3 0 R]/Count 1", "3 0 R 9 0 R 11 0 R]/Count 3");
+        let page = |id, font, group| {
+            format!(
+                "<</Type/Page/Parent 2 0 R/Contents {id} 0 R/Resources<</Font<</A {font} 0 R>>>>{group}>>"
+            )
+        };
+        let stream = |words| {
+            let text = format!("BT /A 14 Tf 50 780 Td ({words}) Tj ET\n");
+            format!("<</Length {}>>stream\n{text}endstream", text.len())
+        };
+        // The group fails after copying the resource dictionary. No bold
+        // subset or reference to it should survive the rollback.
+        objects[2] = page(4, 8, "/Group<</S/Transparency/CS/Unknown>>");
+        objects[3] = stream("01234");
+        objects.push(page(10, 6, ""));
+        objects.push(stream("12345"));
+        objects.push(page(12, 13, ""));
+        objects.push(stream("67890 Caf\\351"));
+        // A second dictionary for the same face adds letters on a later page.
+        let mut widths = vec!["0"; 234 - 58];
+        for (code, pitch) in [(67, "722"), (97, "556"), (102, "278"), (233, "556")] {
+            widths[code - 58] = pitch;
+        }
+        objects.push(
+            objects[5]
+                .replace("LastChar 57", "LastChar 233")
+                .replace("]>>", &format!(" {}]>>", widths.join(" "))),
+        );
+    });
+    let processed = read(&file, always);
+    let report = processed.report.to_string();
+    assert!(report.contains("a color space is damaged"), "{report}");
+    assert!(!report.contains("in place of Arial-BoldMT"), "{report}");
+    assert_eq!(report.matches("in place of ArialMT").count(), 1, "{report}");
+    assert!(processed.report.pages[0].picture.is_some());
+    assert!(
+        processed.report.pages[1..]
+            .iter()
+            .all(|page| page.picture.is_none()),
+        "{report}"
+    );
+    let archive = assert_archive(&processed, Output::PdfA2);
+    let seen = see(&archive);
+    assert_eq!(seen.pages.len(), 3);
+    assert_eq!(seen.pages[1].words[0].text, "12345");
+    assert_eq!(seen.pages[2].words[0].text, "67890");
+    assert_eq!(seen.pages[2].words[1].text, "Café");
+}
+
+#[test]
+fn the_name_of_an_installed_font_is_not_permission_to_embed_it() {
+    let folder = folder("windows-local");
+    let mut font =
+        include_bytes!("../../../test-documents/fonts/LiberationSans-Regular.ttf").to_vec();
+    font.extend_from_slice(b"local build");
+    std::fs::write(folder.join("LiberationSans-Regular.ttf"), font).unwrap();
+    let file = figures_in_windows_fonts(&folder, |_| {});
+    let local = processing(|programs, _| programs.fonts.insert(0, folder));
+    let processed = local
+        .process(&file, Source::Pdf, &settings(always), &Stop::default())
+        .unwrap();
+    let report = processed.report.to_string();
+    assert!(report.contains("ArialMT is not embedded"), "{report}");
+    assert!(!report.contains("in place of"), "{report}");
+    assert_archive(&processed, Output::PdfA2);
+}
+
 /// The table for the text and the encoding do not agree, so nobody knows which
 /// letter the page shows with the real font.
 #[test]
@@ -660,6 +1058,59 @@ fn long(name: &str, encoding: &str, order: &str) -> String {
          /FontName/{name}/Flags 4/FontBBox[0 -140 1000 860]/ItalicAngle 0/Ascent 860\
          /Descent -140/CapHeight 700/StemV 80>>>>]"
     )
+}
+
+#[test]
+fn only_checked_numbers_in_a_missing_font_stand_for_letters() {
+    let folder = folder("checked-numbers");
+    let arial = long("ArialMT", "Identity-H", "Identity");
+    let letters =
+        |text: &str| -> Vec<u8> { text.bytes().flat_map(|code| [0, code - 29]).collect() };
+    let read_codes = |entries: &str, table: &[(u8, &str)], codes: &[u8]| {
+        let font = Named {
+            entries,
+            flags: None,
+            table,
+        };
+        let file = page_of(&folder, "numbers.pdf", &[font], &[&[("A", codes)]]);
+        read(&file, always)
+    };
+    let line = "Die Kosten betragen 25 EUR!";
+    for name in [
+        "ArialMT",
+        "CourierNewPS-BoldMT",
+        "TimesNewRomanPSMT",
+        "Tahoma",
+        "Verdana-Italic",
+    ] {
+        let font = long(name, "Identity-H", "Identity");
+        let page = read_codes(&font, &[], &letters(line));
+        assert_eq!(page.text, line, "{name}: {}", page.report);
+        assert_archive(&page, Output::PdfA2);
+    }
+    let mut codes = letters("Bezahlt am 2. M");
+    codes.extend([0, 98]);
+    codes.extend(letters("rz"));
+    let page = read_codes(&arial, &[], &codes);
+    assert_eq!(page.text, "Bezahlt am 2. M\u{fffd}rz", "{}", page.report);
+    assert!(page.archive.is_none());
+    // A table supplied by the file takes precedence, even if it is incomplete.
+    let page = read_codes(&arial, &[(36, "Q")], &letters("AB"));
+    assert_eq!(page.text, "Q\u{fffd}", "{}", page.report);
+    for other in [
+        arial.replace("ArialMT", "ABCDEF+ArialMT"),
+        arial.replace("ArialMT", "Plates"),
+        arial.replacen("ArialMT", "Tahoma", 1),
+        arial.replace("/DW", "/CIDToGIDMap/Custom/DW"),
+        arial.replace("(Identity)", "(Private)"),
+        arial.replace("(Adobe)", "(Private)"),
+        arial.replace("/Supplement 0", "/Supplement 1"),
+        arial.replace("/FontName/ArialMT", "/FontName/Tahoma"),
+    ] {
+        let page = read_codes(&other, &[], &letters("AB"));
+        assert_eq!(page.text, "\u{fffd}\u{fffd}", "{other}: {}", page.report);
+        assert!(page.archive.is_none());
+    }
 }
 
 /// The codes are numbers in the missing font, so only the table can explain
@@ -1405,6 +1856,166 @@ fn a_sign_for_several_letters_is_drawn_or_missed() {
         assert_eq!(processed.archive.is_some(), is_drawn, "{case}");
         let wanted = if is_drawn { "final" } else { "office" };
         assert_eq!(processed.text, wanted, "{case}");
+    }
+}
+
+#[test]
+fn conflicting_names_do_not_assign_units_to_private_codes() {
+    let folder = folder("different-symbol-names");
+    let file = embedded_signs(&folder, "SymbolMT", "ABCDEF+Plates", false, false, false);
+    let processed = read(&file, always);
+    assert_eq!(processed.text, "Dose: 5 �g, not more than � 3 times");
+    assert!(
+        processed
+            .report
+            .to_string()
+            .contains("2 letters have no known meaning")
+    );
+}
+
+#[test]
+fn a_repaired_file_keeps_the_corrected_symbols() {
+    let folder = folder("repaired-signs");
+    let file = embedded_signs(&folder, "SymbolMT", "SymbolMT", false, false, false);
+    let mut bytes = std::fs::read(&file).unwrap();
+    let offset = bytes.windows(9).rposition(|w| w == b"startxref").unwrap() + 9;
+    bytes.truncate(offset);
+    bytes.extend_from_slice(b"\n1\n%%EOF\n");
+    std::fs::write(&file, &bytes).unwrap();
+    for mode in [ArchiveFiles::Never, ArchiveFiles::Always] {
+        let result = read(&file, |s| s.archive_files = mode);
+        assert_eq!(
+            result.text, "Dose: 5 µg, not more than ≤ 3 times",
+            "{}",
+            result.report
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn graphics_state_after_an_embedded_face_is_checked_without_an_archive() {
+    let folder = folder("embedded-graphics-state");
+    let file = embedded_signs(&folder, "SymbolMT", "SymbolMT", false, false, true);
+    let facts = PROCESSING.facts(&file, &Stop::default()).unwrap();
+    assert_eq!(facts.text().trim(), "Dose: 5 �g");
+    for mode in [ArchiveFiles::Never, ArchiveFiles::Always] {
+        let result = read(&file, |s| s.archive_files = mode);
+        assert_eq!(result.text, "Dose: 5 �g", "{}", result.report);
+        assert!(result.report.to_string().contains("SymbolMT"));
+    }
+}
+
+#[test]
+fn graphics_state_applies_to_more_than_32_spans() {
+    let action = format!("/S gs (m) Tj {}", "0 -15 Td (m) Tj ".repeat(32));
+    check_indirect(
+        "many-graphics-spans",
+        "SymbolMT",
+        "/ExtGState<</S<</Font[5 0 R 12]>>>>",
+        &action,
+        "(X)",
+    );
+}
+
+#[test]
+fn a_font_in_a_graphics_state_does_not_change_a_dose() {
+    check_indirect(
+        "graphics-font",
+        "SymbolMT",
+        "/ExtGState<</S<</Font[5 0 R 12]>>>>",
+        "/S gs (m) Tj",
+        "(X)",
+    );
+}
+
+#[test]
+fn a_painted_pattern_reports_unknown_codes_even_below_32() {
+    for sign in ["(X)", "<01>"] {
+        check_indirect(
+            "pattern-font",
+            "Wingdings",
+            "/Pattern<</P 6 0 R>>",
+            "ET /Pattern cs /P scn 10 20 60 60 re f BT",
+            sign,
+        );
+    }
+}
+
+#[test]
+fn a_reused_form_paints_the_current_pattern() {
+    check_indirect(
+        "form-pattern-font",
+        "Wingdings",
+        "/Pattern<</P 6 0 R>>/XObject<</Box 8 0 R>>",
+        "ET /Box Do /Pattern cs /P scn /Box Do 0 g BT",
+        "(X)",
+    );
+}
+
+fn check_indirect(test: &str, name: &str, resource: &str, action: &str, sign: &str) {
+    let folder = folder(test);
+    for used in [true, false] {
+        // A later Tf supersedes the graphics state. Filled text
+        // cannot paint a pattern selected only for strokes.
+        let action = match (used, name) {
+            (true, _) => action,
+            (false, "SymbolMT") => "/S gs",
+            (false, _) => "ET /Pattern cs /P scn BT () Tj [10] TJ ET 0 g /Pattern CS /P SCN BT",
+        };
+        let line = format!("BT /H 12 Tf 40 780 Td (Dose: 5 ) Tj {action} /H 12 Tf (g) Tj ET");
+        let tile = format!("BT /A 12 Tf 0 4 Td {sign} Tj ET");
+        let rect = "10 20 60 60 re f";
+        let objects = [
+            "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+            "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 595 842]>>".into(),
+            format!(
+                "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<</H\
+                          <</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>{resource}>>>>"
+            ),
+            format!("<</Length {}>>stream\n{line}\nendstream", line.len()),
+            format!(
+                "<</Type/Font/Subtype/TrueType/BaseFont/{name}/FirstChar 0/LastChar 255\
+                          /Widths[{}]/FontDescriptor 7 0 R>>",
+                "600 ".repeat(256)
+            ),
+            format!(
+                "<</Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 16 16]\
+                          /XStep 16/YStep 16/Resources<</Font<</A 5 0 R>>>>/Length {}>>stream\n\
+                          {tile}\nendstream",
+                tile.len()
+            ),
+            format!(
+                "<</Type/FontDescriptor/FontName/{name}/Flags 4/FontBBox[0 -200 1000 900]\
+                          /ItalicAngle 0/Ascent 900/Descent -200/CapHeight 700/StemV 80>>"
+            ),
+            format!(
+                "<</Type/XObject/Subtype/Form/BBox[0 0 90 90]/Resources<<>>/Length {}>>stream\n{rect}\nendstream",
+                rect.len()
+            ),
+        ];
+        let file = folder.join(format!("{name}-{used}.pdf"));
+        std::fs::write(&file, crate::archive::pdf_of(&objects)).unwrap();
+        let result = read(&file, always);
+        let report = result.report.to_string();
+        assert_eq!(
+            report.contains(name),
+            used,
+            "{name} {sign} {action}: {report}"
+        );
+        if used {
+            assert!(report.contains("page 1"), "{report}");
+            assert!(result.archive.is_none(), "{report}");
+            if test == "many-graphics-spans" {
+                assert_eq!(result.text.matches('�').count(), 33, "{}", result.text);
+                assert!(result.text.starts_with("Dose: 5 "), "{}", result.text);
+                assert!(!result.text.contains('m'));
+            } else if name == "SymbolMT" {
+                assert_eq!(result.text, "Dose: 5 �g", "{report}");
+            }
+        } else {
+            assert_archive(&result, Output::PdfA2);
+        }
     }
 }
 

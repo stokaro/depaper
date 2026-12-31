@@ -99,6 +99,9 @@ function OpenDialog({ id, onClose }: Props) {
   };
   const passwordHint = () => {
     if (isNew) return text('mail-password-hint');
+    const account = form.stored;
+    if (!wantsPassword && account?.is_token && (account.account_type === 2 || account.account_type === 3))
+      return text('mail-provider-token-hint');
     return text(wantsPassword ? 'mail-password-again' : 'mail-password-stored');
   };
   return (
@@ -209,7 +212,7 @@ function OpenDialog({ id, onClose }: Props) {
   );
 }
 
-/** Signs in with the entries of the form. Nothing is stored, also not by a login that works. */
+/** Tests the form without saving its edits. The server may renew a stored token. */
 function ConnectionTest({
   onBeforeTest,
   id,

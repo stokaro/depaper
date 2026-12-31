@@ -408,27 +408,7 @@ pub fn changed(document: &OfficeDocument, name: &str, old: &str, new: &str) -> V
     pack(&parts)
 }
 
-pub fn change(parts: &mut Parts, name: &str, old: &str, new: &str) {
-    let (_, content) = parts.iter_mut().find(|(part, _)| part == name).expect(name);
-    let text = std::str::from_utf8(content).unwrap();
-    assert!(text.contains(old), "{name} has no {old}");
-    *content = text.replacen(old, new, 1).into_bytes();
-}
-
-/// Adds a part, a link to it, and its type.
-pub fn add(parts: &mut Parts, name: &str, content: Vec<u8>, link: [&str; 4]) {
-    let [owner, id, kind, media_type] = link;
-    let (folder, file) = owner.rsplit_once('/').unwrap();
-    let types = format!("<Override PartName=\"/{name}\" ContentType=\"{media_type}\"/></Types>");
-    change(parts, "[Content_Types].xml", "</Types>", &types);
-    let link = format!(
-        "<Relationship Id=\"{id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/\
-         2006/relationships/{kind}\" Target=\"/{name}\"/></Relationships>"
-    );
-    let links = format!("{folder}/_rels/{file}.rels");
-    change(parts, &links, "</Relationships>", &link);
-    parts.push((name.into(), content));
-}
+pub use depaper_test_documents::office::embedded::{add, change};
 
 pub fn office(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
     let file = folder.join(name);
@@ -1093,14 +1073,28 @@ fn each_part_that_a_rich_text_loses_has_a_line() {
             "{\\*\\pn\\pnlvlbody\\pndec}".into(),
             vec![Missing::ListNumbers { count: 1 }],
         ),
-        ("file", object(""), vec![pictures()]),
-        ("file-with-picture", object(&good), vec![]),
+        // The two bytes of objdata are incomplete even when the object
+        // has a picture or words to show on the page.
+        (
+            "file",
+            object(""),
+            vec![pictures(), Missing::InsertedFiles { count: 1 }],
+        ),
+        (
+            "file-with-picture",
+            object(&good),
+            vec![Missing::InsertedFiles { count: 1 }],
+        ),
         (
             "list",
             "{\\*\\listtable{\\list{\\listlevel\\levelpicture0}}}".into(),
             vec![pictures()],
         ),
-        ("file-with-words", object("Shapeword"), vec![]),
+        (
+            "file-with-words",
+            object("Shapeword"),
+            vec![Missing::InsertedFiles { count: 1 }],
+        ),
         // Nobody knows on which day somebody wanted to print it.
         (
             "date",

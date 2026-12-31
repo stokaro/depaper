@@ -1,6 +1,85 @@
 {
   "components": {
     "schemas": {
+      "AISuggestions": {
+        "description": "Model proposals for the current user. The server never applies the answer.",
+        "properties": {
+          "correspondents": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "document_types": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "storage_paths": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "suggested_correspondents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_document_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_storage_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "tags",
+          "suggested_tags",
+          "correspondents",
+          "suggested_correspondents",
+          "document_types",
+          "suggested_document_types",
+          "storage_paths",
+          "suggested_storage_paths",
+          "dates"
+        ],
+        "type": "object"
+      },
       "AcknowledgeTasksRequest": {
         "properties": {
           "all": {
@@ -850,7 +929,7 @@
                 "type": "string"
               },
               "remote_ocr": {
-                "description": "Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so.",
+                "description": "Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally.",
                 "type": "boolean"
               },
               "remove_custom_fields": {
@@ -1119,6 +1198,22 @@
         },
         "required": [
           "canceled"
+        ],
+        "type": "object"
+      },
+      "ChatStreamingRequest": {
+        "properties": {
+          "document_id": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "q": {
+            "maxLength": 4000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
         ],
         "type": "object"
       },
@@ -7245,6 +7340,9 @@
             },
             "type": "array"
           },
+          "approve_webhooks": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -7900,7 +7998,7 @@
             "type": "boolean"
           },
           "remote_ocr": {
-            "description": "Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so.",
+            "description": "Request external OCR for eligible files in workflow_only mode. The service needs local approval. Without it, the worker reads the document locally.",
             "type": "boolean"
           }
         },
@@ -8572,6 +8670,11 @@
           "has_effect": {
             "description": "False if Depaper only stores the setting, for a function that comes later. The two\nfields below are null then",
             "type": "boolean"
+          },
+          "inactive_reason": {
+            "description": "Why the worker uses local OCR. Present only for an inactive remote OCR engine.",
+            "nullable": true,
+            "type": "string"
           },
           "source": {
             "anyOf": [
@@ -10684,6 +10787,10 @@
               "$ref": "#/components/schemas/WorkflowTrigger"
             },
             "type": "array"
+          },
+          "webhook_needs_review": {
+            "description": "A local administrator must confirm these webhooks before delivery.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11474,6 +11581,9 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "approve_webhooks": {
+            "type": "boolean"
           },
           "enabled": {
             "type": "boolean"
@@ -15492,6 +15602,82 @@
         ]
       }
     },
+    "/api/documents/chat/": {
+      "post": {
+        "operationId": "documents_chat_chat",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatStreamingRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatStreamingRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatStreamingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/counts/": {
       "post": {
         "operationId": "documents_counts_counts",
@@ -16725,6 +16911,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/ai_suggestions/": {
+      "get": {
+        "operationId": "documents_ai_suggestions_ai_suggestions_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISuggestions"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -20047,6 +20299,81 @@
         ],
         "tags": [
           "mail_rules"
+        ]
+      }
+    },
+    "/api/oauth/callback/": {
+      "get": {
+        "operationId": "oauth_callback_return",
+        "parameters": [
+          {
+            "description": "The one-time value from the sign-in link",
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The authorization code from the mail provider",
+            "in": "query",
+            "name": "code",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The mail scope returned by Google. Microsoft omits it.",
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "oauth"
         ]
       }
     },

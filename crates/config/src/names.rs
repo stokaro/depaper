@@ -2,8 +2,7 @@
 //!
 //! A new setting, or a setting that gets its effect, needs these checks:
 //!
-//! 1. Here: write `used` in place of `planned`, without the issue number and
-//!    without `.checked` or `.one_of`.
+//! 1. Register the name with `used`. Keep any validation that runs on startup.
 //! 2. In `Settings`: a field with the type and the default, and in
 //!    `Settings::read` the line that reads it. Many fields exist already.
 //!    `database.rs` does the same for the database.
@@ -14,7 +13,6 @@
 //!
 //! The tests of this crate fail when one of the two is missing.
 
-use crate::Schedule;
 use crate::value::{JsonObject, Refusal, Value, unknown_choice};
 
 pub(crate) struct Setting {
@@ -29,9 +27,6 @@ pub(crate) struct Setting {
 pub(crate) enum State {
     /// Depaper does what the setting says.
     Used,
-    /// Depaper has no function for the setting yet. A warning says so when a
-    /// user has set it. The number is the issue that will use it.
-    Planned(#[allow(dead_code, reason = "it is for the reader of this file")] u16),
     /// The setting never has an effect, because Depaper has no such part.
     NotNeeded,
     /// The same. The setting is about the message broker, which is a service of
@@ -103,12 +98,19 @@ impl Value for ReadCacheTtl {
     }
 }
 
-const fn used(name: &'static str) -> Setting {
-    Setting::new(name, State::Used)
+struct PositiveInteger;
+
+impl Value for PositiveInteger {
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        match i64::parse(text)? {
+            1.. => Ok(Self),
+            _ => Refusal::expected("a whole number of at least 1"),
+        }
+    }
 }
 
-const fn planned(name: &'static str, issue: u16) -> Setting {
-    Setting::new(name, State::Planned(issue))
+const fn used(name: &'static str) -> Setting {
+    Setting::new(name, State::Used)
 }
 
 const fn not_needed(name: &'static str) -> Setting {
@@ -150,6 +152,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS"),
     used("DEPAPER_MAX_UPLOAD_SIZE"),
     used("DEPAPER_PTAH"),
+    used("DEPAPER_REMOTE_OCR_APPROVAL"),
     used("DEPAPER_WEB_DIR"),
     used("PAPERLESS_CONFIGURATION_PATH"),
     used("PAPERLESS_DEBUG"),
@@ -274,7 +277,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_SANITY_TASK_CRON"),
     used("PAPERLESS_EMPTY_TRASH_TASK_CRON"),
     used("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON"),
-    planned("PAPERLESS_LLM_INDEX_TASK_CRON", 211).checked::<Schedule>(),
+    used("PAPERLESS_LLM_INDEX_TASK_CRON"),
     // The search index of Depaper needs no regular care.
     not_needed("PAPERLESS_INDEX_TASK_CRON"),
     // OCR and archive files
@@ -298,11 +301,11 @@ pub(crate) static SETTINGS: &[Setting] = &[
         "PAPERLESS_ARCHIVE_FILE_GENERATION replaces it",
     ),
     used("PAPERLESS_THUMBNAIL_FONT_NAME"),
-    planned("PAPERLESS_REMOTE_OCR_ENGINE", 200),
-    planned("PAPERLESS_REMOTE_OCR_API_KEY", 200),
-    planned("PAPERLESS_REMOTE_OCR_ENDPOINT", 200),
-    planned("PAPERLESS_REMOTE_OCR_MODE", 200).one_of(&["always", "workflow_only"]),
-    planned("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS", 200).checked::<bool>(),
+    used("PAPERLESS_REMOTE_OCR_ENGINE"),
+    used("PAPERLESS_REMOTE_OCR_API_KEY"),
+    used("PAPERLESS_REMOTE_OCR_ENDPOINT"),
+    used("PAPERLESS_REMOTE_OCR_MODE"),
+    used("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS"),
     used("PAPERLESS_TIKA_ENABLED"),
     of_converter("PAPERLESS_TIKA_ENDPOINT"),
     of_converter("PAPERLESS_TIKA_GOTENBERG_ENDPOINT"),
@@ -335,8 +338,10 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED"),
     used("PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME"),
     used("PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT"),
-    planned("PAPERLESS_PRE_CONSUME_SCRIPT", 198),
-    planned("PAPERLESS_POST_CONSUME_SCRIPT", 198),
+    used("DEPAPER_ENABLE_CONSUME_SCRIPTS"),
+    used("DEPAPER_CONSUME_SCRIPT_ENV"),
+    used("PAPERLESS_PRE_CONSUME_SCRIPT"),
+    used("PAPERLESS_POST_CONSUME_SCRIPT"),
     // Dates and matching
     used("PAPERLESS_DATE_ORDER"),
     used("PAPERLESS_FILENAME_DATE_ORDER"),
@@ -363,38 +368,44 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_EMAIL_CERTIFICATE_LOCATION"),
     used("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS"),
     used("PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT"),
-    planned("PAPERLESS_ENABLE_GPG_DECRYPTOR", 224).checked::<bool>(),
-    planned("PAPERLESS_EMAIL_GNUPG_HOME", 224),
-    planned("PAPERLESS_OAUTH_CALLBACK_BASE_URL", 205),
-    planned("PAPERLESS_GMAIL_OAUTH_CLIENT_ID", 205),
-    planned("PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET", 205),
-    planned("PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID", 205),
-    planned("PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET", 205),
+    used("PAPERLESS_ENABLE_GPG_DECRYPTOR"),
+    used("PAPERLESS_EMAIL_GNUPG_HOME"),
+    used("PAPERLESS_OAUTH_CALLBACK_BASE_URL"),
+    used("PAPERLESS_GMAIL_OAUTH_CLIENT_ID"),
+    used("PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET"),
+    used("PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID"),
+    used("PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET"),
     // Webhooks
-    planned("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES", 131),
-    planned("PAPERLESS_WEBHOOKS_ALLOWED_PORTS", 131),
-    planned("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS", 131).checked::<bool>(),
+    used("PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES"),
+    used("PAPERLESS_WEBHOOKS_ALLOWED_PORTS"),
+    used("PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS"),
     // Language models
-    planned("PAPERLESS_AI_ENABLED", 209).checked::<bool>(),
-    planned("PAPERLESS_AI_LLM_BACKEND", 209).one_of(&["openai-like", "ollama"]),
-    planned("PAPERLESS_AI_LLM_MODEL", 209),
-    planned("PAPERLESS_AI_LLM_API_KEY", 209),
-    planned("PAPERLESS_AI_LLM_ENDPOINT", 209),
-    planned("PAPERLESS_AI_LLM_CONTEXT_SIZE", 209).checked::<i64>(),
-    planned("PAPERLESS_AI_LLM_REQUEST_TIMEOUT", 209).checked::<i64>(),
-    planned("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE", 209),
-    planned("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS", 209).checked::<bool>(),
-    planned("PAPERLESS_AI_LLM_EXTRA_PARAMS", 209).checked::<JsonObject>(),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_BACKEND", 209).one_of(&[
-        "openai-like",
-        "ollama",
-        "huggingface",
-    ]),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_MODEL", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_API_KEY", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT", 209),
-    planned("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE", 211).checked::<i64>(),
+    used("DEPAPER_AI_LLM_APPROVAL"),
+    used("PAPERLESS_AI_ENABLED"),
+    used("PAPERLESS_AI_LLM_BACKEND").one_of(&["openai-like", "ollama"]),
+    used("PAPERLESS_AI_LLM_MODEL"),
+    used("PAPERLESS_AI_LLM_API_KEY"),
+    used("PAPERLESS_AI_LLM_ENDPOINT"),
+    used("PAPERLESS_AI_LLM_CONTEXT_SIZE").checked::<PositiveInteger>(),
+    used("PAPERLESS_AI_LLM_REQUEST_TIMEOUT").checked::<PositiveInteger>(),
+    used("PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"),
+    used("PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS"),
+    used("PAPERLESS_AI_LLM_EXTRA_PARAMS").checked::<JsonObject>(),
+    used("DEPAPER_AI_EMBEDDING_APPROVAL"),
+    used("DEPAPER_AI_CHAT_APPROVAL"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_BACKEND").one_of(&["openai-like", "ollama", "huggingface"]),
+    used("PAPERLESS_AI_LLM_EMBEDDING_MODEL"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_API_KEY"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT"),
+    used("PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE").checked::<PositiveInteger>(),
 ];
+
+#[cfg(test)]
+mod choices;
+#[cfg(test)]
+mod defaults;
+#[cfg(test)]
+mod startup;
 
 #[cfg(test)]
 mod tests {
@@ -421,9 +432,10 @@ mod tests {
     #[test]
     fn the_active_settings_have_an_index_and_instructions() {
         use std::fmt::Write as _;
-        use std::path::Path;
 
         let guide = include_str!("../../../docs/settings.md");
+        let defaults = defaults::checked(guide).unwrap();
+        let mut startup = startup::values();
         let mut active: Vec<_> = SETTINGS
             .iter()
             .filter(|setting| setting.state == State::Used)
@@ -434,8 +446,9 @@ mod tests {
             "# Active settings\n\n\
              See [Settings](settings.md) for precedence and [Settings without an effect](settings-without-effect.md) for inactive names.\n\n\
              <!-- Generated by the config tests from the setting names and the guide. -->\n\n\
-             | Setting | Instructions |\n\
-             | --- | --- |\n",
+             These defaults apply when a setting is absent. Leave the variable out to get its default. [An empty value](settings.md#values) can have a different effect or stop startup. The image and your service may supply their own values. Follow the links for precedence and exceptions.\n\n\
+             | Setting | Default | Instructions |\n\
+             | --- | --- | --- |\n",
         );
         let mut missing = Vec::new();
         for name in active {
@@ -454,13 +467,37 @@ mod tests {
             };
             let title = title.trim_start_matches("# ");
             let anchor = title.to_ascii_lowercase().replace(' ', "-");
-            writeln!(index, "| {code} | [{title}](settings.md#{anchor}) |").unwrap();
+            let value = defaults
+                .get(name)
+                .map(|value| (*value).to_owned())
+                .or_else(|| startup.remove(name))
+                .unwrap_or_else(|| panic!("No startup default for {name}"));
+            writeln!(
+                index,
+                "| {code} | {value} | [{title}](settings.md#{anchor}) |"
+            )
+            .unwrap();
         }
         assert!(
             missing.is_empty(),
             "Missing in docs/settings.md: {missing:?}"
         );
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/settings-index.md");
+        assert!(startup.is_empty(), "Unused defaults: {:?}", startup.keys());
+        choices::append(&mut index);
+        assert!(index.contains("| `PAPERLESS_EMPTY_TRASH_DELAY` | `30` days |"));
+        assert!(index.contains("| `PAPERLESS_DBHOST` | unset,"));
+        assert!(index.contains("| `PAPERLESS_CONSUMER_IGNORE_DIRS` | `[]` |"));
+        assert!(index.contains("| `PAPERLESS_DBPORT` | PostgreSQL `5432`, MariaDB `3306` |"));
+        assert!(index.contains("| `PAPERLESS_SECRET_KEY` | required to start the server |"));
+        for line in index.lines().take_while(|line| !line.starts_with("## ")) {
+            if line.starts_with("| `") {
+                let value = line.split('|').nth(2).unwrap().trim();
+                assert!(!value.is_empty() && value != "—", "No default in {line}");
+            }
+        }
+        let path = std::env::current_dir()
+            .unwrap()
+            .join("../../docs/settings-index.md");
         if std::env::var_os("DEPAPER_UPDATE_SETTINGS").is_some() {
             std::fs::write(path, index).unwrap();
         } else {

@@ -33,6 +33,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/` | GET | Yes | 200 |
 | `/api/documents/bulk_download/` | POST | Yes | 200 |
 | `/api/documents/bulk_edit/` | POST | Yes | 200 |
+| `/api/documents/chat/` | POST | Yes | 200 |
 | `/api/documents/counts/` | POST | Yes | 200 |
 | `/api/documents/delete/` | POST | Yes | 200 |
 | `/api/documents/edit_pdf/` | POST | Yes | 200 |
@@ -50,6 +51,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/documents/{id}/` | GET | Yes | 200 |
 | `/api/documents/{id}/` | PATCH | Yes | 200 |
 | `/api/documents/{id}/` | PUT | Yes | 200 |
+| `/api/documents/{id}/ai_suggestions/` | GET | Yes | 200 |
 | `/api/documents/{id}/download/` | GET | Yes | 200, 206, 304 |
 | `/api/documents/{id}/edit_pdf/` | POST | Yes | 200 |
 | `/api/documents/{id}/email/` | POST | Yes | 200 |
@@ -92,6 +94,7 @@ See [the API guide](api.md) for examples and authentication. The codes include p
 | `/api/mail_rules/{id}/` | GET | Yes | 200 |
 | `/api/mail_rules/{id}/` | PATCH | Yes | 200 |
 | `/api/mail_rules/{id}/` | PUT | Yes | 200 |
+| `/api/oauth/callback/` | GET | Yes | 302 |
 | `/api/ocr_templates/` | GET | Yes | 200 |
 | `/api/ocr_templates/` | POST | Yes | 201 |
 | `/api/ocr_templates/document-page-image/{doc_id}/{page}/` | GET | Yes | 200, 206, 304 |

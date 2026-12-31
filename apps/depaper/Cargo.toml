@@ -11,6 +11,8 @@ repository.workspace = true
 [features]
 # The tests that need the engines: `cargo xtask check --engines`.
 engine-tests = []
+# Linux builds with glibc can also use the allocator of the container image.
+mimalloc = ["dep:mimalloc"]
 
 [dependencies]
 anyhow = "1.0.100"
@@ -34,7 +36,7 @@ depaper-takeover = { path = "../../crates/takeover" }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 depaper-tasks = { path = "../../crates/tasks" }
 rpassword = "7.4.0"
-rustix = { version = "1.1.6", features = ["fs", "process", "thread"] }
+rustix = { version = "1.1.6", features = ["fs", "net", "process", "thread"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.3"
@@ -43,11 +45,17 @@ tokio = { version = "1.55.0", features = ["macros", "net", "process", "rt-multi-
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["ansi", "fmt"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+listenfd = "1.0.2"
+
 # The allocator of musl is slow when several threads work at once. With
 # `override`, SQLite uses this one too. Version 2 needs much less memory than
 # version 3 here, see docs/decisions/document-engines.md.
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc = { version = "0.1.52", features = ["override", "v2"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+mimalloc = { version = "0.1.52", features = ["override", "v2"], optional = true }
 
 [dev-dependencies]
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "c9c9daf9e73ed0cc81d7c684bf4a261da003892f" }

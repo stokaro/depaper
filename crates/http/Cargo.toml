@@ -53,6 +53,7 @@ socket2 = { version = "0.6.7", features = ["all"] }
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "c9c9daf9e73ed0cc81d7c684bf4a261da003892f" }
 depaper-database = { path = "../database" }
 depaper-processing = { path = "../processing" }
+depaper-search = { path = "../search" }
 depaper-tasks = { path = "../tasks" }
 mail-parser = "1.0.6"
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }

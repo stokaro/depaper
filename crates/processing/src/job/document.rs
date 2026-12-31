@@ -244,7 +244,7 @@ impl<'a> Document<'a> {
         facts.is_signed |= is_signed;
         let mut doubtful = HashSet::new();
         let named = context.file("named.pdf");
-        if needs_structure || shown.has_named_fonts() {
+        if needs_structure || shown.may_need_font_tables(way.needs == Needs::AllPages) {
             let explain = || {
                 let more = if is_repaired {
                     Vec::new()
@@ -356,7 +356,8 @@ impl<'a> Document<'a> {
     /// What is wrong with the own text of a page.
     pub fn problems_of_text(&self, page: usize, text: &str) -> Result<Vec<String>> {
         let unknown = text.chars().filter(|letter| *letter == UNKNOWN).count();
-        if unknown == 0 && self.texts().pieces(page).operations.is_empty() {
+        let pieces = self.texts().pieces(page);
+        if unknown == 0 && pieces.operations.is_empty() && pieces.indirect.is_empty() {
             return Ok(Vec::new());
         }
         let undrawn = self.undrawn(page)?;
@@ -366,11 +367,17 @@ impl<'a> Document<'a> {
         } else {
             format!(", because the file does not contain {fonts}")
         };
-        let mut problems = Vec::new();
+        let mut problems: Vec<_> = undrawn.indirect.into_iter().collect();
         if unknown > 0 {
+            let fonts = undrawn.unmapped.into_iter().collect::<Vec<_>>().join(", ");
+            let embedded = if fonts.is_empty() {
+                String::new()
+            } else {
+                format!(". Embedded fonts with an unknown character: {fonts}")
+            };
             problems.push(format!(
                 "{unknown} letters have no known meaning{reason}. The text has the sign {UNKNOWN} \
-                 in their place"
+                 in their place{embedded}"
             ));
         }
         if undrawn.unlisted > 0 {

@@ -6,7 +6,9 @@
 //! makes an invalid file.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
+use super::archive_fonts::{self, Substitute, Substitutes};
 use super::content::{INVISIBLE, Operation, Operations, without_hidden_text};
 use super::fonts::{self, Contents, Font};
 use super::known::{self, only_known};
@@ -31,6 +33,7 @@ pub struct Keeper<'a> {
     output: Output,
     copies: HashMap<Key, u32>,
     fonts: HashMap<u32, Checked<AnyFont>>,
+    pub substitutes: Substitutes<'a>,
     /// The profile for CMYK colors without one.
     cmyk: Option<u32>,
     /// Forms with invisible text, which was not copied.
@@ -44,11 +47,17 @@ pub struct Keeper<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Object(u32),
-    Form { id: u32, is_hidden: bool },
+    /// A generic copy of the dictionary would lack its embedded program.
+    Font(u32),
+    Substitute(&'static str),
+    Form {
+        id: u32,
+        is_hidden: bool,
+    },
 }
 
 enum AnyFont {
-    File(Box<Font>),
+    File(Box<Font>, Option<Rc<Substitute>>),
     /// Each letter is a drawing.
     Drawn(Drawn),
 }
@@ -64,6 +73,7 @@ struct New {
     objects: Vec<(u32, NewObject)>,
     copies: Vec<Key>,
     fonts: Vec<u32>,
+    letters: Vec<(u32, u8)>,
     had_hidden_text: bool,
 }
 
@@ -128,6 +138,7 @@ impl<'a> Keeper<'a> {
             output,
             copies: HashMap::new(),
             fonts: HashMap::new(),
+            substitutes: Substitutes::default(),
             cmyk: None,
             hiding: HashSet::new(),
             new: New::default(),
@@ -157,6 +168,7 @@ impl<'a> Keeper<'a> {
         let mark = target.mark();
         let new = &self.new;
         let (objects, copies, fonts) = (new.objects.len(), new.copies.len(), new.fonts.len());
+        let letters = new.letters.len();
         let had_cmyk = self.cmyk.is_some();
         let result = work(self, target);
         if result.is_err() {
@@ -167,6 +179,11 @@ impl<'a> Keeper<'a> {
             }
             for id in self.new.fonts.drain(fonts..) {
                 self.fonts.remove(&id);
+            }
+            for (id, code) in self.new.letters.drain(letters..) {
+                if let Some(Ok(AnyFont::File(font, _))) = self.fonts.get_mut(&id) {
+                    font.forget(code);
+                }
             }
             if !had_cmyk {
                 self.cmyk = None;
@@ -370,17 +387,18 @@ impl<'a> Keeper<'a> {
             let itself = Err("a font refers to itself".into());
             self.fonts.insert(font, itself);
             let checked = self.any_font(font, place, resources, target);
-            if !matches!(checked, Ok(AnyFont::File(_))) {
+            if !matches!(checked, Ok(AnyFont::File(..))) {
                 self.new.fonts.push(font);
             }
             self.fonts.insert(font, checked);
         }
+        let id = font;
         let Some(Ok(font)) = self.fonts.get_mut(&font) else {
             let reason = self.fonts.get(&font).and_then(|font| font.as_ref().err());
             return Err(reason.cloned().unwrap_or_default());
         };
         let mut shows = |text: &Object| match text {
-            Object::Text(text) => font.shows(text),
+            Object::Text(text) => font.shows(text, |code| self.new.letters.push((id, code))),
             _ => Err(damaged_content()),
         };
         match operation.operands.last() {
@@ -414,11 +432,10 @@ impl<'a> Keeper<'a> {
             let drawn = self.drawn_font(font, place, resources, target);
             return drawn.map(AnyFont::Drawn);
         }
-        Ok(AnyFont::File(Box::new(Font::new(
-            source,
-            font,
-            self.output,
-        )?)))
+        let replacement = self.substitutes.for_font(source, font);
+        let data = replacement.as_ref().map(|program| program.data.as_slice());
+        let checked = Font::new(source, font, self.output, data)?;
+        Ok(AnyFont::File(Box::new(checked), replacement))
     }
 
     /// A font of the kind Type 3. All letters are checked and copied now,
@@ -583,7 +600,7 @@ impl<'a> Keeper<'a> {
         if let Some(Ok(AnyFont::Drawn(font))) = self.fonts.get(&id) {
             return Ok(Object::Reference(font.target));
         }
-        if let Some(copy) = self.copies.get(&Key::Object(id)) {
+        if let Some(copy) = self.copies.get(&Key::Font(id)) {
             return Ok(Object::Reference(*copy));
         }
         let font = source
@@ -596,17 +613,78 @@ impl<'a> Keeper<'a> {
         };
         let copy = match fonts::child(source, font) {
             Some(child) => {
-                let child = self.with_descriptor(child, contents, target)?;
+                let child = self.with_descriptor(child, contents, target, None)?;
                 let child = Object::Reference(self.add(target, child));
                 let mut copy = self.part_copy(font, &["DescendantFonts"], target, 0)?;
                 copy.set("DescendantFonts", vec![child]);
                 copy
             }
-            None => self.with_descriptor(font, contents, target)?,
+            None => {
+                let replacement = match self.fonts.get(&id) {
+                    Some(Ok(AnyFont::File(_, replacement))) => replacement.clone(),
+                    _ => None,
+                };
+                let mut copy =
+                    self.with_descriptor(font, contents, target, replacement.as_deref())?;
+                if let Some(text) = super::named_fonts::symbol_table(source, font) {
+                    let map = compressed(Dictionary::new(), text.as_bytes())
+                        .map_err(|e| e.to_string())?;
+                    copy.set("ToUnicode", Object::Reference(self.add_stream(target, map)));
+                }
+                copy
+            }
         };
         let copy = self.add(target, copy);
-        self.remember(Key::Object(id), copy);
+        self.remember(Key::Font(id), copy);
         Ok(Object::Reference(copy))
+    }
+
+    /// A later page may use the same face with more letters. Only
+    /// successful pages have entries in `copies`.
+    pub fn write_substitutes(&self, target: &mut Writer) -> Result<Vec<String>> {
+        let mut messages = Vec::new();
+        for program in self.substitutes.prepared() {
+            let face = program.face;
+            let Some(&id) = self.copies.get(&Key::Substitute(face.original)) else {
+                continue;
+            };
+            let small = self.trim(program);
+            let data = small.as_deref().unwrap_or(&program.data);
+            let entries = Dictionary::new().with("Length1", data.len() as i64);
+            target.write_stream(id, &compressed(entries, data)?)?;
+            messages.push(format!(
+                "the archive file uses {} in place of {}",
+                face.file, face.original
+            ));
+        }
+        Ok(messages)
+    }
+
+    /// If trimming changes a width or loses a glyph, keep the already
+    /// checked WinAnsi program. The final page check also compares pixels.
+    fn trim(&self, program: &Substitute) -> Option<Vec<u8>> {
+        let mut fonts = Vec::new();
+        let mut used = BTreeSet::new();
+        for (&id, entry) in &self.fonts {
+            let Ok(AnyFont::File(font, Some(other))) = entry else {
+                continue;
+            };
+            if program.face.original == other.face.original
+                && self.copies.contains_key(&Key::Font(id))
+            {
+                used.extend(font.used());
+                fonts.push((self.source.object(id).as_dictionary()?, font));
+            }
+        }
+        if used.is_empty() {
+            return None;
+        }
+        let data = archive_fonts::subset(&program.data, used.into_iter())?;
+        for (dictionary, font) in fonts {
+            let mut trimmed = Font::new(self.source, dictionary, self.output, Some(&data)).ok()?;
+            trimmed.shows(&font.used().collect::<Vec<_>>()).ok()?;
+        }
+        Some(data)
     }
 
     fn with_descriptor(
@@ -614,6 +692,7 @@ impl<'a> Keeper<'a> {
         font: &Dictionary,
         contents: Option<Contents>,
         target: &mut Writer,
+        replacement: Option<&Substitute>,
     ) -> Checked<Dictionary> {
         let damaged = || String::from("a font is damaged");
         let source = self.source;
@@ -637,8 +716,24 @@ impl<'a> Keeper<'a> {
             }
             None => {}
         }
+        if let Some(program) = replacement {
+            let key = Key::Substitute(program.face.original);
+            let id = match self.copies.get(&key) {
+                Some(id) => *id,
+                None => {
+                    let id = target.reserve();
+                    self.remember(key, id);
+                    id
+                }
+            };
+            copy.set("FontName", Object::name(program.face.subset));
+            copy.set("FontFile2", Object::Reference(id));
+        }
         let descriptor = self.add(target, copy);
         let mut font = self.part_copy(font, &["FontDescriptor"], target, 0)?;
+        if let Some(program) = replacement {
+            font.set("BaseFont", Object::name(program.face.subset));
+        }
         font.set("FontDescriptor", Object::Reference(descriptor));
         Ok(font)
     }
@@ -1092,9 +1187,10 @@ impl<'a> Keeper<'a> {
 }
 
 impl AnyFont {
-    fn shows(&mut self, text: &[u8]) -> Checked<()> {
+    fn shows(&mut self, text: &[u8], first: impl FnMut(u8)) -> Checked<()> {
         match self {
-            Self::File(font) => font.shows(text),
+            Self::File(font, Some(_)) => font.uses(text, first),
+            Self::File(font, None) => font.shows(text),
             Self::Drawn(font) => {
                 let missing = || Err("a letter is missing in its font".into());
                 let mut codes = text.iter();

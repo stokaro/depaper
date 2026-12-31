@@ -185,6 +185,20 @@ fn a_slow_expression_does_not_hold_up_the_others() {
     assert!(time < Duration::from_secs(20), "{time:?}");
 }
 
+/// The last expression has only the remainder of the shared CPU budget.
+/// A timeout from the child cannot say that it exceeded its own allowance.
+#[test]
+fn a_short_shared_budget_does_not_blame_one_expression() {
+    let limit = Limit {
+        for_all: Duration::from_millis(200),
+        ..Limit::new(Duration::from_secs(10))
+    };
+    let text = "a".repeat(60) + "! INV-2024";
+    let answers = expressions(&text, &[r"((a+)+)\2$", r"((a+)+)\2$", r"INV-\d+"], limit);
+    assert!(is_yes(&answers[2]), "{answers:?}");
+    assert_eq!(&answers[..2], &[Answer::NotTried, Answer::NotTried]);
+}
+
 #[test]
 fn all_expressions_together_have_a_limit() {
     let text = "a".repeat(60) + "! INV-2024";
@@ -260,7 +274,7 @@ fn an_expression_with_much_memory_ends_alone() {
 /// a file says so. The links need no new program, which could still be open for writing.
 fn mortal_program() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mortal.sh");
+    let script = std::env::current_dir().unwrap().join("tests/mortal.sh");
     symlink(script, folder.path().join("mortal")).unwrap();
     let program = env!("CARGO_BIN_EXE_depaper-matching");
     symlink(program, folder.path().join("program")).unwrap();

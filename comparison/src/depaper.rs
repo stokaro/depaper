@@ -12,6 +12,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use depaper_storage::{ARCHIVE_MARKER, LOCK_LIMIT, MediaStore};
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -108,10 +109,6 @@ const FOLDERS: [&str; 8] = [
     WEB,
 ];
 const CONSUME: &str = "consume";
-
-/// Depaper puts this file into the folders of the documents, so that no consumption
-/// folder leads there. The reference has none, and it is no document.
-const MARKER: &str = ".depaper-archive";
 
 /// The web interface has only its start page here. The suite does not look into
 /// a page, so the interface does not have to be built.
@@ -222,6 +219,8 @@ impl Depaper {
             ("PAPERLESS_EMAIL_PORT", post.port.to_string()),
             ("PAPERLESS_EMAIL_FROM", "archive@example.org".into()),
             ("PAPERLESS_PRE_CONSUME_SCRIPT", path("before-import")),
+            ("DEPAPER_ENABLE_CONSUME_SCRIPTS", "true".into()),
+            ("DEPAPER_CONSUME_SCRIPT_ENV", "COMPARISON_SCRIPTS".into()),
             ("PAPERLESS_POST_CONSUME_SCRIPT", path("after-import")),
             ("COMPARISON_SCRIPTS", path(SCRIPTS)),
         ];
@@ -278,6 +277,14 @@ impl Depaper {
 
 impl Host for Rc<Installation> {
     fn files(&self, folder: &str) -> Result<BTreeMap<String, Vec<u8>>> {
+        // A move commits the new name before dropping the old one. Read
+        // the whole tree under the writer's lock, including file contents.
+        let _lock = if Path::new(folder).starts_with("media/documents") {
+            let media = MediaStore::find(&self.directory.path().join("media"))?;
+            Some(media.lock(LOCK_LIMIT)?)
+        } else {
+            None
+        };
         let mut found = BTreeMap::new();
         let start = self.directory.path().join(folder);
         let mut folders = vec![start.clone()];
@@ -287,7 +294,7 @@ impl Host for Rc<Installation> {
                 let path = entry?.path();
                 if path.is_dir() {
                     folders.push(path);
-                } else if path.file_name() != Some(OsStr::new(MARKER)) {
+                } else if path.file_name() != Some(OsStr::new(ARCHIVE_MARKER)) {
                     let name = path.strip_prefix(&start)?.to_string_lossy().into_owned();
                     found.insert(name, std::fs::read(path)?);
                 }
@@ -333,5 +340,54 @@ impl Host for Rc<Installation> {
 impl Drop for Depaper {
     fn drop(&mut self) {
         self.end();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::mpsc::{self, RecvTimeoutError};
+
+    #[test]
+    fn file_comparison_waits_for_the_move_and_keeps_extra_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("media");
+        fs::create_dir(&root).unwrap();
+        let media = depaper_storage::MediaStore::open(&root).unwrap();
+        let lock = media.lock(Duration::ZERO).unwrap();
+        let folder = "media/documents/originals";
+        let files = directory.path().join(folder);
+        let before = files.join("first.txt");
+        fs::write(&before, b"Page one").unwrap();
+        fs::hard_link(&before, files.join("second.txt")).unwrap();
+        fs::write(files.join("extra.txt"), b"Another page").unwrap();
+        let installation = Installation {
+            program: PathBuf::new(),
+            directory,
+            settings: vec![],
+        };
+        let (start, ready) = mpsc::sync_channel(0);
+        let (send, done) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let host = Rc::new(installation);
+            start.send(()).unwrap();
+            let found = host.files(folder).unwrap();
+            send.send(found).unwrap();
+        });
+        ready.recv().unwrap();
+        let early = done.recv_timeout(Duration::from_millis(150));
+        assert_eq!(early, Err(RecvTimeoutError::Timeout));
+        fs::remove_file(before).unwrap();
+        drop(lock);
+        let found = done.recv_timeout(Duration::from_secs(10)).unwrap();
+        handle.join().unwrap();
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                ("extra.txt".to_owned(), b"Another page".to_vec()),
+                ("second.txt".to_owned(), b"Page one".to_vec()),
+            ])
+        );
     }
 }

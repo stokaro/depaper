@@ -121,7 +121,7 @@ impl Mailroom {
             round.accounts += 1;
             round.mails += fetch.mails;
             round.files += fetch.files;
-            if !fetch.problems.is_empty() {
+            if !fetch.problems.is_empty() || !fetch.errors.is_empty() {
                 round.failed.push(name.clone());
             }
             match (fetch.is_open, fetch.has_room) {
@@ -304,6 +304,9 @@ fn say_first(what: &str, done: Result<(), Error>, was_failing: bool) -> bool {
 
 fn say(account: &str, fetch: &Fetch) {
     let account = escaped(account);
+    for error in &fetch.errors {
+        tracing::error!("mail account {account}: {error}");
+    }
     for problem in &fetch.problems {
         tracing::warn!("mail account {account}: {problem}");
     }

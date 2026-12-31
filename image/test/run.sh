@@ -698,9 +698,15 @@ test_runs_commands() {
             fail "$name has no help"
         contains "$output" "Usage: depaper $name"
     done
-    output=$(docker exec --workdir / "$run-commands" document_llmindex 2>&1) &&
-        fail "a missing command succeeded"
-    contains "$output" "issues/211"
+    if output=$(docker exec --workdir / "$run-commands" document_llmindex 2>&1); then
+        fail "document_llmindex succeeded without an action"
+    else
+        equal "missing index action" 2 "$?"
+    fi
+    contains "$output" "Usage: depaper document_llmindex <ACTION>"
+    output=$(docker exec --workdir / "$run-commands" document_llmindex update --no-progress-bar 2>&1) ||
+        fail "$output"
+    contains "$output" "the model index is disabled"
     contains "$(docker exec --workdir / "$run-commands" document_exporter ../export 2>&1)" \
         "is complete"
     equal "the files of an export" "1000 600 $home/export/manifest.json
@@ -734,6 +740,38 @@ test_runs_commands() {
     contains "$output" "this image has no Python"
     equal "the files of root" "$home $home/src" \
         "$(inside commands find $home -user root | sort | xargs)"
+}
+
+# Follow the stopped ZIP route in the restore guide. Only the ZIP and the
+# account in it can carry the document and its owner to the new server.
+test_restores_a_zip_into_an_empty_archive() {
+    local file=$documents/scan-gray.pdf record next_secret
+    volume transfer
+    start backup --network none --volume "$run-transfer:$home/export"
+    healthy backup
+    upload backup "$file"
+    equal "the upload before a backup" success "$(imported backup)"
+    record=$(api backup documents/1/ | jq -ce 'select(.owner != null) | [.id, .owner, .title]')
+    docker stop --timeout 60 "$run-backup" >/dev/null
+    equal "the stopped source" 0 "$(docker inspect --format '{{.State.ExitCode}}' "$run-backup")"
+    docker run --rm --network none --label "run=$run" --volumes-from "$run-backup" \
+        --env "PAPERLESS_SECRET_KEY=$secret" "$image" document_exporter ../export -z -zn restore.test
+
+    volume restored-data
+    volume restored-media
+    next_secret=$(openssl rand -hex 32)
+    local destination=(--network none --label "run=$run" --env "PAPERLESS_SECRET_KEY=$next_secret"
+        --volume "$run-restored-data:$home/data" --volume "$run-restored-media:$home/media")
+    docker run --rm "${destination[@]}" --volume "$run-transfer:$home/export" \
+        "$image" document_importer ../export/restore.test.zip
+    docker run --detach --name "$run-restored" "${destination[@]}" "$image" >/dev/null
+    healthy restored
+    inside restored document_sanity_checker --fail-on-errors
+    equal "the document count after a restore" 1 "$(number_of_documents restored)"
+    equal "the document and owner after a restore" "$record" \
+        "$(api restored documents/1/ | jq -c '[.id, .owner, .title]')"
+    api restored 'documents/1/download/?original=true' | cmp "$file" -
+    docker stop "$run-restored" >/dev/null
 }
 
 # The command of the health check, as Docker runs it.

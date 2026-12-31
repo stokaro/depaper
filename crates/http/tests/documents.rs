@@ -369,6 +369,98 @@ async fn documents_have_no_post() {
 }
 
 #[tokio::test]
+async fn the_list_and_each_document_agree_when_grants_overlap_or_change() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let reader = server.user("reader", &["view_document"]).await;
+    let group = admin
+        .create("/api/groups/", json!({"name":"Readers","permissions":[]}))
+        .await;
+    let account = format!("/api/users/{}/", reader.id);
+    admin
+        .send("PATCH", &account, json!({"groups":[group["id"]]}))
+        .await
+        .ok();
+    let public = insert_document(&server, NewDocument::default()).await;
+    let own = insert_document(&server, owned(reader.id)).await;
+    let private = async || insert_document(&server, owned(admin.id)).await;
+    let direct = private().await;
+    let together = private().await;
+    let both = private().await;
+    let hidden = private().await;
+    let change_only = private().await;
+    let gone = private().await;
+    for id in [direct, together, both, gone] {
+        let mut rights = grants(&[], &[]);
+        if id != together {
+            rights["view"]["users"] = json!([reader.id]);
+        }
+        if id != direct {
+            rights["view"]["groups"] = json!([group["id"]]);
+        }
+        admin
+            .send("PATCH", &path(id), json!({"set_permissions":rights}))
+            .await
+            .ok();
+    }
+    server
+        .test
+        .sql(&format!(
+            "INSERT INTO depaper_object_user_grants (object_kind, object_id, user_id, can_view, \
+         can_change, can_delete) VALUES ('document', {change_only}, {}, 0, 1, 0)",
+            reader.id
+        ))
+        .await;
+    server
+        .test
+        .sql(&format!(
+            "UPDATE depaper_documents SET deleted_at = 1 WHERE id = {gone}"
+        ))
+        .await;
+
+    let check = async |expected: &[i64]| {
+        for (page, ids) in expected.chunks(2).enumerate() {
+            let url = format!("{DOCUMENTS}?ordering=id&page_size=2&page={}", page + 1);
+            let list = reader.get(&url).await;
+            assert_eq!(list.ok()["count"], expected.len());
+            assert_eq!(list.ids(), ids);
+        }
+        for id in [
+            public,
+            own,
+            direct,
+            together,
+            both,
+            hidden,
+            change_only,
+            gone,
+        ] {
+            let item = reader.get(&path(id)).await;
+            if expected.contains(&id) {
+                assert_eq!(item.ok()["id"], id);
+            } else {
+                item.refused(404);
+            }
+        }
+    };
+    check(&[public, own, direct, together, both]).await;
+    admin
+        .send("PATCH", &account, json!({"groups":[]}))
+        .await
+        .ok();
+    check(&[public, own, direct, both]).await;
+    admin
+        .send(
+            "PATCH",
+            &path(both),
+            json!({"set_permissions":grants(&[], &[])}),
+        )
+        .await
+        .ok();
+    check(&[public, own, direct]).await;
+}
+
+#[tokio::test]
 async fn the_group_gives_access_at_once() {
     let server = server().await;
     let admin = server.superuser("admin").await;

@@ -17,14 +17,20 @@ use crate::{VERSION, own_folders};
 /// How long the log waits at least before it says again how far the work is.
 const PAUSE: Duration = Duration::from_secs(10);
 
-/// Write all documents and all data to a folder, as a backup. The server can run meanwhile
+/// Save documents and records in a folder or ZIP while the server runs
 ///
-/// The folder has the files of all documents, and one JSON file with everything else.
-/// paperless-ngx cannot import it. The next call only copies what is new. Without
-/// `--passphrase`, everybody who gets the files can read the stored passwords.
+/// By default, the export includes originals, archive copies, thumbnails and
+/// JSON records. It omits API tokens, task history and server settings. Save
+/// the settings and secret key separately. Restore the export into an empty
+/// Depaper archive. paperless-ngx cannot import it.
 ///
-/// The exit code is 0 only if the export is complete and no file is damaged. Until an export
-/// is complete, the last one stays as it is.
+/// Use a new empty folder for each folder export. An interrupted update can mix
+/// two backups. Keep a separate verified copy. In folder mode, -d can delete
+/// unrelated files.
+///
+/// Protect the destination. Use --passphrase-file to protect stored credentials.
+/// Documents, their text and password hashes remain readable.
+/// Check for exit code 0 before using the export.
 #[derive(Args)]
 #[expect(
     clippy::struct_excessive_bools,

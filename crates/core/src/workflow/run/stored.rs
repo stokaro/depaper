@@ -182,7 +182,7 @@ impl StoredRuns {
     /// If somebody has changed the document since [`Self::run`], nothing happens, and the
     /// result is [`Error::ChangedMeanwhile`].
     pub async fn write<C: Cause>(&self, changed: &Changed, cause: &C) -> Result<(), Error> {
-        // A schedule preview stops at evaluation. Prepare mail only for a real run.
+        // A schedule preview stops at evaluation. Prepare deliveries only for a real run.
         let document = &changed.found.object;
         let deliveries = if changed.outcome.messages.is_empty() {
             Vec::new()
@@ -200,7 +200,7 @@ impl StoredRuns {
                 stored_name: Some(stored.original_name()),
             };
             self.0
-                .prepare_mail(&changed.outcome, &about, &document.title, None)
+                .prepare_deliveries(&changed.outcome, &about, &document.title, None)
                 .await?
         };
         repeated(|| self.try_to_write(changed, cause, &deliveries)).await?;

@@ -133,6 +133,8 @@ const OTHER_TABLES: &[&str] = &[
 /// their stamps, including manual and scheduled changes written through `StoredRuns`.
 /// The retagger also has a live index test in `apps/depaper/tests/search.rs`.
 const OTHER_FUNCTIONS: &[&str] = &[
+    "AccountNotice::collect",
+    "AccountNotice::language",
     "Actor::require_all",
     "Archive::account_of_link",
     "Archive::acknowledge_tasks",
@@ -155,6 +157,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::configuration",
     "Archive::confirm_address",
     "Archive::confirmation",
+    "Archive::connect_mail",
     "Archive::count_characters",
     "Archive::count_documents",
     "Archive::count_mailboxes",
@@ -171,6 +174,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::document_for_version",
     "Archive::document_of_file",
     "Archive::documents_for_download",
+    "Archive::embedding_status",
     "Archive::end_client_code",
     "Archive::end_client_session",
     "Archive::end_second_step",
@@ -186,6 +190,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::get_details",
     "Archive::has_no_mail_run",
     "Archive::history",
+    "Archive::index_embeddings",
     "Archive::is_coming_thumbnail",
     "Archive::is_new",
     "Archive::keep_search_index",
@@ -211,6 +216,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::page_text",
     "Archive::pending_provider_signup",
     "Archive::ping",
+    "Archive::plan_embeddings",
     "Archive::plan_training",
     "Archive::preferences",
     "Archive::profile",
@@ -297,12 +303,14 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::add",
     "Imports::add_for_document",
     "Imports::change_configuration",
+    "Imports::change_configuration_with_models",
     "Imports::configuration_in_use",
     "Imports::file_facts",
     "Imports::ocr_page",
     "Imports::properties",
     "Imports::queue",
     "Imports::receive",
+    "Imports::remote_ocr_status",
     "Imports::reset_configuration",
     "Imports::run_zone_ocr",
     "Imports::start_job",
@@ -312,6 +320,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::try_file_name",
     "Imports::workflows_with_mistakes",
     "InterruptedRestores::remove",
+    "InterruptedRestores::verified_originals",
     "Journal::open",
     "Journal::read",
     "Keeper::step",
@@ -329,6 +338,16 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Mailroom::newest_mail",
     "Match::is_still_there",
     "Match::step",
+    "Archive::watch_embeddings",
+    "Chat::next_part",
+    "Embeddings::check",
+    "Embeddings::encode",
+    "Models::chat",
+    "Models::chat_enabled",
+    "Models::embeddings",
+    "Models::enabled",
+    "Models::suggestions",
+    "Reply::read",
     "OcrTemplate::read_zones",
     "Moves::rename_all",
     "Moves::repair",
@@ -354,6 +373,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Question::free_names",
     "Question::holders",
     "Question::holders_by_name",
+    "Question::read",
+    "Question::recheck",
     "Received::write",
     "Opened::password",
     "Removals::run",
@@ -370,6 +391,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Restore::store",
     "Retag::preview",
     "Sanity::check",
+    "Service::call",
+    "Service::prepare",
     "ScheduledRuns::check",
     "ScheduledRuns::preview",
     "Settlement::write",
@@ -426,7 +449,7 @@ fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
 /// The text of each source file of this crate.
 fn sources() -> impl Iterator<Item = String> {
     let mut files = Vec::new();
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let folder = std::env::current_dir().unwrap().join("src");
     source_files(&folder, &mut files);
     files
         .into_iter()

@@ -275,6 +275,11 @@ impl WorkflowAction {
     pub(super) fn sends_mail(&self) -> bool {
         self.kind == Self::EMAIL
     }
+
+    pub(super) fn sends_webhook(&self) -> bool {
+        self.kind == Self::WEBHOOK
+    }
+
     const WEBHOOK: i32 = 4;
     const PASSWORDS: i32 = 5;
     pub(super) const REMOTE_OCR: i32 = 7;
@@ -356,6 +361,9 @@ impl WorkflowAction {
         // must never activate them without an explicit mail configuration.
         if input.kind == Some(Self::EMAIL) && !action.sends_mail() && input.email.is_none() {
             return Err(Problems::one(Problems::WHOLE, Text::EmailMissing));
+        }
+        if input.kind == Some(Self::WEBHOOK) && !action.sends_webhook() && input.webhook.is_none() {
+            return Err(Problems::one(Problems::WHOLE, Text::WebhookMissing));
         }
         macro_rules! set {
             ($($name:ident)*) => {
@@ -536,6 +544,17 @@ impl WorkflowWebhook {
     }
 }
 
+impl WorkflowActionInput {
+    pub(super) fn allowed_by(&self, archive: &Archive) -> bool {
+        self.webhook.as_ref().is_none_or(|hook| {
+            archive
+                .webhooks
+                .as_ref()
+                .is_none_or(|sender| sender.accepts(&hook.url))
+        })
+    }
+}
+
 /// Other schemes could read files of the server.
 fn is_web_address(address: &str) -> bool {
     url::Url::parse(address)
@@ -611,6 +630,9 @@ impl Editable for WorkflowAction {
         }
         let title = input.new_title(old).map(|title| (0, title.to_owned()));
         let mut problems = Problems::default();
+        if !input.allowed_by(archive) {
+            problems.add("webhook", Text::WrongWebAddress);
+        }
         for (_, message) in titles::wrong(archive, actor, title.into_iter().collect()).await? {
             problems.add(titles::FIELD, message);
         }
@@ -626,7 +648,10 @@ impl Editable for WorkflowAction {
         if !actor.is_superuser() && old.into_iter().chain(new).any(Self::sends_mail) {
             return Err(Error::Forbidden(Text::WorkflowMailAdmin));
         }
-        Parts::check_mail(
+        if !actor.is_superuser() && old.into_iter().chain(new).any(Self::sends_webhook) {
+            return Err(Error::Forbidden(Text::WorkflowWebhookAdmin));
+        }
+        Parts::check_deliveries(
             connection,
             actor,
             old.or(new).and_then(|action| action.workflow_id),

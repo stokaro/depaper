@@ -222,6 +222,19 @@ pub struct Task {
 }
 
 impl Task {
+    /// The private input can mark a file whose name and errors must stay out of logs.
+    pub const HIDE_DETAILS: &str = "hide_details_in_log";
+
+    pub fn hides_details(&self) -> bool {
+        if self.kind != Kind::ConsumeFile || self.trigger_source != Trigger::EmailConsume {
+            return false;
+        }
+        self.private_input
+            .as_deref()
+            .and_then(|input| serde_json::from_str::<Value>(input).ok())
+            .is_some_and(|input| input[Self::HIDE_DETAILS] == true)
+    }
+
     pub(crate) const COLUMNS: [&str; 10] = [
         "id",
         "task_id",
@@ -241,10 +254,20 @@ impl Task {
         input.get(field).cloned()
     }
 
+    /// An import can still be waiting for its administrator's script after
+    /// committing the document. Repeating the import would create a duplicate.
+    pub fn committed_document(&self) -> Option<i64> {
+        if self.kind != Kind::ConsumeFile {
+            return None;
+        }
+        let input: Value = serde_json::from_str(self.private_input.as_deref()?).ok()?;
+        input.get("committed_import")?.get("document_id")?.as_i64()
+    }
+
     /// Whether the work starts again under a new record when something
     /// interrupts this task.
     pub fn starts_again(&self) -> bool {
-        self.kind.starts_again() && self.attempt < ATTEMPTS
+        self.kind.starts_again() && self.attempt < ATTEMPTS && self.committed_document().is_none()
     }
 
     /// Adds the same work under a new record, and gives it the key of the

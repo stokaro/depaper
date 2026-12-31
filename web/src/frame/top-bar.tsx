@@ -1,13 +1,16 @@
 import { type ReactNode, type Ref, useState } from 'react';
 import { Link } from 'react-router';
 import { IconButton } from '../parts/button.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { MenuIcon } from '../parts/start-icons.tsx';
-import { useAppearance } from '../start/app.tsx';
+import { useAppearance, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { Bell } from './bell.tsx';
 import { GlobalSearch } from './global-search.tsx';
 import styles from './top-bar.module.css';
 import { UserMenu } from './user-menu.tsx';
+
+const loadAsk = async () => (await import('../chat/ask-button.tsx')).AskButton;
 
 /** The mark of Depaper: a sheet in a folder, the same as in icon.svg. */
 const Mark = () => (
@@ -59,6 +62,7 @@ export function TopBar({
   actions?: ReactNode;
 }) {
   const { text } = useLanguage();
+  const { settings } = useMyself();
   return (
     <header className={styles.bar}>
       {onMenu && (
@@ -68,6 +72,7 @@ export function TopBar({
       <GlobalSearch focusSearch={focusSearch} />
       <div className={styles.actions}>
         {actions}
+        {settings.ai_chat_enabled === true && <LaterPart load={loadAsk} waiting={null} />}
         <Bell />
         <UserMenu onKeyboard={onKeyboard} />
       </div>

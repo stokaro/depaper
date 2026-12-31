@@ -478,6 +478,16 @@ on_every_system! {
         assert_eq!(find(bert, "pelican").await, [common, own]);
         test.sql(&format!("DELETE FROM depaper_user_groups WHERE user_id = {bert}")).await;
         assert_eq!(find(bert, "pelican").await, [common]);
+        for users in [&[bert][..], &[]] {
+            let sharing = SharingInput {
+                grants: Some(input(&grants(holders(users, &[]), holders(&[], &[])))),
+                ..Default::default()
+            };
+            let opened = test.archive.open::<Document>(&test.system, own).await.unwrap();
+            opened.change(&DocumentInput::default(), &sharing, Default::default()).await.unwrap();
+            let expected = if users.is_empty() { vec![common] } else { vec![common, own] };
+            assert_eq!(find(bert, "pelican").await, expected);
+        }
         test.sql(&format!("UPDATE depaper_documents SET owner_id = {bert} WHERE id = {own}")).await;
         assert_eq!(find(bert, "pelican").await, [common, own]);
         assert_eq!(find(anna, "pelican").await, [common]);
@@ -833,6 +843,43 @@ async fn ready(count: usize) -> (Test, tempfile::TempDir, Server) {
     let server = start(&test, folder.path(), ENGLISH);
     server.ready().await;
     (test, folder, server)
+}
+
+// An older database can disagree with an otherwise healthy index even
+// before the next full comparison. Neither part of the stamp is optional.
+#[tokio::test]
+async fn a_single_suggestion_still_needs_a_current_document() {
+    let test = Test::new(TestDatabase::create(depaper_database::System::Sqlite).await).await;
+    let folder = tempfile::tempdir().unwrap();
+    letter(1).insert(&test.database).await;
+    test.sql("UPDATE depaper_documents SET modified_at = 17")
+        .await;
+    test.sql("INSERT OR REPLACE INTO depaper_search_stamps (document_id, stamp) VALUES (1, 23)")
+        .await;
+    let server = start(&test, folder.path(), ENGLISH);
+    server.ready().await;
+    server.keeper.abort();
+    let complete = || server.archive.complete_words(&test.system, "peli", 1);
+    assert_eq!(complete().await.unwrap(), ["pelican"]);
+    assert!(
+        server
+            .archive
+            .complete_words(&test.system, "peli", 0)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    test.sql("UPDATE depaper_search_stamps SET stamp = 22")
+        .await;
+    assert!(complete().await.unwrap().is_empty());
+    test.sql("UPDATE depaper_search_stamps SET stamp = 23")
+        .await;
+    test.sql("UPDATE depaper_documents SET modified_at = 16")
+        .await;
+    assert!(complete().await.unwrap().is_empty());
+    test.sql("UPDATE depaper_documents SET modified_at = 17, deleted_at = 19")
+        .await;
+    assert!(complete().await.unwrap().is_empty());
 }
 
 #[tokio::test]
