@@ -1710,6 +1710,56 @@ async fn an_embedded_book_is_searchable_under_the_outer_document() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn office_imports_report_losses_in_parts_with_unusual_names_and_in_styles() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    let mut failures = Vec::new();
+    for (name, mut file, part, xml, loss) in [
+        (
+            "endnotes.docx",
+            office::docx(),
+            "WoRd/Endnotes.XML",
+            "<endnotes><t>Lostnote</t></endnotes>",
+            json!({"kind": "words", "count": 1, "names": ["Lostnote"]}),
+        ),
+        (
+            "notes.pptx",
+            office::pptx(),
+            "PPT/NotesSlides/notesslide8.XML",
+            "<notes><t>Lostnote</t></notes>",
+            json!({"kind": "words", "count": 1, "names": ["Lostnote"]}),
+        ),
+        (
+            "styles.docx",
+            office::docx(),
+            "word/styles.xml",
+            "<styles><style>",
+            json!({"kind": "damaged_parts", "count": 1}),
+        ),
+    ] {
+        file.parts.push((part.into(), xml.as_bytes().to_vec()));
+        let bytes = pack(&file.parts);
+        let record = import(&importer, &working, name, &bytes).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        assert!(document.content.contains("Headingword"), "{name}");
+        assert!(has_archive_file(&document), "{name}");
+        let extension = name.rsplit_once('.').unwrap().1;
+        assert!(
+            stored(&importer, "originals", id, extension).as_ref() == Some(&bytes),
+            "{name}"
+        );
+        let missing = record.result["missing"].as_array().unwrap();
+        if !missing.contains(&loss) {
+            failures.push(format!("{name}: {missing:?}"));
+        }
+    }
+    working.stop().await;
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     LazyLock::force(&LOG);
     let (mut importer, keeper) = searching_importer().await;
