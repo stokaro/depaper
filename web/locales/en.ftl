@@ -1970,7 +1970,7 @@ task-dismissed = Dismissed
 # Links to documents: the new one, the one that the task is about, and the one that had the same file before
 task-document = Open the document
 task-subject = Show the document
-task-scan-download = Download original scan
+task-scan-download = Download original
 task-older = Open the document that was there before
 task-older-trash = The document that was there before is in the trash
 # Controls of an entry. $name is the name of the file or of the operation.
@@ -3555,6 +3555,8 @@ workflow-runs-partly = Only a part of this workflow runs.
 workflow-runs-not = This workflow does not run yet.
 workflow-parts-missing = Depaper does not have this yet: { $names }.
 workflow-trash-waits = "Move to trash" waits for the other actions.
+workflow-skip-import = At the start of an import, "Move to trash" saves the original with the task. It creates no document or trash entry. An earlier action that needs an attachment can prevent this.
+workflow-skip-needs-document = An attachment needs a stored document. The import continues and skips “Move to trash” at this step.
 workflow-trash-at-start = "Move to trash" skips the start of an import. It can run after a document is added or changed.
 workflow-changed = The workflow changed. Review it before turning it on.
 workflow-header-again = Enter a value for the new address or remove this header.

@@ -103,7 +103,7 @@ The workflows run soon after the change, in the background. The answer to the re
 | --- | --- | --- |
 | 1 | assign | built |
 | 2 | remove | built |
-| 6 | move to trash | built, except for "consumption started" |
+| 6 | move to trash | built. At the start of an import it keeps the input with the task. |
 | 3 | send a mail | built, requires local approval and SMTP |
 | 4 | send a webhook | built, requires local approval |
 | 7 | read the text with a service | at the start of an import with [local approval](settings.md#external-ocr) |
@@ -116,7 +116,11 @@ The workflows run soon after the change, in the background. The answer to the re
 - **A user who gets documents from a workflow cannot be deleted**, also if the workflow is turned off. Without the user, the next documents would be there for everybody. If an old database names a user who does not exist, an upload stays with its sender, and a file from the consumption folder is not imported and stays where it is.
 - **"Move to trash" is always the last step** of its workflow, wherever it is in the list. No later workflow runs for the document.
 
-**If a workflow has an action that Depaper does not have yet, the other ones run.** There is one exception: "move to trash" does not run then. Somebody who sends a document away and then removes it would only lose it. The log names each such action once after a start of the server. At the start of an import, "move to trash" would delete the only copy of a file, so Depaper leaves it out too and imports the file ([#207](https://github.com/stokaro/depaper/issues/207)).
+**At the start of an import, "Move to trash" skips the import.** Depaper saves the original before processing the file. The task succeeds and explains why there is no document. Nothing enters the trash. Open **Tasks** and choose **Download original**. The sender needs permission to view the task. A superuser can also download the file, including an input without a sender. Assigning a document owner in a workflow does not give that person the private original.
+
+If a mail rule requires a saved attachment, Depaper checks the saved file before it acts on the mail. When a workflow skips one part of a scan, the parent task counts it separately. If a page edit needs every output to replace the old document, the old document stays.
+
+**An action that cannot run can prevent a move to the trash.** The other actions still run. The server logs the missing action. For example, when a mail or webhook needs an attached document at the start of an import, the import continues. The attachment waits for the stored document. The private input never takes its place. Check earlier workflows for attachments too.
 
 ### Send mail
 

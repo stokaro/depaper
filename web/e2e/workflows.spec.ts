@@ -303,6 +303,20 @@ test.describe('the editor', () => {
     expect(requests).toEqual([]);
   });
 
+  test('explains where the original goes when the workflow skips an import', async ({ page }) => {
+    const saved = await page.request.patch('api/workflows/1/', {
+      data: { triggers: [{ type: 1, filter_filename: '*.txt' }], actions: [{ type: 6 }] },
+    });
+    expect(saved.ok()).toBe(true);
+    await page.goto('workflows');
+    const workflow = row(page, 'Letters of the bank');
+    await expect(workflow).toContainText('"Move to trash" saves the original with the task');
+    await expect(workflow).not.toContainText('Only a part of this workflow runs.');
+    await button(page, /^Edit \W*Letters of the bank/).click();
+    const action = await openEntry(page, '1. Move to trash');
+    await expect(action).toContainText('It creates no document or trash entry.');
+  });
+
   test('renames an old workflow without rewriting its unfiltered import trigger', async ({ page }) => {
     const requests = sent(page);
     await page.request.patch('api/workflows/1/', {

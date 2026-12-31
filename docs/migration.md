@@ -237,7 +237,7 @@ Use the trial consumption folder. Number the test pages so you can check the ord
 - **[Split a scan](imports.md#split-a-scan).** With separator retention off, try two letters with a `PATCHT` sheet between them, then a scan of just that sheet. Expect two documents from the first scan and a failed task from the second. In v3.6.3 the empty result could look successful. Depaper also marks the parent task as failed if any part fails. Check which parts succeeded before submitting anything again.
 - **[Scan both sides](imports.md#scan-both-sides-in-two-passes).** Send fronts 1 and 3 first, then backs 4 and 2. Open the combined PDF and check for pages 1 through 4 in order. With more backs than fronts, v3.6.3 could discard both inputs. Depaper reports the mismatch on the second task. If the backs never arrive, the first task changes to a failure after 30 minutes. Move any remaining files out of the folder and start again with the fronts.
 
-For these new scans, open **Tasks** as a superuser and choose **Download original scan** on the parent task or on each pass. Compare the bytes with the input, including a TIFF if you use one. Allow room in the media backup for `documents/depaper-scans` as well as the documents. An [export](export.md#names) keeps saved inputs in `scan_sources`. Restoring a saved first pass ends the wait for the backs. Start both passes again.
+For these new scans, open **Tasks** as a superuser and choose **Download original** on the parent task or on each pass. Compare the bytes with the input, including a TIFF if you use one. Allow room in the media backup for `documents/depaper-scans` as well as the documents. An [export](export.md#names) keeps saved inputs in `scan_sources`. Restoring a saved first pass ends the wait for the backs. Start both passes again.
 
 ### Check backup jobs
 
@@ -352,12 +352,9 @@ the new server. Earlier addresses, keys and rules alone cannot send a
 file. Approve the address and mode locally only after checking who can
 start a reading. In `always` mode, every eligible file goes to the service.
 
-These parts do not work yet:
+**Check workflows that move a file to the trash at the start of an import.** Earlier versions of Depaper imported the document. Depaper now keeps the input privately with its task and skips the document. An action that needs the stored document can [prevent the skip](workflows.md). Review rules for incoming mail before enabling them.
 
-- Passwords and suggestions ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash.
-- "Move to trash" for "consumption started". Depaper imports the file.
-
-The log says at each start how many workflows have such a part, and it names each action that is left out.
+Passwords and suggestions are still pending ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash. The log names each action that the server leaves out.
 
 **A user who gets documents from a workflow cannot be deleted.** Change the workflow first, or set the account inactive.
 

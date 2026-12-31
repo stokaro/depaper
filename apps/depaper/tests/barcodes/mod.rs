@@ -247,6 +247,40 @@ async fn labels_supply_numbers_and_tags_without_storage_or_splitting() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_stack_counts_a_skipped_part_separately() {
+    let mut importer = importer().await;
+    importer.settings.processing.mode = Mode::Off;
+    let working = importer.start().await;
+    crate::skip_at_start(&importer, "*_document_2.pdf").await;
+    save(&working, "barcodes_enabled", json!(true)).await;
+    let [stack, ..] = samples();
+    let task = working
+        .upload(
+            &Actor::system(),
+            stack.name,
+            &stack.content,
+            depaper_core::ImportValues::default(),
+        )
+        .await
+        .unwrap();
+    let done = importer.end_of(&task).await;
+    assert_eq!(done.status, "success", "{done:?}");
+    assert_eq!(importer.document_ids().await.len(), 2);
+    assert_eq!(done.result["parts"], 3);
+    assert_eq!(done.result["imported"], 2);
+    assert_eq!(done.result["skipped"], 1);
+    assert!(
+        done.result["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Skipped 1")
+    );
+    assert_eq!(done.result["scan_original"], true);
+    assert!(importer.is_tidy().await);
+    working.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_stack_keeps_its_original_and_waits_for_each_document() {
     let mut importer = importer().await;
     importer.settings.processing.mode = Mode::Off;

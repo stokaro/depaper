@@ -32,6 +32,76 @@ const LIMITS: Limits = Limits {
     },
 };
 
+/// Interrupt the handoff while the input is still in the upload area or
+/// its private copy is already the responsibility of the successful task.
+#[tokio::test]
+async fn a_skipped_upload_survives_a_restart_at_the_private_copy() {
+    use depaper_core::{Workflow, WorkflowActionInput, WorkflowInput, WorkflowTriggerInput};
+
+    let database = TestDatabase::create(System::Sqlite).await;
+    let settings = database.settings.clone();
+    let importer = Importer::new(database).await;
+    let mut trigger = WorkflowTriggerInput::default();
+    trigger.kind = Some(1);
+    trigger.is_for_every_file = true;
+    let mut skip = WorkflowActionInput::default();
+    skip.kind = Some(6);
+    importer
+        .test
+        .create::<Workflow>(WorkflowInput {
+            name: Some("Leave the upload in the task".into()),
+            triggers: Some(vec![trigger]),
+            actions: Some(vec![skip]),
+            ..WorkflowInput::default()
+        })
+        .await;
+
+    let bytes = vec![b'X'; 4 * 1024 * 1024];
+    let key = upload(
+        &importer.imports(),
+        &Actor::system(),
+        "private.txt",
+        &bytes,
+        ImportValues::default(),
+    )
+    .await
+    .unwrap();
+    let saved = importer.path("media/documents/depaper-scans").join(&key);
+    let mut server = start(&importer, &settings);
+    let began = Instant::now();
+    while !saved.exists() {
+        assert!(began.elapsed() < LONGEST, "no private copy");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    server.kill();
+    let mut server = start(&importer, &settings);
+    let records = wait_for_rest(&importer).await;
+    // The kill can fall on either side of the commit. A retry gets a new
+    // task and a new storage key. Only the successful copy may remain.
+    assert_eq!(records[0].0, key);
+    let (id, task) = records.last().unwrap();
+    if records.len() != 1 {
+        assert_eq!(records.len(), 2, "{records:?}");
+        let first = &records[0].1;
+        assert_eq!(first.status, "failure");
+        assert_eq!(first.result["error_type"], "ServerEnded");
+        assert_eq!(first.result["next_task_id"], id.as_str());
+        assert_eq!(task.attempt, 2);
+    }
+    assert_eq!(task.status, "success", "{task:?}");
+    assert_eq!(task.result["workflow_skipped"], true);
+    assert!(importer.is_tidy().await);
+    assert!(importer.document_ids().await.is_empty());
+    let copies = importer.path("media/documents/depaper-scans");
+    assert_eq!(
+        importer.files("media/documents/depaper-scans"),
+        [id.as_str()]
+    );
+    assert!(fs::read(copies.join(id)).unwrap() == bytes);
+    assert!(importer.files("data").is_empty());
+    server.kill();
+}
+
 /// Only a server that imports nothing needs so long until a kill hits an import.
 const LONGEST: Duration = Duration::from_mins(2);
 

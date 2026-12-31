@@ -569,7 +569,9 @@ async fn restore_scans(
         };
         let row = depaper_tasks::add(transaction, &task).await?;
         let (status, reason) = if scan.complete {
-            ("success", "The scan was imported before the export.")
+            // The export records successful retention, including inputs
+            // skipped by a workflow. It does not say a document was made.
+            ("success", "The original was saved before the export.")
         } else {
             (
                 "failure",
