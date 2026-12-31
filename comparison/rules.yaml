@@ -454,6 +454,7 @@ fields:
   - {on: files export, field: '["manifest.json"]', is: file of an export}
   - {on: files export, field: '["*-manifest.json"]', is: file of an export}
   - {on: files export, field: '["metadata.json"]', is: file of an export}
+  - {on: files export, field: '["depaper-files.sha256"]', is: file of an export}
 
   - {on: GET /api/profile/totp/, field: secret, is: secret of an authenticator app}
   - {on: GET /api/profile/totp/, field: url, is: address for an authenticator app}
