@@ -1760,6 +1760,93 @@ async fn office_imports_report_losses_in_parts_with_unusual_names_and_in_styles(
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn word_import_reports_absent_and_damaged_footers_and_checks_utf16_words() {
+    let importer = importer().await;
+    let working = importer.start().await;
+    let mut failures = Vec::new();
+    for (name, change, expected) in [
+        (
+            "missing.docx",
+            "remove",
+            json!({"kind":"damaged_parts", "count":1}),
+        ),
+        (
+            "attribute.docx",
+            "bad",
+            json!({"kind":"damaged_parts", "count":1}),
+        ),
+        (
+            "repeat.docx",
+            "twice",
+            json!({"kind":"damaged_parts", "count":1}),
+        ),
+        (
+            "little.docx",
+            "le",
+            json!({"kind":"words","count":1,"names":["Lostnote"]}),
+        ),
+        (
+            "big.docx",
+            "be",
+            json!({"kind":"words","count":1,"names":["Lostnote"]}),
+        ),
+    ] {
+        let mut file = office::docx();
+        let footer = "word/footer1.xml";
+        match change {
+            "remove" => file.parts.retain(|(part, _)| part != footer),
+            "bad" | "twice" => {
+                let (_, data) = file
+                    .parts
+                    .iter_mut()
+                    .find(|(part, _)| part == footer)
+                    .unwrap();
+                let attr = if change == "bad" {
+                    "broken"
+                } else {
+                    "a=\"1\" a=\"2\""
+                };
+                let original = std::str::from_utf8(data).unwrap();
+                *data = original
+                    .replacen("<w:ftr ", &format!("<w:ftr {attr} "), 1)
+                    .into_bytes();
+            }
+            _ => {
+                let xml = "\u{feff}<?xml version=\"1.0\" encoding=\"UTF-16\"?><endnotes><t>Lostnote</t></endnotes>";
+                let bytes = xml
+                    .encode_utf16()
+                    .flat_map(|u| {
+                        if change == "le" {
+                            u.to_le_bytes()
+                        } else {
+                            u.to_be_bytes()
+                        }
+                    })
+                    .collect();
+                file.parts.push(("word/endnotes.xml".into(), bytes));
+            }
+        }
+        let bytes = pack(&file.parts);
+        let record = import(&importer, &working, name, &bytes).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        assert!(document.content.contains("Headingword"), "{name}");
+        assert!(has_archive_file(&document), "{name}");
+        assert!(
+            stored(&importer, "originals", id, "docx").as_ref() == Some(&bytes),
+            "{name}"
+        );
+        let missing = record.result["missing"].as_array().unwrap();
+        if !missing.contains(&expected) {
+            failures.push(format!("{name}: {missing:?}"));
+        }
+    }
+    working.stop().await;
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     LazyLock::force(&LOG);
     let (mut importer, keeper) = searching_importer().await;
