@@ -86,6 +86,41 @@ impl<'a> Permission<'a> {
     }
 }
 
+impl Archive {
+    /// An editor can show which workflows have local permission to use a model.
+    /// Never expose the destination or the approval string to the browser.
+    pub async fn approved_workflows(&self, actor: &crate::Actor) -> Result<Vec<i64>, Error> {
+        use crate::{Action, Kind, Right};
+        use depaper_database::sea_query::Order;
+        if !actor.may(Right::To(Action::View, Kind::Workflow)) {
+            return Ok(Vec::new());
+        }
+        let grant = match Permission::read(self).await {
+            Ok(grant) => grant,
+            Err(AiError::Archive(error)) => return Err(error),
+            Err(_) => return Ok(Vec::new()),
+        };
+        let actions = Query::select()
+            .column(Alias::new("workflow_id"))
+            .from(Alias::new(Kind::WorkflowAction.place().table))
+            .and_where(Expr::col(Alias::new("kind")).eq(8))
+            .take();
+        let rules = Query::select()
+            .columns(["id", "ai_revision"].map(Alias::new))
+            .from(Alias::new(Kind::Workflow.place().table))
+            .and_where(Expr::col(Alias::new("is_enabled")).eq(true))
+            .and_where(Expr::col(Alias::new("id")).in_subquery(actions))
+            .order_by(Alias::new("id"), Order::Asc)
+            .take();
+        let mut connection = self.database().connection().await?;
+        let rows: Vec<(i64, Option<String>)> = connection.fetch_all(&rules).await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, revision)| grant.marker(id, revision.as_deref()).map(|_| id))
+            .collect())
+    }
+}
+
 /// A missing or invalid grant affects just this action. Mail and assignments
 /// in the same workflow must still run.
 pub(crate) async fn confirmed(archive: &Archive, rules: &[Workflow]) -> BTreeMap<i64, String> {

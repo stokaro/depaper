@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { allPages } from '../api/all-pages.ts';
 import { api, body, RequestError } from '../api/client.ts';
 import { textOf } from '../api/failure.ts';
+import { myselfQuery } from '../api/queries.ts';
 import type { components } from '../api/schema.ts';
 import { answerLimit } from '../api/server-state.ts';
 import type { Workflow, WorkflowFields } from './workflow.ts';
@@ -29,8 +30,13 @@ export const changeWorkflow = async (id: number, change: Schemas['PatchedWorkflo
 export const deleteWorkflow = async (id: number) =>
   void body(await api.DELETE('/api/workflows/{id}/', { params: { path: { id } } }));
 
-export const loadWorkflowsAgain = (queries: QueryClient) =>
-  queries.invalidateQueries({ queryKey: [workflows] });
+export async function loadWorkflowsAgain(queries: QueryClient) {
+  // A saved change can invalidate local approval of automatic suggestions.
+  await Promise.all([
+    queries.invalidateQueries({ queryKey: [workflows] }),
+    queries.invalidateQueries({ queryKey: myselfQuery.queryKey }),
+  ]);
+}
 
 export type PartName = 'triggers' | 'actions';
 

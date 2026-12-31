@@ -2368,6 +2368,8 @@ export interface Messages {
   'workflow-ocr-help': undefined;
   'workflow-suggestions': undefined;
   'workflow-suggestions-help': undefined;
+  'workflow-suggestions-paused': undefined;
+  'workflow-suggestions-start': undefined;
   'workflow-title-hint': { example: string | number };
   'workflow-placeholders': undefined;
   'workflow-values': undefined;

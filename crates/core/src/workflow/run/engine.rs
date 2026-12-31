@@ -33,7 +33,7 @@ pub(crate) const EVENTS: [i32; 5] = [
     Event::Scheduled as i32,
     Event::ByHand as i32,
 ];
-pub(crate) const ACTIONS: [i32; 6] = [1, 2, 3, 4, 6, 7];
+pub(crate) const ACTIONS: [i32; 7] = [1, 2, 3, 4, 6, 7, 8];
 
 /// The enabled workflows with a trigger for one event, and what their actions need to know.
 pub(crate) struct Workflows {

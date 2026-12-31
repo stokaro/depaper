@@ -64,7 +64,7 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `barcode_store_values`, `barcode_enable_tiff_support`, `barcode_upscale`, `barcode_dpi`, `barcode_max_pages` | [Read and store labels](#barcodes). |
 | `barcodes_enabled` and the remaining `barcode_…` settings | Separate stacks and assign tags and archive serial numbers. |
 | `remote_ocr_…` | [External OCR](#external-ocr) needs a local approval for this address and mode. |
-| `ai_enabled`, `llm_…` | [Metadata suggestions](#ai) require local approval. Embedding settings are stored for a future index. |
+| `ai_enabled`, `llm_…` | [Metadata suggestions](#ai) require local approval. [Indexing](#ai), chat and workflow actions each need their own approval. |
 
 ### Which value counts
 
@@ -213,7 +213,7 @@ AI is off by default. An authorized client can request metadata suggestions
 with `GET /api/documents/{id}/ai_suggestions/`. The user must be able to
 view and change the document. The response proposes values. It does not
 save changes. The ordinary `suggestions/` endpoint stays local.
-Automatic workflow actions are still planned.
+[Automatic suggestions](workflows.md#use-suggestions) need separate local approval.
 
 Run `depaper check --ai` on the server to inspect an existing Depaper
 archive before you plan a transfer. After the usual checks, the command

@@ -23,7 +23,7 @@ import { Table } from '../parts/table.tsx';
 import { useSwitch } from '../parts/use-switch.ts';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { isRunning, runningOf, trashNotice } from './parts.ts';
+import { isRunning, runningOf, suggestionNotice, trashNotice } from './parts.ts';
 import {
   changeWorkflow,
   deleteWorkflow,
@@ -301,6 +301,7 @@ function Waiting({ workflow }: { workflow: Workflow }) {
   const { settings } = useMyself();
   const running = runningOf(settings, workflow);
   const trash = trashNotice(settings, workflow);
+  const suggestions = suggestionNotice(settings, workflow);
   if (running === 'all' && !trash) return null;
   const names = [
     ...workflow.triggers
@@ -316,6 +317,7 @@ function Waiting({ workflow }: { workflow: Workflow }) {
       <span>
         {running !== 'all' && text(running === 'some' ? 'workflow-runs-partly' : 'workflow-runs-not')}{' '}
         {names.length > 0 && text('workflow-parts-missing', { names: [...new Set(names)].join(', ') })}
+        {suggestions && ` ${text(suggestions)}`}
         {trash && ` ${text(trash)}`}
       </span>
     </span>

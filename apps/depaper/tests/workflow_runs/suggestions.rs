@@ -120,7 +120,12 @@ on_every_system! {
         let mut clear = action(REMOVE, &[]);
         clear.remove_all_tags = Some(true);
         workflow(test, ("On edit", 3), on(3), vec![clear]).await;
+        assert!(test.archive.approved_workflows(&test.system).await.unwrap().is_empty());
         approve(&mut importer, &base, id).await;
+        let test = &importer.test;
+        assert_eq!(test.archive.approved_workflows(&test.system).await.unwrap(), [id]);
+        let clerk = test.actor(owner).await;
+        assert!(test.archive.approved_workflows(&clerk).await.unwrap().is_empty());
         let working = importer.start().await;
         let values = ImportValues {
             owner_id: Some(owner),

@@ -2,7 +2,7 @@
 
 A workflow changes documents by itself: at an event that one of its triggers names, for the documents that fit the filters of this trigger, it carries out its actions in their order.
 
-**Depaper runs workflows on import, after changes, on a schedule and on request.** A workflow can [send mail](#send-mail), [send a webhook](#send-a-webhook) or request [external text recognition](settings.md#external-ocr). Password removal and [suggestions](https://github.com/stokaro/depaper/issues/207) are planned.
+**Depaper runs workflows on import, after changes, on a schedule and on request.** A workflow can [send mail](#send-mail), [send a webhook](#send-a-webhook) or request [external text recognition](settings.md#external-ocr). It can also [use suggestions](#use-suggestions) from an approved model. Password removal is planned.
 
 At startup the server logs how many workflows have a trigger or action it cannot run yet. The **Workflows** page names the missing parts. You can edit and save them.
 
@@ -107,7 +107,8 @@ The workflows run soon after the change, in the background. The answer to the re
 | 3 | send a mail | built, requires local approval and SMTP |
 | 4 | send a webhook | built, requires local approval |
 | 7 | read the text with a service | at the start of an import with [local approval](settings.md#external-ocr) |
-| 5, 8 | remove passwords, use suggestions | planned |
+| 5 | remove passwords | planned |
+| 8 | use suggestions | built, requires local approval for the model address and the rule |
 
 - **Assign:** the title, the correspondent, the type, the storage path and the owner replace the old value. Tags come with their parent tags. Tags, rights and custom fields are added to the ones that are there. A custom field keeps its value if the action has none for it.
 - **Remove:** everything of a kind, or only the values in the list. With a tag, the tags below it go too. "All permissions" leaves the owner. **Without an owner, everybody with the right to view documents sees the document.**
@@ -121,6 +122,37 @@ The workflows run soon after the change, in the background. The answer to the re
 If a mail rule requires a saved attachment, Depaper checks the saved file before it acts on the mail. When a workflow skips one part of a scan, the parent task counts it separately. If a page edit needs every output to replace the old document, the old document stays.
 
 **An action that cannot run can prevent a move to the trash.** The other actions still run. The server logs the missing action. For example, when a mail or webhook needs an attached document at the start of an import, the import continues. The attachment waits for the stored document. The private input never takes its place. Check earlier workflows for attachments too.
+
+### Use suggestions
+
+Choose **Use suggestions** on a rule that runs when a document is added or
+changed, on a schedule or by hand. Select the fields the model may fill.
+The action skips the start of an import and documents without text.
+
+After saving, ask an administrator to [review the model address and the
+workflow](settings.md#ai) on the server. Approval for manual requests does
+not allow background work. The workflow list shows a message while automatic
+suggestions are paused. An unapproved action leaves other assignments in
+place. A move to the trash in the same workflow waits.
+
+Depaper queues a separate task for each approved action. One such task runs
+at a time across the servers that share the archive. Depaper checks the rule,
+document and permissions again before sending data and before saving a reply.
+A timeout allows up to three retries. An invalid configuration gets no retry.
+
+- **Replace the values that a document has already** allows a new title, date, correspondent, type or storage path
+  to replace the current one. Otherwise, only empty fields change. A stored
+  document always has a date. Depaper takes the first valid date and keeps
+  at most 128 characters of the proposed title.
+- **Tags** are added to the existing tags. The model cannot remove them.
+- Names are matched against labels visible to the document owner. For an
+  ownerless document, only labels without an owner count and no example
+  documents are sent. If permitted, the action can create missing tags,
+  correspondents and document types. It never creates a storage path.
+
+A successful change updates search without starting another workflow for
+document changes. A failed suggestion leaves the document in the archive.
+If a later action fails, earlier successful actions remain in effect.
 
 ### Send mail
 
