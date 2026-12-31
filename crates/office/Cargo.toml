@@ -12,8 +12,8 @@ repository.workspace = true
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "c9c9daf9e73ed0cc81d7c684bf4a261da003892f" }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 tempfile = "3.23.0"
-uturis-base = { git = "https://github.com/stokaro/uturis", rev = "58295ca1d25972a3e5ba542be1759294a391168d" }
-uturis-office = { git = "https://github.com/stokaro/uturis", rev = "58295ca1d25972a3e5ba542be1759294a391168d" }
+uturis-base = { git = "https://github.com/stokaro/uturis", rev = "74aa57b8b010d204ff3dcdd4781b83fcce17eaee" }
+uturis-office = { git = "https://github.com/stokaro/uturis", rev = "74aa57b8b010d204ff3dcdd4781b83fcce17eaee" }
 
 [dev-dependencies]
 depaper-test-documents = { path = "../test-documents" }
