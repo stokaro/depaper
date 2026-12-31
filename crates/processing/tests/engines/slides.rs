@@ -1226,6 +1226,10 @@ fn long_talk(slides: u32, photos: &[Vec<u8>], picture: &str) -> Vec<u8> {
     pack(&parts)
 }
 
+pub(super) fn photo_talk(pictures: &[Vec<u8>]) -> Vec<u8> {
+    long_talk(pictures.len() as u32, pictures, &behind(""))
+}
+
 /// The same talk in the format OpenDocument.
 fn long_open_talk(slides: u32, photo: Vec<u8>) -> Vec<u8> {
     let mut parts = open::odp().parts;
