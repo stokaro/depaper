@@ -300,12 +300,15 @@ impl Workflows {
     }
 
     /// Collects what the workflows assign to a file before its import.
-    pub fn begin(&self, file: &Arrival) -> (Subject, Outcome) {
+    pub fn begin(&self, file: &Arrival, may_skip: bool) -> (Subject, Outcome) {
         let (mut subject, mut outcome) = (Subject::default(), Outcome::default());
         for workflow in &self.workflows {
             let mut triggers = workflow.triggers.iter();
             if triggers.any(|trigger| trigger.is_for_file(file)) {
                 self.act(workflow, &mut subject, &mut outcome);
+                if may_skip && outcome.goes_to_trash {
+                    break;
+                }
             }
         }
         (subject, outcome)
@@ -413,10 +416,24 @@ impl Workflows {
                 Work::Missing(action) => missing.push((action, None)),
             }
         }
-        // The file of an import would be gone for good, so nobody has decided yet whether
-        // Depaper does this (#207).
-        if goes_to_trash && self.event == Event::ConsumptionStarted {
-            missing.push(("throw the file away before its import", None));
+        // A delivery that expects an imported document must not silently get
+        // the private, unprocessed input instead.
+        if goes_to_trash
+            && self.event == Event::ConsumptionStarted
+            && outcome
+                .messages
+                .iter()
+                .any(|request| match &request.message {
+                    super::delivery::Message::Mail(mail) => mail.include_document,
+                    super::delivery::Message::Webhook(hook) => {
+                        hook.include_document && hook.use_params
+                    }
+                })
+        {
+            missing.push((
+                "skip the import while an attachment needs the document",
+                None,
+            ));
         }
         // Somebody sends a document away and then throws it away. Without the first step, it
         // would only be gone. The trash is always the last step, wherever it is in the list.

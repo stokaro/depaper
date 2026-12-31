@@ -670,6 +670,20 @@ on_every_old_system! {
         backup.old.test.run_sql(&format!(
             "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9971,{owner},'{key}','{sum}',2)"
         )).await;
+        // A successful task can preserve an input without importing a document.
+        let skipped = "41f005cd-25fa-4cae-87fd-612450faaeec";
+        fs::write(scans.join(skipped), b"Skipped by a workflow").unwrap();
+        let skipped_sum = depaper_storage::MediaStore::open(media).unwrap()
+            .checksum(Folder::ScanSources, skipped).unwrap().sha256;
+        let name = r#"{"filename":"skipped.txt"}"#;
+        let result = r#"{"scan_original":true,"workflow_skipped":true}"#;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_tasks (id,task_id,kind,trigger_source,status,created_at,input,attempt,is_acknowledged,owner_id,result)
+             VALUES (9972,'{skipped}','consume_file','api_upload','success',123,'{name}',1,FALSE,{owner},'{result}')"
+        )).await;
+        backup.old.test.run_sql(&format!(
+            "INSERT INTO depaper_scan_sources (task_id,sender_id,storage_id,checksum,parts) VALUES (9972,{owner},'{skipped}','{skipped_sum}',1)"
+        )).await;
         backup.run_well(&[]);
         let exported = backup.target.path().join("scan_sources").join(key);
         assert!(exported.is_file());
@@ -678,9 +692,14 @@ on_every_old_system! {
         let (code, log) = new.import(backup.target.path(), &[]);
         assert_eq!(code, Some(0), "{log}");
         let records = new.0.rows("status, owner_id, result", "depaper_tasks WHERE id IN (SELECT task_id FROM depaper_scan_sources)").await;
-        assert_eq!(records.len(),1);
-        assert!(records[0].starts_with(&format!("failure|{owner}|")), "{records:?}");
-        assert!(records[0].contains("scan_original"));
+        assert_eq!(records.len(), 2);
+        let failure = records.iter().find(|row| row.starts_with(&format!("failure|{owner}|"))).unwrap();
+        assert!(failure.contains("scan_original"));
+        let saved = records.iter().find(|row| row.starts_with(&format!("success|{owner}|"))).unwrap();
+        assert!(saved.contains("scan_original"));
+        assert!(saved.contains("The original was saved before the export."), "{saved}");
+        let kept = new.0.places.media_directory.join(Folder::ScanSources.path()).join(skipped);
+        assert_eq!(fs::read(kept).unwrap(), b"Skipped by a workflow");
         let path=new.0.places.media_directory.join(Folder::ScanSources.path()).join(key);
         assert_eq!(fs::read(path).unwrap(),scan.content);
         fs::write(exported,b"changed").unwrap();

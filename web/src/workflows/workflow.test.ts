@@ -258,6 +258,29 @@ describe('trash notices', () => {
     expect(trashNotice(settings, both)).toBe('workflow-trash-at-start');
   });
 
+  it('counts an import skip only when no attachment needs the stored document', () => {
+    const current = {
+      workflow_parts: { triggers: [1, 2], actions: [3, 4, 6], skip_at_start: true },
+    };
+    const start = rule(triggers.started);
+    expect(runningOf(current, start)).toBe('all');
+    expect(trashNotice(current, start)).toBe('workflow-skip-import');
+    expect(runningOf(current, rule(triggers.started, triggers.added))).toBe('all');
+    for (const delivery of [
+      { type: actions.mail, email: { include_document: true } },
+      { type: actions.webhook, webhook: { include_document: true, use_params: true } },
+    ]) {
+      const both = { ...start, actions: [...start.actions, delivery] };
+      expect(runningOf(current, both)).toBe('some');
+      expect(trashNotice(current, both)).toBe('workflow-skip-needs-document');
+    }
+    const note = { type: actions.mail, email: { include_document: false } };
+    expect(runningOf(current, { ...start, actions: [...start.actions, note] })).toBe('all');
+    expect(
+      trashNotice(current, { ...start, actions: [...start.actions, note], mail_needs_review: true }),
+    ).toBe('workflow-trash-waits');
+  });
+
   it('distinguishes a missing action from a missing trigger', () => {
     const mixed = rule(triggers.added, triggers.scheduled);
     expect(runningOf(settings, mixed)).toBe('some');

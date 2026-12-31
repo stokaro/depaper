@@ -374,6 +374,9 @@ impl Imports {
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
         self.note_content(task, &name, &file).await?;
+        if started.skip {
+            return self.keep_skipped(task, &name, &file, stop).await;
+        }
         let is_page_edit = version_before_edit(task).is_some();
         if is_page_edit {
             self.check_target(task, &name, &target).await?;

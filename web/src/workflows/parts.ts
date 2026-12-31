@@ -52,7 +52,18 @@ export function trashNotice(settings: Settings, parts: Parts) {
   if (!parts.actions.some(({ type }) => type === actions.trash)) return undefined;
   if (skipsReading(settings, parts)) return 'workflow-trash-waits';
   if (parts.actions.some(({ type }) => !runsAction(settings, parts, type))) return 'workflow-trash-waits';
-  return parts.triggers.some(({ type }) => type === triggers.started) ? 'workflow-trash-at-start' : undefined;
+  if (!parts.triggers.some(({ type }) => type === triggers.started)) return undefined;
+  if (inside(settings.workflow_parts, 'skip_at_start') !== true) return 'workflow-trash-at-start';
+  const attachment = parts.actions.some((action) => {
+    if (action.type === actions.mail) return inside(inside(action, 'email'), 'include_document') === true;
+    const hook = inside(action, 'webhook');
+    return (
+      action.type === actions.webhook &&
+      inside(hook, 'include_document') === true &&
+      inside(hook, 'use_params') === true
+    );
+  });
+  return attachment ? 'workflow-skip-needs-document' : 'workflow-skip-import';
 }
 
 /**
@@ -64,14 +75,16 @@ export function runningOf(settings: Settings, parts: Parts): Running {
   const runs = parts.actions.filter(({ type }) => runsAction(settings, parts, type));
   const notice = trashNotice(settings, parts);
   if (
-    !notice &&
+    (!notice || notice === 'workflow-skip-import') &&
     !skipsReading(settings, parts) &&
     starts.length === parts.triggers.length &&
     runs.length === parts.actions.length
   )
     return 'all';
   if (starts.length === 0) return 'none';
-  const canTrash = notice !== 'workflow-trash-waits' && starts.some(({ type }) => type !== triggers.started);
+  const canTrash =
+    notice !== 'workflow-trash-waits' &&
+    starts.some(({ type }) => type !== triggers.started || notice === 'workflow-skip-import');
   return runs.some(({ type }) => type !== actions.trash || canTrash) ? 'some' : 'none';
 }
 

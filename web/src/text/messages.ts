@@ -2217,6 +2217,8 @@ export interface Messages {
   'workflow-runs-not': undefined;
   'workflow-parts-missing': { names: string | number };
   'workflow-trash-waits': undefined;
+  'workflow-skip-import': undefined;
+  'workflow-skip-needs-document': undefined;
   'workflow-trash-at-start': undefined;
   'workflow-changed': undefined;
   'workflow-header-again': undefined;

@@ -8,7 +8,7 @@ type Trigger = Schemas['WorkflowTrigger'];
 type Action = Schemas['WorkflowAction'];
 
 /** What this server runs, as the real one says it. */
-export const workflowParts = { triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 4, 6, 7] };
+export const workflowParts = { triggers: [1, 2, 3, 4, 5], actions: [1, 2, 3, 4, 6, 7], skip_at_start: true };
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 

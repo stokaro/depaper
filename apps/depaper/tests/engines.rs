@@ -623,6 +623,26 @@ async fn form_zones_with_a_broken_rule_do_not_report_a_successful_batch() {
     working.stop().await;
 }
 
+async fn skip_at_start(importer: &Importer, pattern: &str) {
+    use depaper_core::{Workflow, WorkflowActionInput, WorkflowInput, WorkflowTriggerInput};
+
+    let mut trigger = WorkflowTriggerInput::default();
+    trigger.kind = Some(1);
+    trigger.filter_filename = Some(Some(pattern.into()));
+    trigger.is_for_every_file = true;
+    let mut skip = WorkflowActionInput::default();
+    skip.kind = Some(6);
+    importer
+        .test
+        .create::<Workflow>(WorkflowInput {
+            name: Some("Leave the second output in its task".into()),
+            triggers: Some(vec![trigger]),
+            actions: Some(vec![skip]),
+            ..WorkflowInput::default()
+        })
+        .await;
+}
+
 async fn importer() -> Importer {
     with_engines(Importer::new(TestDatabase::create(System::Sqlite).await).await)
 }
