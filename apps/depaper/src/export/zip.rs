@@ -80,6 +80,7 @@ impl Zip {
             delete,
         } = self;
         let target = ExportFolder::open(&export.target)?;
+        depaper_core::tell_leftovers(&target);
         if target.unfinished_folder() {
             bail!("finish the interrupted folder export first or use another folder");
         }

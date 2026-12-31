@@ -12,6 +12,7 @@ use rustix::fs::{
 };
 use uuid::Uuid;
 
+use super::guard::Content;
 use super::{Cleaned, ExportFile, ExportFolder, Walk};
 use crate::place::{OPEN_FILE, OPEN_FOLDER, Place};
 use crate::{Error, Identity};
@@ -181,7 +182,7 @@ impl ExportFolder {
     /// Pin the open file through verification and publication.
     pub fn stage_zip(&self, path: PathBuf, open: File) -> Result<ZipDraft, Error> {
         let before = fstat(&open).map_err(|e| Error::at(&path, e))?;
-        let file = self.seal(path, &open)?;
+        let file = self.seal_with(path, &open, Content::CheckedLater)?;
         Ok(ZipDraft { file, open, before })
     }
 

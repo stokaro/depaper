@@ -89,6 +89,21 @@ pub enum Error {
     )]
     AlreadyExists { path: PathBuf },
 
+    #[error(
+        "another program changed {} during the export, so the export stopped there; find that \
+         program, and start the export again",
+        path.display()
+    )]
+    ExportChanged { path: PathBuf },
+
+    #[error(
+        "{} is not the empty file that an export has there, or it has a second name; move it \
+         away{}, and start the export again",
+        path.display(),
+        if *is_needed { ", put a new empty file with this name there" } else { "" }
+    )]
+    NotAnExportMark { path: PathBuf, is_needed: bool },
+
     #[error("{} is not a regular file; move it away and restore the file", path.display())]
     NotAFile { path: PathBuf },
 
