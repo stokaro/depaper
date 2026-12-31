@@ -26,10 +26,10 @@ Usage: cargo xtask <command>
                          same time: `postgres` and `mariadb` have the tests with
                          this word in their name, `rules` has everything else
   check --part <part> <half>
-                         Only the test programs of one half: `a-k` or `l-z`, by
-                         the first letter. `a-k` also has the unit tests and the
-                         tests in the documentation, and `l-z` of `rules` has
-                         the checks that are no tests.
+                         Only the test programs of one half: `a-m` or `n-z`, by
+                         the first letter. `a-m` also has the unit tests, and
+                         `n-z` has the tests in the documentation. For `rules`,
+                         it also has the checks that are no tests.
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
@@ -67,8 +67,8 @@ fn main() -> ExitCode {
             rules(root()).and_then(|()| test(root(), None, &["--include-ignored"]))
         }
         ["check", "--part", part] => check_part(root(), part, None),
-        ["check", "--part", part, "a-k"] => check_part(root(), part, Some(Half::First)),
-        ["check", "--part", part, "l-z"] => check_part(root(), part, Some(Half::Second)),
+        ["check", "--part", part, "a-m"] => check_part(root(), part, Some(Half::First)),
+        ["check", "--part", part, "n-z"] => check_part(root(), part, Some(Half::Second)),
         ["compare"] => compare(root(), &["check"]),
         ["compare", arguments @ ..] => compare(root(), arguments),
         ["check", "--engines"] => check_engines(root()),
@@ -175,10 +175,10 @@ fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
     let mut targets: Vec<_> = programs.iter().flat_map(|name| ["--test", name]).collect();
     if half == Half::First {
         targets.extend(["--lib", "--bins"]);
-        let documentation = run(&["--doc"]);
-        return run(&targets).and(documentation);
+        return run(&targets);
     }
-    run(&targets)
+    let documentation = run(&["--doc"]);
+    run(&targets).and(documentation)
 }
 
 /// The names of all test programs in one half.
@@ -207,7 +207,7 @@ fn programs_of(metadata: &Value, half: Half) -> BTreeSet<String> {
             && !list(&target["required-features"]).contains(&"engine-tests".into())
     });
     let names = programs.filter_map(|target| target["name"].as_str().map(String::from));
-    let of_half = names.filter(|name| (name.as_str() < "l") == (half == Half::First));
+    let of_half = names.filter(|name| (name.as_str() < "n") == (half == Half::First));
     of_half.collect()
 }
 
@@ -329,11 +329,11 @@ mod tests {
         let metadata = json!({ "packages": [
             { "targets": [{ "kind": ["lib"], "name": "a" }, program("killed", &[])] },
             { "targets": [program("heic", &["heic"]), program("engines", &["engine-tests"])] },
-            { "targets": [program("labels", &[]), program("Zebra", &[]), program("killed", &[])] },
+            { "targets": [program("notes", &[]), program("Zebra", &[]), program("mails", &[])] },
         ] });
         let programs = |half| Vec::from_iter(programs_of(&metadata, half));
-        assert_eq!(programs(Half::First), ["Zebra", "heic", "killed"]);
-        assert_eq!(programs(Half::Second), ["labels"]);
+        assert_eq!(programs(Half::First), ["Zebra", "heic", "killed", "mails"]);
+        assert_eq!(programs(Half::Second), ["notes"]);
     }
 
     /// Only CI on Linux uses the script. macOS has no `timeout`.
