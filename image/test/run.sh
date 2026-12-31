@@ -709,7 +709,8 @@ test_runs_commands() {
     contains "$output" "the model index is disabled"
     contains "$(docker exec --workdir / "$run-commands" document_exporter ../export 2>&1)" \
         "is complete"
-    equal "the files of an export" "1000 600 $home/export/manifest.json
+    equal "the files of an export" "1000 600 $home/export/depaper-files.sha256
+1000 600 $home/export/manifest.json
 1000 600 $home/export/metadata.json" \
         "$(inside commands sh -c "stat --format '%u %a %n' $home/export/*")"
     contains "$(docker exec --workdir / "$run-commands" document_importer ../export 2>&1)" \

@@ -23,6 +23,7 @@ mod protection;
 mod record;
 mod records;
 mod workflows;
+mod written;
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufWriter};
@@ -30,7 +31,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use depaper_database::{DatabaseSettings, Record as FromDatabase, Snapshot};
-use depaper_storage::{Cleaned, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore};
+use depaper_storage::{
+    Cleaned, Error as StorageError, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore,
+};
 use futures_util::TryStreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -42,9 +45,10 @@ use accounts::Numbers;
 use files::{Copier, Damaged};
 use known::{Known, is_manifest};
 use list::{List, Reader};
-use names::{MAIN_MANIFEST, METADATA, Names};
+use names::{BUNDLES, MAIN_MANIFEST, METADATA, Names};
 use protection::{Protection, Target};
 use record::{Manifest, OWN, Record, fields, write_json};
+use written::{LastFiles, LastList, WRITTEN, Written};
 
 /// The version of the format. A change that an old reader cannot understand needs a new one.
 const FORMAT: i64 = 1;
@@ -159,6 +163,7 @@ struct Out<'a> {
     choices: Choices,
     version: &'static str,
     names: Names,
+    written: Written,
     format: i64,
     numbers: Numbers,
     seal: &'a Seal,
@@ -273,7 +278,10 @@ impl Out<'_> {
             self.folder.place(new, name, false)?;
         }
         self.names.keep(name);
-        (self.remember)(name).map_err(|error| at_target(self.folder, error))?;
+        let added = self.written.add(name, Some(&stored.sha256));
+        added
+            .and_then(|()| (self.remember)(name))
+            .map_err(|error| at_target(self.folder, error))?;
         let fields = fields! { "file": name, "sha256": stored.sha256 };
         self.add(&Record::new("depaper.documentmanifest", record.id, fields))
     }
@@ -324,17 +332,28 @@ impl Archive {
         export: Export,
         show: &dyn Fn(u64, u64),
     ) -> Result<PreparedExport, Error> {
-        self.export_with_names(export, show, &mut |_| Ok(())).await
+        self.export_into(export, show, &mut |_| Ok(()), true).await
     }
 
     /// Like [Self::export], but also report the exact spelling of each file
     /// written to a fresh folder. Only use the list after successful publication.
     /// Reading the directory back can change case and Unicode normalization.
+    /// Without a list of files, because the caller takes them out of the folder.
     pub async fn export_with_names(
         &self,
         export: Export,
         show: &dyn Fn(u64, u64),
         remember: &mut dyn FnMut(&str) -> io::Result<()>,
+    ) -> Result<PreparedExport, Error> {
+        self.export_into(export, show, remember, false).await
+    }
+
+    async fn export_into(
+        &self,
+        export: Export,
+        show: &dyn Fn(u64, u64),
+        remember: &mut dyn FnMut(&str) -> io::Result<()>,
+        lists_files: bool,
     ) -> Result<PreparedExport, Error> {
         let Export {
             database,
@@ -380,6 +399,7 @@ impl Archive {
 
         let (path, file) = folder.create()?;
         let (_, list) = folder.create()?;
+        let written = Written::new(&folder, lists_files)?;
         let started = Manifest::new(BufWriter::new(Target { file, protection }));
         let mut records = Records {
             snapshot,
@@ -391,6 +411,7 @@ impl Archive {
                 list: List::new(list),
                 version,
                 names: Names::new(folder.tells_apart()),
+                written,
                 numbers: Numbers::new(),
                 format,
                 seal: self.seal()?,
@@ -421,9 +442,9 @@ impl Archive {
                  files; keep it in a safe place"
             );
         }
-        let written = out.manifest.finish();
-        let written = written.and_then(|file| Ok(file.into_inner()?));
-        let Target { file, protection } = written.map_err(|error| at_target(&folder, error))?;
+        let ended = out.manifest.finish();
+        let ended = ended.and_then(|file| Ok(file.into_inner()?));
+        let Target { file, protection } = ended.map_err(|error| at_target(&folder, error))?;
         let crypto = protection.map(Protection::finish).transpose()?;
         let list = out.list.read();
         let list = list.map_err(|error| at_target(&folder, error))?;
@@ -444,12 +465,20 @@ impl Archive {
             let folder = Arc::clone(&folder);
             blocking(move || Ok::<_, Error>(Last::read(&folder))).await?
         };
-        let mut copier = Copier::new(self, &media, Arc::clone(&folder), &choices, last);
+        let folder_of_copier = Arc::clone(&folder);
+        let mut copier = Copier::new(self, &media, folder_of_copier, &choices, last, out.written);
         copier.copy(list, show, out.remember).await?;
         for name in [MAIN_MANIFEST, METADATA] {
             (out.remember)(name).map_err(|error| at_target(&folder, error))?;
         }
-        let (done, damaged, foreign) = (copier.done, copier.damaged, copier.foreign);
+        let Copier {
+            done,
+            damaged,
+            foreign,
+            written,
+            last,
+            ..
+        } = copier;
         drop(mark);
         unfinished.keep();
         Ok(PreparedExport {
@@ -462,6 +491,8 @@ impl Archive {
             names,
             damaged,
             foreign,
+            written,
+            last: last.files,
             exported: Exported {
                 documents,
                 copied: done.copied,
@@ -504,6 +535,8 @@ pub struct PreparedExport {
     damaged: Vec<Damaged>,
     /// Files in the target whose name has another owner now, and nobody has the right file.
     foreign: Vec<String>,
+    written: Written,
+    last: LastFiles,
     exported: Exported,
 }
 
@@ -521,6 +554,8 @@ impl PreparedExport {
             names,
             damaged,
             foreign,
+            written,
+            last,
             mut exported,
         } = self;
         if exported.missing > 0 {
@@ -539,6 +574,8 @@ impl PreparedExport {
             );
             return Ok(exported);
         }
+        let target = folder.path().to_owned();
+        let (deletes, is_damaged) = (choices.delete, !damaged.is_empty());
         let mut metadata = json!({
             "version": version,
             OWN: {
@@ -553,28 +590,95 @@ impl PreparedExport {
         if let Some(settings) = crypto {
             metadata["__crypto__"] = settings;
         }
-        let mut text = Vec::new();
-        let written = write_json(&mut text, &metadata);
-        written.map_err(|error| at_target(&folder, error))?;
-        text.push(b'\n');
         let cleaned = blocking(move || {
+            // The list still has the old files, so a stop before their deletion loses nothing.
+            let (list, old) = written.finish(&folder, names, last, &foreign)?;
+            let list = list.map(|(list, sha256)| {
+                let (key, proof) = Written::proof(&sha256);
+                metadata[OWN][key] = proof;
+                (list, WRITTEN)
+            });
+            let mut text = Vec::new();
+            let ended = write_json(&mut text, &metadata);
+            ended.map_err(|error| at_target(&folder, error))?;
+            text.push(b'\n');
             let (metadata, _) = folder.write(&text)?;
             let mut last = Vec::new();
-            for (new, name) in [(metadata, METADATA), (manifest, MAIN_MANIFEST)] {
+            for (new, name) in list
+                .into_iter()
+                .chain([(metadata, METADATA), (manifest, MAIN_MANIFEST)])
+            {
                 if !(choices.compare_json && folder.has_same(name, &new)?) {
                     last.push((new, name));
                 }
             }
-            folder.publish(last)?;
-            for name in foreign {
-                folder.remove(&name)?;
-            }
-            match choices.delete {
-                true => folder.delete_others(&|name| names.has(name)),
-                false => Ok(Cleaned::default()),
-            }
+            let mut moved = Vec::new();
+            // The manifest names these files, and they are not from this export. So a restore
+            // would show the page of another document, or give a wrong file to everybody with a
+            // link.
+            folder.publish_then(last, || {
+                for name in foreign {
+                    let new = folder.remove_old(&name, &old);
+                    let new = new.map_err(|error| without_address(&folder, &name, error))?;
+                    moved.extend(new.map(|new| (name, new)));
+                }
+                Ok(())
+            })?;
+            folder.forget_placed();
+            // The only good copy of a damaged file can have an old name here.
+            let cleaned = match choices.delete && !is_damaged {
+                true => folder.delete_old(&old)?,
+                false => Cleaned::default(),
+            };
+            Ok::<_, Error>((cleaned, moved))
         });
-        let cleaned = cleaned.await?;
+        let (cleaned, moved) = cleaned.await?;
+        for (name, new) in moved {
+            let (name, new) = match is_bundle(&name) {
+                true => (
+                    format!("a file in {BUNDLES}"),
+                    "a name that begins with the old one".into(),
+                ),
+                false => (
+                    crate::escaped(target.join(name).display()),
+                    crate::escaped(new.display()),
+                ),
+            };
+            tracing::warn!(
+                "{name} is not the file of this export, and has changed or is not from an export, \
+                 so it has a new name now: {new}"
+            );
+        }
+        if deletes && is_damaged {
+            tracing::warn!(
+                "nothing was deleted in {}, because files of the archive are damaged, and an old \
+                 file there can be the last good copy",
+                crate::escaped(target.display())
+            );
+        }
+        if cleaned.kept > 0 {
+            // Whoever knows the name of a bundle can open its link.
+            let examples = cleaned
+                .examples
+                .iter()
+                .filter(|path| !path.starts_with(BUNDLES));
+            let examples: Vec<_> = examples
+                .map(|path| crate::escaped(path.display()))
+                .collect();
+            tracing::warn!(
+                "{} files or links in {} stay, because they have changed, or nobody knows whether \
+                 an export has written them{}{}; use a folder only for exports, and delete them \
+                 yourself if you do not need them",
+                cleaned.kept,
+                crate::escaped(target.display()),
+                if examples.is_empty() {
+                    ""
+                } else {
+                    ", for example "
+                },
+                examples.join(", ")
+            );
+        }
         exported.deleted = cleaned.files;
         for disk in cleaned.other_disks {
             tracing::warn!(
@@ -584,7 +688,11 @@ impl PreparedExport {
         }
         for problem in cleaned.problems {
             exported.problems += 1;
-            tracing::error!("cannot delete an old file: {}", crate::reasons(&problem));
+            let mut reason = crate::reasons(&problem);
+            if reason.contains(&format!("{BUNDLES}/")) {
+                reason = format!("a file in {BUNDLES}: {}", problem.without_path());
+            }
+            tracing::error!("cannot delete an old file: {reason}");
         }
         Ok(exported)
     }
@@ -597,10 +705,25 @@ pub fn tell_leftovers(folder: &ExportFolder) {
         tracing::warn!(
             "{} has {count} files or folders from before this export, for example of an export \
              that was killed; they are in no export and nothing removes them, so look at them, \
-             and delete what you do not need, but keep the files lock, mixed, empty-start and \
-             other-start",
+             and delete what you do not need, but keep the files lock, mixed, placed, \
+             empty-start and other-start",
             crate::escaped(work.display())
         );
+    }
+}
+
+/// Whoever knows the name of a bundle can open its link. So it must not be in the log.
+fn is_bundle(name: &str) -> bool {
+    Path::new(name).starts_with(BUNDLES)
+}
+
+fn without_address(folder: &ExportFolder, name: &str, error: StorageError) -> StorageError {
+    match is_bundle(name) {
+        true => StorageError::Io {
+            path: folder.path().join(BUNDLES),
+            source: io::Error::other(error.without_path()),
+        },
+        false => error,
     }
 }
 
@@ -645,6 +768,7 @@ struct Last {
     /// The files that were damaged, by the number of the document and the kind.
     damaged: HashSet<(i64, String)>,
     known: Known,
+    files: LastFiles,
 }
 
 impl Last {
@@ -656,6 +780,10 @@ impl Last {
         Self {
             damaged: damaged.map(|file| (file.document, file.file)).collect(),
             known: Known::read(folder, &last),
+            files: LastFiles {
+                list: LastList::read(folder, &last),
+                metadata: last,
+            },
         }
     }
 }

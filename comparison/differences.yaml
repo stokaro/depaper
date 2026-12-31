@@ -2573,6 +2573,11 @@
   issue: 98
   reason: A template with a mistake has the answer null, as JSON. The reference sends an answer without a content.
 - case: exports/*
+  field: 'body["depaper-files.sha256"]'
+  depaper: <file of an export>
+  issue: 989
+  reason: A folder export has a list of its files with their checksums. Depaper needs it to delete only what an earlier export has written.
+- case: exports/*
   field: 'body["share_link_bundles/{slug.editor-bundle}.zip"]["2018-06-01 Marlow & Finch Rental contract.pdf"]'
   reference: "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
   issue: 188
