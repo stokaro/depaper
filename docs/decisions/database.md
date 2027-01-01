@@ -56,7 +56,7 @@ Four users open connections: the pool, the lock for the preparation, the reader 
 | PostgreSQL `verify-ca` | authority checked, those of the operating system count too | authority checked |
 | PostgreSQL `verify-full` | authority and host name checked | the same |
 | PostgreSQL client certificate | yes | yes |
-| MariaDB `PREFERRED`, `REQUIRED` | as with PostgreSQL | `tls=preferred`, `tls=skip-verify` |
+| MariaDB `PREFERRED`, `REQUIRED` | as with PostgreSQL | the same, with `ssl-mode=REQUIRED`, or `tls=false` if the first connection found no encryption |
 | MariaDB `VERIFY_CA` | authority checked, those of the operating system count too | authority checked, with `ssl-ca` and `ssl-mode=VERIFY_CA` |
 | MariaDB `VERIFY_IDENTITY` | authority and host name checked | the same, with `ssl-ca` |
 | MariaDB client certificate | yes | yes |

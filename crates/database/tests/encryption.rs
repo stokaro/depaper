@@ -117,9 +117,19 @@ async fn every_connection_shows_the_client_certificate(system: System) {
     if let DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) = &mut with {
         server.client_certificate = Some(files.client);
     }
-    for user in USERS {
-        let result = connect(user, &with).await;
-        assert!(result.is_ok(), "{user}: {result:?}");
+    // A client can show its certificate to a server that it does not check.
+    for encryption in [None, Some(Encryption::Required)] {
+        if let (
+            Some(encryption),
+            DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server),
+        ) = (encryption, &mut with)
+        {
+            server.encryption = encryption;
+        }
+        for user in USERS {
+            let result = connect(user, &with).await;
+            assert!(result.is_ok(), "{user} with {with:?}: {result:?}");
+        }
     }
 }
 

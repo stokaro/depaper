@@ -234,7 +234,7 @@ impl ServerSettings {
     fn mariadb_parameters(&self) -> Vec<(&'static str, String)> {
         let mut parameters = match &self.encryption {
             Encryption::Off => vec![("tls", "false".into())],
-            Encryption::Preferred | Encryption::Required => vec![("tls", "skip-verify".into())],
+            Encryption::Preferred | Encryption::Required => vec![("ssl-mode", "REQUIRED".into())],
             Encryption::Verified(None) => vec![("tls", "true".into())],
             Encryption::Verified(Some(file)) => vec![("ssl-ca", encode_file(file))],
             Encryption::KnownAuthority(file) => vec![

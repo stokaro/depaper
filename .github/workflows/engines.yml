@@ -6,6 +6,7 @@ name: Engines
 on:
   pull_request:
     paths: &paths
+      - .github/actions/ptah/**
       - .github/workflows/engines.yml
       - Cargo.lock
       - Cargo.toml
