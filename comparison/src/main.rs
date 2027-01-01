@@ -373,6 +373,9 @@ fn run(arguments: &Arguments) -> Result<bool> {
                     println!("the earlier version does not take this data: {variant}");
                 }
                 let before = counts::of_earlier(&server)?;
+                // This version goes on with the same system, so it has to give the same name.
+                let database = counts::database_type(&server)?;
+                server.names.insert("database.used", database)?;
                 let names = server.names.clone();
                 // It holds the files of the earlier version.
                 drop(server);
