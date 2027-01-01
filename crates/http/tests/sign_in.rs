@@ -9,6 +9,7 @@ use common::browser::{Browser, LOGIN};
 use common::{Server, TestDatabase, random_password};
 use depaper_core::{NewPassword, UserInput};
 use depaper_database::System;
+use depaper_test_records::Place;
 use serde_json::json;
 use tokio::time::sleep;
 
@@ -63,6 +64,24 @@ async fn a_user_arrives_at_the_page_that_they_wanted() {
     assert_eq!(browser.get(LOGIN).await.leads_to(), "/dashboard");
     let page = format!("{LOGIN}?next=/documents/1");
     assert_eq!(browser.get(&page).await.leads_to(), "/documents/1");
+}
+
+/// `cargo xtask check` looks for the passwords of all tests in the messages and answers of the
+/// servers in the test programs. Here are two texts that it has to find there.
+#[tokio::test]
+async fn the_search_for_secrets_reads_the_messages_and_the_answers() {
+    let server = server().await;
+    let user = server
+        .user("anna", &["view_documenttype", "add_documenttype"])
+        .await;
+    let [name, password] = [(); 2].map(|()| uuid::Uuid::new_v4().simple().to_string());
+    // The log names the user as somebody has typed it.
+    depaper_test_records::plant(Place::Messages, &name);
+    let call = server.get(TYPES).basic(&name, &password);
+    assert_eq!(call.send().await.status, StatusCode::UNAUTHORIZED);
+    let title = uuid::Uuid::new_v4().simple().to_string();
+    depaper_test_records::plant(Place::Answers, &title);
+    user.create(TYPES, json!({ "name": title })).await;
 }
 
 #[tokio::test]

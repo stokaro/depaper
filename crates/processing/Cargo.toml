@@ -54,6 +54,7 @@ deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9
 deckcraft-render = { package = "uturis-deckcraft-render", git = "https://github.com/stokaro/uturis", rev = "74aa57b8b010d204ff3dcdd4781b83fcce17eaee" }
 depaper-slide-pdf = { package = "uturis-slide-pdf", git = "https://github.com/stokaro/uturis", rev = "74aa57b8b010d204ff3dcdd4781b83fcce17eaee" }
 depaper-test-documents = { path = "../test-documents" }
+depaper-test-records = { path = "../test-records" }
 tiff = "0.11.3"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 

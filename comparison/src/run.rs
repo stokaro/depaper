@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
+use depaper_test_records::Place;
 use serde_json::{Map, Value, json};
 
 use crate::Suite;
@@ -471,6 +472,13 @@ impl Scene<'_> {
         } else {
             self.request(step, variant, label)?
         };
+        // The answers to these are secrets of the user.
+        let gives_secrets = ["/api/token/", "/api/profile/"]
+            .iter()
+            .any(|own| operation.path.starts_with(own));
+        if !gives_secrets || raw.status >= 400 {
+            depaper_test_records::keep(Place::Answers, &raw.body);
+        }
         self.keep_names(step, &raw)?;
         self.today[1] = rules::today();
         let context = self.context(operation, step.exact_text);

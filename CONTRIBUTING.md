@@ -32,6 +32,8 @@ cargo xtask check
 
 This runs formatting, the skill checks, Clippy and the tests. rustup installs the pinned toolchain, and the command builds the pinned version of [Ptah](https://github.com/stokaro/ptah), which applies the database migrations. The first build takes a few minutes. You need Go 1.21 or later for it, and a C compiler for SQLite.
 
+At its end, the command looks for the passwords, tokens and keys of all tests in the logs and answers of the servers, and it fails if one is there. A test that makes a secret in another way than with `random_password` notes it with `depaper_test_records::secret`.
+
 The tests for PostgreSQL and MariaDB need Docker. The tests for a full disk, a read-only disk and a disk that ignores case need small file systems, which a script mounts. On Linux it uses `sudo`.
 
 ```sh

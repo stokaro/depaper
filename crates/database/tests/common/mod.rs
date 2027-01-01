@@ -246,6 +246,8 @@ impl TestDatabase {
 /// Removes what `create` added to the server, also after a failed test.
 impl Drop for TestDatabase {
     fn drop(&mut self) {
+        // The data folder of a program with SQLite is this one.
+        depaper_test_records::keep_log_files(self.directory.path());
         let settings = self.settings.clone();
         let removal = async move {
             match &settings {

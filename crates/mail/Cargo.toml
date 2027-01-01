@@ -23,6 +23,7 @@ tracing = "0.1.45"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
+depaper-test-records = { path = "../test-records" }
 mail-parser = "1.0.6"
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3.23.0"

@@ -2,8 +2,6 @@
 //! the pages, and cannot lead the link to another server.
 
 mod common;
-#[path = "../../core/tests/common/log.rs"]
-mod log;
 #[path = "common/mailbox.rs"]
 mod mailbox;
 
@@ -12,11 +10,11 @@ use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use common::browser::{Browser, CODE, LOGIN};
+use common::log::Log;
 use common::{Answer, App, Server, TestDatabase, User, random_password};
 use depaper_core::UserInput;
 use depaper_database::System;
 use futures_util::future::join_all;
-use log::Log;
 use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_on, server_with_mail};
 use serde_json::json;
 use tokio::time::{sleep, timeout};

@@ -19,6 +19,7 @@ tracing = "0.1.45"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
+depaper-test-records = { path = "../test-records" }
 jiff = { version = "1.0.3", default-features = false, features = ["tzdb-bundle-always"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.23.0"

@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::System;
 use depaper_mail::Security;
+use depaper_test_records::Place;
 use installation::{Client, Installation, SOON};
 use program::{Server, basic, get_with, program, send};
 use serde_json::{Value, json};
@@ -327,8 +328,9 @@ async fn no_secret_and_no_text_of_a_document_is_in_the_files() {
         secrets.push(password);
     }
 
-    // The text of a document, with a rule that finds a word of it.
-    let text = random_password();
+    // The text of a document, with a rule that finds a word of it. It is no password, because
+    // the answers of the API have it.
+    let text = uuid::Uuid::new_v4().simple().to_string();
     ada.create(
         "/api/tags/",
         &json!({ "name": "Fits", "match": "pelican", "matching_algorithm": 1 }),
@@ -383,7 +385,7 @@ async fn a_text_that_the_database_refuses_is_not_in_the_files_with_postgres() {
     let ada = installation.client(&server);
     let refuse = "ALTER TABLE depaper_document_texts ADD CHECK (content NOT LIKE '%pelican%')";
     database.run_sql(refuse).await;
-    let text = random_password();
+    let text = uuid::Uuid::new_v4().simple().to_string();
     let content = format!("{text} is a pelican");
     let task = ada.upload("a.txt", content.as_bytes()).unwrap();
     assert_eq!(ada.end_of(&task, SOON)["status"], "FAILURE");
@@ -399,6 +401,28 @@ async fn a_text_that_the_database_refuses_is_not_in_the_files_with_postgres() {
         !reveals(&log, &text),
         "the text of the document is in the log"
     );
+}
+
+/// `cargo xtask check` looks for the passwords of all tests in the output and in the log files
+/// of the program, and in its answers. Here is a text that it has to find in all of them.
+#[tokio::test]
+async fn the_search_for_secrets_reads_the_console_the_files_and_the_answers() {
+    let (_database, mut installation) = installation().await;
+    let server = installation.start();
+    let ada = installation.client(&server);
+    for place in [Place::Console, Place::LogFiles, Place::Answers] {
+        let name = uuid::Uuid::new_v4().simple().to_string();
+        depaper_test_records::plant(place, &name);
+        // The log names the user as somebody has typed it.
+        let refused = get_with(
+            &ada.address,
+            "/api/tags/",
+            &basic(&name, &random_password()),
+        );
+        assert!(refused.starts_with("HTTP/1.1 401"), "{refused}");
+        server.wait_for(&name);
+        ada.create("/api/tags/", &json!({ "name": name }));
+    }
 }
 
 #[tokio::test]
