@@ -220,6 +220,8 @@ fields:
   - {on: "/api/documents/{id}/share_links/", field: "[].id", id: share_link}
   - {on: "/api/documents/{id}/history/", field: "**.actor.id", id: user}
   - {on: "/api/documents/{id}/history/", field: "**.id", is: whole number}
+  # The recordings come from a reference with SQLite, and a takeover can use another system.
+  - {on: GET /api/status/, field: database.type, known: database}
   # The history has numbers as texts, and "None".
   - {on: "/api/documents/{id}/history/", field: "**.changes.owner[]", known: user}
   - {on: "/api/documents/{id}/history/", field: "**.changes.correspondent[]", known: correspondent}

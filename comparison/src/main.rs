@@ -288,6 +288,9 @@ fn run(arguments: &Arguments) -> Result<bool> {
                 let mut server = reference.server()?;
                 server.fill(&suite, &mut |_, _, _| Ok(()))?;
                 let before = counts::of_reference(&suite, &server)?;
+                // Depaper goes on with the same system, so it has to give the same name.
+                let database = counts::database_type(&server)?;
+                server.names.insert("database.used", database)?;
                 let old = if *from_export {
                     reference.export(&server)?
                 } else {
