@@ -9,6 +9,7 @@ mod origins;
 mod release;
 mod sbom;
 mod secrets;
+mod site;
 mod skills;
 
 use std::collections::BTreeSet;
@@ -56,6 +57,9 @@ Usage: cargo xtask <command>
                          from its folder with the licenses and the file
                          packages.md of the web interface
   guide <folder>         Write the offline guide for HEAD to a new folder
+  site <folder> [<version>]
+                         Write the guide for HEAD as HTML to a new folder. The
+                         pages name the version
   links                  Ask other sites whether the pages behind the external links
                          of the documentation still exist. It needs curl and some
                          minutes
@@ -109,6 +113,8 @@ fn main() -> ExitCode {
             Path::new(file),
         ),
         ["guide", folder] => guide::write(Path::new(folder)),
+        ["site", folder] => site::write(Path::new(folder), env!("CARGO_PKG_VERSION")),
+        ["site", folder, version] => site::write(Path::new(folder), version),
         ["links"] => links::check(root()),
         ["release-check", tag] => release::ready(root(), tag),
         ["image-tags", tag, others @ ..] => {

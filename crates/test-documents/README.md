@@ -42,6 +42,10 @@ Look for the words under `shown` on the pages. The words under `hidden` come fro
 
 `rich_text` makes `letter.rtf` with the words of `letter.docx`, written with the constructs of Word after the open specification of Rich Text. It also has a text box, a box with a cross and a list for a choice. `files/rich-text/textedit.rtf` is the file of another program: TextEdit of macOS 27.3 saved `textedit.html`.
 
+## Files that grow
+
+`growing` makes a PDF, a photo, letters, tables and a mail that have as much content as a test asks for. With `growing::SIZE`, this is more than ten gigabytes, and each file still has less than 60 MB. The content is one compressed block that comes again and again, so a file takes a moment and nothing writes the large content. With a few thousand bytes, each of them is a usual document that can be imported.
+
 ## Signed and locked PDFs
 
 This example needs OpenSSL and qpdf. Give it a new directory. It writes one page in each PDF and describes the original pages in `facts.json`.

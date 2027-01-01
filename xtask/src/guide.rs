@@ -19,18 +19,19 @@ fn git(args: &[&str]) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-fn is_page(path: &str) -> bool {
+pub(super) fn is_page(path: &str) -> bool {
     (path.starts_with("docs/") && path.ends_with(".md")) || path == "install/systemd/README.md"
 }
 
-struct Revision {
+/// The files of one commit.
+pub(super) struct Revision {
     id: String,
     files: BTreeMap<String, String>,
     folders: BTreeSet<String>,
 }
 
 impl Revision {
-    fn head() -> Result<Self> {
+    pub(super) fn head() -> Result<Self> {
         let id = String::from_utf8(git(&["rev-parse", "--verify", "HEAD^{commit}"])?)?;
         let id = id.trim().to_owned();
         let tree = String::from_utf8(git(&["ls-tree", "-rtz", "--full-tree", &id])?)?;
@@ -55,7 +56,21 @@ impl Revision {
         Ok(Self { id, files, folders })
     }
 
-    fn read(&self, path: &str) -> Result<Vec<u8>> {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub(super) fn has(&self, path: &str) -> bool {
+        self.files.contains_key(path)
+    }
+
+    /// The names of the pages of the guide.
+    pub(super) fn pages(&self) -> impl Iterator<Item = &str> {
+        let names = self.files.keys().map(String::as_str);
+        names.filter(|name| is_page(name))
+    }
+
+    pub(super) fn read(&self, path: &str) -> Result<Vec<u8>> {
         let object = self
             .files
             .get(path)
@@ -63,7 +78,8 @@ impl Revision {
         git(&["cat-file", "blob", object])
     }
 
-    fn page(&self, name: &str, images: &mut BTreeSet<String>) -> Result<String> {
+    /// The Markdown of a page. Links to files that the guide does not have lead to GitHub.
+    pub(super) fn page(&self, name: &str, images: &mut BTreeSet<String>) -> Result<String> {
         let text = String::from_utf8(self.read(name)?)?;
         let mut changes = Vec::new();
         let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
@@ -129,7 +145,7 @@ impl Revision {
 
 // Git names use slashes on every platform. Accept the path alphabet used
 // in the guide. Never interpret a parent above the top of the repository.
-fn resolve(source: &str, path: &str) -> Result<String> {
+pub(super) fn resolve(source: &str, path: &str) -> Result<String> {
     let mut parts: Vec<_> = source.split('/').collect();
     parts.pop();
     for part in path.split('/') {
@@ -155,8 +171,9 @@ pub(super) fn write(folder: &Path) -> Result<()> {
     let revision = Revision::head()?;
     let mut output = BTreeMap::new();
     let mut images = BTreeSet::new();
-    for name in revision.files.keys().filter(|name| is_page(name)) {
-        output.insert(name.clone(), revision.page(name, &mut images)?.into_bytes());
+    for name in revision.pages() {
+        let page = revision.page(name, &mut images)?;
+        output.insert(name.to_owned(), page.into_bytes());
     }
     if !output.contains_key("docs/README.md") {
         return Err("missing guide index".into());

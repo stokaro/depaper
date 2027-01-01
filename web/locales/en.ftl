@@ -2390,7 +2390,7 @@ settings-search = Search in the bar at the top
 search-by-title = Find documents only by their title
 search-by-title-hint = Without this, the search also looks into their text.
 search-more = List of all results
-search-more-hint = The Enter key opens it with this kind of search.
+search-more-hint = The Enter key opens it with this kind of search. If there is only one result, the key opens this result.
 
 views-warn = Ask before changes of a view get lost
 views-count = Show the number of documents at each view in the navigation
