@@ -1,11 +1,12 @@
 //! Where the values come from, and which source wins.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
+use crate::INSTALLATION;
 use crate::file;
 use crate::hidden::Hidden;
 use crate::names::{self, State};
@@ -62,6 +63,10 @@ impl ModelDefaults {
 /// The values from all sources, and what a user has to know about them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Values {
+    /// The folder of the program, if it is the one of a Linux package. Relative
+    /// paths begin here, and otherwise in the working directory. In the container,
+    /// this is always the same one.
+    pub program: Option<PathBuf>,
     values: Source,
     /// Why root did not read a secret file, by the variable that names it.
     refused: BTreeMap<String, (String, ErrorKind)>,
@@ -95,13 +100,29 @@ impl Values {
         values
     }
 
+    /// The folder with `data`, `media` and the other usual folders.
+    pub fn home(&self) -> PathBuf {
+        let program = self.program.as_deref();
+        let home = program.and_then(Path::parent);
+        home.unwrap_or(Path::new(INSTALLATION)).into()
+    }
+
+    /// A path that is not absolute begins in the folder of the program, if there is
+    /// one. See `program`.
+    fn beginning_in_program(&self, path: &OsStr) -> PathBuf {
+        match &self.program {
+            Some(folder) => folder.join(path),
+            None => path.into(),
+        }
+    }
+
     /// Reads the secret files that the environment names. What `read` refuses
     /// stays for `read_files`.
     pub fn read_secret_files(&mut self, read: impl Fn(&Path) -> io::Result<Vec<u8>>) {
         drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
             self.files.insert(file.variable.clone());
-            match read(Path::new(&self.values[&file.variable].value)) {
+            match read(&self.beginning_in_program(&self.values[&file.variable].value)) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
                     let reason = (error.to_string(), error.kind());
@@ -125,7 +146,8 @@ impl Values {
         drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
             self.files.insert(file.variable.clone());
-            match std::fs::read(&self.values[&file.variable].value) {
+            let path = self.beginning_in_program(&self.values[&file.variable].value);
+            match std::fs::read(path) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
                     let SecretFile { variable, name } = file;
@@ -265,7 +287,7 @@ impl Values {
         for file in secret_files(&source) {
             let SecretFile { variable, .. } = &file;
             self.files.insert(variable.clone());
-            let path = source[variable].value.clone();
+            let path = self.beginning_in_program(&source[variable].value);
             match std::fs::read(&path) {
                 Ok(content) => file.fill(&mut source, content, &mut self.warnings),
                 // Something is there, so the path is no password.
@@ -377,6 +399,8 @@ impl Values {
         }
         // `check_names` reports a value that is not valid UTF-8.
         let value = text.value.to_str()?;
+        let completed = self.completed::<T>(value);
+        let value = completed.as_deref().unwrap_or(value);
         if text.secret {
             for shown in T::shown(value) {
                 self.hidden.add(name, &shown);
@@ -389,6 +413,11 @@ impl Values {
                 None
             }
         }
+    }
+
+    /// The value with an absolute path, if it is a relative one of a Linux package.
+    fn completed<T: Value>(&self, value: &str) -> Option<String> {
+        T::beginning_in(self.program.as_deref()?, value)
     }
 
     /// The same for a setting with values that are wrong and still no reason to
@@ -427,6 +456,8 @@ impl Values {
 
     /// The value of a part of a setting. `part` is its name in messages.
     pub fn parse_part<T: Value>(&mut self, name: &str, part: &str, value: &str) -> Option<T> {
+        let completed = self.completed::<T>(value);
+        let value = completed.as_deref().unwrap_or(value);
         for shown in T::shown(value) {
             self.hide(name, &shown);
         }

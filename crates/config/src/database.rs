@@ -279,6 +279,13 @@ enum Authority {
 }
 
 impl Value for Authority {
+    fn beginning_in(folder: &Path, text: &str) -> Option<String> {
+        match text {
+            "system" => None,
+            _ => ExistingFile::beginning_in(folder, text),
+        }
+    }
+
     fn shown(text: &str) -> Vec<String> {
         ExistingFile::shown(text)
     }

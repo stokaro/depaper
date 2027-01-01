@@ -36,6 +36,7 @@ done
 for unit in depaper.service depaper.socket; do
     git show "$revision:install/systemd/$unit" >"$stage/systemd/$unit"
 done
+git show "$revision:install/systemd/install.sh" >"$stage/install.sh"
 printf 'Revision %s\nImage %s\nPlatform linux/%s\n' "$revision" "$id" "$platform" >"$stage/build.txt"
 awk 'sub(/^usr\/local\/lib\/depaper\//,"program/")' "$work/notices/files.txt" >"$stage/files.txt"
 for part in depaper ptah pdfium; do

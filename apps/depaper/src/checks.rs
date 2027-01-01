@@ -5,7 +5,7 @@
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use depaper_config::{ContainerFolder, Settings};
+use depaper_config::{ContainerFolder, Directories, Settings};
 use depaper_consumption::Choice;
 use depaper_core::{Archive, Imports};
 use depaper_http::{InstallType, WebFiles};
@@ -94,6 +94,24 @@ pub fn installation(
         engines,
         web,
         install_type,
+    }
+}
+
+/// Says which archive the settings mean, so that a person can compare it.
+pub fn name_places(settings: &Settings) {
+    let Directories {
+        data,
+        media,
+        consumption,
+        ..
+    } = &settings.directories;
+    tracing::info!("the archive is in {}", settings.database);
+    for (what, folder) in [
+        ("data", data),
+        ("documents", media),
+        ("new files", consumption),
+    ] {
+        tracing::info!("the folder for {what} is {}", folder.display());
     }
 }
 

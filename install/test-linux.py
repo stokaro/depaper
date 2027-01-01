@@ -144,23 +144,27 @@ def installation(root, program, administrator):
     if administrator:
         credentials = f"PAPERLESS_ADMIN_USER=trial\nPAPERLESS_ADMIN_PASSWORD={secrets.token_hex(24)}\n"
     settings = root / "paperless.conf"
+    environment = {"PATH": "/usr/bin:/bin", "TMPDIR": str(root)}
+    folders = ""
+    # The program finds its own folders and configuration beside itself. The
+    # recovery runs the same program for an installation in another place.
+    if program.parent != root:
+        environment["PAPERLESS_CONFIGURATION_PATH"] = str(settings)
+        folders = (
+            f"PAPERLESS_DATA_DIR={root}/data\n"
+            f"PAPERLESS_MEDIA_ROOT={root}/media\n"
+            f"PAPERLESS_CONSUMPTION_DIR={root}/consume\n"
+        )
     settings.write_text(
-        f"PAPERLESS_DATA_DIR={root}/data\n"
-        f"PAPERLESS_MEDIA_ROOT={root}/media\n"
-        f"PAPERLESS_CONSUMPTION_DIR={root}/consume\n"
+        f"{folders}"
         f"PAPERLESS_SCRATCH_DIR={root}/scratch\n"
         "PAPERLESS_CONSUMER_STABILITY_DELAY=0.1\n"
         "PAPERLESS_BIND_ADDR=127.0.0.1\n"
         "PAPERLESS_ALLOWED_HOSTS=127.0.0.1\n"
         f"{credentials}"
-        f"DEPAPER_PTAH={program}/ptah\n"
         f"PAPERLESS_SECRET_KEY={secrets.token_hex(32)}\n"
     )
-    return {
-        "PATH": "/usr/bin:/bin",
-        "TMPDIR": str(root),
-        "PAPERLESS_CONFIGURATION_PATH": str(settings),
-    }
+    return environment
 
 
 def trial(root, packer, package, sample):

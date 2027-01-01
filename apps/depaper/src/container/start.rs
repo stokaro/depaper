@@ -82,7 +82,7 @@ pub fn run(words: impl Iterator<Item = OsString>) -> ExitCode {
 }
 
 fn start(words: &[OsString]) -> anyhow::Result<ExitCode> {
-    let environment = Environment::new(std::env::vars_os());
+    let environment = Environment::of_process();
     if geteuid().is_root() {
         match environment.container() {
             Ok(container) => name_user(Path::new("/etc"), Owner::from(container.user)),

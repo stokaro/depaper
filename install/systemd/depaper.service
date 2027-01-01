@@ -1,26 +1,41 @@
+# install.sh writes the folder of the installation into this file. Keep own
+# changes in /etc/systemd/system/depaper.service.d/, where an update leaves them.
 [Unit]
 Description=Depaper document archive
-Requires=depaper.socket
-After=depaper.socket network.target
-AssertFileNotEmpty=/opt/paperless/paperless.conf
+After=network.target postgresql.service mariadb.service
 
 [Service]
 Type=exec
-User=depaper
-Group=depaper
-WorkingDirectory=/opt/paperless
-Environment=PAPERLESS_CONFIGURATION_PATH=/opt/paperless/paperless.conf
+User=paperless
+Group=paperless
+WorkingDirectory=/opt/paperless/program
 ExecStart=/opt/paperless/program/depaper serve
 Restart=on-failure
+# A database server can be away for a long time, and a mistake in the settings
+# stays. So the pause grows from five seconds to five minutes.
+RestartSec=5s
+RestartSteps=8
+RestartMaxDelaySec=5min
 KillMode=mixed
 TimeoutStopSec=5min
 UMask=0077
-NoNewPrivileges=yes
-PrivateTmp=yes
-PrivateDevices=yes
-ProtectHome=yes
+# The service can write to its three folders, to the keys for encrypted mail and
+# to a /tmp of its own.
 ProtectSystem=strict
-ReadWritePaths=/opt/paperless/data /opt/paperless/media /opt/paperless/consume
+ReadWritePaths=-/opt/paperless/data -/opt/paperless/media -/opt/paperless/consume -/opt/paperless/.gnupg
+PrivateTmp=yes
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
 
 [Install]
 WantedBy=multi-user.target
