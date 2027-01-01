@@ -86,8 +86,8 @@ the script refuses a folder there. This is what the script does:
 
 - It puts the program into `program/` of the installation. These files belong to
   root, and the service cannot change them. For the same reason, the folder of the
-  installation itself belongs to root after that. The owners of the folders in it
-  stay as they are.
+  installation itself belongs to root after that. The script prints the owner that
+  it had before. The owners of the folders in it stay as they are.
 - It creates the system account `paperless` if there is none. The service runs
   as this account.
 - It installs `depaper.service` and `depaper.socket` in

@@ -31,7 +31,7 @@ home=$(readlink -m -- "$home")
 # The path becomes a part of the service file.
 case $home in
 / | *[!A-Za-z0-9/._-]*) fail "the home must have only letters, digits, '.', '_' and '-' in its path" ;;
-/home/* | /root | /root/* | /run/* | /tmp/* | /var/tmp/*) fail "the service cannot see $home; choose a folder such as /opt/paperless" ;;
+/home | /home/* | /root | /root/* | /run | /run/* | /tmp | /tmp/* | /var/tmp | /var/tmp/*) fail "the service cannot see $home; choose a folder such as /opt/paperless" ;;
 esac
 [ "$(id -u)" = 0 ] || fail "run this as root"
 [ -d /run/systemd/system ] || fail "systemd does not run on this system"
@@ -60,9 +60,12 @@ fi
 
 # Without a configuration this is a new installation. If files of another one are
 # here, a new key would make a part of them unreadable.
-is_new=
-if [ ! -e "$home/paperless.conf" ] && [ ! -e /etc/paperless.conf ] && [ ! -e /usr/local/etc/paperless.conf ]; then
-    is_new=yes
+is_new=yes
+for file in "$home/paperless.conf" /etc/paperless.conf /usr/local/etc/paperless.conf; do
+    # A link can lead to a disk that is not there now.
+    if [ -e "$file" ] || [ -L "$file" ]; then is_new=; fi
+done
+if [ -n "$is_new" ]; then
     for folder in data media consume; do
         [ ! -e "$home/$folder" ] || [ -z "$(ls -A "$home/$folder")" ] ||
             fail "$home/$folder has files, but there is no $home/paperless.conf. Put the configuration of this installation there first"
@@ -76,19 +79,36 @@ if ! getent passwd "$account" >/dev/null; then
 fi
 
 # In a folder of its own, the service could give root another program during this
-# script. Its account keeps the right to open the folder through the group.
+# script. So the folder belongs to root, and its group is the one of the service. The
+# rights of everybody else stay as they are.
 mkdir -p "$home"
-if [ "$(stat -c %u "$home")" != 0 ]; then
-    chown root "$home"
-    chmod g+rx "$home"
-    echo "The folder $home belongs to root now. The folders in it keep their owners."
+before=$(stat -c '%U:%G %a' "$home")
+owner=${before%%:*}
+if [ "$owner" != root ]; then
+    # Usually the old installation runs as the owner, and an own unit can name it.
+    chown "root:$(id -gn "$owner")" "$home"
+    chmod g+rx,g-w,o-w "$home"
+    echo "The folder $home belongs to root now. Before, it had the owner and the mode $before. The folders in it keep their owners."
+    if [ "$owner" != "$account" ]; then
+        echo "The service runs as $account. If your files belong to $owner, let it run as $owner: systemctl edit depaper.service"
+    fi
+else
+    chmod go-w "$home"
+    runuser -u "$account" -- test -x "$home" ||
+        fail "the account $account cannot open $home ($before). Give it the right, for example with chmod o+x $home"
 fi
-chmod go-w "$home"
 
 stage=$(mktemp -d "$home/.depaper-install.XXXXXX")
+running=
 clean_up() {
     if [ ! -e "$program" ] && [ -d "$stage/old" ]; then mv "$stage/old" "$program"; fi
     rm -rf "$stage"
+    # Only after a failure, because the last step empties it.
+    if [ -n "$running" ]; then
+        echo "install.sh: the update has not ended. Starting$running again." >&2
+        # shellcheck disable=SC2086 # The names of the two units have no spaces.
+        systemctl start $running
+    fi
 }
 trap clean_up EXIT
 trap 'exit 1' HUP INT TERM
@@ -118,12 +138,12 @@ if [ -n "$is_new" ]; then
 fi
 
 # A socket that stays active would start the service again.
-running=
 for unit in depaper.socket depaper.service; do
     case $(systemctl show --property ActiveState --value "$unit") in
     active | activating | reloading) running="$running $unit" ;;
     esac
 done
+if [ -n "$running" ]; then echo "Stopping$running. This can take some minutes."; fi
 systemctl stop depaper.socket depaper.service 2>/dev/null || true
 ! systemctl --quiet is-active depaper.service || fail "the service does not stop, nothing has changed"
 if [ -e "$program" ]; then mv "$program" "$stage/old"; fi
@@ -147,9 +167,11 @@ for folder in data media consume; do
         echo "There is no folder $home/$folder. Create it for the account of the service, unless the configuration names another one."
 done
 if [ -n "$running" ]; then
+    started=$running
+    running=
     # shellcheck disable=SC2086 # The names of the two units have no spaces.
-    systemctl start $running
-    echo "Started$running again."
+    systemctl start $started
+    echo "Started$started again."
 else
     echo "The service does not run. Start it with: systemctl enable --now depaper.service"
 fi
