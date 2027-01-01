@@ -814,10 +814,13 @@ async fn each_operation_needs_a_right_on_its_object() {
     }
     drop(archive);
     let after = world.rows_of_others().await;
-    for (before, after) in before.iter().zip(&after) {
-        assert_eq!(before, after, "the user changed an object of somebody else");
+    if before != after {
+        let mut rows = before.iter().zip(&after);
+        let changed = rows.find(|(before, after)| before != after);
+        problems.push(format!(
+            "the user changed an object of somebody else. Before and after: {changed:?}"
+        ));
     }
-    assert_eq!(before.len(), after.len());
 
     // The same requests work for own objects, in an archive where nothing has happened yet.
     // What removes an object comes after everything that needs one.

@@ -30,16 +30,16 @@ pub fn check(folder: &Path, others: &[PathBuf]) -> Result<()> {
         }
         Ok(texts)
     };
-    let secrets = read(SECRETS)?;
+    let noted = read(SECRETS)?;
     let planted = read(PLANTED)?;
     let planted: BTreeMap<&str, &str> = planted
         .lines()
         .filter_map(|line| line.split_once('\t'))
-        .map(|(place, secret)| (secret, place))
+        .map(|(place, text)| (text, place))
         .collect();
     let mut search = Search::default();
-    for secret in secrets.lines().chain(planted.keys().copied()) {
-        search.add(secret);
+    for text in noted.lines().chain(planted.keys().copied()) {
+        search.add(text);
     }
     let texts = files(folder)?.into_iter().filter(|file| {
         let places = Place::ALL.iter();
@@ -52,9 +52,9 @@ pub fn check(folder: &Path, others: &[PathBuf]) -> Result<()> {
         let text = fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
         size += text.len();
         for hit in search.hits(&text) {
-            if let Some(place) = planted.get(hit.secret) {
+            if let Some(place) = planted.get(hit.wanted) {
                 if name(&file).starts_with(place) {
-                    missing.remove(hit.secret);
+                    missing.remove(hit.wanted);
                 }
                 continue;
             }
@@ -68,7 +68,7 @@ pub fn check(folder: &Path, others: &[PathBuf]) -> Result<()> {
             ));
         }
     }
-    let count = search.secrets.len() - planted.len();
+    let count = search.wanted.len() - planted.len();
     println!(
         "looked for {count} secrets of the tests in {} MB of logs and answers",
         size / 1_000_000
@@ -111,14 +111,15 @@ fn name(file: &Path) -> &str {
 
 #[derive(Default)]
 struct Search<'a> {
-    secrets: Vec<&'a str>,
+    /// The passwords, tokens and keys, as the tests have noted them.
+    wanted: Vec<&'a str>,
     forms: Vec<(usize, &'static str, Vec<u8>)>,
     /// The forms by their first characters.
     starts: HashMap<[u8; KEY], Vec<usize>>,
 }
 
 struct Hit<'a> {
-    secret: &'a str,
+    wanted: &'a str,
     form: &'static str,
     start: usize,
     end: usize,
@@ -139,10 +140,10 @@ impl Hit<'_> {
 }
 
 impl<'a> Search<'a> {
-    fn add(&mut self, secret: &'a str) {
-        let number = self.secrets.len();
-        self.secrets.push(secret);
-        for (form, text) in forms(secret) {
+    fn add(&mut self, wanted: &'a str) {
+        let number = self.wanted.len();
+        self.wanted.push(wanted);
+        for (form, text) in forms(wanted) {
             let Some(start) = text.first_chunk() else {
                 continue;
             };
@@ -168,8 +169,8 @@ impl<'a> Search<'a> {
             let forms = self.starts.get(window).into_iter().flatten();
             let forms = forms.map(|form| &self.forms[*form]);
             let here = forms.filter(move |(.., form)| text[start..].starts_with(form));
-            here.map(move |(secret, form, content)| Hit {
-                secret: self.secrets[*secret],
+            here.map(move |(number, form, content)| Hit {
+                wanted: self.wanted[*number],
                 form,
                 start,
                 end: start + content.len(),
@@ -181,21 +182,21 @@ impl<'a> Search<'a> {
 /// The part of a secret that looks the same in an address, in JSON, in SQL and in a page.
 /// The passwords of the tests begin with 32 letters and digits, and then have each special
 /// character.
-fn plain_part(secret: &str) -> &str {
+fn plain_part(text: &str) -> &str {
     let is_plain = |sign: char| sign.is_ascii_alphanumeric() || matches!(sign, '-' | '_');
-    let parts = secret.split(|sign| !is_plain(sign));
+    let parts = text.split(|sign| !is_plain(sign));
     let longest = parts.max_by_key(|part| part.len()).unwrap_or_default();
     if longest.len() >= SHORTEST {
         longest
     } else {
-        secret
+        text
     }
 }
 
-fn forms(secret: &str) -> Vec<(&'static str, Vec<u8>)> {
+fn forms(text: &str) -> Vec<(&'static str, Vec<u8>)> {
     const BASE_64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     const BASE_32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    let part = plain_part(secret).as_bytes();
+    let part = plain_part(text).as_bytes();
     let hexadecimal = |digits: &[u8; 16]| -> Vec<u8> {
         let both = |byte: &u8| {
             [

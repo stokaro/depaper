@@ -86,7 +86,7 @@ pub fn secret(secret: &str) {
 /// Notes a text that the test is about to put at this place on purpose, as if it were a
 /// secret. So the search shows that it reads this place, and finds what is there.
 pub fn plant(place: Place, secret: &str) {
-    assert!(secret.len() >= SHORTEST, "{secret} is too short");
+    assert!(secret.len() >= SHORTEST, "the planted text is too short");
     append(PLANTED, format!("{}\t{secret}\n", place.name()).as_bytes());
 }
 
