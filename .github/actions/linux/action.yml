@@ -65,5 +65,5 @@ runs:
         path: ${{ runner.temp }}/image-${{ inputs.platform }}.tar.gz
         if-no-files-found: error
         compression-level: 0
-        # A person can take some days to approve a release.
+        # Somebody can repeat the last job of a release some days later.
         retention-days: 30

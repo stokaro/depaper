@@ -1,6 +1,6 @@
 # Publish a release
 
-This page is for maintainers. One tag starts a release, and one approval publishes it. CI builds every file from the tag. Nothing comes from a private computer.
+This page is for maintainers. One tag builds, tests and publishes a release. CI builds every file from the tag. Nothing comes from a private computer.
 
 **No release is published yet.** The first one needs the steps under [Before the first release](#before-the-first-release).
 
@@ -33,6 +33,8 @@ Both checks are about one commit. If another file changes after it, the release 
 
 ## Publish it
 
+**The tag publishes the release, and nobody is asked again.** So look at the files of the rehearsal before you push it. Whoever may push tags to the repository can publish.
+
 ```sh
 git fetch origin
 git tag -a v0.3.1 -m "Depaper v0.3.1" origin/main
@@ -45,14 +47,15 @@ The workflow **Release** then does this:
 2. It builds the image for both platforms without a cache. It stops for a [serious known weakness](#known-weaknesses) in any part of the image.
 3. It runs the tests of the image and of the Linux package, and the update from the previous release.
 4. It collects the files in the artifact `release`.
-5. It waits. Look at the run and at these files, then approve the job **publish**.
-6. It looks again for weaknesses that became known in the meantime. Then it sends the image, signs it and the checksums, checks both signatures, publishes the files with the notes, and moves `latest` and the names of the series.
+5. If all of this has passed, the job **publish** sends the image, signs it and the checksums, checks both signatures, publishes the files with the notes, and moves `latest` and the names of the series. It first looks again for known weaknesses, because somebody can repeat it days later.
+
+To stop a release, cancel the run before this job begins.
 
 If the last job fails, use **Re-run failed jobs**. Until the release is public, the job repeats every step. Afterward it only gives the image its other names. Do not use **Re-run all jobs** after the image was sent: a second build has other bytes, and the job refuses to replace a version. Then the repair needs a new number.
 
-Releases run one after the other. A second tag waits until the first run has ended, also while that run waits for its approval. GitHub keeps only one waiting run, so do not push three tags at once.
+Releases run one after the other. A second tag waits until the first run has ended. GitHub keeps only one waiting run, so do not push three tags at once.
 
-The workflow **Site of the guide** waits for an approval of its own. Approve it after the release is public. If it came too early, it fails, and **Re-run failed jobs** repeats it. It leaves the site alone if a newer version is public, and for a version such as `0.4.0-rc.1`.
+The workflow **Site of the guide** starts after a release that succeeded, if the site is [on](#before-the-first-release). It leaves the site alone if a newer version is public, and for a version such as `0.4.0-rc.1`.
 
 The release has these files:
 
@@ -103,7 +106,7 @@ Before it looks at the image, the script looks at seven old parts with serious w
 
 Start the workflow **Release** by hand on any branch. It builds and tests everything and keeps the files for 30 days, and it ends before the last job. So nothing gets out, and nobody has to record a check.
 
-To try the last job too, use a tag. A tag such as `v0.3.1-test.1` runs the whole workflow without a check by a person. The version in `Cargo.toml` must be `0.3.1-test.1`. After the approval, the image `0.3.1-test.1` is public, but no other name moves, and the release stays a draft that only maintainers see. Remove the image, the draft and the tag afterward.
+To try the last job too, use a tag. A tag such as `v0.3.1-test.1` runs the whole workflow without a check by a person. The version in `Cargo.toml` must be `0.3.1-test.1`. The image `0.3.1-test.1` goes to the registry, but no other name moves, and the release stays a draft that only maintainers see. Remove the image, the draft and the tag afterward.
 
 `image/test/publish.sh <context>` tests the script that sends the image, with a registry on your computer.
 
@@ -111,10 +114,7 @@ To try the last job too, use a tag. A tag such as `v0.3.1-test.1` runs the whole
 
 These steps change settings of the repository on GitHub, and only the owner decides about them.
 
-1. Add the environment `release` with at least one required reviewer, and allow only tags that match `v*`. Without a reviewer the workflow stops at its first job.
-2. Add a ruleset for tags that match `v*`, so that only maintainers can create them, and nobody can move or delete one. This matters as much as the first step: GitHub takes the workflow from the tagged commit, so a tag on a commit with another workflow would not ask for an approval.
-3. After the first run, make the package `depaper` public. GitHub creates it as a private one.
-
-4. For the guide as a site, turn on GitHub Pages with the source "GitHub Actions". Then set the variable `PUBLISH_SITE` of the repository to `true`. The environment `release` must have its reviewer before that.
+1. After the first run, make the package `depaper` public. GitHub creates it as a private one.
+2. For the guide as a site, turn on GitHub Pages with the source "GitHub Actions". Then set the variable `PUBLISH_SITE` of the repository to `true`.
 
 `edge` is off. To publish each new state of `main`, set the variable `PUBLISH_EDGE` of the repository to `true`. This is the approval for all later commits: after it, each commit of `main` that passes CI becomes `edge`, and nobody is asked again.
