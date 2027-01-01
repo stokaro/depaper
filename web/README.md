@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of labels, custom fields and share links, the trash, the background tasks, the users and groups, the mail accounts with their rules, the workflows, the log files, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page here. `src/pages/table.ts` lists the pages, and a page whose function does not exist yet says so and links to its task. At present there is none.
 
 ## Work on it
 

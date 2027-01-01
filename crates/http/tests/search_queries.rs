@@ -64,10 +64,14 @@ async fn operators_fields_phrases_and_wildcards() {
     let bills = label(&admin, "/api/tags/", "bills").await;
     let unpaid = label(&admin, "/api/tags/", "unpaid").await;
     let database = &server.test.database;
-    let (a, b, c) = ("invoice-one", "invoice-two", "fox");
+    let (a, b, c) = ("water-invoice", "power-invoice", "fox");
     for (title, text, tags) in [
-        (a, "invoice secret contents from Acme", vec![bills, unpaid]),
-        (b, "invoice ordinary contents", vec![bills]),
+        (
+            a,
+            "An invoice from Acme for water with one secret",
+            vec![bills, unpaid],
+        ),
+        (b, "An invoice for power at the usual price", vec![bills]),
         (c, "the quick brown fox jumps over the lazy dog", vec![]),
     ] {
         let document = NewDocument {
@@ -107,7 +111,7 @@ async fn operators_fields_phrases_and_wildcards() {
         assert_eq!(found, expected, "{query}");
     }
     assert_eq!(found(&admin, "invoice ANDMAYBE secret").await, [a, b]);
-    assert_eq!(found(&admin, "invoice ANDMAYBE ordinary").await, [b, a]);
+    assert_eq!(found(&admin, "invoice ANDMAYBE usual").await, [b, a]);
 
     let problems = problems(&admin, "title:[a to b] asn:abc").await;
     assert_eq!(problems.len(), 2);

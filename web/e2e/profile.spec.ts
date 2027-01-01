@@ -399,7 +399,7 @@ test('connected accounts require confirmation and the last sign-in stays', async
   await expect(links).not.toContainText('A. Test');
   await expect(links.getByRole('link', { name: /Connect.*Home/ })).toBeVisible();
   await expect(button(links, /Disconnect.*Work/)).toBeDisabled();
-  await expect(links).toContainText('Set a password before disconnecting your only account.');
+  await expect(links).toContainText('This account is your only way to sign in.');
   expect(accounts).toHaveLength(1);
   await field(page, 'First name').fill('Edited');
   await expect(links.getByRole('link')).toHaveCount(0);

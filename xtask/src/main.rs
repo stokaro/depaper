@@ -7,6 +7,7 @@ mod links;
 mod migration;
 mod origins;
 mod release;
+mod secrets;
 mod skills;
 
 use std::collections::BTreeSet;
@@ -54,6 +55,10 @@ Usage: cargo xtask <command>
                          of the documentation still exist. It needs curl and some
                          minutes
   release-check <tag>    Check the screen reader record for a release tag
+  secrets <folder>       Look for the passwords, tokens and keys of a test run in
+                         its logs and answers. `check` and `compare` do it at
+                         the end of each run. By hand, name the folder in
+                         DEPAPER_TEST_RECORDS when you run the tests.
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
 
@@ -89,6 +94,7 @@ fn main() -> ExitCode {
         ["guide", folder] => guide::write(Path::new(folder)),
         ["links"] => links::check(root()),
         ["release-check", tag] => release::ready(root(), tag),
+        ["secrets", folder] => secrets::check(Path::new(folder), &[]),
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),
         ["help" | "--help" | "-h"] => {
@@ -166,6 +172,52 @@ fn check_part(root: &Path, part: &str, half: Option<Half>) -> Result<()> {
 }
 
 fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
+    with_records(root, &[], |records| {
+        run_tests(root, half, selection, records)
+    })
+}
+
+/// Keeps the logs and the answers of all servers in this run, and then looks for the
+/// passwords, tokens and keys of the tests in there. `logs` are more files to search.
+fn with_records(
+    root: &Path,
+    logs: &[&str],
+    run: impl FnOnce(&[(&str, &str)]) -> Result<()>,
+) -> Result<()> {
+    let folder = root.join("target/test-records");
+    match std::fs::remove_dir_all(&folder) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
+    let path = folder.to_str().ok_or("the path is not UTF-8")?;
+    let result = run(&[(depaper_test_records::FOLDER, path)]);
+    let mut others = Vec::new();
+    for place in logs {
+        for entry in std::fs::read_dir(root.join(place))? {
+            let path = entry?.path();
+            if path
+                .extension()
+                .is_some_and(|end| end == "log" || end == "md" || end == "txt")
+            {
+                others.push(path);
+            }
+        }
+    }
+    let search = secrets::check(&folder, &others);
+    // One run shows all problems. A failed search keeps the texts.
+    match (result, search) {
+        (Ok(()), Ok(())) => Ok(std::fs::remove_dir_all(&folder)?),
+        (Err(tests), Err(search)) => Err(format!("{tests}\nerror: {search}").into()),
+        (result, search) => result.and(search),
+    }
+}
+
+fn run_tests(
+    root: &Path,
+    half: Option<Half>,
+    selection: &[&str],
+    environment: &[(&str, &str)],
+) -> Result<()> {
     install_ptah(root)?;
     let run = |targets: &[&str]| {
         // With `--package`, the dependencies would get other features, and the
@@ -173,7 +225,8 @@ fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
         // One run shows all failures. Otherwise the next one comes only after the
         // first one is repaired, and an hour later in CI.
         let test = ["test", "--workspace", "--locked", "--no-fail-fast"];
-        cargo(root, &[&test, targets, &["--"], selection].concat())
+        let arguments = [&test, targets, &["--"], selection].concat();
+        run_cargo(root, &arguments, environment)
     };
     let Some(half) = half else { return run(&[]) };
     let programs = test_programs(root, half)?;
@@ -224,12 +277,21 @@ fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
     }
     let run = "run --quiet --locked --package depaper-comparison --";
     let run: Vec<_> = run.split(' ').chain(arguments.iter().copied()).collect();
+    if arguments.contains(&"check") {
+        return with_records(root, &["target/comparison"], |records| {
+            run_cargo(root, &run, records)
+        });
+    }
     cargo(root, &run)
 }
 
 fn check_engines(root: &Path) -> Result<()> {
     install(root, "word-files")?;
-    engine_tests(root, &["--lib", "--test", "engines"], &[])?;
+    with_records(root, &[], |records| all_engine_tests(root, records))
+}
+
+fn all_engine_tests(root: &Path, records: &[(&str, &str)]) -> Result<()> {
+    engine_tests(root, &["--lib", "--test", "engines"], records)?;
     // PGP/MIME needs the same PDFium and Ptah as a real import. Only
     // the engine test environment supplies a private GnuPG agent.
     engine_tests(
@@ -241,14 +303,14 @@ fn check_engines(root: &Path) -> Result<()> {
             "--",
             "--test-threads=1",
         ],
-        &[],
+        records,
     )?;
     if std::env::var_os("DEPAPER_SMALL_DISK").is_none() {
         println!("not tested: a full disk, because DEPAPER_SMALL_DISK is not set");
         return Ok(());
     }
     let full_disk = ["--test", "engines", "full_disk", "--", "--ignored"];
-    engine_tests(root, &full_disk, &[])
+    engine_tests(root, &full_disk, records)
 }
 
 /// Most of these files have one deliberate error, so they show what must not

@@ -27,6 +27,7 @@ tracing = "0.1.45"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
+depaper-test-records = { path = "../test-records" }
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "regexp", "runtime-tokio", "sqlite-bundled"] }
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }

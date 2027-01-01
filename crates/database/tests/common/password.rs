@@ -11,7 +11,10 @@ const PLAIN: usize = 32;
 pub fn random_password() -> String {
     let mut special: Vec<char> = ('!'..='~').filter(char::is_ascii_punctuation).collect();
     special.sort_by_cached_key(|_| Uuid::new_v4());
-    Uuid::new_v4().simple().to_string() + &String::from_iter(special)
+    let password = Uuid::new_v4().simple().to_string() + &String::from_iter(special);
+    // `cargo xtask check` looks for it in all logs and answers of the run.
+    depaper_test_records::secret(&password);
+    password
 }
 
 /// Whether a text contains the password, also in an encoded form.

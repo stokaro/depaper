@@ -48,8 +48,8 @@ export function takeServerNotice(): string | undefined {
   return notice;
 }
 
-/** The documentation of Depaper for its users. It gets its own place with #65. */
-export const documentation = 'https://github.com/stokaro/depaper#readme';
+/** The guide of Depaper. It gets its own site with the first release. */
+export const documentation = 'https://github.com/stokaro/depaper/blob/main/docs/README.md';
 
 /** The language for the names of files, with everything that a template can use. */
 export const templateHelp = 'https://github.com/stokaro/depaper/blob/main/docs/file-names.md';

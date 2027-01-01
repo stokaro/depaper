@@ -170,6 +170,64 @@ fn the_migration_guide_has_each_deliberate_difference() {
     );
 }
 
+/// Somebody who begins at the start page finds every other page by its links.
+#[test]
+fn each_page_of_the_guide_is_reachable_from_its_start() {
+    let root = std::env::current_dir().unwrap();
+    let docs = root.parent().unwrap().join("docs").canonicalize().unwrap();
+    let mut pages = BTreeMap::new();
+    read_pages(&docs, &mut pages, true);
+    let mut waiting = vec![docs.join("README.md")];
+    let mut reached = BTreeSet::new();
+    while let Some(path) = waiting.pop() {
+        let Some(page) = pages.get(&path) else {
+            continue;
+        };
+        if !reached.insert(path.clone()) {
+            continue;
+        }
+        let targets = page.links.iter().filter_map(|(_, link)| {
+            let link = link.split(['?', '#']).next().unwrap();
+            path.parent().unwrap().join(link).canonicalize().ok()
+        });
+        waiting.extend(targets);
+    }
+    let lost: Vec<_> = pages
+        .keys()
+        .filter(|path| !reached.contains(*path))
+        .map(|path| path.strip_prefix(&docs).unwrap().display().to_string())
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "No link leads to these pages of docs: {lost:?}"
+    );
+}
+
+/// A reader looks for the exact words of a message. The first column of the tables has them
+/// in quotes.
+#[test]
+fn the_messages_in_troubleshooting_are_those_of_the_interface() {
+    let root = std::env::current_dir().unwrap();
+    let root = root.parent().unwrap();
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
+    let texts = read("web/locales/en.ftl");
+    let page = read("docs/troubleshooting.md");
+    let messages: Vec<_> = page
+        .lines()
+        .filter_map(|line| line.strip_prefix("| \"")?.split_once('"'))
+        .map(|(message, _)| message)
+        .collect();
+    assert!(messages.len() > 5, "{messages:?}");
+    let unknown: Vec<_> = messages
+        .iter()
+        .filter(|message| !texts.contains(&format!("= {message}")))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "web/locales/en.ftl does not have these messages of docs/troubleshooting.md: {unknown:?}"
+    );
+}
+
 fn check_guide(root: &Path) {
     let mut pages = BTreeMap::new();
     read_pages(root, &mut pages, true);
