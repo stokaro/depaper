@@ -123,7 +123,7 @@ Check these differences before switching over.
 
 ### Stop the old service
 
-Never run paperless-ngx and Depaper at the same time on the same data. Each start and each command of Depaper stops if it notices that the old container runs. Only `depaper old-database report` and `ignore` work then too, because they do not touch its data. It looks for a lock on `celerybeat-schedule.db` in the data folder, which paperless-ngx v3.6.3 keeps open the whole time. So it does not notice the old container in these cases:
+Never run paperless-ngx and Depaper at the same time on the same data. Each start and each command of Depaper stops if it notices that the old container runs. Only `depaper old-database report` and `ignore` work then too, because they do not touch its data. It looks for a lock on `celerybeat-schedule.db` in the data folder, which the scheduler of paperless-ngx v3.6.3 keeps open the whole time, and on `db.sqlite3`. So it does not notice the old container in these cases:
 
 - It runs on another computer, or the file system of the data folder has no locks, as some network shares.
 - It has another data folder than Depaper, also if both use the same database server or media folder.
@@ -230,7 +230,7 @@ Depaper builds its own [search index](search.md#a-new-index) in the data folder 
 
 Review [metadata suggestions](settings.md#ai) before allowing requests to a language model. Run `depaper check --ai` to see the service address and document count. A saved switch does not approve any transfer. After checking the destination, enter its key again if the existing key has no recorded service. Keep the local approval out of trial copies.
 
-Old sessions, the history of tasks, and waiting uploads do not move across. Keep the files for uploads you have to submit again.
+Old sessions and the work that waits in the message broker do not move across, for example uploads that no task has finished. Keep the files for uploads you have to submit again. The list of finished tasks comes along.
 
 ### Check scanner jobs
 
