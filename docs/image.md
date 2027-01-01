@@ -381,7 +381,7 @@ The image has no file under the GPL, the LGPL or the AGPL. It has no Linux distr
 [Publish a release](releasing.md) describes what happens for a version tag.
 The workflow builds the tagged tree without the caches of CI, repeats all
 tests of the image and looks for [known weaknesses](releasing.md#known-weaknesses)
-in its parts. A person approves the publication.
+in its parts. Then it publishes the release.
 
 #### Update a build image
 

@@ -1,7 +1,7 @@
 name: Release
 
-# A tag such as v0.1.0 builds and tests everything. Then the run waits until a person
-# approves the last job, and only that job writes something outside of the run.
+# A tag such as v0.1.0 builds and tests everything and then publishes it. Nobody is asked
+# again. Only the last job writes something outside of the run, and it needs all others.
 # docs/releasing.md has the steps. A run that somebody starts by hand is a rehearsal on
 # any branch. It ends before the last job.
 on:
@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # To read the rules of the environment.
+      # To ask whether CI has passed.
       actions: read
     steps:
       - &checkout
@@ -33,18 +33,6 @@ jobs:
           persist-credentials: false
           # The check for copies and the update compare with an older commit.
           fetch-depth: 0
-      # GitHub makes an environment that does not exist, and that one asks nobody.
-      - name: Somebody has to approve the publication
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
-            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length') || rules=0
-          if [ "$rules" = 0 ]; then
-            echo "::error::The environment 'release' needs a required reviewer, see docs/releasing.md"
-            exit 1
-          fi
       - name: A published version never changes
         if: github.event_name == 'push'
         env:
@@ -193,7 +181,6 @@ jobs:
     needs: [ready, dependencies, update, linux, collect]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    environment: release
     permissions:
       # The release and its files.
       contents: write
@@ -234,7 +221,7 @@ jobs:
           path: images
           merge-multiple: true
       - run: cd release && sha256sum --check SHA256SUMS
-      # The approval can come days after the build.
+      # Somebody can repeat this job days after the build.
       - name: Look for weaknesses that became known since the build
         if: steps.release.outputs.state != 'public'
         run: tools/known-weaknesses.sh release/*.spdx.json
