@@ -626,7 +626,6 @@ Depaper is in development. These functions of paperless-ngx v3.6.3 are missing o
 | --- | --- |
 | Releases and a published image | There are none yet, so you [build the image](#switch-the-compose-service) or take a [trial package](linux.md) ([#63](https://github.com/stokaro/depaper/issues/63)). |
 | A workflow that removes the password of a PDF | The workflow and its passwords are kept, and the action does nothing ([#207](https://github.com/stokaro/depaper/issues/207)). [By hand](documents.md#editing-a-pdf) it works. |
-| MariaDB with a client certificate | Depaper does not start with one ([#229](https://github.com/stokaro/depaper/issues/229)). |
 | Office files from before Office 97 | Refused, with the reason in the task ([#295](https://github.com/stokaro/depaper/issues/295), [#349](https://github.com/stokaro/depaper/issues/349)). |
 | Rare parts of office files, for example charts in old Excel files | The file is imported, and the task says [what is missing](imports.md#office-files) ([#295](https://github.com/stokaro/depaper/issues/295), [#348](https://github.com/stokaro/depaper/issues/348)). |
 | Tables whose file has no results for its formulas | The cells are empty or 0, and the task says so ([#330](https://github.com/stokaro/depaper/issues/330)). |
