@@ -45,6 +45,8 @@ struct Package {
     version: String,
     /// As an SPDX expression. Without one, the list does not say it.
     license: Option<String>,
+    /// What is known about the license of a library that is only inside of a program.
+    inside: Option<String>,
     /// Where the source is.
     place: String,
     /// The name for programs that look for weaknesses, as a package URL.
@@ -97,6 +99,7 @@ fn is_from_alpine(version: &str) -> bool {
 /// can say here which of them belongs to a library.
 fn parts(versions: &str, files: &str, alpine: &str) -> Result<BTreeSet<Package>> {
     let mut licenses: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut programs: BTreeMap<&str, BTreeSet<(&str, &str)>> = BTreeMap::new();
     for line in files.lines() {
         let mut fields = line.split('\t');
         let (Some(_), Some(parts), Some(license), None) =
@@ -104,7 +107,11 @@ fn parts(versions: &str, files: &str, alpine: &str) -> Result<BTreeSet<Package>>
         else {
             return Err(format!("files.txt has the line {line:?}").into());
         };
-        let part = parts.split(' ').next().unwrap_or_default();
+        let mut names = parts.split(" + ").filter_map(|one| one.split(' ').next());
+        let part = names.next().unwrap_or_default();
+        for library in names {
+            programs.entry(library).or_default().insert((part, license));
+        }
         licenses
             .entry(part)
             .or_default()
@@ -122,6 +129,13 @@ fn parts(versions: &str, files: &str, alpine: &str) -> Result<BTreeSet<Package>>
             let all: Vec<_> = all.iter().copied().collect();
             all.join(" AND ")
         });
+        let inside = programs.get(name).filter(|_| license.is_none());
+        let inside = inside.map(|programs| {
+            let programs = programs.iter().map(|(program, license)| {
+                format!("It is inside of {program}, whose file is under {license}.")
+            });
+            programs.collect::<Vec<_>>().join(" ")
+        });
         let repository = place.strip_prefix("https://github.com/");
         // A path below the repository names a part of it.
         let repository = repository.filter(|path| path.split('/').count() == 2);
@@ -129,6 +143,7 @@ fn parts(versions: &str, files: &str, alpine: &str) -> Result<BTreeSet<Package>>
             name: name.into(),
             version: version.into(),
             license,
+            inside,
             place: place.into(),
             locator: match repository {
                 _ if is_from_alpine(version) => {
@@ -172,6 +187,7 @@ fn rust(list: &str) -> Result<BTreeSet<Package>> {
             license: Some(license.replace('/', " OR ")),
             place: format!("https://crates.io/crates/{name}/{version}"),
             locator: format!("pkg:cargo/{name}@{version}"),
+            inside: None,
             known_as: None,
         });
     }
@@ -193,6 +209,7 @@ fn go(list: &str) -> Result<BTreeSet<Package>> {
             license: None,
             place: format!("https://pkg.go.dev/{name}@{version}"),
             locator: format!("pkg:golang/{name}@{version}"),
+            inside: None,
             known_as: None,
         });
     }
@@ -218,6 +235,7 @@ fn web_packages(list: &str) -> Result<BTreeSet<Package>> {
             license: Some(license.into()),
             place: format!("https://www.npmjs.com/package/{name}/v/{version}"),
             locator: format!("pkg:npm/{}@{version}", name.replace('@', "%40")),
+            inside: None,
             known_as: None,
         });
     }
@@ -278,7 +296,7 @@ fn document(name: &str, packages: &BTreeSet<Package>, created: &str) -> Result<V
                 "referenceLocator": name,
             })
         }));
-        entries.push(json!({
+        let mut entry = json!({
             "SPDXID": id,
             "name": package.name,
             "versionInfo": package.version,
@@ -289,7 +307,11 @@ fn document(name: &str, packages: &BTreeSet<Package>, created: &str) -> Result<V
             "licenseDeclared": license,
             "copyrightText": "NOASSERTION",
             "externalRefs": names,
-        }));
+        });
+        if let Some(inside) = &package.inside {
+            entry["licenseComments"] = json!(inside);
+        }
+        entries.push(entry);
         relations.push(json!({
             "spdxElementId": image,
             "relationshipType": "CONTAINS",
@@ -373,6 +395,11 @@ mod tests {
         // No file belongs to this one, and its place is no repository.
         let inner = find(&parts, "libzueci");
         assert_eq!(inner.license, None);
+        assert_eq!(
+            inner.inside.as_deref(),
+            Some("It is inside of zxing, whose file is under Apache-2.0 AND MIT.")
+        );
+        assert_eq!(zxing.inside, None);
         assert_eq!(inner.locator, "pkg:generic/libzueci@1.0.1");
         let musl = find(&parts, "musl");
         assert_eq!(
