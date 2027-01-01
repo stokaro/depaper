@@ -2,7 +2,7 @@
 
 The image has everything that one installation needs: the server with its web interface, Ptah for the database, and the engines that read documents. It is made to take the place of the image of paperless-ngx v3.6.3 in an existing compose file: change the name of the image, and leave the volumes, the ports, the user and the settings as they are.
 
-**No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and much of paperless-ngx is missing. Do not use it for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md).
+**No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and Depaper is in development. Do not use it as the only place for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md). [What does not work yet](migration.md#what-does-not-work-yet) has the list of missing functions.
 
 The first start takes over the data of an installation with SQLite, PostgreSQL or MariaDB, and Depaper goes on with the same system.
 
@@ -12,7 +12,7 @@ For a new archive, the [Compose installer](install.md) offers a guided setup and
 
 Follow [the first scan](first-steps.md#start-with-an-empty-archive) to build the image from a checkout, keep the secret key and start a local test with two fresh volumes. To work with an existing archive, follow the [migration guide](migration.md) instead.
 
-The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
+The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind. It needs Docker Engine 28 or later: the builder of older versions calls itself by a name that one of the download servers refuses, and then stops with `digest mismatch`. Allow 30 GB of disk space.
 
 The arm64 image was tried on 2027-01-01 on an emulated machine with the processor of a Raspberry Pi 4 (Cortex-A72, four cores, 4 GB of memory, Debian 13). It imported a scan, found its text and gave the original back. Nobody has tried it on the device itself yet, so its speed there is not known.
 
@@ -94,7 +94,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 ## What is missing
 
 - The image has no `apt-get` and no Python. If your scripts need them, build [the image on Debian](#the-image-on-debian).
-- Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
+- Some settings have [no effect](settings-without-effect.md), because Depaper does not have the part that they are for. The log of the start names those that you use.
 - The image omits `gpg` (GPL). Only [decryption of incoming mail](mail.md#encrypted-mail) needs a separate installation.
 
 ## Other languages

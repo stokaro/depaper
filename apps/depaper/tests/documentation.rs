@@ -42,10 +42,11 @@ fn examples() -> BTreeMap<String, Vec<String>> {
     pages
 }
 
-/// The block that defines `api` has no address yet, and some blocks only look at what an
-/// earlier one has stored.
+/// The first two blocks of `api.md` do not send anything yet.
 fn uses_the_api(block: &str) -> bool {
-    block.contains("/api/") || block.contains("api() {")
+    ["/api/", "api() {", "read -r token"]
+        .iter()
+        .any(|part| block.contains(part))
 }
 
 fn blocks(text: &str) -> Vec<String> {
@@ -65,12 +66,16 @@ fn blocks(text: &str) -> Vec<String> {
     blocks
 }
 
-/// Runs the blocks one after the other in one shell, as a reader does. The first block of
-/// `api.md` asks for the address and the token.
+/// Runs the blocks one after the other in one shell, as a reader does. A reader replaces the
+/// address in the first block, and types the token after the second one.
 fn run(folder: &Path, client: &Client, blocks: &[String]) -> String {
+    const ADDRESS: &str = "server=https://docs.example.com\n";
     let token = client.token.strip_prefix("Token ").unwrap();
+    let blocks = blocks.concat();
+    assert_eq!(blocks.matches(ADDRESS).count(), 1, "{blocks}");
+    let blocks = blocks.replace(ADDRESS, &format!("server=http://{}\n", client.address));
     let mut shell = Command::new("sh")
-        .args(["-eu", "-c", &blocks.concat()])
+        .args(["-eu", "-c", &blocks])
         .current_dir(folder)
         // What the steps of imports.md take from the log and from the task.
         .env("kept", folder.join("kept"))
@@ -81,14 +86,13 @@ fn run(folder: &Path, client: &Client, blocks: &[String]) -> String {
         .spawn()
         .unwrap();
     let mut input = shell.stdin.take().unwrap();
-    write!(input, "http://{}\n{token}\n", client.address).unwrap();
+    writeln!(input, "{token}").unwrap();
     drop(input);
     let output = shell.wait_with_output().unwrap();
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
         output.status.success(),
-        "{}\n{text}\n{}",
-        blocks.concat(),
+        "{blocks}\n{text}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
     text
@@ -127,8 +131,11 @@ async fn the_examples_for_a_shell_work() {
     start_the_check_of_the_files(&client);
     let mut pages = examples();
     let api = pages.remove("api.md").unwrap();
-    let first = api[0].clone();
-    assert!(first.contains("api() {"), "{first}");
+    let first = api[..2].concat();
+    assert!(
+        first.contains("api() {") && first.contains("read -r token"),
+        "{first}"
+    );
     let printed = run(folder.path(), &client, &api);
     assert!(printed.contains(r#""title": "Gas bill""#), "{printed}");
     assert!(printed.contains("\"Gas bill for March\"\n"), "{printed}");

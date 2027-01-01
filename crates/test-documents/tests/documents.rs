@@ -28,6 +28,19 @@ fn each_system_makes_the_same_bytes() {
     );
 }
 
+/// A new user has no scanner at hand, and no Rust to make a document. So the first steps
+/// bring one along.
+#[test]
+fn the_scan_of_the_first_steps_is_one_of_these_documents() {
+    let path = std::env::current_dir().unwrap();
+    let path = path.join("../../screenshots/first-steps/scan.pdf");
+    let made = create("scan-black-white.pdf").unwrap().content;
+    assert!(
+        std::fs::read(path).unwrap() == made,
+        "copy scan-black-white.pdf to screenshots/first-steps/scan.pdf"
+    );
+}
+
 #[test]
 fn a_name_stands_for_one_document() {
     assert_eq!(names().collect::<BTreeSet<_>>().len(), names().count());

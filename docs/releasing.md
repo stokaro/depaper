@@ -23,7 +23,7 @@ A repair for an older series does not move `latest`. Make it on a branch with th
 
 1. Start the workflow **Comparison with the reference** on `main` by hand and wait for a green run. It also tests an update from the previous release with SQLite, PostgreSQL and MariaDB.
 2. Look for news about the parts that [no scanner knows](image.md#update-a-component), above all PDFium.
-3. In a pull request, set the new version in `Cargo.toml` and write [the notes](#write-the-notes). Merge it.
+3. In a pull request, set the new version in `Cargo.toml` write [the notes](#write-the-notes), and add a link to them in the [list of releases](releases/README.md). Merge it.
 4. Start the workflow **Release** by hand on this commit. This is a [rehearsal](#try-the-workflow), and its images stay for 30 days.
 5. Let somebody in the reader role [check this commit for copies](copy-check.md), and let a person go through the interface [with a screen reader](accessibility.md#check-by-a-person), with an image of the rehearsal.
 6. Record both results in the tables of these two pages, in one pull request that changes nothing else. Merge it, and wait until CI has passed for it on `main`.
@@ -51,6 +51,8 @@ The workflow **Release** then does this:
 If the last job fails, use **Re-run failed jobs**. Until the release is public, the job repeats every step. Afterward it only gives the image its other names. Do not use **Re-run all jobs** after the image was sent: a second build has other bytes, and the job refuses to replace a version. Then the repair needs a new number.
 
 Releases run one after the other. A second tag waits until the first run has ended, also while that run waits for its approval. GitHub keeps only one waiting run, so do not push three tags at once.
+
+The workflow **Site of the guide** waits for an approval of its own. Approve it after the release is public. If it came too early, it fails, and **Re-run failed jobs** repeats it. It leaves the site alone if a newer version is public, and for a version such as `0.4.0-rc.1`.
 
 The release has these files:
 
@@ -112,5 +114,7 @@ These steps change settings of the repository on GitHub, and only the owner deci
 1. Add the environment `release` with at least one required reviewer, and allow only tags that match `v*`. Without a reviewer the workflow stops at its first job.
 2. Add a ruleset for tags that match `v*`, so that only maintainers can create them, and nobody can move or delete one. This matters as much as the first step: GitHub takes the workflow from the tagged commit, so a tag on a commit with another workflow would not ask for an approval.
 3. After the first run, make the package `depaper` public. GitHub creates it as a private one.
+
+4. For the guide as a site, turn on GitHub Pages with the source "GitHub Actions". Then set the variable `PUBLISH_SITE` of the repository to `true`. The environment `release` must have its reviewer before that.
 
 `edge` is off. To publish each new state of `main`, set the variable `PUBLISH_EDGE` of the repository to `true`. This is the approval for all later commits: after it, each commit of `main` that passes CI becomes `edge`, and nobody is asked again.

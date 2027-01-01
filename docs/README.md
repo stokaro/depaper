@@ -1,10 +1,17 @@
 # Depaper guide
 
-Start with [one scan in an empty archive](first-steps.md). To try an existing installation, make a backup first and follow the [migration guide](migration.md) on a copy. Depaper is in development. There is no published release yet.
+Depaper is in development, and there is no published release yet. Use invented documents, or a [copy of an archive](migration.md).
 
-## Read the guide offline
-
-Open the CI run for your build and download the **guide** artifact within seven days. Extract it into an empty folder. Open its `README.md` in a Markdown reader with table support. Check the commit against your build and follow **Open the guide**. Keep the folders together so the pictures and links between pages work offline. For source files, other project files and external sites you need a network connection.
+| Part | What it has |
+| --- | --- |
+| [First steps](first-steps.md) | Start an empty archive, add a scan and find it again by a word on the page |
+| [Daily use](daily-use.md) | Add, label, find, change, share and delete documents in the web interface |
+| [Administration](administration.md) | Users and rights, regular work, updates and changes of an installation |
+| [Settings](settings.md) | The settings of the server, also [by name](settings-index.md) with their defaults and values |
+| [API](api.md) | Use the archive from a program, with examples and the [list of operations](api-operations.md) |
+| [Migration](migration.md) | Move from paperless-ngx to Depaper, and back |
+| [Troubleshooting](troubleshooting.md) | What to do when something does not work, with the messages that you see |
+| [Questions and answers](questions.md) | Short answers, with links to the details |
 
 ## Daily use
 
@@ -28,31 +35,16 @@ Open the CI run for your build and download the **guide** artifact within seven 
 - Check [versions before a migration](migration.md#versions) and [verify the result](migration.md#check-the-archive). Review [API differences](migration-api.md) before reconnecting other programs.
 - Use the [command line](commands.md) or try the [API examples](api.md). The [list of operations](api-operations.md) comes from the server.
 
-## Maintenance of Depaper
-
-- [Publish a release](releasing.md) and [check for copies](copy-check.md) before it.
-
-## Troubleshooting
-
-| What happened? | What to check first |
-| --- | --- |
-| The sign-in page never opens | Check the port and [startup messages](settings.md#messages-at-the-start). If a check fails, fix the named setting before restarting. |
-| I cannot sign in as the first administrator | The startup settings create an account only under [specific conditions](settings.md#first-administrator). Changing the initial password setting does not reset an existing password. |
-| My upload failed | Look at [the result of the import](imports.md#where-the-result-is). Check the [file limits](imports.md#limits) and whether [the same file is already there](imports.md#the-same-file-again). |
-| The scan opens, but search misses it | Check **Content** for the word. For missing text, check [recognition settings](settings.md#text-recognition). If the text is present, check [who can see the document](search.md#who-sees-what) and allow time for [indexing](search.md#how-the-index-follows-the-database). |
-| A shared ZIP stopped working after migration | Check [the status of the bundle](share-links.md#after-the-takeover-of-an-old-installation). Review its documents before requesting a rebuild. A rebuild can change what visitors receive. |
-| A scheduled workflow is off after a restore | Review [when it runs](workflows.md#run-a-workflow-on-a-schedule) and check the number of documents due before enabling it. An export can lack the history of earlier runs. |
-
-For a problem across several documents, check [system status](system-status.md) and the [log page](logs.md#the-page). Keep document contents, access links and credentials out of support requests.
-
-## Common questions
-
-**Will I get back the file I sent?** Choose **Download**, then **Original file**. The [first scan](first-steps.md#restart-and-check-the-original) shows how to compare the bytes. A searchable PDF can be a separate file.
-
-**Can I undo emptying the trash?** A document can be restored while it is in the trash. After permanent deletion you need a backup. Check [what gets removed](trash.md#what-goes-and-what-stays) before emptying it.
-
-**Does every stored setting or workflow action work?** Some settings and actions are kept for migration. Check the [inactive settings](settings-without-effect.md) and [workflow actions](workflows.md#the-actions). For sign-in through an identity provider, see [OpenID Connect](settings.md#openid-connect-settings).
-
 ## Coming from paperless-ngx
 
 The [migration guide](migration.md) has the way to Depaper and back. If a bookmark starts with `docs.paperless-ngx.com/`, look up the rest of it in the [list of addresses](reference-addresses.md). It has the known sections and an entry for each setting, for example `configuration/#PAPERLESS_DATE_ORDER`.
+
+## Work on Depaper
+
+[How to contribute](../CONTRIBUTING.md) comes first. Then there are pages about the [API](api-resources.md), the [database](database-changes.md), the [comparison with paperless-ngx](comparison.md), [translations](translations.md), [accessibility](accessibility.md), [speed](list-speed.md) and the [instructions for coding agents](agent-skills.md). The decisions give reasons, for example for the [architecture of the server](decisions/server-architecture.md), the [web interface](decisions/web-stack.md), the [translations](decisions/translations.md) and the [version that Depaper follows](decisions/reference-updates.md).
+
+Maintainers find the steps in [Publish a release](releasing.md) and [Check for copies](copy-check.md). The [list of releases](releases/README.md) has the notes of each one.
+
+## Read the guide offline
+
+Open the CI run for your build and download the **guide** artifact within seven days. Extract it into an empty folder. Open its `README.md` in a Markdown reader with table support. Check the commit against your build and follow **Open the guide**. Keep the folders together so the pictures and links between pages work offline. For source files, other project files and external sites you need a network connection.
