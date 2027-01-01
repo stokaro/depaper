@@ -16,6 +16,7 @@
 
 pub mod barcodes;
 pub mod contract;
+pub mod growing;
 mod images;
 pub mod letters;
 pub mod mail;

@@ -52,6 +52,10 @@ impl<'a> Browser<'a> {
             if rest.contains("Max-Age=0") {
                 cookies.remove(name);
             } else {
+                // The cookie of a session is as good as a password.
+                if name.ends_with("sessionid") {
+                    depaper_test_records::secret(value);
+                }
                 cookies.insert(name.into(), value.into());
             }
         }

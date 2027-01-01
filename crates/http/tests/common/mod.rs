@@ -6,6 +6,9 @@
 pub mod browser;
 #[path = "../../../core/tests/common/mod.rs"]
 mod core;
+pub mod description;
+#[path = "../../../core/tests/common/log.rs"]
+pub mod log;
 mod schema;
 pub mod worlds;
 
@@ -27,6 +30,7 @@ use depaper_core::{
 use depaper_http::Settings;
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
+use depaper_test_records::Place;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -135,6 +139,7 @@ impl Server {
         variables: &[(&str, &str)],
         change: impl FnOnce(&mut Settings),
     ) -> Self {
+        log::Log::record();
         let secret_key = random_password();
         let folder = tempfile::tempdir().unwrap();
         let index = folder.path().join("search");
@@ -253,8 +258,14 @@ impl Server {
             id,
             name: name.into(),
             password,
-            token: self.test.archive.token_of(id).await.unwrap(),
+            token: self.token_of(id).await,
         }
+    }
+
+    async fn token_of(&self, user: i64) -> String {
+        let token = self.test.archive.token_of(user).await.unwrap();
+        depaper_test_records::secret(&token);
+        token
     }
 
     /// A user with all permissions for one kind, and without a password.
@@ -272,7 +283,7 @@ impl Server {
             id,
             name: name.into(),
             password: String::new(),
-            token: self.test.archive.token_of(id).await.unwrap(),
+            token: self.token_of(id).await,
         }
     }
 
@@ -460,10 +471,77 @@ impl Call<'_> {
             text,
             content: body.into(),
         };
+        record(&path, &answer);
         if method != Method::OPTIONS && method != Method::HEAD {
             schema::compare(&self.server.schema, &method, &path, is_partial, &answer);
         }
         answer
+    }
+}
+
+/// Keeps the answer for the search for secrets. A few paths give users their own ones. Such an
+/// answer is not kept, and no other one may have what it gives.
+fn record(path: &str, answer: &Answer) {
+    const GIVE_SECRETS: [&str; 3] = ["/api/auth/headless/", "/api/profile/", "/api/token/"];
+    let media_type = answer.header("content-type").split(';').next();
+    if !matches!(media_type, Some("application/json" | "text/html")) {
+        return;
+    }
+    let mut secrets = Vec::new();
+    if GIVE_SECRETS.iter().any(|own| path.starts_with(own)) {
+        find_secrets(&answer.json, &mut secrets);
+    }
+    for secret in &secrets {
+        depaper_test_records::secret(secret);
+    }
+    if !secrets.is_empty() {
+        return;
+    }
+    // Whoever may change a workflow gets its secrets, see docs/decisions/stored-secrets.md. The
+    // tests of workflows show that nobody else does.
+    if path.starts_with("/api/workflow") && answer.status.is_success() {
+        let mut json = answer.json.clone();
+        remove_fields(&mut json, &["headers", "passwords"]);
+        depaper_test_records::keep(Place::Answers, json.to_string().as_bytes());
+    } else {
+        depaper_test_records::keep(Place::Answers, &answer.content);
+    }
+}
+
+fn remove_fields(json: &mut Value, names: &[&str]) {
+    match json {
+        Value::Array(items) => items.iter_mut().for_each(|item| remove_fields(item, names)),
+        Value::Object(fields) => {
+            fields.retain(|name, _| !names.contains(&&**name));
+            fields
+                .values_mut()
+                .for_each(|field| remove_fields(field, names));
+        }
+        _ => {}
+    }
+}
+
+fn find_secrets<'a>(json: &'a Value, found: &mut Vec<&'a str>) {
+    const NAMES: [&str; 5] = [
+        "access_token",
+        "auth_token",
+        "secret",
+        "session_token",
+        "token",
+    ];
+    match json {
+        // A new token is the whole answer.
+        Value::String(token) => found.push(token),
+        Value::Array(items) => items.iter().for_each(|item| match item {
+            Value::String(_) => {}
+            other => find_secrets(other, found),
+        }),
+        Value::Object(fields) => fields.iter().for_each(|(name, value)| match value {
+            Value::String(secret) if NAMES.contains(&&**name) => found.push(secret),
+            Value::String(_) => {}
+            other => find_secrets(other, found),
+        }),
+        _ => {}
     }
 }
 

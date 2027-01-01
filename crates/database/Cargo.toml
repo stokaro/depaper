@@ -26,6 +26,7 @@ unicode-normalization = "0.1.26"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
+depaper-test-records = { path = "../test-records" }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
 

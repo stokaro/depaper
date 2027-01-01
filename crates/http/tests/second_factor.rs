@@ -2,13 +2,11 @@
 //! `second_step.rs` has those for the page with the code.
 
 mod common;
-#[path = "../../core/tests/common/log.rs"]
-mod log;
 
 use common::browser::{Browser, CODE, LOGIN};
+use common::log::Log;
 use common::{App, Server, TestDatabase, User, random_password};
 use depaper_database::System;
-use log::Log;
 use serde_json::{Value, json};
 
 const APP: &str = "/api/profile/totp/";

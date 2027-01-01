@@ -2,17 +2,15 @@
 //! accounts after it, and the confirmation of a mail address (#75).
 
 mod common;
-#[path = "../../core/tests/common/log.rs"]
-mod log;
 #[path = "common/mailbox.rs"]
 mod mailbox;
 
 use axum::http::StatusCode;
 use common::browser::{Browser, LOGIN};
+use common::log::Log;
 use common::{Answer, Server, TestDatabase, random_password};
 use depaper_core::{User, UserInput};
 use depaper_database::System;
-use log::Log;
 use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_with_mail};
 
 const SIGN_UP: &str = "/accounts/signup/";

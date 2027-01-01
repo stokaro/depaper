@@ -1,8 +1,6 @@
 //! Documents as attachments of a mail (#90).
 
 mod common;
-#[path = "../../core/tests/common/log.rs"]
-mod log;
 #[allow(
     dead_code,
     unused_imports,
@@ -15,9 +13,9 @@ use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use common::log::Log;
 use common::{NewDocument, NewFile, Server, TestDatabase, User};
 use depaper_database::System;
-use log::Log;
 use mail_parser::MessageParser;
 use mailbox::{Behavior, Catcher, server_with_mail};
 use serde_json::{Value, json};
