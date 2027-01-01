@@ -126,12 +126,12 @@ If the file system cannot give a file two names, the files from the takeover kee
 
 ## Try a template
 
-`POST /api/storage_paths/test/` shows the name that a template gives to a document, and changes nothing:
+`POST /api/storage_paths/test/` shows the name that a template gives to a document, and changes nothing. [Make a request](api.md#make-a-request) explains `api` and `$server`:
 
 ```sh
-curl -H 'Authorization: Token <token>' -H 'Content-Type: application/json' \
-  -d '{"path": "{{ created_year }}/{{ title }}", "document": 12}' \
-  https://<server>/api/storage_paths/test/
+api --header 'Content-Type: application/json' \
+    --data '{"path": "{{ created_year }}/{{ title }}", "document": 12}' \
+    "$server/api/storage_paths/test/"
 ```
 
 The answer is a text such as `"2024/Invoice.pdf"`. It is `null` if the template has a mistake or leads out of the folder, and `""` if it gives no name. The user needs the permission to view documents, and must be able to see this one. A correspondent, type, tag, storage path, owner or custom field that this user may not see counts as missing, so the name can be another one than the stored one. The preview does not look for a free name, and does not check the length.

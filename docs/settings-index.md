@@ -6,224 +6,231 @@ See [Settings](settings.md) for precedence and [Settings without an effect](sett
 
 These defaults apply when a setting is absent. Leave the variable out to get its default. [An empty value](settings.md#values) can have a different effect or stop startup. The image and your service may supply their own values. Follow the links for precedence and exceptions.
 
-| Setting | Default | Instructions |
-| --- | --- | --- |
-| `DEPAPER_AI_CHAT_APPROVAL` | no pair approved | [Application configuration](settings.md#application-configuration) |
-| `DEPAPER_AI_EMBEDDING_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
-| `DEPAPER_AI_LLM_APPROVAL` | no service approved | [Application configuration](settings.md#application-configuration) |
-| `DEPAPER_AI_WORKFLOW_APPROVAL` | no workflows approved | [Application configuration](settings.md#application-configuration) |
-| `DEPAPER_CONSUME_SCRIPT_ENV` | no extra variables | [Import scripts](settings.md#import-scripts) |
-| `DEPAPER_CONTAINER` | `false` outside the image, `true` in the image | [Container](settings.md#container) |
-| `DEPAPER_ENABLE_CONSUME_SCRIPTS` | `false` | [Import scripts](settings.md#import-scripts) |
-| `DEPAPER_MAX_CONNECTIONS` | half the file limit, up to 4,096 | [Connections](settings.md#connections) |
-| `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS` | half the connection limit | [Connections](settings.md#connections) |
-| `DEPAPER_MAX_UPLOAD_SIZE` | no upload size limit | [Imports](settings.md#imports) |
-| `DEPAPER_PTAH` | next to the program, then on the search path | [Database](settings.md#database) |
-| `DEPAPER_REMOTE_OCR_APPROVAL` | unset | [Application configuration](settings.md#application-configuration) |
-| `DEPAPER_WEB_DIR` | `web` next to the program | [Checks at the start](settings.md#checks-at-the-start) |
-| `DJANGO_SUPERUSER_PASSWORD` | unset | [First administrator](settings.md#first-administrator) |
-| `GRANIAN_HOST` | use `PAPERLESS_BIND_ADDR` | [Address and proxy](settings.md#address-and-proxy) |
-| `GRANIAN_PORT` | use `PAPERLESS_PORT` | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_ACCOUNT_ALLOW_SIGNUPS` | `false` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` | empty | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `https` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS` | `true` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ACCOUNT_EMAIL_VERIFICATION` | `optional` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ACCOUNT_SESSION_REMEMBER` | `true` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ADMIN_MAIL` | `root@localhost` | [First administrator](settings.md#first-administrator) |
-| `PAPERLESS_ADMIN_PASSWORD` | unset | [First administrator](settings.md#first-administrator) |
-| `PAPERLESS_ADMIN_USER` | no automatic account | [First administrator](settings.md#first-administrator) |
-| `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD` | off | [Search](settings.md#search) |
-| `PAPERLESS_AI_ENABLED` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | `true` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_API_KEY` | unset | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_BACKEND` | unset | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | `8192` tokens | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | language model key at the same service | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | unset | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | `1024` tokens | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | language model address | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | `text-embedding-3-small` or `embeddinggemma` for Ollama | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_ENDPOINT` | `https://api.openai.com/v1` or `http://localhost:11434` for Ollama | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_EXTRA_PARAMS` | `{}` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_MODEL` | `gpt-3.5-turbo` or `llama3.1` for Ollama | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | user interface language, if set | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | `120` seconds | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | empty | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | use the trusted proxy list | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_ALLOWED_HOSTS` | any host unless a public URL is set | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_APPS` | empty | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_APP_LOGO` | no custom logo | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_APP_TITLE` | no custom title | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_ARCHIVE_FILE_GENERATION` | `auto` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_AUDIT_LOG_ENABLED` | `true` | [Checks at the start](settings.md#checks-at-the-start) |
-| `PAPERLESS_AUTO_LOGIN_USERNAME` | empty | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_BIND_ADDR` | `::` | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | `0.3` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONFIGURATION_PATH` | try the standard paths in order | [Configuration file](settings.md#configuration-file) |
-| `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | `ASN` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_BARCODE_DPI` | `300` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | `0` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_BARCODE_STRING` | `PATCHT` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | `0.0` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | `double-sided` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | `false` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | `false` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_DISABLE` | `false` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | `false` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_IGNORE_DIRS` | `[]` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | `[]` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_POLLING_INTERVAL` | automatic | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_RECURSIVE` | `false` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_STABILITY_DELAY` | `5` seconds | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | `false` | [Imports](settings.md#imports) |
-| `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | `{"TAG:(.*)": "\\g<1>"}` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | `false` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_CONSUMPTION_DIR` | `/usr/src/paperless/consume` | [Imports](settings.md#imports) |
-| `PAPERLESS_COOKIE_PREFIX` | empty | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_COOKIE_SECURE` | `false` | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_CORS_ALLOWED_HOSTS` | empty | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_CSRF_TRUSTED_ORIGINS` | empty | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_DATA_DIR` | `/usr/src/paperless/data` | [Folders and logs](settings.md#folders-and-logs) |
-| `PAPERLESS_DATE_ORDER` | `DMY` | [Imports](settings.md#imports) |
-| `PAPERLESS_DATE_PARSER_LANGUAGES` | OCR languages, or all if none match | [Imports](settings.md#imports) |
-| `PAPERLESS_DBENGINE` | SQLite, or PostgreSQL with a host | [Database](settings.md#database) |
-| `PAPERLESS_DBHOST` | unset, an empty host can stop startup | [Database](settings.md#database) |
-| `PAPERLESS_DBNAME` | `paperless` | [Database](settings.md#database) |
-| `PAPERLESS_DBPASS` | built-in password, set your own | [Database](settings.md#database) |
-| `PAPERLESS_DBPORT` | PostgreSQL `5432`, MariaDB `3306` | [Database](settings.md#database) |
-| `PAPERLESS_DBSSLCERT` | no client certificate | [Database](settings.md#database) |
-| `PAPERLESS_DBSSLKEY` | no client key | [Database](settings.md#database) |
-| `PAPERLESS_DBSSLMODE` | PostgreSQL `prefer`, MariaDB `PREFERRED` | [Database](settings.md#database) |
-| `PAPERLESS_DBSSLROOTCERT` | no custom authority | [Database](settings.md#database) |
-| `PAPERLESS_DBUSER` | `paperless` | [Database](settings.md#database) |
-| `PAPERLESS_DB_OPTIONS` | no overrides | [Database](settings.md#database) |
-| `PAPERLESS_DB_POOLSIZE` | `10` | [Database](settings.md#database) |
-| `PAPERLESS_DB_TIMEOUT` | SQLite `30` seconds, servers `10` seconds | [Database](settings.md#database) |
-| `PAPERLESS_DEBUG` | `false` | [Checks at the start](settings.md#checks-at-the-start) |
-| `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS` | `true` | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` | empty | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_FROM` | the user name | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_GNUPG_HOME` | empty | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_HOST` | `localhost` | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_HOST_PASSWORD` | empty | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_HOST_USER` | empty | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | `1` | [Imports](settings.md#imports) |
-| `PAPERLESS_EMAIL_PORT` | `25` | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_TASK_CRON` | every ten minutes | [Regular jobs](settings.md#regular-jobs) |
-| `PAPERLESS_EMAIL_USE_SSL` | `false` | [Mail](settings.md#mail) |
-| `PAPERLESS_EMAIL_USE_TLS` | `false` | [Mail](settings.md#mail) |
-| `PAPERLESS_EMPTY_TRASH_DELAY` | `30` days | [Trash](settings.md#trash) |
-| `PAPERLESS_EMPTY_TRASH_DIR` | no copy on permanent deletion | [Trash](settings.md#trash) |
-| `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | [Regular jobs](settings.md#regular-jobs) |
-| `PAPERLESS_ENABLE_COMPRESSION` | `true` | [Container](settings.md#container) |
-| `PAPERLESS_ENABLE_GPG_DECRYPTOR` | `false` | [Mail](settings.md#mail) |
-| `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | `false` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | `false` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_ENABLE_UPDATE_CHECK` | each user decides | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_FILENAME_DATE_ORDER` | skip dates in file names | [Imports](settings.md#imports) |
-| `PAPERLESS_FILENAME_FORMAT` | empty | [File names](settings.md#file-names) |
-| `PAPERLESS_FILENAME_FORMAT_REMOVE_NONE` | `false` | [File names](settings.md#file-names) |
-| `PAPERLESS_FORCE_SCRIPT_NAME` | no path prefix | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
-| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
-| `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | `HTTP_REMOTE_USER` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_IGNORE_DATES` | empty | [Imports](settings.md#imports) |
-| `PAPERLESS_LLM_INDEX_TASK_CRON` | `10 2 * * *` | [Regular jobs](settings.md#regular-jobs) |
-| `PAPERLESS_LOGGING_DIR` | `log` under the data directory | [Folders and logs](settings.md#folders-and-logs) |
-| `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_LOGROTATE_MAX_BACKUPS` | `20` | [Folders and logs](settings.md#folders-and-logs) |
-| `PAPERLESS_LOGROTATE_MAX_SIZE` | `1048576` bytes | [Folders and logs](settings.md#folders-and-logs) |
-| `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | `0.1` seconds | [Imports](settings.md#imports) |
-| `PAPERLESS_MAX_IMAGE_PIXELS` | 100 million | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_MEDIA_ROOT` | `/usr/src/paperless/media` | [Folders and logs](settings.md#folders-and-logs) |
-| `PAPERLESS_MODEL_FILE` | `classification_model.pickle` under data, stored as a `.depaper` folder | [Imports](settings.md#imports) |
-| `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` | `3` | [Imports](settings.md#imports) |
-| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | public address | [Gmail and Outlook](settings.md#gmail-and-outlook) |
-| `PAPERLESS_OCR_CLEAN` | `clean` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | `RGB` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_DESKEW` | `true` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_IMAGE_DPI` | none | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_LANGUAGE` | `eng` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_LANGUAGES` | no additional languages in the container | [Checks at the start](settings.md#checks-at-the-start) |
-| `PAPERLESS_OCR_MAX_IMAGE_PIXELS` | 100 million | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_MODE` | `auto` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_OUTPUT_TYPE` | `pdfa` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_PAGES` | all | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_ROTATE_PAGES` | `true` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD` | `12` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OCR_USER_ARGS` | none | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
-| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | empty | [Gmail and Outlook](settings.md#gmail-and-outlook) |
-| `PAPERLESS_PORT` | `8000` | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_POST_CONSUME_SCRIPT` | unset | [Import scripts](settings.md#import-scripts) |
-| `PAPERLESS_PRE_CONSUME_SCRIPT` | unset | [Import scripts](settings.md#import-scripts) |
-| `PAPERLESS_PROXY_SSL_HEADER` | no header | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | `true` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_REMOTE_OCR_API_KEY` | empty | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_REMOTE_OCR_ENDPOINT` | empty | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_REMOTE_OCR_ENGINE` | none | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_REMOTE_OCR_MODE` | `always` | [Application configuration](settings.md#application-configuration) |
-| `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | [Regular jobs](settings.md#regular-jobs) |
-| `PAPERLESS_SCRATCH_DIR` | `paperless` under the system temporary directory | [Folders and logs](settings.md#folders-and-logs) |
-| `PAPERLESS_SEARCH_LANGUAGE` | first OCR language | [Search](settings.md#search) |
-| `PAPERLESS_SECRET_KEY` | required to start the server | [Settings](settings.md#settings) |
-| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
-| `PAPERLESS_SESSION_COOKIE_AGE` | `1814400` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON` | `0 2 * * *` | [Regular jobs](settings.md#regular-jobs) |
-| `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | `true` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIALACCOUNT_PROVIDERS` | no providers | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | empty | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | `mfa` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | `false` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | `groups` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | empty | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | empty | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_SOCIAL_AUTO_SIGNUP` | `false` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_STATIC_URL` | no custom path | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_TASK_WORKERS` | `1` | [Imports](settings.md#imports) |
-| `PAPERLESS_THREADS_PER_WORKER` | available CPUs divided by workers, at least one | [Imports](settings.md#imports) |
-| `PAPERLESS_THUMBNAIL_FONT_NAME` | Liberation Serif at the standard path, then the built-in font | [Imports](settings.md#imports) |
-| `PAPERLESS_TIKA_ENABLED` | `true` | [Imports](settings.md#imports) |
-| `PAPERLESS_TIME_ZONE` | `UTC` | [Time zone](settings.md#time-zone) |
-| `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | [Sign-in](settings.md#sign-in) |
-| `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | [Regular jobs](settings.md#regular-jobs) |
-| `PAPERLESS_TRASH_DIR` | use `PAPERLESS_EMPTY_TRASH_DIR` | [Trash](settings.md#trash) |
-| `PAPERLESS_TRUSTED_PROXIES` | empty | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_URL` | empty | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_USE_X_FORWARD_HOST` | `false` | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_USE_X_FORWARD_PORT` | `false` | [Address and proxy](settings.md#address-and-proxy) |
-| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Empty | [Webhooks](settings.md#webhooks) |
-| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | `http,https` | [Webhooks](settings.md#webhooks) |
-| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | `false` | [Webhooks](settings.md#webhooks) |
-| `PAPERLESS_WORKER_TIMEOUT` | `1800` seconds | [Imports](settings.md#imports) |
-| `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | `5 * * * *` | [Regular jobs](settings.md#regular-jobs) |
-| `USERMAP_GID` | `1000` in the image | [Container](settings.md#container) |
-| `USERMAP_UID` | `1000` in the image | [Container](settings.md#container) |
+The column **Values** has the words of the check that runs at the start. [Values](settings.md#values) explains the types, and the other spellings of `true` and `false`.
+
+| Setting | Default | Values | Instructions |
+| --- | --- | --- | --- |
+| `DEPAPER_AI_CHAT_APPROVAL` | no pair approved | the value that `depaper check --ai` shows | [Ask about documents](settings.md#ask-about-documents) |
+| `DEPAPER_AI_EMBEDDING_APPROVAL` | no service approved | the value that `depaper check --ai` shows | [Index document passages](settings.md#index-document-passages) |
+| `DEPAPER_AI_LLM_APPROVAL` | no service approved | the value that `depaper check --ai` shows | [AI](settings.md#ai) |
+| `DEPAPER_AI_WORKFLOW_APPROVAL` | no workflows approved | the value that `depaper check --ai` shows | [Allow automatic suggestions](settings.md#allow-automatic-suggestions) |
+| `DEPAPER_CONSUME_SCRIPT_ENV` | no extra variables | list with commas | [Import scripts](settings.md#import-scripts) |
+| `DEPAPER_CONTAINER` | `false` outside the image, `true` in the image | `true` or `false` | [Container](settings.md#container) |
+| `DEPAPER_ENABLE_CONSUME_SCRIPTS` | `false` | `true` or `false` | [Import scripts](settings.md#import-scripts) |
+| `DEPAPER_MAX_CONNECTIONS` | half the file limit, up to 4,096 | a whole number from 1 to 4294967295 | [Connections](settings.md#connections) |
+| `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS` | half the connection limit | a whole number from 1 to 4294967295 | [Connections](settings.md#connections) |
+| `DEPAPER_MAX_UPLOAD_SIZE` | no upload size limit | a whole number from 0 | [Imports](settings.md#imports) |
+| `DEPAPER_PTAH` | next to the program, then on the search path | path of a file | [Database](settings.md#database) |
+| `DEPAPER_REMOTE_OCR_APPROVAL` | unset | always or workflow_only followed by a space and the exact HTTP or HTTPS base address | [External OCR](settings.md#external-ocr) |
+| `DEPAPER_WEB_DIR` | `web` next to the program | path of a folder | [Checks at the start](settings.md#checks-at-the-start) |
+| `DJANGO_SUPERUSER_PASSWORD` | unset | text | [First administrator](settings.md#first-administrator) |
+| `GRANIAN_HOST` | use `PAPERLESS_BIND_ADDR` | an IP address, such as `0.0.0.0` or `::` | [Address and proxy](settings.md#address-and-proxy) |
+| `GRANIAN_PORT` | use `PAPERLESS_PORT` | a port number from 0 to 65535 | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_ACCOUNT_ALLOW_SIGNUPS` | `false` | `true` or `false` | [New accounts and forgotten passwords](settings.md#new-accounts-and-forgotten-passwords) |
+| `PAPERLESS_ACCOUNT_DEFAULT_GROUPS` | empty | list with commas | [New accounts and forgotten passwords](settings.md#new-accounts-and-forgotten-passwords) |
+| `PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL` | `https` | [fixed choices](#fixed-choices) | [New accounts and forgotten passwords](settings.md#new-accounts-and-forgotten-passwords) |
+| `PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS` | `true` | `true` or `false` | [New accounts and forgotten passwords](settings.md#new-accounts-and-forgotten-passwords) |
+| `PAPERLESS_ACCOUNT_EMAIL_VERIFICATION` | `optional` | [fixed choices](#fixed-choices) | [New accounts and forgotten passwords](settings.md#new-accounts-and-forgotten-passwords) |
+| `PAPERLESS_ACCOUNT_SESSION_REMEMBER` | `true` | `true` or `false` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_ADMIN_MAIL` | `root@localhost` | text | [First administrator](settings.md#first-administrator) |
+| `PAPERLESS_ADMIN_PASSWORD` | unset | text | [First administrator](settings.md#first-administrator) |
+| `PAPERLESS_ADMIN_USER` | no automatic account | text | [First administrator](settings.md#first-administrator) |
+| `PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD` | off | a number | [Search](settings.md#search) |
+| `PAPERLESS_AI_ENABLED` | `false` | `true` or `false` | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | `true` | `true` or `false` | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_API_KEY` | unset | text | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_BACKEND` | unset | [fixed choices](#fixed-choices) | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_CONTEXT_SIZE` | `8192` tokens | a whole number of at least 1 | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` | language model key at the same service | text | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | unset | [fixed choices](#fixed-choices) | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE` | `1024` tokens | a whole number of at least 1 | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT` | language model address | HTTP or HTTPS address | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_EMBEDDING_MODEL` | `text-embedding-3-small` or `embeddinggemma` for Ollama | text | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_ENDPOINT` | `https://api.openai.com/v1` or `http://localhost:11434` for Ollama | HTTP or HTTPS address | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_EXTRA_PARAMS` | `{}` | a JSON object | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_MODEL` | `gpt-3.5-turbo` or `llama3.1` for Ollama | text | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` | user interface language, if set | text | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_AI_LLM_REQUEST_TIMEOUT` | `120` seconds | a whole number of at least 1 | [Model connections](settings.md#model-connections) |
+| `PAPERLESS_ALLAUTH_TRUSTED_CLIENT_IP_HEADER` | empty | text | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | use the trusted proxy list | a whole number from 0 | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_ALLOWED_HOSTS` | any host unless a public URL is set | list with commas | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_APPS` | empty | list with commas | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_APP_LOGO` | no custom logo | text | [Title and logo](settings.md#title-and-logo) |
+| `PAPERLESS_APP_TITLE` | no custom title | text | [Title and logo](settings.md#title-and-logo) |
+| `PAPERLESS_ARCHIVE_FILE_GENERATION` | `auto` | [fixed choices](#fixed-choices) | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_AUDIT_LOG_ENABLED` | `true` | `true` or `false` | [Checks at the start](settings.md#checks-at-the-start) |
+| `PAPERLESS_AUTO_LOGIN_USERNAME` | empty | text | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_BIND_ADDR` | `::` | an IP address, such as `0.0.0.0` or `::` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | `0.3` | a number | [Imports](settings.md#imports) |
+| `PAPERLESS_CONFIGURATION_PATH` | try the standard paths in order | path of a file | [Configuration file](settings.md#configuration-file) |
+| `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX` | `ASN` | text | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_BARCODE_DPI` | `300` | a positive whole number | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_BARCODE_MAX_PAGES` | `0` | a whole number from 0 | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_BARCODE_RETAIN_SPLIT_PAGES` | `false` | `true` or `false` | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_BARCODE_STRING` | `PATCHT` | text | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT` | `false` | `true` or `false` | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_BARCODE_UPSCALE` | `0.0` | a number from 0 | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_SUBDIR_NAME` | `double-sided` | text | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_COLLATE_DOUBLE_SIDED_TIFF_SUPPORT` | `false` | `true` or `false` | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | `false` | `true` or `false` | [Imports](settings.md#imports) |
+| `PAPERLESS_CONSUMER_DISABLE` | `false` | `true` or `false` | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE` | `false` | `true` or `false` | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_ENABLE_BARCODES` | `false` | `true` or `false` | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_ENABLE_COLLATE_DOUBLE_SIDED` | `false` | `true` or `false` | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE` | `false` | `true` or `false` | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_IGNORE_DIRS` | `[]` | a JSON array of texts | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | `[]` | a JSON array of texts | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_POLLING_INTERVAL` | automatic | a number | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_RECURSIVE` | `false` | `true` or `false` | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_STABILITY_DELAY` | `5` seconds | a number | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | `false` | `true` or `false` | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | `false` | `true` or `false` | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | `{"TAG:(.*)": "\\g<1>"}` | a JSON object with text values | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | `false` | `true` or `false` | [Barcodes](settings.md#barcodes) |
+| `PAPERLESS_CONSUMPTION_DIR` | `/usr/src/paperless/consume` | path of a folder | [Consumption folder](settings.md#consumption-folder) |
+| `PAPERLESS_COOKIE_PREFIX` | empty | letters, digits and the characters - _ . | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_COOKIE_SECURE` | `false` | `true` or `false` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_CORS_ALLOWED_HOSTS` | empty | list with commas | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_CSRF_TRUSTED_ORIGINS` | empty | list with commas | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_DATA_DIR` | `/usr/src/paperless/data` | path of a folder | [Folders and logs](settings.md#folders-and-logs) |
+| `PAPERLESS_DATE_ORDER` | `DMY` | each of the letters D, M and Y once, for example `YMD` | [Imports](settings.md#imports) |
+| `PAPERLESS_DATE_PARSER_LANGUAGES` | OCR languages, or all if none match | codes of languages with + between them, for example `en+de` | [Imports](settings.md#imports) |
+| `PAPERLESS_DBENGINE` | SQLite, or PostgreSQL with a host | [fixed choices](#fixed-choices) | [Database](settings.md#database) |
+| `PAPERLESS_DBHOST` | unset, an empty host can stop startup | text | [Database](settings.md#database) |
+| `PAPERLESS_DBNAME` | `paperless` | text | [Database](settings.md#database) |
+| `PAPERLESS_DBPASS` | built-in password, set your own | text | [Database](settings.md#database) |
+| `PAPERLESS_DBPORT` | PostgreSQL `5432`, MariaDB `3306` | a port number from 0 to 65535 | [Database](settings.md#database) |
+| `PAPERLESS_DBSSLCERT` | no client certificate | the path of a file that exists | [Database](settings.md#database) |
+| `PAPERLESS_DBSSLKEY` | no client key | the path of a file that exists | [Database](settings.md#database) |
+| `PAPERLESS_DBSSLMODE` | PostgreSQL `prefer`, MariaDB `PREFERRED` | [fixed choices](#fixed-choices) | [Database](settings.md#database) |
+| `PAPERLESS_DBSSLROOTCERT` | no custom authority | the path of a file that exists | [Database](settings.md#database) |
+| `PAPERLESS_DBUSER` | `paperless` | text | [Database](settings.md#database) |
+| `PAPERLESS_DB_OPTIONS` | no overrides | `name=value` with commas | [Database](settings.md#database) |
+| `PAPERLESS_DB_POOLSIZE` | `10` | a whole number from 0 | [Database](settings.md#database) |
+| `PAPERLESS_DB_TIMEOUT` | SQLite `30` seconds, servers `10` seconds | a number of seconds from 0 to 86400 | [Database](settings.md#database) |
+| `PAPERLESS_DEBUG` | `false` | `true` or `false` | [Checks at the start](settings.md#checks-at-the-start) |
+| `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | `true` or `false` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS` | `true` | `true` or `false` | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_CERTIFICATE_LOCATION` | empty | the path of a file that exists | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_FROM` | the user name | text | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_GNUPG_HOME` | empty | path of a folder | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_HOST` | `localhost` | text | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_HOST_PASSWORD` | empty | text | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_HOST_USER` | empty | text | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | `1` | [fixed choices](#fixed-choices) | [Imports](settings.md#imports) |
+| `PAPERLESS_EMAIL_PORT` | `25` | a port number from 0 to 65535 | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_TASK_CRON` | every ten minutes | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_EMAIL_USE_SSL` | `false` | `true` or `false` | [Mail](settings.md#mail) |
+| `PAPERLESS_EMAIL_USE_TLS` | `false` | `true` or `false` | [Mail](settings.md#mail) |
+| `PAPERLESS_EMPTY_TRASH_DELAY` | `30` days | a whole number | [Trash](settings.md#trash) |
+| `PAPERLESS_EMPTY_TRASH_DIR` | no copy on permanent deletion | path of a folder | [Trash](settings.md#trash) |
+| `PAPERLESS_EMPTY_TRASH_TASK_CRON` | `0 1 * * *` | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_ENABLE_COMPRESSION` | `true` | `true` or `false` | [Container](settings.md#container) |
+| `PAPERLESS_ENABLE_GPG_DECRYPTOR` | `false` | `true` or `false` | [Mail](settings.md#mail) |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | `false` | `true` or `false` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | `false` | `true` or `false` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_ENABLE_UPDATE_CHECK` | each user decides | `true` or `false` | [Application configuration](settings.md#application-configuration) |
+| `PAPERLESS_FILENAME_DATE_ORDER` | skip dates in file names | each of the letters D, M and Y once, for example `YMD` | [Imports](settings.md#imports) |
+| `PAPERLESS_FILENAME_FORMAT` | empty | text | [File names](settings.md#file-names) |
+| `PAPERLESS_FILENAME_FORMAT_REMOVE_NONE` | `false` | `true` or `false` | [File names](settings.md#file-names) |
+| `PAPERLESS_FORCE_SCRIPT_NAME` | no path prefix | a path such as /paperless, with letters, digits and the characters - . _ ~ | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | empty | text | [Gmail and Outlook](settings.md#gmail-and-outlook) |
+| `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | empty | text | [Gmail and Outlook](settings.md#gmail-and-outlook) |
+| `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | `HTTP_REMOTE_USER` | a CGI header name such as `HTTP_REMOTE_USER` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_IGNORE_DATES` | empty | list with commas | [Imports](settings.md#imports) |
+| `PAPERLESS_LLM_INDEX_TASK_CRON` | `10 2 * * *` | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_LOGGING_DIR` | `log` under the data directory | path of a folder | [Folders and logs](settings.md#folders-and-logs) |
+| `PAPERLESS_LOGOUT_REDIRECT_URL` | empty | HTTP or HTTPS address | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_LOGROTATE_MAX_BACKUPS` | `20` | a whole number from 0 | [Folders and logs](settings.md#folders-and-logs) |
+| `PAPERLESS_LOGROTATE_MAX_SIZE` | `1048576` bytes | a whole number from 0 | [Folders and logs](settings.md#folders-and-logs) |
+| `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | `0.1` seconds | a number | [Imports](settings.md#imports) |
+| `PAPERLESS_MAX_IMAGE_PIXELS` | 100 million | a whole number from 0 | [Imports](settings.md#imports) |
+| `PAPERLESS_MEDIA_ROOT` | `/usr/src/paperless/media` | path of a folder | [Folders and logs](settings.md#folders-and-logs) |
+| `PAPERLESS_MODEL_FILE` | `classification_model.pickle` under data, stored as a `.depaper` folder | path of a file | [Imports](settings.md#imports) |
+| `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` | `3` | a whole number | [Imports](settings.md#imports) |
+| `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | public address | an address with protocol and host name, such as `https://docs.example.com` | [Gmail and Outlook](settings.md#gmail-and-outlook) |
+| `PAPERLESS_OCR_CLEAN` | `clean` | [fixed choices](#fixed-choices) | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | `RGB` | [fixed choices](#fixed-choices) | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_DESKEW` | `true` | `true` or `false` | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_IMAGE_DPI` | none | a whole number from 1 to 9600 | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_LANGUAGE` | `eng` | language codes with `+` | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_LANGUAGES` | no additional languages in the container | language codes with spaces | [Container](settings.md#container) |
+| `PAPERLESS_OCR_MAX_IMAGE_PIXELS` | 100 million | a number from 0 | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_MODE` | `auto` | [fixed choices](#fixed-choices) | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_OUTPUT_TYPE` | `pdfa` | [fixed choices](#fixed-choices) | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_PAGES` | all | a whole number | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_ROTATE_PAGES` | `true` | `true` or `false` | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD` | `12` | a number from 0 | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OCR_USER_ARGS` | none | a JSON object | [Text recognition](settings.md#text-recognition) |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | empty | text | [Gmail and Outlook](settings.md#gmail-and-outlook) |
+| `PAPERLESS_OUTLOOK_OAUTH_CLIENT_SECRET` | empty | text | [Gmail and Outlook](settings.md#gmail-and-outlook) |
+| `PAPERLESS_PORT` | `8000` | a port number from 0 to 65535 | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_POST_CONSUME_SCRIPT` | unset | path of a file | [Import scripts](settings.md#import-scripts) |
+| `PAPERLESS_PRE_CONSUME_SCRIPT` | unset | path of a file | [Import scripts](settings.md#import-scripts) |
+| `PAPERLESS_PROXY_SSL_HEADER` | no header | a JSON array of two texts, such as `["HTTP_X_FORWARDED_PROTO", "https"]` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_REDIRECT_LOGIN_TO_SSO` | `false` | `true` or `false` | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS` | `true` | `true` or `false` | [External OCR](settings.md#external-ocr) |
+| `PAPERLESS_REMOTE_OCR_API_KEY` | empty | text | [External OCR](settings.md#external-ocr) |
+| `PAPERLESS_REMOTE_OCR_ENDPOINT` | empty | an address with protocol and host name, such as `https://docs.example.com` | [External OCR](settings.md#external-ocr) |
+| `PAPERLESS_REMOTE_OCR_ENGINE` | none | `azureai` | [External OCR](settings.md#external-ocr) |
+| `PAPERLESS_REMOTE_OCR_MODE` | `always` | [fixed choices](#fixed-choices) | [External OCR](settings.md#external-ocr) |
+| `PAPERLESS_SANITY_TASK_CRON` | `30 0 * * sun` | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_SCRATCH_DIR` | `paperless` under the system temporary directory | path of a folder | [Folders and logs](settings.md#folders-and-logs) |
+| `PAPERLESS_SEARCH_LANGUAGE` | first OCR language | [fixed choices](#fixed-choices) | [Search](settings.md#search) |
+| `PAPERLESS_SECRET_KEY` | required to start the server | text | [Settings](settings.md#settings) |
+| `PAPERLESS_SESSION_CLEANUP_TASK_CRON` | `0 3 * * *` | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_SESSION_COOKIE_AGE` | `1814400` | a whole number from 0 | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON` | `0 2 * * *` | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS` | `true` | `true` or `false` | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIALACCOUNT_PROVIDERS` | no providers | a JSON object | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS` | empty | list with commas | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIAL_ACCOUNT_MFA_TRUSTED_AMR` | `mfa` | text | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS` | `false` | `true` or `false` | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS_CLAIM` | `groups` | text | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | empty | text | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | empty | text | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_SOCIAL_AUTO_SIGNUP` | `false` | `true` or `false` | [OpenID Connect settings](settings.md#openid-connect-settings) |
+| `PAPERLESS_STATIC_URL` | no custom path | text | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_TASK_WORKERS` | `1` | a positive whole number | [Imports](settings.md#imports) |
+| `PAPERLESS_THREADS_PER_WORKER` | available CPUs divided by workers, at least one | a whole number from 0 | [Imports](settings.md#imports) |
+| `PAPERLESS_THUMBNAIL_FONT_NAME` | Liberation Serif at the standard path, then the built-in font | path of a file | [Imports](settings.md#imports) |
+| `PAPERLESS_TIKA_ENABLED` | `true` | `true` or `false` | [Imports](settings.md#imports) |
+| `PAPERLESS_TIME_ZONE` | `UTC` | a name from the IANA time zone database, such as `Europe/Berlin` | [Time zone](settings.md#time-zone) |
+| `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | a number and sec, min, hour or day, such as `5/min` | [Sign-in](settings.md#sign-in) |
+| `PAPERLESS_TRAIN_TASK_CRON` | `5 */1 * * *` | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `PAPERLESS_TRASH_DIR` | use `PAPERLESS_EMPTY_TRASH_DIR` | path of a folder | [Trash](settings.md#trash) |
+| `PAPERLESS_TRUSTED_PROXIES` | empty | list with commas | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_URL` | empty | an address with protocol and host name, such as `https://docs.example.com` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_USE_X_FORWARD_HOST` | `false` | `true` or `false` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_USE_X_FORWARD_PORT` | `false` | `true` or `false` | [Address and proxy](settings.md#address-and-proxy) |
+| `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Empty | a comma-separated list of ports from 1 to 65535 | [Webhooks](settings.md#webhooks) |
+| `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | `http,https` | list with commas | [Webhooks](settings.md#webhooks) |
+| `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | `false` | `true` or `false` | [Webhooks](settings.md#webhooks) |
+| `PAPERLESS_WORKER_TIMEOUT` | `1800` seconds | a whole number | [Imports](settings.md#imports) |
+| `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | `5 * * * *` | `disable` or a cron expression with five fields, such as `0 3 * * *` | [Regular jobs](settings.md#regular-jobs) |
+| `USERMAP_GID` | `1000` in the image | a whole number from 0 | [Container](settings.md#container) |
+| `USERMAP_UID` | `1000` in the image | a whole number from 0 | [Container](settings.md#container) |
 
 ## Fixed choices
 
 Use the first spelling of a mode in a new configuration. See [text recognition](settings.md#text-recognition) before changing an old OCR mode. For the connection options, see [database settings](settings.md#database).
 
-| Variable | Option | Values |
+| Variable | Option or system | Values |
 | --- | --- | --- |
 | `PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL` | — | `https`, `http` |
 | `PAPERLESS_ACCOUNT_EMAIL_VERIFICATION` | — | `optional`, `mandatory`, `none` |
+| `PAPERLESS_AI_LLM_BACKEND` | — | `openai-like`, `ollama` |
+| `PAPERLESS_AI_LLM_EMBEDDING_BACKEND` | — | `openai-like`, `ollama`, `huggingface` |
 | `PAPERLESS_ARCHIVE_FILE_GENERATION` | — | `auto`, `always`, `never` |
 | `PAPERLESS_DBENGINE` | — | `sqlite`, `postgresql`, `mariadb` |
 | `PAPERLESS_DB_OPTIONS` | `sslmode` | `disable`, `prefer`, `allow` (same as `prefer`), `require`, `verify-ca`, `verify-full` |
 | `PAPERLESS_DB_OPTIONS` | `ssl_mode` | `DISABLED`, `PREFERRED`, `REQUIRED`, `VERIFY_CA`, `VERIFY_IDENTITY` |
+| `PAPERLESS_DBSSLMODE` | PostgreSQL | `disable`, `prefer`, `allow` (same as `prefer`), `require`, `verify-ca`, `verify-full` |
+| `PAPERLESS_DBSSLMODE` | MariaDB | `DISABLED`, `PREFERRED`, `REQUIRED`, `VERIFY_CA`, `VERIFY_IDENTITY` |
 | `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | — | `1`, `2`, `3`, `4` |
 | `PAPERLESS_OCR_CLEAN` | — | `clean`, `clean-final`, `none` |
 | `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY` | — | `RGB`, `LeaveColorUnchanged`, `UseDeviceIndependentColor`, `Gray`, `CMYK` |
 | `PAPERLESS_OCR_MODE` | — | `auto`, `skip` (same as `auto`), `skip_noarchive` (same as `auto`), `redo`, `force`, `off` |
 | `PAPERLESS_OCR_OUTPUT_TYPE` | — | `pdfa`, `pdf`, `pdfa-1`, `pdfa-2`, `pdfa-3` |
 | `PAPERLESS_REMOTE_OCR_MODE` | — | `always`, `workflow_only` |
+| `PAPERLESS_SEARCH_LANGUAGE` | — | `ar`, `arabic`, `da`, `danish`, `de`, `german`, `el`, `greek`, `en`, `english`, `es`, `spanish`, `fi`, `finnish`, `fr`, `french`, `hu`, `hungarian`, `it`, `italian`, `nl`, `dutch`, `no`, `norwegian`, `pt`, `portuguese`, `ro`, `romanian`, `ru`, `russian`, `sv`, `swedish`, `ta`, `tamil`, `tr`, `turkish` |

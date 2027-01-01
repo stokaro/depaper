@@ -58,9 +58,11 @@ Earlier development builds did not record whether an archive came from an export
 
 The server reads the current workflow for each document. If an administrator changes the actions while documents are waiting, those documents can get the new actions. If the administrator turns the workflow off, the remaining documents stay as they are.
 
-The API request is a `POST` to `/api/documents/bulk_edit/`. This request applies workflow 7 only where a manual trigger matches.
+This API request applies workflow 7 only where a manual trigger matches.
 
-```json
+```http
+POST /api/documents/bulk_edit/
+
 {"documents":[12,15],"method":"run_workflow","parameters":{"workflow":7,"filter_documents":true}}
 ```
 

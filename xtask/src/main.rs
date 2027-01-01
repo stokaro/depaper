@@ -3,6 +3,7 @@
 mod guide;
 mod image;
 mod licenses;
+mod links;
 mod migration;
 mod origins;
 mod release;
@@ -54,6 +55,9 @@ Usage: cargo xtask <command>
                          from its folder with the licenses and the file
                          packages.md of the web interface
   guide <folder>         Write the offline guide for HEAD to a new folder
+  links                  Ask other sites whether the pages behind the external links
+                         of the documentation still exist. It needs curl and some
+                         minutes
   release-check <tag>    Check that a release tag has its notes and the records of
                          the screen reader and of the check for copies
   image-tags <tag> [<published tag>...]
@@ -98,6 +102,7 @@ fn main() -> ExitCode {
             Path::new(file),
         ),
         ["guide", folder] => guide::write(Path::new(folder)),
+        ["links"] => links::check(root()),
         ["release-check", tag] => release::ready(root(), tag),
         ["image-tags", tag, others @ ..] => {
             release::image_tags(tag, others).map(|tags| println!("{}", tags.join("\n")))

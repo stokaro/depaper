@@ -287,12 +287,12 @@ A client gives the name in the form as `filename="scan.pdf"`, or as `filename*=u
 
 ### Send a file again
 
-A client that loses the connection during an upload does not know whether the server has the file. It can send the file again without a second document, when it gave the file a key the first time:
+A client that loses the connection during an upload does not know whether the server has the file. It can send the file again without a second document, when it gave the file a key the first time. [Make a request](api.md#make-a-request) explains `api` and `$server`:
 
 ```sh
-key=$(uuidgen)
-curl -H 'Authorization: Token <token>' -H "Idempotency-Key: $key" -F 'document=@scan.pdf' \
-  https://<server>/api/documents/post_document/
+key=$(openssl rand -hex 16)
+api --header "Idempotency-Key: $key" --form document=@scan.pdf \
+    "$server/api/documents/post_document/"
 ```
 
 | The user sends | Answer |
@@ -318,8 +318,8 @@ The web interface sends such a key with each file.
 A client can lose bytes of a file before it sends them, and the form still looks complete. To be safe, it can send the size of the file in bytes as the field `file_size`:
 
 ```sh
-curl -H 'Authorization: Token <token>' -F "file_size=$(wc -c < scan.pdf | tr -d ' ')" \
-  -F 'document=@scan.pdf' https://<server>/api/documents/post_document/
+api --form "file_size=$(wc -c < scan.pdf | tr -d ' ')" --form document=@scan.pdf \
+    "$server/api/documents/post_document/"
 ```
 
 If another number of bytes arrives, the answer is 400 with a reason for `file_size`. The server looks at the size before it looks at the key. So nothing is stored, a new key stays free, and a known key keeps its task. The client can send the same file with the same key again.
@@ -530,12 +530,10 @@ The reason in the task ends with the place of the file in the data folder. Only 
 
 1. Find the failed tasks on the page `/tasks` under "Needs attention", with `GET /api/tasks/?status=failure`, or in the log with the words "Depaper keeps the file".
 2. Remove the cause that the reason names, for example a full disk or a missing language.
-3. Upload the file again. The document belongs to the user who does it:
+3. Upload the file again. The document belongs to the user who does it. Set `kept` to the path in the log, for example `/usr/src/paperless/data/depaper-imports/` and the number, and `name` to the name of the file in the task. [Make a request](api.md#make-a-request) explains `api` and `$server`:
 
    ```sh
-   curl -H 'Authorization: Token <token>' \
-     -F 'document=@/usr/src/paperless/data/depaper-imports/<number>;filename=<name in the task>' \
-     https://<server>/api/documents/post_document/
+   api --form "document=@$kept;filename=$name" "$server/api/documents/post_document/"
    ```
 
 4. Delete the kept file when the new task has the status `success`, or when nobody needs the file.

@@ -1,0 +1,25 @@
+name: External links
+
+# A foreign server can be away for an hour, so no pull request waits for this check.
+# CI checks the links inside of the repository.
+on:
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo build --locked -p xtask
+      - name: Ask for each page up to three times
+        shell: bash
+        run: cargo xtask links | tee -a "$GITHUB_STEP_SUMMARY"

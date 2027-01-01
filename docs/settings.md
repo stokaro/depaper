@@ -486,6 +486,8 @@ The image sets `DEPAPER_CONTAINER` in the environment to enable container startu
 
 `USERMAP_UID` and `USERMAP_GID` are the IDs of the user that runs Depaper in the container. [image.md](image.md) describes them, the ports and the health check. They count only in the environment, not in a configuration file.
 
+`PAPERLESS_OCR_LANGUAGES` has the languages of the text recognition that the start adds to those of the image, with spaces between them, for example `pol chi-tra`. See [other languages](image.md#other-languages).
+
 `PAPERLESS_WEBSERVER_WORKERS` and `GRANIAN_WORKERS` have no effect. One process answers all requests, with a thread for each processor.
 
 `PAPERLESS_ENABLE_COMPRESSION` defaults to `true`. A client that accepts gzip can receive smaller copies of static files. Large JSON lists of documents, tags, correspondents, types, storage paths and custom fields can also use gzip for same-origin requests and clients that send an authorization header. The server compresses lists between 1 KiB and 16 MiB when a compression slot is free and the result is smaller. It leaves sign-in and account pages, files and live updates alone. Set the option to `false` to turn off both kinds of compression.
