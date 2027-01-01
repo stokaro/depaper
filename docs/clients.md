@@ -8,7 +8,28 @@ On December 28, 2026, we ran the following releases against paperless-ngx v3.6.3
 | [paperless-ngx-mcp 3.6.1](https://www.npmjs.com/package/paperless-ngx-mcp/v/3.6.1) | Passed | Passed | Added a note, set a custom field, created a saved view with a filter and read all three back. |
 | [paperless-cli 2.1.4](https://crates.io/crates/paperless-cli/2.1.4) | Passed | Passed | Found the upload in the task list and checked the original on disk. |
 
-Each trial obtained a token with a test account. The client listed documents, uploaded an invented service report, waited for the import task, found the word `Marlowe` and downloaded the original. The bytes matched. Each client changed the title and read it back. We checked task polling. These trials do not cover browser notifications, restricted accounts or mobile applications.
+Each trial obtained a token with a test account. The client listed documents, uploaded an invented service report, waited for the import task, found the word `Marlowe` and downloaded the original. The bytes matched. Each client changed the title and read it back. We checked task polling. None of the three programs opens the live connection for progress messages. [Accounts with few rights](#accounts-with-few-rights) have a trial of their own. These trials do not cover mobile applications.
+
+## Accounts with few rights
+
+On January 1, 2027, we gave the same three releases two accounts that are no administrators. An administrator made two documents. Both accounts may view the first one, and nobody else may see the second one. The reader has only rights to view. The writer may also add and change documents and notes.
+
+| What the client did | Reader | Writer |
+| --- | --- | --- |
+| List the documents, search for `Marlowe` | Only the shared document | The shared document and its own |
+| Download the shared original | Same bytes | Same bytes |
+| Open or download the hidden document | Refused | Refused |
+| Upload a file, see it and change its title | Upload refused | Done |
+| Change the title of the shared or the hidden document | Refused | Refused |
+
+All three clients gave the same results with paperless-ngx v3.6.3 and with Depaper at `a2adbddb8`, on Linux arm64. After each run the titles of both documents were as before. To repeat it, install the three clients as [below](#repeat-a-trial) and use an empty, disposable server with the administrator `admin`:
+
+```sh
+python trials/clients/check_rights.py http://127.0.0.1:8000 \
+    target/client-samples/text-base-fonts.pdf target/client-samples/scan-gray.pdf
+```
+
+The [trial](../trials/clients/check_rights.py) makes the accounts and the documents itself, prints a table and ends with `All checks passed`. It signs in several times, so set `PAPERLESS_TOKEN_THROTTLE_RATE=1000/min` on both servers.
 
 ## What to watch for
 
