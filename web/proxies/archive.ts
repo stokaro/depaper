@@ -12,7 +12,7 @@ const rights = [
 export class Archive {
   private readonly request: APIRequestContext;
   private readonly base: string;
-  private readonly headers: ReturnType<typeof headersOf>;
+  readonly headers: ReturnType<typeof headersOf>;
   readonly user: Account;
 
   private constructor(request: APIRequestContext, base: string, user: Account) {
@@ -66,7 +66,8 @@ export class Archive {
     content: string | Uint8Array,
     more: Record<string, string> = {},
   ): Promise<number> {
-    const mimeType = name.endsWith('.pdf') ? 'application/pdf' : 'text/plain';
+    const types: Record<string, string> = { pdf: 'application/pdf', eml: 'message/rfc822' };
+    const mimeType = types[name.split('.').at(-1) ?? ''] ?? 'text/plain';
     const answer = await this.request.post(`${this.base}${address}`, {
       headers: this.headers,
       multipart: { document: { name, mimeType, buffer: Buffer.from(content) }, ...more },
