@@ -539,7 +539,7 @@ An expression has five fields: minute, hour, day of the month, month, and day of
 - Two servers with one database do each run once. They need the same settings.
 - A job with a record in the list of tasks waits for its turn there. The check of the files, the learning and the fetch of mails have places of their own beside the other work. If a job still waits at its next time, the older run ends with the status `revoked`.
 
-The other schedules of paperless-ngx (`PAPERLESS_*_CRON`) have no effect yet, because Depaper cannot do their work. Their syntax is checked at the start, and a warning in the log names them. `PAPERLESS_INDEX_TASK_CRON` stays without effect, because the search index needs no regular job.
+`PAPERLESS_INDEX_TASK_CRON` has no effect, because the search index needs no regular job.
 
 ## First administrator
 

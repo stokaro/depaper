@@ -2,10 +2,12 @@
 
 Use an empty archive and invented documents. Depaper is in development.
 For an existing archive, use the [migration guide](migration.md) on a copy
-instead. The installer cannot upgrade an installation.
+instead. The installer cannot upgrade an installation, see
+[Update](administration.md#update).
 
 Use a checkout of this repository, a terminal on Linux or macOS and a
-Docker engine for Linux containers. Use a recent Docker Compose with
+Docker engine for Linux containers, version 28 or later. The build of the
+image needs 30 GB of disk space. Use a recent Docker Compose with
 support for `include` and `up --wait`. Run `docker context ls` and choose
 the engine that will hold your archive. In the following commands, replace
 `my-engine` with that context name.
