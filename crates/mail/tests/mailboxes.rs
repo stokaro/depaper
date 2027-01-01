@@ -155,9 +155,11 @@ async fn a_login_in_another_form_is_in_no_text() {
         let server = server.await;
         let login = login(&server, Security::Off, &password);
         let error = refusal_of(&server, &login).await;
+        // `{start}` has seven characters of the password. Four of them can also be in the port
+        // of the server or in a word such as "accepts".
         for text in [error.to_string(), format!("{error:?}")] {
             assert!(
-                !text.contains(&password[..4]),
+                !text.contains(&password[..6]),
                 "a part of the password is there"
             );
         }
