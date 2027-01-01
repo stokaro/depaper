@@ -253,6 +253,9 @@ def trial(package, letter):
                 "PAPERLESS_CONSUMER_STABILITY_DELAY=0.1\n"
             )
         start()
+        # Otherwise a process that reads a document could read other files too.
+        expect("with less protection" not in log_of_this_start(),
+               "The service keeps Landlock or seccomp from the processes for documents")
         status, answer = request(
             "/api/token/", body={"username": "trial", "password": PASSWORD}
         )
