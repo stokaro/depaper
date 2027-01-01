@@ -15,6 +15,19 @@ Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later
 - Set `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable` in the trial to keep entries past `PAPERLESS_EMPTY_TRASH_DELAY`, which defaults to 30 days. Without this setting the scheduled job removes the entries. Files still named by the old archive stay on disk.
 - Keep the old image, settings, and database for [rollback](#go-back-to-paperless-ngx). Also keep the backup. A Depaper export cannot be imported into paperless-ngx.
 
+This block has the settings for a trial with Compose. Put them into the trial file, and remove what the original file says about SMTP, mail providers, model services and external OCR.
+
+```yaml
+services:
+  webserver:
+    environment:
+      PAPERLESS_URL: http://localhost:8010   # the address that you open in the trial
+      PAPERLESS_EMAIL_TASK_CRON: disable
+      PAPERLESS_EMPTY_TRASH_TASK_CRON: disable
+      PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON: disable
+      PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES: ""
+```
+
 For an installation made with Depaper's Compose files, [rehearse a restore](restore.md) with both the application key and the database credentials. A copy can resume pending work, including [mail with attachments](workflows.md#send-mail). Keep the trial offline.
 
 [The record about the takeover](decisions/takeover.md) explains what Depaper does with an old database and how the way back works.
@@ -70,11 +83,48 @@ An update of paperless-ngx was interrupted, or somebody changed the tables. Star
 2. Record the document count as an administrator. Choose a search term and a few documents whose originals and archived files you can check later. Save the original Compose file, environment files, secret, and exact image tag. Protect them like the backup.
 3. Stop the whole Compose project with `docker compose stop`. Stop any other process that can write to the same database or folders. Copy the stopped database volume or SQLite file, data volume, and media volume together. For an external database, stop application writers and use a consistent backup made with that database server's tools.
 4. Restore the backup to separate volumes or directories and, for a database server, a separate database with its own trial credentials. Copy the Compose file to `compose.trial.yaml`. Use a separate Compose project and a free host port. Keep the destinations inside the containers the same, and change every bind mount or external volume source for data, media, and consumption to the trial copy. Inspect the resolved mounts and database destination with `docker compose -f compose.trial.yaml -p depaper-trial config`. Its output may contain secrets. A [setting read from a file](settings.md#secret-files) overrides the value in Compose. Check the files behind `PAPERLESS_DBHOST_FILE`, `PAPERLESS_DBNAME_FILE`, and the other database and mail settings. Replace live connection details and credentials with trial values before startup. Isolate the consumption folder and disable scheduled mail fetching and trash cleanup in the trial configuration before starting either application. Check that the old application can open the restored archive and download the selected originals. Stop that instance before pointing Depaper at its data.
+   If `PAPERLESS_URL` or `PAPERLESS_ALLOWED_HOSTS` still has the real address, the trial answers other addresses with the status 400. So set them to the address of the trial.
 5. Check space on the machine that stores the data and on the database server. SQLite creates `depaper.sqlite3` beside `db.sqlite3`. PostgreSQL and MariaDB add tables in the same database. Allow roughly twice the size of the old database for the new data, plus room for the backup, new index, and temporary import files. Depaper checks SQLite space before writing. On a database server, check space yourself. [Measured sizes](decisions/takeover.md#measurement) can help with planning.
+
+### Copy named volumes
+
+Compose puts the name of the project before the name of a volume. `docker volume ls` shows the names. These commands copy the volumes of the stopped project `paperless` for the project `depaper-trial`:
+
+```sh
+copy() {
+    docker volume create "$2" &&
+        docker run --rm --volume "$1:/from:ro" --volume "$2:/to" debian:13-slim cp -a /from/. /to/
+}
+copy paperless_data depaper-trial_data
+copy paperless_media depaper-trial_media
+copy paperless_pgdata depaper-trial_pgdata   # for a database server in the same project
+```
+
+Compose warns that it has not created these volumes. That is right here. The same function makes the backup, with names such as `backup-before-depaper_data`, and brings it back into new volumes. Give the volume for the consumption folder no copy, so that it begins empty.
+
+**A copied database keeps its old password.** A new `POSTGRES_PASSWORD` or `MARIADB_PASSWORD` in the Compose file counts only for an empty volume. Start the database alone and change the password there. Then start the application with the same one in `PAPERLESS_DBPASS`.
+
+```sh
+docker compose -f compose.trial.yaml -p depaper-trial up -d db
+# PostgreSQL
+docker compose -f compose.trial.yaml -p depaper-trial exec db \
+    psql --username paperless --dbname paperless --command "ALTER USER paperless PASSWORD '<trial password>'"
+# MariaDB
+docker compose -f compose.trial.yaml -p depaper-trial exec db \
+    mariadb --user root --password --execute "ALTER USER 'paperless'@'%' IDENTIFIED BY '<trial password>'"
+```
+
+### Build the image
+
+There is no published image yet. Build one from the Depaper revision that you want to try, in a checkout of this repository. The commands in this guide use the name `depaper:trial`. If your scripts need it, [build the Debian image](image.md#the-image-on-debian) from it.
+
+```sh
+docker build --file image/Dockerfile --tag depaper:trial .
+```
 
 ### Check mail accounts
 
-**A copy still has access to your real mailboxes.** A fetch can delete, move or mark messages before the original installation sees them. Set `PAPERLESS_EMAIL_TASK_CRON=disable` before startup. Check the account count in the log of `depaper migrate` and at each start. Leave `mail_fetcher` off. It checks all accounts.
+**A copy still has access to your real mailboxes.** A fetch can delete, move or mark messages before the original installation sees them. Set `PAPERLESS_EMAIL_TASK_CRON=disable` before startup. The log of a start must not have a line that begins with `the server fetches the mails of`. If it has one, stop the trial at once: the schedule is on. Leave `mail_fetcher` off. It checks all accounts.
 
 Even a [connection test](mail.md#the-test-of-an-account) with saved credentials can renew expired access. If the provider replaces a refresh token, only the copy gets the replacement. Changing the email address on an existing account can still use its stored credentials.
 
@@ -93,7 +143,7 @@ fetches. A failed decryption leaves the message for the next fetch.
 
 ### Test startup scripts
 
-If you use `/custom-cont-init.d`, review the scripts before starting the trial. A script runs with the container user's rights and can read its settings. Use a copy of the scripts, separate test credentials and an empty archive for the [first test](image.md#own-scripts). Then start the trial with the backup copy. Check the log and verify each script's result, even if the server started. A warning does not stop the script, and a failed script need not stop the server.
+If you use `/custom-cont-init.d`, review the scripts before starting the trial. A script runs with the container user's rights and can read its settings. Use a copy of the scripts, separate test credentials and an empty archive for the [first test](image.md#own-scripts). Then start the trial with the backup copy. Check the log and verify each script's result, even if the server started. A warning does not stop the script, and a failed script need not stop the server. Scripts run in `/usr/src/paperless/src`, so use absolute paths in them.
 
 The default image runs `bash` scripts with OSH. In particular, `exec > >(tee file)` can prevent startup. The last part of a pipeline can change the current directory or end the script. An exit trap inside a subshell can be skipped. Variables such as `BASH_COMMAND` and `EPOCHSECONDS` can be empty, and some forms of `sed` change the text differently. Check the [full list and replacements](image.md#own-scripts). Build [the Debian image](image.md#the-image-on-debian) if you need Bash, Debian tools such as `apt-get`, or scripts that you cannot adapt and retest.
 
@@ -141,9 +191,7 @@ Do not change other files in the media folder by hand after the takeover. Depape
 
 ## Switch the Compose service
 
-Build an image from the Depaper revision you are trying. Use `docker build --file image/Dockerfile --tag depaper:trial .` from the Depaper checkout, or [build the Debian image](image.md#the-image-on-debian) if your scripts need it.
-
-In the trial Compose file, change the image of the application service, called `webserver` below. These snippets show the relevant settings. Keep the trial mounts, port mappings, and dependencies from the backup check. Use the trial database host, name, and credentials. Keep `PAPERLESS_SECRET_KEY` and any `_FILE` mount that provides it. During a real switch, use the same procedure with the original database settings and mounts, after stopping the old installation and taking a new backup.
+Use the image from [Build the image](#build-the-image). In the trial Compose file, change the image of the application service, called `webserver` below. These snippets show the relevant settings. Keep the trial mounts, port mappings, and dependencies from the backup check. Use the trial database host, name, and credentials. Keep `PAPERLESS_SECRET_KEY` and any `_FILE` mount that provides it. During a real switch, use the same procedure with the original database settings and mounts, after stopping the old installation and taking a new backup.
 
 **SQLite.** Keep the data and media mounts and the SQLite setting if you already set it. Without a database host, Depaper uses SQLite by default. Leave `db.sqlite3` where it is.
 
@@ -187,6 +235,10 @@ docker compose -f compose.trial.yaml -p depaper-trial logs -f webserver
 ```
 
 On the first takeover, look for `the database schema is ready`, then `taking the data over from` with the location of the old database. The line `listening on` gives the HTTP address once the server accepts connections. Check that the log names the intended database system and paths. Look for messages about the takeover, missing originals, changed names, settings with no effect, and workflows with actions left out. Finish the trial checks before directing users or import sources to Depaper.
+
+With a database server in the same Compose project, the log usually warns that the connection is not encrypted. paperless-ngx connects in the same way and does not say it. [Database settings](settings.md#database) has the option that turns encryption off on purpose, and with it the warning.
+
+With `restart: unless-stopped`, a container that cannot start repeats its message again and again. Stop it with `docker compose -f compose.trial.yaml -p depaper-trial stop webserver` before you correct the cause.
 
 | If the first start stops | What to check |
 | --- | --- |
@@ -270,6 +322,8 @@ Depaper needs no Redis or Valkey. The service and its settings can stay in the c
 - the line `broker` in `depends_on` of the web server
 - the settings `PAPERLESS_REDIS`, `PAPERLESS_REDIS_PREFIX`, `PAPERLESS_CHANNELS_BACKEND` and `PAPERLESS_CACHE_BACKEND`
 
+The container of a removed service goes on running until you start the project with `docker compose up -d --remove-orphans`.
+
 Keep them as long as you may go back to paperless-ngx, because it does not start without a broker.
 
 ## Tika and Gotenberg
@@ -323,7 +377,7 @@ paperless-ngx knows your files by the names that they have at the takeover. So w
 If you go back to paperless-ngx:
 
 - It finds its files, with the titles and names of the moment of the takeover.
-- It does not know the new names. Its check of the files still ends with success, but its log can name them as files without a document. `depaper old-database report` lists the old and the new name of each file, so run it before you go back. You can delete the new names by hand. **Never delete a file from this list as long as Depaper is your archive.**
+- It does not know the new names. Its check of the files still ends with success, but its log names files without a document. These are the new names, the originals, archive files and thumbnails of documents that only Depaper has, and the small files `.depaper-archive`. `depaper old-database report` lists the old and the new name of each file, so run it before you go back. You can delete the new names by hand. **Never delete a file from this list as long as Depaper is your archive.**
 - A file has two names, and it is still one file. If paperless-ngx changes its content, both names show the new one.
 - It takes the mails again that Depaper has imported and that are still in their folders, because its records of mails are the ones from before the takeover.
 
@@ -591,9 +645,9 @@ Keep the Compose file and project name from startup. For the trial, use `docker 
 
 - `report` lists missing files, documents only in the old database, file names retained for rollback, and files of deleted documents held for the old archive. It also reports how many old mail passwords are still in clear text. It writes no changes.
 - `ignore` keeps the current Depaper archive and ends the warnings about the old database. To keep documents added during a return to paperless-ngx, download them there, switch back to Depaper, upload them with the metadata you need, and then use `ignore`. Use `ignore` directly if you intend to leave those documents in the old archive.
-- `take-over` previews replacing the current Depaper tables with the old archive. If you intend to do that, take a backup, keep originals and changes you need, then use `take-over --delete-depaper-data`. If Depaper has already taken the archive over, it also needs `--delete-changes-since-takeover`. The next start performs the replacement. The old application must be stopped.
+- `take-over` without an option is a preview. It says how many documents of Depaper would go, as an error with the exit code 1, and changes nothing. If you intend to do that, take a backup, keep originals and changes you need, then use `take-over --delete-depaper-data`. If Depaper has already taken the archive over, it also needs `--delete-changes-since-takeover`. The next start performs the replacement. The old application must be stopped.
 
-When you have finished the trial and no longer need online rollback, keep a tested copy of the old archive first. On SQLite, with both services stopped, move `db.sqlite3` out of the data directory. On PostgreSQL or MariaDB, back up the shared database, then remove only the tables you verified belong to the old application. Use the [Depaper table inventory](database-tables.md#tables) to identify tables to keep. If you cannot identify a table with certainty, keep it. At the next start the files retained only for deleted documents no longer need to stay. This step ends the way back through the old database. The pre-switch backup remains an option.
+When you have finished the trial and no longer need online rollback, keep a tested copy of the old archive first. On SQLite, with both services stopped, move `db.sqlite3` out of the data directory, with `db.sqlite3-shm` and `db.sqlite3-wal` if they are there. On PostgreSQL or MariaDB, back up the shared database, then remove only the tables you verified belong to the old application. The name of each table of Depaper begins with `depaper_`, and the [table inventory](database-tables.md#tables) lists them. In PostgreSQL, `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'depaper\_%';` shows all others. If you cannot identify a table with certainty, keep it. At the next start the files retained only for deleted documents no longer need to stay. This step ends the way back through the old database. The pre-switch backup remains an option.
 
 ## Switch without containers
 
