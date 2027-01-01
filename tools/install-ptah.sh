@@ -11,7 +11,7 @@
 # can, this script can download its archive again and compare the checksum.
 set -eu
 
-version=v0.47.3-0.20270101081339-84695a2738fd
+version=v0.47.3-0.20270101091841-bc1a0d9ed380
 directory=$1
 
 if "$directory/ptah" --version 2>/dev/null | grep -qxF "Version: $version"; then exit 0; fi
