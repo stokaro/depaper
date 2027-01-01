@@ -51,7 +51,8 @@ struct Status {
 }
 
 impl Ptah {
-    pub const VERSION: &str = "0.44.0";
+    /// The same as in `tools/install-ptah.sh`.
+    pub const VERSION: &str = "v0.47.3-0.20270101091841-bc1a0d9ed380";
 
     /// Takes the given program. Without one, looks beside the running program
     /// and then in the search path. Refuses another version, because the

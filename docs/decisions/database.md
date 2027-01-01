@@ -49,23 +49,22 @@ The layer has five operations, `fetch_all`, `fetch_optional`, `fetch_one`, `exec
 
 Four users open connections: the pool, the lock for the preparation, the reader of old tables, and Ptah. All of them follow the same settings, and none may end with less protection than the settings demand. `sqlx` encrypts with `rustls` and the certificate authorities of the operating system. The alternative `native-tls` needs OpenSSL on Linux.
 
-| Setting | Pool, lock and reader | Ptah 0.44.0 |
+| Setting | Pool, lock and reader | Ptah |
 | --- | --- | --- |
 | PostgreSQL `prefer` | encrypted when the server can | the same |
 | PostgreSQL `require` | encrypted, the server is not checked | the same |
 | PostgreSQL `verify-ca` | authority checked, those of the operating system count too | authority checked |
 | PostgreSQL `verify-full` | authority and host name checked | the same |
 | PostgreSQL client certificate | yes | yes |
-| MariaDB `PREFERRED`, `REQUIRED` | as with PostgreSQL | `tls=preferred`, `tls=skip-verify` |
-| MariaDB `VERIFY_CA`, `VERIFY_IDENTITY` | authority and host name checked | `ssl-ca` checks both, there is no form for the authority alone |
-| MariaDB client certificate | yes | no, it refuses the address |
+| MariaDB `PREFERRED`, `REQUIRED` | as with PostgreSQL | the same, with `ssl-mode=REQUIRED`, or `tls=false` if the first connection found no encryption |
+| MariaDB `VERIFY_CA` | authority checked, those of the operating system count too | authority checked, with `ssl-ca` and `ssl-mode=VERIFY_CA` |
+| MariaDB `VERIFY_IDENTITY` | authority and host name checked | the same, with `ssl-ca` |
+| MariaDB client certificate | yes | yes |
 
 `crates/database/tests/encryption.rs` tries each row with real servers, and with servers that only pretend to have no encryption. These rules follow:
 
-- **A client certificate for MariaDB stops the start** with a message. Without the migrations Depaper cannot run, and a connection without the certificate would be a surprise. A test fails as soon as Ptah can send one.
-- **`VERIFY_CA` with MariaDB also checks the host name** for all users, because Ptah does.
 - **A certificate authority or a client certificate raises the mode.** With PostgreSQL's own library, `prefer` and an authority give a connection that can end without encryption. Depaper treats an authority as `verify-ca` and a client certificate as `require`.
-- **`verify-ca` with PostgreSQL gives a warning.** `sqlx` always adds the authorities of the operating system to the one in the settings. Without a check of the host name, the holder of any public certificate could pretend to be the server. `verify-full` does not have this problem.
+- **`verify-ca` and `VERIFY_CA` give a warning.** `sqlx` always adds the authorities of the operating system to the one in the settings. Without a check of the host name, the holder of any public certificate could pretend to be the server. `verify-full` and `VERIFY_IDENTITY` do not have this problem.
 - **`prefer` goes on without encryption, with a warning, when the handshake fails.** `rustls` refuses certificates of X.509 version 1 and protocols before TLS 1.2, which old set-ups with their own certificates still have. Programs with OpenSSL accept such a certificate when they do not check the server. Without this rule, an installation with a server like that would not start with its unchanged settings. A connection that ends without an answer is no such sign, because a restart of the server looks the same. Depaper tries it a second time first.
 
 The pool has at most ten connections by default. A connection that the server closed is found by a short question before its next use, and replaced.
@@ -172,10 +171,12 @@ Ptah refuses statements that delete data, such as `DROP COLUMN`, `DROP TABLE` an
 
 | Option for the start | Result | Reason |
 | --- | --- | --- |
-| The released `ptah` program beside the server | chosen | It is the program that Ptah's own tests cover. It has a versioned JSON answer, and a user can run `ptah migrations status` for help. |
+| The `ptah` program beside the server | chosen | It is the program that Ptah's own tests cover. It has a versioned JSON answer, and a user can run `ptah migrations status` for help. |
 | A small Go program that uses the Ptah library | rejected | It has 51 MB instead of 134 MB (15 instead of 44 MB compressed). But Depaper would need a Go build and its own error format, and the commands for repair would be missing. |
 | Ptah as a separate container or a manual step | rejected | A user of the reference changes only the image name. |
 | `ptah schema apply` without migration files | rejected | It removes tables that the schema file does not name. In a shared database those are the tables of the reference. |
+
+**Which revision.** Usually this is a release. Since 2027-01-01 it is a commit of Ptah's main branch, because no release can show a client certificate to MariaDB or check only the certificate authority there ([#229](https://github.com/stokaro/depaper/issues/229)). `tools/install-ptah.sh` builds it with Go. The version names the commit, and Go compares the checksums of all modules with a public database. This is for the time until the next release of Ptah.
 
 **Cost.** Ptah adds 44 MB to the compressed image. In a container with one processor and 1 GB of memory, a start without a new migration takes 0.02 seconds and 87 MB. Ptah ends before the first worker starts.
 
@@ -198,7 +199,6 @@ The lock on a server belongs to a connection that has nothing to do during the m
 
 **Limits that we found in Ptah 0.44.0:**
 
-- It cannot use a client certificate for MariaDB, and it cannot check the authority without the host name there, see [connections to a server](#connections-to-a-server).
 - A comparison ignores a type or a collation that the YAML file sets for one system, and proposes the same change again. `cargo xtask migration` and the tests for SQLite and MariaDB compare with rendered SQL, which is correct.
 - On PostgreSQL 14 it cannot compare foreign keys that come from an SQL file, and calls them undecided. The test uses the YAML file there.
 - `sqlite://` with an encoded question mark opens another file without an error. Depaper uses the form `sqlite:file:`, which is correct.

@@ -61,18 +61,12 @@ async fn every_connection_checks_what_the_settings_demand(system: System) {
     test.demand(Demand::Encryption).await;
     let files = test.certificates().await;
     let (known, other) = (files.authority, files.other_authority);
-    // PostgreSQL has a check without the host name. Ptah has none for MariaDB.
-    let address_is_enough = system == System::Postgres;
     for (encryption, host, works) in [
         (Encryption::Off, NAME, false),
         (Encryption::Preferred, ADDRESS, true),
         (Encryption::Required, ADDRESS, true),
         (Encryption::KnownAuthority(known.clone()), NAME, true),
-        (
-            Encryption::KnownAuthority(known.clone()),
-            ADDRESS,
-            address_is_enough,
-        ),
+        (Encryption::KnownAuthority(known.clone()), ADDRESS, true),
         (Encryption::KnownAuthority(other.clone()), NAME, false),
         (Encryption::Verified(Some(known.clone())), NAME, true),
         (Encryption::Verified(Some(known)), ADDRESS, false),
@@ -106,8 +100,8 @@ async fn every_connection_to_mariadb_checks_what_the_settings_demand() {
     every_connection_checks_what_the_settings_demand(System::MariaDb).await;
 }
 
-/// Tries all users with a client certificate, on a server that demands one.
-async fn with_client_certificate(system: System) -> [Result<(), Error>; 4] {
+/// The server demands a client certificate from this user.
+async fn every_connection_shows_the_client_certificate(system: System) {
     let test = TestDatabase::create(system).await;
     test.demand(Demand::ClientCertificate).await;
     let files = test.certificates().await;
@@ -123,37 +117,32 @@ async fn with_client_certificate(system: System) -> [Result<(), Error>; 4] {
     if let DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server) = &mut with {
         server.client_certificate = Some(files.client);
     }
-    let [pool, lock, reader, ptah] = USERS;
-    [
-        connect(pool, &with).await,
-        connect(lock, &with).await,
-        connect(reader, &with).await,
-        connect(ptah, &with).await,
-    ]
+    // A client can show its certificate to a server that it does not check.
+    for encryption in [None, Some(Encryption::Required)] {
+        if let (
+            Some(encryption),
+            DatabaseSettings::Postgres(server) | DatabaseSettings::MariaDb(server),
+        ) = (encryption, &mut with)
+        {
+            server.encryption = encryption;
+        }
+        for user in USERS {
+            let result = connect(user, &with).await;
+            assert!(result.is_ok(), "{user} with {with:?}: {result:?}");
+        }
+    }
 }
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
 async fn every_connection_to_postgresql_shows_the_client_certificate() {
-    for result in with_client_certificate(System::Postgres).await {
-        result.unwrap();
-    }
+    every_connection_shows_the_client_certificate(System::Postgres).await;
 }
 
-/// This test fails when Ptah learns to send a client certificate to MariaDB.
-/// Then `depaper-config` can stop refusing one.
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
-async fn only_ptah_cannot_show_a_client_certificate_to_mariadb() {
-    let [pool, lock, reader, ptah] = with_client_certificate(System::MariaDb).await;
-    for result in [pool, lock, reader] {
-        result.unwrap();
-    }
-    let error = text(&ptah.unwrap_err());
-    assert!(
-        error.contains("Ptah sends no client certificate"),
-        "{error}"
-    );
+async fn every_connection_to_mariadb_shows_the_client_certificate() {
+    every_connection_shows_the_client_certificate(System::MariaDb).await;
 }
 
 /// The first connection ends before the server answers, for example because the
@@ -371,12 +360,10 @@ async fn a_certificate_whose_time_is_over_is_refused(system: System) {
         .unwrap();
     let mut fake = FakeServer::start(system, Answer::Encrypted(Arc::new(config)));
     fake.settings.host = NAME.into();
-    let mut modes = vec![Encryption::Verified(Some(files.authority.clone()))];
-    // For MariaDB, this is the same mode.
-    if system == System::Postgres {
-        modes.push(Encryption::KnownAuthority(files.authority));
-    }
-    for encryption in modes {
+    for encryption in [
+        Encryption::Verified(Some(files.authority.clone())),
+        Encryption::KnownAuthority(files.authority),
+    ] {
         fake.settings.encryption = encryption.clone();
         for user in USERS {
             let result = connect(user, &fake.database_settings(system)).await;

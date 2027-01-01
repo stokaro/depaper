@@ -62,6 +62,8 @@ jobs:
       # they have a step of their own, with a limit.
       - &fetch
         run: tools/fetch-dependencies.sh
+      - &ptah
+        uses: ./.github/actions/ptah
       - run: tools/test-disks.sh mount
       - run: cargo xtask check --part rules ${{ matrix.tests }}
       - if: matrix.tests == 'n-z'
@@ -106,6 +108,7 @@ jobs:
       - run: rustup toolchain install
       - *cache
       - *fetch
+      - *ptah
       # Docker Hub sometimes answers with an error for a moment.
       - run: |
           for try in 1 2 3 4 5; do
@@ -151,6 +154,7 @@ jobs:
       - run: rustup toolchain install
       - *cache
       - *fetch
+      - *ptah
       # The cases import scans and PDF files.
       - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       # Two pull requests can each pass, and make one more case pass together.
@@ -363,7 +367,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: cargo build --locked -p depaper
-      - run: tools/install-ptah.sh target/ptah
+      - *ptah
       - run: pnpm install --frozen-lockfile && pnpm build
         working-directory: web
       - run: >-

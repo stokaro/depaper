@@ -229,8 +229,7 @@ RUN set -eu; \
         echo "grep 0.2.0 https://github.com/uutils/grep"; \
     } >/versions
 
-# Two programs in Go. The release of Ptah has its own license, but not those of its
-# 180 modules.
+# Two programs in Go. Ptah has its own license, but not those of its 180 modules.
 FROM ${GO} AS go-tools
 WORKDIR /build
 COPY tools/go-licenses.sh tools/install-ptah.sh ./
@@ -241,7 +240,7 @@ RUN set -eu; \
     ./go-licenses.sh ptah/ptah $licenses/modules.txt; \
     mv ptah/ptah /out/usr/local/lib/depaper/; \
     mv ptah/ptah.LICENSE $licenses/LICENSE; \
-    echo "ptah $(sed -n 's/^version=//p' install-ptah.sh)" \
+    echo "ptah $(sed -n 's/^version=v//p' install-ptah.sh)" \
         "https://github.com/stokaro/ptah" >/versions
 ADD --checksum=sha256:207a2045e890d3ca3326027c5f585733085960b401a49dbc00e3bb628c054cf8 \
     https://github.com/tianon/gosu/archive/refs/tags/1.20.tar.gz gosu.tar.gz

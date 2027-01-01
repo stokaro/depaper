@@ -125,7 +125,7 @@ pub fn write(root: &Path, name: &str, layout: &Path) -> Result<()> {
             written = true;
         }
         run(Command::new(&ptah)
-            .args(["migrations", "hash", "--dir"])
+            .args(["migrations", "hash", "--migrations-dir"])
             .arg(&directory))?;
     }
     println!(

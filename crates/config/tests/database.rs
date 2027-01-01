@@ -126,6 +126,16 @@ fn a_certificate_raises_the_encryption_to_what_it_needs() {
             "ssl.ca=DIR/ca",
             Encryption::KnownAuthority(ca.clone()),
         ),
+        (
+            "mariadb",
+            "ssl_mode=VERIFY_CA,ssl.ca=DIR/ca",
+            Encryption::KnownAuthority(ca.clone()),
+        ),
+        (
+            "mariadb",
+            "ssl.cert=DIR/cert,ssl.key=DIR/key",
+            Encryption::Required,
+        ),
         ("mariadb", "ssl_mode=VERIFY_CA", Encryption::Verified(None)),
         (
             "mariadb",
@@ -189,10 +199,9 @@ fn a_wrong_option_is_named() {
         ),
         (
             "mariadb",
-            "ssl.cert=DIR/cert,ssl.key=DIR/key",
-            "Depaper cannot use a client certificate for MariaDB yet, because Ptah, the program \
-             that applies the migrations, cannot send one; if the server does not demand it, \
-             remove the certificate and its key from the settings",
+            "ssl.key=DIR/key",
+            "a client certificate for the database needs two files, set both ssl.cert and ssl.key \
+             in PAPERLESS_DB_OPTIONS",
         ),
     ] {
         assert_eq!(files.problem(engine, &[(OPTIONS, options)]), expected);

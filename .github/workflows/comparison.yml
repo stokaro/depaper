@@ -73,6 +73,7 @@ jobs:
       - *rust
       - *cache
       - *dependencies
+      - uses: ./.github/actions/ptah
       # The cases import scans and PDF files.
       - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       - run: cargo xtask compare ${{ matrix.arguments }}
