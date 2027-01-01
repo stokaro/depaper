@@ -588,8 +588,9 @@ First do all of this on a copy, on another machine. Apply the
 4. **Prepare the host.** Depaper needs the [packages for scans and the musl
    loader](linux.md#prepare-the-host). It does not need Python or Redis.
 5. **Install the service.** Extract the package and run `./install.sh` as root.
-   The script adds the folder `/opt/paperless/program` and the service. It
-   changes nothing in the other folders, and it does not start anything yet.
+   The script adds the folder `/opt/paperless/program` and the service, and it
+   makes root the owner of `/opt/paperless` itself. It changes nothing in the
+   other folders, and it does not start anything yet.
 6. **Check the owner of the files.** The service runs as `paperless`, the usual
    account of such an installation. It must own the three folders and must be able
    to read the configuration.
@@ -610,8 +611,11 @@ First do all of this on a copy, on another machine. Apply the
    runuser --user paperless -- ./depaper check
    ```
 
-   It changes nothing. Look at the paths and the database in its output, and
-   resolve the errors.
+   It changes nothing. Resolve the errors. Then compare the lines
+   `the archive is in` and `the folder for documents is` with your old
+   installation. For SQLite, the first one names `depaper.sqlite3` in the folder
+   with your `db.sqlite3`. Depaper cannot know that a wrong folder or database is
+   wrong, and the next step takes over what is there.
 8. **Start Depaper and read its log.** The first start takes the old database
    over. `./depaper migrate` does only this step, without the server.
 
@@ -632,9 +636,11 @@ In a script or a cron job, replace `python3 manage.py document_exporter` by
 
 **To go back,** read [Go back to paperless-ngx](#go-back-to-paperless-ngx) first.
 Then turn Depaper off and the old services on again. Redis must run again too.
+The folder of the installation gets its old owner back, usually `paperless`.
 
 ```sh
 systemctl disable --now depaper.socket depaper.service
+chown paperless /opt/paperless
 systemctl enable --now paperless-webserver.service paperless-consumer.service \
     paperless-task-queue.service paperless-scheduler.service
 ```

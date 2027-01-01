@@ -11,13 +11,18 @@ Group=paperless
 WorkingDirectory=/opt/paperless/program
 ExecStart=/opt/paperless/program/depaper serve
 Restart=on-failure
+# A database server can be away for a long time, and a mistake in the settings
+# stays. So the pause grows from five seconds to five minutes.
 RestartSec=5s
+RestartSteps=8
+RestartMaxDelaySec=5min
 KillMode=mixed
 TimeoutStopSec=5min
 UMask=0077
-# The service can write to its three folders and to a /tmp of its own.
+# The service can write to its three folders, to the keys for encrypted mail and
+# to a /tmp of its own.
 ProtectSystem=strict
-ReadWritePaths=-/opt/paperless/data -/opt/paperless/media -/opt/paperless/consume
+ReadWritePaths=-/opt/paperless/data -/opt/paperless/media -/opt/paperless/consume -/opt/paperless/.gnupg
 PrivateTmp=yes
 ProtectHome=yes
 PrivateDevices=yes

@@ -463,7 +463,11 @@ fn a_relative_path_does_not_depend_on_the_folder_of_the_shell() {
     std::fs::create_dir(home.join("program")).unwrap();
     std::fs::create_dir(home.join("data")).unwrap();
     files.write("authority.pem", "invented");
+    files.write("title", "From a file");
+    files.write("logo", "From the configuration");
+    files.write("paperless.conf", "PAPERLESS_APP_LOGO_FILE=../logo\n");
     let variables = [
+        ("PAPERLESS_APP_TITLE_FILE", "../title"),
         ("PAPERLESS_DATA_DIR", "../data"),
         ("PAPERLESS_MEDIA_ROOT", "../media"),
         ("PAPERLESS_CONSUMPTION_DIR", "inbox"),
@@ -479,7 +483,10 @@ fn a_relative_path_does_not_depend_on_the_folder_of_the_shell() {
         &home.join("program/inbox"),
     ];
     assert_eq!(folders(&loaded), expected);
-    let DatabaseSettings::Postgres(server) = loaded.settings.unwrap().database else {
+    let settings = loaded.settings.unwrap();
+    assert_eq!(settings.app_title.as_deref(), Some("From a file"));
+    assert_eq!(settings.app_logo.as_deref(), Some("From the configuration"));
+    let DatabaseSettings::Postgres(server) = settings.database else {
         panic!("expected PostgreSQL");
     };
     let expected = depaper_database::Encryption::KnownAuthority(home.join("authority.pem"));

@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -194,23 +195,39 @@ def update(package, work, token):
     before = (documents(token), originals(), (HOME / "paperless.conf").read_bytes())
     leftover = HOME / "program/web/assets/of-the-old-version.js"
     leftover.touch()
+    # An old installation can belong to its service, and a person can keep the
+    # program of an earlier trial beside the new one.
+    account = (HOME / "consume").stat()
+    os.chown(HOME, account.st_uid, account.st_gid)
+    HOME.chmod(0o770)
+    kept = HOME / "program.old"
+    kept.mkdir()
+    (kept / "notes.txt").write_text("Invented notes\n")
     run("unzip", "-q", package, "-d", work / "second")
     run(work / "second/install.sh")
     wait_until(is_healthy, "The update does not start the service again")
+    expect((kept / "notes.txt").is_file(), "The update deleted a folder of somebody else")
+    shutil.rmtree(kept)
     names = {path.name for path in HOME.iterdir()}
     expect(not leftover.exists(), "A file of the old version is still there")
     expect(names == {"program", "paperless.conf", "data", "media", "consume"}, f"{names}")
+    mode = HOME.stat()
+    expect((mode.st_uid, mode.st_gid) == (0, account.st_gid), "The service can replace the program")
+    expect(stat.S_IMODE(mode.st_mode) == 0o750, f"The home has the mode {mode.st_mode:o}")
     after = (documents(token), originals(), (HOME / "paperless.conf").read_bytes())
     expect(after == before, "The update changed the archive or the configuration")
 
     # A file of somebody else in the folder of the program stops an update.
-    foreign = HOME / "program/scans"
-    foreign.mkdir()
-    os.chown(foreign, *(HOME / "consume").stat()[4:6])
-    refused = subprocess.run([work / "second/install.sh"], stderr=subprocess.PIPE, text=True)
-    expect(refused.returncode == 1 and str(foreign) in refused.stderr, refused.stderr)
-    expect(foreign.is_dir() and is_healthy(), "The refused update changed something")
-    foreign.rmdir()
+    for foreign, owner in [("program/scans", account.st_uid), ("program/web/scans", account.st_uid),
+                           ("program/backup", 0)]:
+        foreign = HOME / foreign
+        foreign.mkdir()
+        os.chown(foreign, owner, -1)
+        refused = subprocess.run([work / "second/install.sh"], stderr=subprocess.PIPE, text=True)
+        expect(refused.returncode == 1 and str(foreign) in refused.stderr, refused.stderr)
+        expect(foreign.is_dir() and is_healthy(), "The refused update changed something")
+        foreign.rmdir()
+    expect(names == {path.name for path in HOME.iterdir()}, "A refused update left something")
 
 
 def port_of_the_socket():

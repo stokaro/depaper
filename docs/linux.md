@@ -81,10 +81,13 @@ Run the script as root from the extracted package.
 ```
 
 It installs into `/opt/paperless`. Give another absolute path as the argument
-to use another folder. This is what the script does:
+to use another folder. The service does not see home directories and `/tmp`, so
+the script refuses a folder there. This is what the script does:
 
 - It puts the program into `program/` of the installation. These files belong to
-  root, and the service cannot change them.
+  root, and the service cannot change them. For the same reason, the folder of the
+  installation itself belongs to root after that. The owners of the folders in it
+  stay as they are.
 - It creates the system account `paperless` if there is none. The service runs
   as this account.
 - It installs `depaper.service` and `depaper.socket` in
@@ -135,6 +138,7 @@ Depaper also finds the configuration in `/etc/paperless.conf` and
 
 - A relative path in the configuration, such as `PAPERLESS_DATA_DIR=../data`,
   begins in `program/`. This also holds when you run a command in another folder.
+  Only the paths in the options of `PAPERLESS_DB_OPTIONS` must be absolute.
 - If you choose another folder for documents, data, scans, logs or temporary
   files, the service needs the right to write there, see
   [Change the service](../install/systemd/README.md#change-the-service).
@@ -186,7 +190,7 @@ The script stops the service, replaces the folder `program/` as a whole and
 starts the service again if it was running. No file of the old version stays.
 The configuration, the folders and your
 [changes of the service](../install/systemd/README.md#change-the-service) stay as
-they are. If `program/` has files that do not belong to root, the script stops
+they are. If `program/` has files that are not from Depaper, the script stops
 before it changes anything and names them.
 
 To go back, stop the service, restore the backup, and run `install.sh` of the

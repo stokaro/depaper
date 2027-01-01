@@ -139,6 +139,11 @@ async fn the_command_check_changes_nothing() {
     assert_eq!(code, Some(0), "{log}");
     assert!(!scratch.exists());
     contains(&log, &["the checks found no error"]);
+    // A person compares these before an old archive is taken over.
+    let directory = test.directory.path().canonicalize().unwrap();
+    let database = directory.join("depaper.sqlite3");
+    let database = format!("the archive is in the SQLite file {}", database.display());
+    contains(&log, &[&database, "the folder for documents is "]);
     assert!(
         !log.contains(" WARN ") || log.contains("no web interface"),
         "{log}"
@@ -389,7 +394,7 @@ on_every_system! {
             remove_all_tags, remove_all_correspondents, remove_all_document_types, remove_all_storage_paths,
             remove_all_custom_fields, remove_all_owners, remove_all_permissions, ai_suggestion_fields,
             ai_create_missing, ai_overwrite_existing, passwords) VALUES
-            (1,1,1,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["tags","title"]',TRUE,FALSE,'["private"]'),
+            (1,1,1,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["tags","title"]',TRUE,FALSE,'["invented-password"]'),
             (2,2,1,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["created"]',FALSE,FALSE,NULL),
             (3,3,1,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["correspondent"]',FALSE,TRUE,NULL),
             (4,1,2,8,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'["storage_path"]',FALSE,TRUE,NULL)"#).await;
@@ -407,7 +412,7 @@ on_every_system! {
             contains(&log, &["1 \"Receipts\"", "3 \"Invoices\"", "tags, title", "storage_path",
                 "create missing: yes, overwrite: no", "create missing: no, overwrite: yes",
                 "Automatic suggestions", "No data sent"]);
-            assert!(!log.contains("Never run") && !log.contains("private"));
+            assert!(!log.contains("Never run") && !log.contains("invented-password"));
             let marker = format!("DEPAPER_AI_WORKFLOW_APPROVAL: ollama {address} ");
             let line = log.lines().find_map(|s| s.strip_prefix(&marker)).unwrap();
             let (one,three) = line.split_once(',').unwrap();

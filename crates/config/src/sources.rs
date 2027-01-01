@@ -1,7 +1,7 @@
 //! Where the values come from, and which source wins.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
@@ -107,13 +107,22 @@ impl Values {
         home.unwrap_or(Path::new(INSTALLATION)).into()
     }
 
+    /// A path that is not absolute begins in the folder of the program, if there is
+    /// one. See `program`.
+    fn beginning_in_program(&self, path: &OsStr) -> PathBuf {
+        match &self.program {
+            Some(folder) => folder.join(path),
+            None => path.into(),
+        }
+    }
+
     /// Reads the secret files that the environment names. What `read` refuses
     /// stays for `read_files`.
     pub fn read_secret_files(&mut self, read: impl Fn(&Path) -> io::Result<Vec<u8>>) {
         drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
             self.files.insert(file.variable.clone());
-            match read(Path::new(&self.values[&file.variable].value)) {
+            match read(&self.beginning_in_program(&self.values[&file.variable].value)) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
                     let reason = (error.to_string(), error.kind());
@@ -137,7 +146,8 @@ impl Values {
         drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
             self.files.insert(file.variable.clone());
-            match std::fs::read(&self.values[&file.variable].value) {
+            let path = self.beginning_in_program(&self.values[&file.variable].value);
+            match std::fs::read(path) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
                     let SecretFile { variable, name } = file;
@@ -277,7 +287,7 @@ impl Values {
         for file in secret_files(&source) {
             let SecretFile { variable, .. } = &file;
             self.files.insert(variable.clone());
-            let path = source[variable].value.clone();
+            let path = self.beginning_in_program(&source[variable].value);
             match std::fs::read(&path) {
                 Ok(content) => file.fill(&mut source, content, &mut self.warnings),
                 // Something is there, so the path is no password.

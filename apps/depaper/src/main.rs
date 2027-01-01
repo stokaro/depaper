@@ -347,6 +347,10 @@ fn main() -> ExitCode {
             &mut findings,
         )
     });
+    // A wrong path that exists is no error, and the next start takes the archive there.
+    if matches!(command, Command::Check { .. }) && has_right_settings {
+        checks::name_places(&settings);
+    }
     let Findings { errors, warnings } = findings;
     // The server says the warnings after the scripts of the image. If it will
     // not start, it cannot say them. A spelling mistake can be the reason.
