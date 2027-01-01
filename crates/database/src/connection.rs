@@ -751,7 +751,7 @@ fn mariadb_options(server: &ServerSettings) -> MySqlConnectOptions {
     let (mode, authority) = match &server.encryption {
         Encryption::Off => (MySqlSslMode::Disabled, None),
         Encryption::Preferred | Encryption::Required => (MySqlSslMode::Required, None),
-        Encryption::KnownAuthority(file) => (MySqlSslMode::VerifyIdentity, Some(file)),
+        Encryption::KnownAuthority(file) => (MySqlSslMode::VerifyCa, Some(file)),
         Encryption::Verified(file) => (MySqlSslMode::VerifyIdentity, file.as_ref()),
     };
     let mut options = MySqlConnectOptions::new()

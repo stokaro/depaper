@@ -366,16 +366,17 @@ async fn a_host_and_a_password_are_enough_for_postgresql() {
     assert!(installation(&database).await.unwrap().is_some());
 }
 
-#[tokio::test]
-#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn the_older_variables_can_demand_a_known_postgresql_and_show_a_certificate() {
-    let test = TestDatabase::create(System::Postgres).await;
+async fn the_older_variables_can_demand_a_known_server_and_show_a_certificate(
+    system: System,
+    mode: &str,
+) {
+    let test = TestDatabase::create(system).await;
     test.demand(Demand::ClientCertificate).await;
     let files = test.certificates().await;
     let settings = test.with_server(|server| server.host = "localhost".into());
     let mut serve = program("serve", &settings);
     serve
-        .env("PAPERLESS_DBSSLMODE", "verify-full")
+        .env("PAPERLESS_DBSSLMODE", mode)
         .env("PAPERLESS_DBSSLROOTCERT", &files.authority)
         .env("PAPERLESS_DBSSLCERT", &files.client.certificate)
         .env("PAPERLESS_DBSSLKEY", &files.client.key);
@@ -388,6 +389,27 @@ async fn the_older_variables_can_demand_a_known_postgresql_and_show_a_certificat
     }
     let log = failure(serve.env("PAPERLESS_DBSSLROOTCERT", &files.other_authority));
     assert!(log.contains("invalid peer certificate"), "{log}");
+    serve.env("PAPERLESS_DBSSLROOTCERT", &files.authority);
+    let log = failure(serve.env_remove("PAPERLESS_DBSSLKEY"));
+    assert!(log.contains("needs two files, set both"), "{log}");
+    let log = failure(serve.env_remove("PAPERLESS_DBSSLCERT"));
+    assert!(log.contains("refused the sign-in"), "{log}");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn the_older_variables_can_demand_a_known_postgresql_and_show_a_certificate() {
+    let system = System::Postgres;
+    the_older_variables_can_demand_a_known_server_and_show_a_certificate(system, "verify-full")
+        .await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn the_older_variables_can_demand_a_known_mariadb_and_show_a_certificate() {
+    let system = System::MariaDb;
+    the_older_variables_can_demand_a_known_server_and_show_a_certificate(system, "VERIFY_IDENTITY")
+        .await;
 }
 
 /// Otherwise everybody who waits in a crowd reads that the database is away,

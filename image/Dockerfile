@@ -229,8 +229,7 @@ RUN set -eu; \
         echo "grep 0.2.0 https://github.com/uutils/grep"; \
     } >/versions
 
-# Two programs in Go. The release of Ptah has its own license, but not those of its
-# 180 modules.
+# Two programs in Go. Ptah has its own license, but not those of its 180 modules.
 FROM ${GO} AS go-tools
 WORKDIR /build
 COPY tools/go-licenses.sh tools/install-ptah.sh ./

@@ -14,6 +14,7 @@ on:
       - rust-toolchain.toml
       - tools/install-engine-packages.sh
       - tools/install-pdfium.sh
+      - tools/install-ptah.sh
       - tools/install-tesseract.sh
       - tools/install-verapdf*.sh
       - tools/install-word-files.sh
@@ -92,6 +93,7 @@ jobs:
           key: downloads-${{ runner.arch }}-${{ hashFiles('tools/install-pdfium.sh', 'tools/install-verapdf.sh', 'tools/install-word-files.sh') }}
           restore-keys: downloads-${{ runner.arch }}-
       - run: tools/fetch-dependencies.sh
+      - uses: ./.github/actions/ptah
       - run: tools/install-tesseract.sh /opt/tesseract
       - run: echo /opt/tesseract >> "$GITHUB_PATH"
       - run: cargo xtask ${{ matrix.command }}

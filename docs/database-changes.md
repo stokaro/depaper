@@ -23,7 +23,7 @@ This page explains how the tables of Depaper change. The reasons are in [the dec
 4. Read every new file in `crates/database/layout/sqlite`, `postgres` and `mariadb`. If data has to move, add the statements. The rules for this are below. After a change by hand, update the checksums:
 
    ```sh
-   target/ptah/ptah migrations hash --dir crates/database/layout/mariadb
+   target/ptah/ptah migrations hash --migrations-dir crates/database/layout/mariadb
    ```
 
 5. Run the tests on all systems.
@@ -94,4 +94,6 @@ Each table needs the character set and the collation for MariaDB, as in the exis
 
 ## Change the version of Ptah
 
-Change the version in `crates/database/src/ptah.rs` and `tools/install-ptah.sh`, and take the checksums from `checksums.txt` of the release. Then run the tests on all systems.
+Depaper uses a revision of Ptah that is not released yet, because no release can use a [client certificate for MariaDB](decisions/database.md#connections-to-a-server). To take another revision, run `go list -m ptah.run@<commit>`. It prints the version for `crates/database/src/ptah.rs` and `tools/install-ptah.sh`. Then run the tests on all systems.
+
+When a release has what Depaper needs, let the script download the archive of the release again, with the checksums from its `checksums.txt`.

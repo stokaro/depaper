@@ -1,0 +1,18 @@
+name: Install Ptah
+description: Build the pinned revision of Ptah into target/ptah, or take it from the cache.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: ptah
+      with:
+        path: target/ptah
+        key: ptah-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install-ptah.sh') }}
+    # The containers of some jobs have no Go.
+    - if: steps.ptah.outputs.cache-hit != 'true'
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      with:
+        go-version: stable
+        cache: false
+    - shell: bash
+      run: tools/install-ptah.sh target/ptah

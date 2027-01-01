@@ -31,7 +31,12 @@ fn model_with_one_more(target: &Path, system: System, sql: &str) {
     .unwrap();
     let output = run_ptah(
         None,
-        &["migrations", "hash", "--dir", target.to_str().unwrap()],
+        &[
+            "migrations",
+            "hash",
+            "--migrations-dir",
+            target.to_str().unwrap(),
+        ],
     );
     assert!(output.status.success(), "{output:?}");
 }
@@ -59,7 +64,7 @@ async fn upgrade_schedules(test: &TestDatabase, direct: bool) {
         &[
             "migrations",
             "hash",
-            "--dir",
+            "--migrations-dir",
             steps.path().to_str().unwrap(),
         ],
     );
@@ -119,7 +124,7 @@ on_every_system! {
                 }
             }
             let output = run_ptah(None, &[
-                "migrations", "hash", "--dir", steps.path().to_str().unwrap(),
+                "migrations", "hash", "--migrations-dir", steps.path().to_str().unwrap(),
             ]);
             assert!(output.status.success(), "{output:?}");
             ptah.migrate(&test.settings, steps.path()).await.unwrap();

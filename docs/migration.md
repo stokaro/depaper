@@ -167,7 +167,7 @@ services:
       PAPERLESS_DBNAME: paperless
 ```
 
-**MariaDB.** Keep the existing connection settings as for PostgreSQL, with the MariaDB options in [Database settings](settings.md#database). Review the [MariaDB checks](#mariadb) before starting. Installations that require a MariaDB client certificate must wait for [#229](https://github.com/stokaro/depaper/issues/229).
+**MariaDB.** Keep the existing connection settings as for PostgreSQL, with the MariaDB options in [Database settings](settings.md#database). Review the [MariaDB checks](#mariadb) before starting.
 
 ```yaml
 services:

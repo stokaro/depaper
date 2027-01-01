@@ -397,7 +397,7 @@ No distribution updates the parts of this image. A repaired version comes only w
 | Tesseract, Leptonica | [`tools/install-tesseract.sh`](../tools/install-tesseract.sh) | the releases of [Tesseract](https://github.com/tesseract-ocr/tesseract/releases) and [Leptonica](https://github.com/DanBloomberg/leptonica/releases) |
 | PDFium | [`tools/install-pdfium.sh`](../tools/install-pdfium.sh) | [the releases of Chrome](https://chromereleases.googleblog.com). PDFium reads files of strangers, so it needs a new version often. |
 | qpdf, `file`, curl, `awk`, pigz, tini, toybox, Oils, dash | `ADD` lines in `image/Dockerfile` | the page of each project in `versions.txt`, and for curl [its own list](https://curl.se/docs/security.html) |
-| Ptah | [`tools/install-ptah.sh`](../tools/install-ptah.sh) and `crates/database/src/ptah.rs` | its [releases](https://github.com/stokaro/ptah/releases) |
+| Ptah | [`tools/install-ptah.sh`](../tools/install-ptah.sh) and `crates/database/src/ptah.rs` | its [releases](https://github.com/stokaro/ptah/releases), see [how to change it](database-changes.md#change-the-version-of-ptah) |
 | gosu | `ADD` line, and the version of Go in `GO` | its [notes about security](https://github.com/tianon/gosu/blob/master/SECURITY.md) |
 | musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | The pinned `ALPINE` and `RUST` images and packages installed by `apk` | [the list of Alpine](https://security.alpinelinux.org) |
 | Fonts | Packages installed from Debian 13 | [the list of Debian](https://www.debian.org/security/) |

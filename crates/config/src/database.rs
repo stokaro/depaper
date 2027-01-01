@@ -228,18 +228,15 @@ fn encryption(options: &mut Options, names: &Names) -> (Encryption, Option<Clien
         (PostgresMode::VerifyFull | PostgresMode::VerifyCa, None)
         | (_, Some(Authority::System)) => Encryption::Verified(None),
         (_, Some(Authority::File(file))) => {
-            options.values.warnings.push(if names.system == Engine::MariaDb {
-                "Depaper also checks that the certificate of the MariaDB server is for the host \
-                 name in PAPERLESS_DBHOST"
-                    .into()
-            } else {
-                format!(
-                    "Depaper does not check that the certificate of the PostgreSQL server is for \
-                     its host name, and it also accepts the certificate authorities of the \
-                     operating system; with sslmode=verify-full in {OPTIONS} it checks the host \
-                     name"
-                )
-            });
+            let (system, strict) = match names.system {
+                Engine::MariaDb => ("MariaDB", "ssl_mode=VERIFY_IDENTITY"),
+                _ => ("PostgreSQL", "sslmode=verify-full"),
+            };
+            options.values.warnings.push(format!(
+                "Depaper does not check that the certificate of the {system} server is for its \
+                 host name, and it also accepts the certificate authorities of the operating \
+                 system; with {strict} in {OPTIONS} it checks the host name"
+            ));
             Encryption::KnownAuthority(file)
         }
         (PostgresMode::Prefer, None) if client.is_none() => Encryption::Preferred,
@@ -251,14 +248,7 @@ fn encryption(options: &mut Options, names: &Names) -> (Encryption, Option<Clien
 fn client_certificate(options: &mut Options, names: &Names) -> Option<ClientCertificate> {
     let has_certificate = options.has(names.certificate, OLD_CERTIFICATE);
     let has_key = options.has(names.key, OLD_KEY);
-    if names.system == Engine::MariaDb && (has_certificate || has_key) {
-        options.values.problems.push(
-            "Depaper cannot use a client certificate for MariaDB yet, because Ptah, the program \
-             that applies the migrations, cannot send one; if the server does not demand it, \
-             remove the certificate and its key from the settings"
-                .into(),
-        );
-    } else if has_certificate != has_key {
+    if has_certificate != has_key {
         options.values.problems.push(format!(
             "a client certificate for the database needs two files, set both {} and {} in \
              {OPTIONS}",

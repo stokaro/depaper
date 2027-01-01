@@ -57,20 +57,15 @@ pub enum Encryption {
     /// Always encrypted. Nobody checks who the server is.
     Required,
     /// The certificate must come from this authority. PostgreSQL has the same
-    /// under the name `verify-ca`. Two things are different from it:
-    ///
-    /// - The driver always accepts the authorities of the operating system
-    ///   too.
-    /// - With MariaDB, this is the same as `Verified`, because Ptah always
-    ///   compares the host name there.
+    /// under the name `verify-ca`, and MariaDB under `VERIFY_CA`. But the driver
+    /// always accepts the authorities of the operating system too.
     KnownAuthority(PathBuf),
     /// The certificate must also be for the host name. Without a file, the
     /// authorities of the operating system count.
     Verified(Option<PathBuf>),
 }
 
-/// Files that show the server who the client is. Ptah 0.44.0 cannot send a
-/// certificate to MariaDB and refuses such an address.
+/// Files that show the server who the client is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClientCertificate {
     pub certificate: PathBuf,
@@ -237,14 +232,16 @@ impl ServerSettings {
     }
 
     fn mariadb_parameters(&self) -> Vec<(&'static str, String)> {
-        let mut parameters = vec![match &self.encryption {
-            Encryption::Off => ("tls", "false".into()),
-            Encryption::Preferred | Encryption::Required => ("tls", "skip-verify".into()),
-            Encryption::Verified(None) => ("tls", "true".into()),
-            Encryption::Verified(Some(file)) | Encryption::KnownAuthority(file) => {
-                ("ssl-ca", encode_file(file))
-            }
-        }];
+        let mut parameters = match &self.encryption {
+            Encryption::Off => vec![("tls", "false".into())],
+            Encryption::Preferred | Encryption::Required => vec![("tls", "skip-verify".into())],
+            Encryption::Verified(None) => vec![("tls", "true".into())],
+            Encryption::Verified(Some(file)) => vec![("ssl-ca", encode_file(file))],
+            Encryption::KnownAuthority(file) => vec![
+                ("ssl-ca", encode_file(file)),
+                ("ssl-mode", "VERIFY_CA".into()),
+            ],
+        };
         if let Some(ClientCertificate { certificate, key }) = &self.client_certificate {
             parameters.push(("ssl-cert", encode_file(certificate)));
             parameters.push(("ssl-key", encode_file(key)));
