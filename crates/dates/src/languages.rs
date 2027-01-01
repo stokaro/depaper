@@ -128,7 +128,7 @@ pub struct Languages {
 }
 
 impl Languages {
-    /// Reads codes with a plus between them, for example `en+de` or `en-AU+de`.
+    /// Reads codes with a plus between them, for example `fr+nl` or `fr-CA+nl`.
     ///
     /// # Errors
     ///
@@ -294,7 +294,7 @@ mod tests {
         for codes in ["en+xx", "english", "e", "en+de-"] {
             assert!(Languages::of_codes(codes).is_err(), "{codes}");
         }
-        for codes in ["en+de", " en-AU + de", "pt_BR", "zh-Hant"] {
+        for codes in ["fr+nl", " fr-CA + nl", "pt_BR", "zh-Hant"] {
             assert!(Languages::of_codes(codes).is_ok(), "{codes}");
         }
     }

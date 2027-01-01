@@ -35,7 +35,7 @@ PAPERLESS_COOKIE_PREFIX=paperless_
 | `PAPERLESS_FORCE_SCRIPT_NAME` | The path in front of all addresses. It cannot start with an address of Depaper itself, for example `/documents` or `/api`. The server does not start with such a path, because it has two meanings if the proxy removes it. |
 | `PAPERLESS_STATIC_URL` | Another path for the static files. An address on another server has no effect, because Depaper delivers these files itself. |
 | `PAPERLESS_COOKIE_PREFIX` | The start of the cookie names. Two installations on one host name need different ones, because browsers send cookies to both. |
-| `PAPERLESS_COOKIE_SECURE` | `true` marks the cookies so that browsers send them only over HTTPS |
+| `PAPERLESS_COOKIE_SECURE` | With `true`, all cookies of Depaper have the attribute `Secure`. Nobody can sign in under an `http://` address then, except on the same computer. |
 | `PAPERLESS_CSRF_TRUSTED_ORIGINS` | Other origins whose pages may change something with a session, for example `https://portal.example.com` |
 | `PAPERLESS_CORS_ALLOWED_HOSTS` | Other origins whose scripts may read answers. The default is empty. |
 

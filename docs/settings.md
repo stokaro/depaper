@@ -449,7 +449,7 @@ Without `PAPERLESS_DBENGINE`, Depaper uses PostgreSQL when `PAPERLESS_DBHOST` is
 ```sh
 PAPERLESS_DBENGINE=postgresql
 PAPERLESS_DBHOST=db.example.com
-PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size=5
+PAPERLESS_DB_OPTIONS=connect_timeout=20,sslrootcert=/run/secrets/database-authority,sslmode=verify-full
 ```
 
 | Option | System | Older variable | Meaning |
@@ -801,7 +801,7 @@ Increasing the number of workers can use more memory and temporary storage. The 
 | `PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS` | How long the search for one [regular expression](matching.md#regular-expressions) in one document may take, 0.1 seconds by default. It counts the time of the processor, not the time on the clock, and not the preparation of the expression. After it, the rule does not fit this document, and the log has a warning with the expression. |
 | `PAPERLESS_DATE_ORDER` | How to read a [date on the paper](imports.md#the-date-on-the-paper) such as `03/04/2021`: the letters `D`, `M` and `Y` in one order, `DMY` by default |
 | `PAPERLESS_FILENAME_DATE_ORDER` | The same for a date in the name of the file. Without it, Depaper does not look there. |
-| `PAPERLESS_DATE_PARSER_LANGUAGES` | The languages for the names of months, for example `en+de` or `en-AU+de`. Without it, the languages of `PAPERLESS_OCR_LANGUAGE` count, or all of them if none has names here. An unknown language stops the start. |
+| `PAPERLESS_DATE_PARSER_LANGUAGES` | The languages for the names of months, for example `fr+nl`, or `fr-CA+nl` with a region. Without it, the languages of `PAPERLESS_OCR_LANGUAGE` count, or all of them if none has names here. An unknown language stops the start. |
 | `PAPERLESS_IGNORE_DATES` | Dates that say nothing about a document, for example your birthday, with commas between them: `03.04.1980,1982-12-31`. They have the forms and the order of the other dates, without a comma inside. Write the year with four digits: `01.02.63` is in 2063. |
 | `PAPERLESS_NUMBER_OF_SUGGESTED_DATES` | How many dates of its text a document has as [suggestions](documents.md#suggestions) at most, 3 by default. 0 turns them off. |
 | `PAPERLESS_CLASSIFIER_MATCH_THRESHOLD` | How certain the [automatic matching](automatic-matching.md#what-a-new-document-gets) must be of a correspondent, a type or a storage path, 0.3 by default. 0 is no limit. |
