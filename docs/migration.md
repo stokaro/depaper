@@ -564,23 +564,35 @@ their place. It reads the same `paperless.conf`, and it uses `data`, `media` and
 `consume` of the same folder. The old program stays where it is, so you can go
 back.
 
-First do all of this on a copy, on another machine. Apply the
-[precautions for a trial](#from-paperless-ngx-to-depaper) there, and make the
-[backup](#before-you-begin) as described above. The example is for
+First do all of this on a copy, on another machine without a connection to your
+mailboxes and scanners, with the [precautions for a
+trial](#from-paperless-ngx-to-depaper). They are only for the copy. For the real
+switch, do the same steps again, with the live configuration. The example is for
 `/opt/paperless`.
 
 1. **Stop the old services and turn them off.** Their usual names are below. Also
-   stop scanners, cron jobs and other programs that write to the folders, and
-   [check that everything has stopped](#stop-the-old-service).
+   stop scanners, cron jobs and other programs that write to the folders.
 
    ```sh
    systemctl disable --now paperless-webserver.service paperless-consumer.service \
        paperless-task-queue.service paperless-scheduler.service
    systemctl disable --now paperless-webserver.socket   # if you have it
+   pgrep -a -u paperless                                # must print nothing
    ```
 
-2. **Make the backup.** Copy the database, `data`, `media` and `paperless.conf` of
-   the same moment.
+   Stop all four. Depaper refuses to start while the old scheduler runs or while a
+   program has `db.sqlite3` open. But it does not notice the other three services
+   if the archive is in PostgreSQL or MariaDB.
+
+2. **Make the backup.** It needs the database, `data`, `media` and `paperless.conf`
+   of the same moment. With SQLite, the database is in `data`. With a database
+   server, also make a dump with the tools of this server.
+
+   ```sh
+   install -d -m 700 /srv/backup/before-depaper
+   cp -a /opt/paperless/data /opt/paperless/media /opt/paperless/paperless.conf \
+       /srv/backup/before-depaper/
+   ```
 3. **Look at `paperless.conf`.** Keep `PAPERLESS_SECRET_KEY`, the settings of the
    database and your folders. Depaper reads the file in the installation, in
    `/etc` or in `/usr/local/etc`. If your old services set variables with
@@ -611,13 +623,15 @@ First do all of this on a copy, on another machine. Apply the
    runuser --user paperless -- ./depaper check
    ```
 
-   It changes nothing. Resolve the errors. Then compare the lines
+   It changes no data. Resolve the errors. Then compare the lines
    `the archive is in` and `the folder for documents is` with your old
    installation. For SQLite, the first one names `depaper.sqlite3` in the folder
    with your `db.sqlite3`. Depaper cannot know that a wrong folder or database is
    wrong, and the next step takes over what is there.
 8. **Start Depaper and read its log.** The first start takes the old database
-   over. `./depaper migrate` does only this step, without the server.
+   over. To do only this step, without the server, run `runuser --user paperless --
+   ./depaper migrate`. Do not run it as root: the service could not open the new
+   files.
 
    ```sh
    systemctl enable --now depaper.service
@@ -635,6 +649,14 @@ In a script or a cron job, replace `python3 manage.py document_exporter` by
 [other commands](commands.md). Let it run as the account of the service.
 
 **To go back,** read [Go back to paperless-ngx](#go-back-to-paperless-ngx) first.
+In place of its Compose steps, save what you need from Depaper, and keep the list
+of files with a new name:
+
+```sh
+cd /opt/paperless/program
+runuser --user paperless -- ./depaper old-database report > /root/depaper-report.txt
+```
+
 Then turn Depaper off and the old services on again. Redis must run again too.
 The folder of the installation gets its old owner back, usually `paperless`.
 
@@ -644,6 +666,14 @@ chown paperless /opt/paperless
 systemctl enable --now paperless-webserver.service paperless-consumer.service \
     paperless-task-queue.service paperless-scheduler.service
 ```
+
+Sign in, compare the number of documents, and download an original. The file check
+of paperless-ngx can warn about files without a document. These are the small
+files `.depaper-archive`, the files of documents that only Depaper has, and the
+new names in the report. Leave them there if you may use Depaper again.
+
+To use the backup instead, move `data` and `media` away, and copy both from
+`/srv/backup/before-depaper` before you start the old services.
 
 When you do not need the way back any more, you can delete the old program, for
 example `src`, `static` and the Python environment in `/opt/paperless`. Keep

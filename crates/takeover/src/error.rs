@@ -143,8 +143,8 @@ pub enum Error {
     },
 
     #[error(
-        "another program has {} open. Depaper has changed nothing. Stop the container of \
-         paperless-ngx and start Depaper again",
+        "another program has {} open. Depaper has changed nothing. Stop paperless-ngx, its \
+         container or all of its services, and start Depaper again",
         path.display()
     )]
     InUse { path: PathBuf },

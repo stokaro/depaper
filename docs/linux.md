@@ -53,7 +53,7 @@ For example, on Debian 13 with English scans, run as root
 
 ```sh
 apt-get update
-apt-get install musl unzip file qpdf tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd \
+apt-get install musl unzip curl file qpdf tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd \
     zxing-cpp-tools fonts-liberation fonts-droid-fallback \
     fonts-crosextra-carlito fonts-crosextra-caladea
 ```
@@ -154,11 +154,13 @@ can stop the server.
 cd /opt/paperless/program
 runuser --user paperless -- ./depaper check
 runuser --user paperless -- ./depaper createsuperuser
-runuser --user paperless -- ./depaper document_exporter /srv/backup/depaper
+
+install -d -o paperless -g paperless -m 700 /srv/depaper-export
+runuser --user paperless -- ./depaper document_exporter /srv/depaper-export
 ```
 
 [commands.md](commands.md) has all commands. `manage.py` is not necessary: the
-known names are commands of `depaper`. The export needs an existing folder that
+known names are commands of `depaper`. An export needs an existing folder that
 the account can write to.
 
 ## Port 80
