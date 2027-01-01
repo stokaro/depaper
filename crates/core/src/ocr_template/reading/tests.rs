@@ -178,33 +178,33 @@ fn transforms_keep_punctuation_inside_and_use_the_first_language() {
 
 #[test]
 fn an_optional_part_loses_only_its_separator() {
-    let [a, b, c] = ["A", "B", "C"].map(zone);
-    let first = read(&a, "a");
-    let last = read(&c, "c");
-    let empty = read(&b, " ");
-    let parts = [(&a, &first), (&b, &empty), (&c, &last)];
-    assert_eq!(combine(&parts, None).as_deref(), Some("a c"));
+    let [shop, number, year] = ["Shop", "Number", "Year"].map(zone);
+    let bakery = read(&shop, "Bakery");
+    let none = read(&number, " ");
+    let paid = read(&year, "2031");
+    let parts = [(&shop, &bakery), (&number, &none), (&year, &paid)];
+    assert_eq!(combine(&parts, None).as_deref(), Some("Bakery 2031"));
     for (format, expected) in [
-        ("{A} / {B} / {C}", "a / c"),
-        ("{B} | {A} - {C}", "a - c"),
-        ("{C} : {A} , {B}", "c : a"),
-        ("Invoice {A} / {B} / {C}.", "Invoice a / c."),
-        ("{A} / {Unknown}", "a"),
+        ("{Shop}, {Number}, {Year}", "Bakery, 2031"),
+        ("{Number}: {Shop} - {Year}", "Bakery - 2031"),
+        ("{Year} | {Shop}; {Number}", "2031 | Bakery"),
+        ("Paid: {Shop}, {Number}, {Year}.", "Paid: Bakery, 2031."),
+        ("{Shop} - {Unknown}", "Bakery"),
     ] {
         assert_eq!(combine(&parts, Some(format)).as_deref(), Some(expected));
     }
-    assert_eq!(combine(&[(&b, &empty)], Some("No. {B}")), None);
-    assert_eq!(combine(&parts, Some("A literal")), None);
-    assert_eq!(combine(&parts, Some("{A}\0suffix")), None);
+    assert_eq!(combine(&[(&number, &none)], Some("No. {Number}")), None);
+    assert_eq!(combine(&parts, Some("only fixed words")), None);
+    assert_eq!(combine(&parts, Some("{Shop}\0end")), None);
     let missing = ZoneText::default();
-    let parts = [(&a, &first), (&b, &missing), (&c, &last)];
-    assert_eq!(combine(&parts, Some("{A} / {B} / {C}")), None);
+    let parts = [(&shop, &bakery), (&number, &missing), (&year, &paid)];
+    assert_eq!(combine(&parts, Some("{Shop}, {Number}, {Year}")), None);
     let failed = read(
         &OcrZone {
             transform: "date".into(),
-            ..b.clone()
+            ..number.clone()
         },
         "wrong",
     );
-    assert_eq!(combine(&[(&a, &first), (&b, &failed)], None), None);
+    assert_eq!(combine(&[(&shop, &bakery), (&number, &failed)], None), None);
 }

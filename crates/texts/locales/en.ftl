@@ -560,9 +560,9 @@ no-such-page =
         [one] There is no page { $page }. The document has { $pages } page.
        *[other] There is no page { $page }. The document has { $pages } pages.
     }
-metadata-not-selected = The document for the values of the new one must be one of the selected documents.
+metadata-not-selected = Choose one of the selected documents as the source of the title, the tags and the other details.
 two-documents-needed = Select at least two documents.
-root-not-selected = The document that stays must be one of the selected documents.
+root-not-selected = You want to keep a document that is not in your selection. Choose one from the selection.
 label-for-one-version = A label is possible only if exactly one document becomes a version.
 not-a-main-document = One of these numbers belongs to a version. Select only main documents.
 has-versions = A document with versions of its own cannot become a version. Its versions in the trash count too.
