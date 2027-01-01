@@ -1,0 +1,11 @@
+# Known weaknesses that do not stop a release. tools/known-weaknesses.sh reads this file.
+# Each entry is for one version of one part, so a new version is looked at again, and it
+# has the reason why nobody can use the weakness in Depaper.
+ignore:
+  - vulnerability: CVE-2026-120664
+    package: { name: openssl, version: 3.5.10-r0 }
+    reason: >-
+      Only a program is affected whose own function accepts errors in a certificate. In the
+      image only curl contains OpenSSL, and curl 8.24.0 has such a function only when it is
+      built for the certificate store of Apple (USE_APPLE_SECTRUST in lib/vtls/openssl.c).
+      Alpine Linux has no repaired package yet. OpenSSL 3.5.11 is the repaired version.

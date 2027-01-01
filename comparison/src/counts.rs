@@ -73,6 +73,40 @@ pub fn compare(reference: &BTreeMap<String, u64>, depaper: &Server) -> Result<Ve
     Ok(counts)
 }
 
+/// The number of objects in each list of an earlier Depaper.
+pub fn of_earlier(server: &Server) -> Result<BTreeMap<String, u64>> {
+    let description = ask(server, "/api/schema/")?;
+    let description = description.context("the earlier version has no API description")?;
+    let paths = description["paths"].as_object();
+    let paths = paths.context("the description of the earlier version has no paths")?;
+    let mut counts = BTreeMap::new();
+    for list in lists(|path| paths.contains_key(path), paths.keys()) {
+        if let Some(count) = count(server, list)? {
+            counts.insert(list.clone(), count);
+        }
+    }
+    ensure!(
+        counts.values().any(|count| *count > 0),
+        "the earlier version has no object"
+    );
+    Ok(counts)
+}
+
+/// Names each list that lost or got an object in an update, or that is not there anymore.
+pub fn changes(earlier: &BTreeMap<String, u64>, server: &Server) -> Result<Vec<String>> {
+    let mut changes = Vec::new();
+    for (list, before) in earlier {
+        let now = count(server, list)?;
+        if now != Some(*before) {
+            let now = now.map_or("no number".to_owned(), |now| now.to_string());
+            changes.push(format!(
+                "{list} had {before} before the update, and has {now}"
+            ));
+        }
+    }
+    Ok(changes)
+}
+
 /// The paths that also have a path for one object.
 fn lists<'a>(
     exists: impl Fn(&str) -> bool,

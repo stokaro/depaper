@@ -39,7 +39,10 @@ Several development commits can have the same version. Use the revision to tell 
 
 To check a build without running it, open the CI run in GitHub Actions. The
 image jobs keep `software-amd64` and `software-arm64` as artifacts for seven
-days. These are inventories of test builds. Check the job result separately.
+days. Each has the inventory as a text and as an [SPDX](https://spdx.dev) file
+for other programs. These are inventories of test builds. Check the job result separately.
+
+The text has these parts.
 
 The first three lines give the revision, local image ID and platform.
 Then come the [build images](#update-a-build-image) from that revision.
@@ -346,23 +349,14 @@ The image has no file under the GPL, the LGPL or the AGPL. It has no Linux distr
 
 `/usr/share/licenses/depaper` in the image has the license texts of all parts. `README.txt` there says which file is for which part, `files.txt` lists each file with its part and license, and `versions.txt` has the versions and the places of the sources. `ptah/modules.txt` has the texts of the Go modules in Ptah. Four of them are under the MPL-2.0 and one is so in part, and the file says how to get their source.
 
-[The record about the engines](decisions/document-engines.md#licenses-and-duties) has the reasons. A security scanner that looks for the packages of a distribution finds none in this image. `versions.txt` has what it needs to know.
+[The record about the engines](decisions/document-engines.md#licenses-and-duties) has the reasons. A security scanner that looks for the packages of a distribution finds none in this image. Give it the SPDX list instead: CI keeps it with the inventory, and `image/sbom.sh` writes it for your own build.
 
 ### Updates
 
-The [release checks](../.github/workflows/release.yml) repeat the Rust
-dependency check on the tagged commit without restoring the CI cache.
-If the fetch or policy check fails, the workflow fails even if the screen
-reader check passes. Both checks must pass before the native Linux builds
-start. Each runner builds the tagged tree with `--no-cache`, generates its
-own sample documents and runs the same installation, image and list checks
-as CI. It verifies the revision and architecture before packaging.
-
-The workflow has read access to the repository. Look for the [trial
-packages](linux.md#find-the-files), checksums, software lists and guide in
-the **Release checks** run for the tag. A failed job can leave artifacts
-from another job, so check the entire run. The workflow does not sign files,
-push images to a registry or create a release.
+[Publish a release](releasing.md) describes what happens for a version tag.
+The workflow builds the tagged tree without the caches of CI, repeats all
+tests of the image and looks for [known weaknesses](releasing.md#known-weaknesses)
+in its parts. A person approves the publication.
 
 #### Update a build image
 
@@ -372,7 +366,7 @@ one index with both Linux platforms. The final stage starts from `scratch`.
 These digests do not fix the versions of packages fetched during a build.
 For example, the Alpine package server can have a newer version of OpenSSL.
 
-The weekly **Check build images** job compares those tags with Docker Hub.
+The weekly workflow **Check build images and known weaknesses** compares those tags with Docker Hub.
 To repeat the check, use Python 3 and Docker Buildx from the repository root.
 
 ```sh
@@ -388,7 +382,7 @@ requiring the tag to keep its old value.
 
 #### Update a component
 
-No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first:
+No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first. The [check for known weaknesses](releasing.md#known-weaknesses) reads public databases each week and before a release. It knows the packages in Depaper, Ptah and the web interface, the packages of Alpine, and most programs in C. It does not know PDFium, the fonts, Oils, dash, `awk` and tini, so look at their news yourself.
 
 | Part | Where its version is | Where news about security come from |
 | --- | --- | --- |

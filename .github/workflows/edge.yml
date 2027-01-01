@@ -1,0 +1,59 @@
+name: Publish the newest state
+
+# The image `edge` is the newest commit of main that passed CI. It is off until somebody
+# sets the variable PUBLISH_EDGE of this repository to `true`. CI then keeps its image.
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      vars.PUBLISH_EDGE == 'true' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # To read the image of the other run.
+      actions: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE: ghcr.io/stokaro/depaper
+      GH_TOKEN: ${{ github.token }}
+      REVISION: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+      # The runs of two commits can end in the other order.
+      - id: newest
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          echo "is=$([ "$newest" = "$REVISION" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.newest.outputs.is == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - if: steps.newest.outputs.is == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - if: steps.newest.outputs.is == 'true'
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          image/publish.sh push "$(docker context show)" "$IMAGE" images edge
+          cosign sign --yes --recursive "$IMAGE@$(cat images/digest)"

@@ -336,22 +336,19 @@ impl Reference {
             found.map(|(_, value)| value.clone()).context("no variable")
         };
         let mut settings = vec![("PAPERLESS_SECRET_KEY", variable("REFERENCE_SECRET_KEY")?)];
-        if let Part::Takeover(system @ (System::Postgres | System::MariaDb)) = part {
-            let engine = match system {
-                System::MariaDb => {
-                    self.forget_time_zones()?;
-                    "mariadb"
-                }
-                _ => "postgresql",
-            };
-            settings.extend([
-                ("PAPERLESS_DBENGINE", engine.into()),
-                ("PAPERLESS_DBHOST", "127.0.0.1".into()),
-                ("PAPERLESS_DBPORT", variable("REFERENCE_DB_PORT")?),
-                ("PAPERLESS_DBNAME", "paperless".into()),
-                ("PAPERLESS_DBUSER", "paperless".into()),
-                ("PAPERLESS_DBPASS", variable("REFERENCE_DB_PASSWORD")?),
-            ]);
+        let engine = match part {
+            Part::Takeover(system) => system.engine(),
+            Part::Cases | Part::Corpus => None,
+        };
+        if let Some(engine) = engine {
+            if let Part::Takeover(System::MariaDb) = part {
+                self.forget_time_zones()?;
+            }
+            settings.extend(database_settings(
+                engine,
+                variable("REFERENCE_DB_PORT")?,
+                variable("REFERENCE_DB_PASSWORD")?,
+            ));
         } else {
             let script = format!("cd /data && ls db.sqlite3* | {PRINT_FILES}");
             let run = ["run", "--rm", "-T", "database-files", "sh", "-c", &script];
@@ -442,6 +439,74 @@ impl Drop for Reference {
     }
 }
 
+/// The database server of `check-update`, without the reference. It ends with this
+/// value.
+pub struct Database {
+    project: Project,
+    settings: Vec<(&'static str, String)>,
+}
+
+impl Database {
+    /// SQLite needs no server.
+    pub fn start(suite: &Suite, system: System) -> Result<Option<Self>> {
+        let part = Part::Takeover(system);
+        let (Some(file), Some(engine)) = (part.compose_file(), system.engine()) else {
+            return Ok(None);
+        };
+        let port = (part.port()? + 1).to_string();
+        let password = Uuid::new_v4().simple().to_string();
+        let mut variables = vec![
+            ("REFERENCE_PROJECT", part.project()),
+            ("REFERENCE_DB_PORT", port.clone()),
+            ("REFERENCE_DB_PASSWORD", password.clone()),
+        ];
+        // Docker Compose wants a value for each, also for a service that does not start.
+        let others = [
+            "REFERENCE_PORT",
+            "REFERENCE_WORKERS",
+            "REFERENCE_ADMIN_PASSWORD",
+            "REFERENCE_MAILBOX_PASSWORD",
+            "REFERENCE_SECRET_KEY",
+            "REFERENCE_SCRIPT",
+        ];
+        variables.extend(others.map(|name| (name, "1".into())));
+        let files = ["compose.yaml", file].map(|name| suite.directory.join(name));
+        let database = Self {
+            project: Project {
+                files: files.into(),
+                variables,
+            },
+            settings: database_settings(engine, port, password),
+        };
+        let start = ["up", "--detach", "--quiet-pull", "--wait", "database"];
+        database.project.compose(&start)?;
+        Ok(Some(database))
+    }
+
+    pub fn settings(&self) -> Vec<(&'static str, String)> {
+        self.settings.clone()
+    }
+}
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        if let Err(error) = self.project.compose(&["down", "--volumes"]) {
+            eprintln!("the container of the database is still there: {error:#}");
+        }
+    }
+}
+
+fn database_settings(engine: &str, port: String, password: String) -> Vec<(&'static str, String)> {
+    vec![
+        ("PAPERLESS_DBENGINE", engine.into()),
+        ("PAPERLESS_DBHOST", "127.0.0.1".into()),
+        ("PAPERLESS_DBPORT", port),
+        ("PAPERLESS_DBNAME", "paperless".into()),
+        ("PAPERLESS_DBUSER", "paperless".into()),
+        ("PAPERLESS_DBPASS", password),
+    ]
+}
+
 /// The two parts of the suite have different synthetic data, so each has its own
 /// reference. The one for a takeover has the data of the cases, and ends before
 /// Depaper starts.
@@ -459,6 +524,17 @@ pub enum System {
     Postgres,
     #[value(name = "mariadb")]
     MariaDb,
+}
+
+impl System {
+    /// The name in the settings. SQLite is the default.
+    fn engine(self) -> Option<&'static str> {
+        match self {
+            Self::Sqlite => None,
+            Self::Postgres => Some("postgresql"),
+            Self::MariaDb => Some("mariadb"),
+        }
+    }
 }
 
 impl Part {

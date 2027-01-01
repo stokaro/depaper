@@ -169,7 +169,7 @@ jobs:
         if: ${{ failure() }}
 
   image:
-    # Builds and tests the image. No job publishes it, see #63.
+    # Builds and tests the image. This workflow publishes nothing, see edge.yml.
     name: image (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     # The limit is for a build without a cache, which can take 75 minutes on amd64.
@@ -274,9 +274,13 @@ jobs:
         run: |
           cargo run --locked -p depaper-test-documents -- target/test-documents
           cargo run --locked -p depaper-test-documents --example sample_archive -- 1000 target/sample-1000
+      # With a registry on this computer.
+      - if: matrix.platform == 'amd64'
+        run: image/test/publish.sh "$(docker context show)"
       - uses: ./.github/actions/linux
         with:
           platform: ${{ matrix.platform }}
+          save-image: ${{ github.event_name == 'push' && vars.PUBLISH_EDGE == 'true' }}
 
   dependencies:
     runs-on: ubuntu-latest

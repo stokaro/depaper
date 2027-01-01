@@ -81,12 +81,9 @@ tester's name or handle, `NVDA with Firefox` or `VoiceOver with Safari`, and
 After a failure, fix the problem and record a new run below it. Keep the table
 together at the end of this guide.
 
-Before tagging, run `cargo xtask release-check <tag>` with the proposed tag.
-It must match the workspace version in `Cargo.toml`, and the last result for
-that version must be a pass. An empty table means no check has been recorded.
-The [release workflow](../.github/workflows/release.yml) runs the same check
-on tags starting with `v`. It only reports the result. Future publishing jobs
-must depend on its `screen-reader` job.
+`cargo xtask release-check <tag>` reads the last result for its tag, which must
+be a pass. An empty table means that no check has been recorded. The
+[release](releasing.md) does not start without it.
 
 | Date | Version | Person | Screen reader and browser | Result |
 | --- | --- | --- | --- | --- |

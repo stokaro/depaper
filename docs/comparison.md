@@ -12,10 +12,11 @@ cargo xtask compare record --changed      # ask the reference for the answers th
 cargo xtask compare check-reference       # compare a new reference with the stored answers
 cargo xtask compare check-takeover        # Depaper on what a filled reference leaves
 cargo xtask compare check-takeover --from-export  # restore only the exported files
+cargo xtask compare check-update --from <folder>  # this Depaper on what an earlier one leaves
 cargo xtask compare stop                  # remove a reference that --keep left
 ```
 
-A pull request runs only the first command, because it needs no reference. CI splits it into two jobs, `check --skip-corpus` and `check corpus/`, because the [search part](#search) has to import many documents. The workflow `comparison.yml` runs `check-reference`, the first command and `check-takeover` every week, in jobs of their own. Start it by hand before a release.
+A pull request runs only the first command, because it needs no reference. CI splits it into two jobs, `check --skip-corpus` and `check corpus/`, because the [search part](#search) has to import many documents. The workflow `comparison.yml` runs `check-reference`, the first command, `check-takeover` and `check-update` every week, in jobs of their own. Start it by hand before a release.
 
 The reference needs much more time than Depaper. So the workflow divides its cases over three jobs with `check-reference --skip-corpus --part 1/3` and so on. Each run names the files whose cases took ten seconds or more. If a job comes near its limit, look there first, and then add a part.
 
@@ -45,6 +46,19 @@ The command also compares the number of objects. It asks both servers for every 
 This proves that the takeover loses no object of these kinds and that the fields in the cases are the same. It does not prove anything about kinds without a list in Depaper, for example OCR templates today. It also says nothing about fields that no case reads, and nothing about an installation with other data than the synthetic one.
 
 A case that only reads and is in `passing.txt` must also pass here. `comparison/passing-takeover.txt` has the cases that pass only after a takeover, for example because they need a task or a file of the old installation. Run the command with `--accept` before the review of each change of the API or of the takeover, and look for lost cases in its output. The weekly run fails for a lost case, but not for one that is missing in the list.
+
+## After an update
+
+`cargo xtask compare check-update` shows whether a new version goes on with the data of an earlier one. It fills the earlier Depaper with the synthetic data and stops it. Then it starts this version on the same files and the same database, and runs all cases that only read. They must pass as in `passing.txt`. Every list must have as many objects as before.
+
+```sh
+tools/earlier-version.sh v0.3.0 target/earlier      # build the earlier version, here from a tag
+cargo xtask compare check-update --from target/earlier --system sqlite
+```
+
+Without `--system`, it tries SQLite, PostgreSQL and MariaDB one after the other. It starts the two servers with Docker, in the same way as `check-takeover`. The reports are in `target/comparison/update-sqlite` and so on.
+
+The weekly run and each release start from the previous release. As long as there is none, they start from a commit of 2026-12-29 whose database has other tables. If the earlier version does not know a part of the synthetic data, the command names it, and the cases for this part fail. Then say in the pull request why this is no loss.
 
 ## After an import
 

@@ -28,6 +28,10 @@ Open the CI run for your build and download the **guide** artifact within seven 
 - Check [versions before a migration](migration.md#versions) and [verify the result](migration.md#check-the-archive). Review [API differences](migration-api.md) before reconnecting other programs.
 - Use the [command line](commands.md) or try the [API examples](api.md). The [list of operations](api-operations.md) comes from the server.
 
+## Maintenance of Depaper
+
+- [Publish a release](releasing.md) and [check for copies](copy-check.md) before it.
+
 ## Troubleshooting
 
 | What happened? | What to check first |

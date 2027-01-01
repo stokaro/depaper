@@ -6,6 +6,7 @@ mod licenses;
 mod migration;
 mod origins;
 mod release;
+mod sbom;
 mod skills;
 
 use std::collections::BTreeSet;
@@ -48,8 +49,15 @@ Usage: cargo xtask <command>
                          Check that each file of the image in the folder belongs
                          to a part with an allowed license and its text, and
                          write the list
+  sbom <licenses> <web> <name> <file>
+                         Write the list of the software in an image as SPDX,
+                         from its folder with the licenses and the file
+                         packages.md of the web interface
   guide <folder>         Write the offline guide for HEAD to a new folder
-  release-check <tag>    Check the screen reader record for a release tag
+  release-check <tag>    Check that a release tag has its notes and the records of
+                         the screen reader and of the check for copies
+  image-tags <tag> [<published tag>...]
+                         Write the names that the image of a release gets
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
 
@@ -82,8 +90,18 @@ fn main() -> ExitCode {
             let tables = [table, texts, versions].map(Path::new);
             image::write_list(tables, Path::new(folder), Path::new(file))
         }
+        ["sbom", licenses, web, name, file] => sbom::write(
+            root(),
+            Path::new(licenses),
+            Path::new(web),
+            name,
+            Path::new(file),
+        ),
         ["guide", folder] => guide::write(Path::new(folder)),
         ["release-check", tag] => release::ready(root(), tag),
+        ["image-tags", tag, others @ ..] => {
+            release::image_tags(tag, others).map(|tags| println!("{}", tags.join("\n")))
+        }
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),
         ["help" | "--help" | "-h"] => {
@@ -212,7 +230,8 @@ fn programs_of(metadata: &Value, half: Half) -> BTreeSet<String> {
 }
 
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
-    if arguments.contains(&"check") || arguments.contains(&"check-takeover") {
+    let own = ["check", "check-takeover", "check-update"];
+    if own.iter().any(|command| arguments.contains(command)) {
         install_ptah(root)?;
         install(root, "pdfium")?;
         cargo(root, &["build", "--locked", "--package", "depaper"])?;

@@ -7,7 +7,7 @@ use clap::{Args, Parser, Subcommand};
 use depaper_comparison::check::{Changes, List, PassedBefore, Results};
 use depaper_comparison::corpus::{self, Answers, Corpus};
 use depaper_comparison::depaper::{Depaper, Old};
-use depaper_comparison::reference::{self, Part, Reference, System};
+use depaper_comparison::reference::{self, Database, Part, Reference, System};
 use depaper_comparison::replay::{Mistake, NoMistake, Rename, Replay};
 use depaper_comparison::run::Server;
 use depaper_comparison::{Case, Suite, counts, report};
@@ -44,6 +44,22 @@ enum Command {
         /// Import a fresh SQLite reference export into an empty installation
         #[arg(long, conflicts_with = "system")]
         from_export: bool,
+        #[command(flatten)]
+        programs: Programs,
+        #[command(flatten)]
+        listing: Listing,
+    },
+    /// Fill an earlier version of Depaper, start this one on its files and its
+    /// database, and run the cases that only read
+    CheckUpdate {
+        /// Only the cases whose names begin like this, for example `tags/`
+        filter: Option<String>,
+        /// The folder with the earlier version, from tools/earlier-version.sh
+        #[arg(long)]
+        from: PathBuf,
+        /// The database. The default is one after the other
+        #[arg(long)]
+        system: Option<System>,
         #[command(flatten)]
         programs: Programs,
         #[command(flatten)]
@@ -99,17 +115,32 @@ struct Programs {
 }
 
 impl Programs {
-    fn start(&self, suite: &Suite, log: &Path, old: Old) -> Result<Depaper> {
-        let program = match &self.program {
-            Some(program) => program,
-            None => &std::env::current_exe()?.with_file_name("depaper"),
-        };
+    /// The three are in one folder, as an installation without containers has them.
+    fn of(folder: &Path) -> Self {
+        Self {
+            program: Some(folder.join("depaper")),
+            ptah: folder.join("ptah"),
+            pdfium: folder.into(),
+        }
+    }
+
+    fn program(&self) -> Result<PathBuf> {
+        match &self.program {
+            Some(program) => Ok(program.clone()),
+            None => Ok(std::env::current_exe()?.with_file_name("depaper")),
+        }
+    }
+
+    fn tools(&self) -> [(&'static str, PathBuf); 2] {
         let pdfium = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
-        let programs = [
+        [
             ("DEPAPER_PTAH", self.ptah.clone()),
             ("DEPAPER_PDFIUM", self.pdfium.join(pdfium)),
-        ];
-        Depaper::start(suite, program, programs, log, old)
+        ]
+    }
+
+    fn start(&self, suite: &Suite, log: &Path, old: Old) -> Result<Depaper> {
+        Depaper::start(suite, &self.program()?, self.tools(), log, old)
     }
 }
 
@@ -261,18 +292,8 @@ fn run(arguments: &Arguments) -> Result<bool> {
             listing,
         } => {
             let wanted = |id: &str| filter.as_ref().is_none_or(|start| id.starts_with(start));
-            let cases = suite.cases.iter().flat_map(|(_, cases)| cases);
-            let changing: HashSet<_> = cases
-                .filter(|case| !case.only_reads())
-                .map(|case| case.id.as_str())
-                .collect();
-            let ran = |line: &str| {
-                let case = line.rsplit_once(" (").map_or(line, |(case, _)| case);
-                let is_data = ["data/", corpus::PREFIX]
-                    .iter()
-                    .any(|start| case.starts_with(start));
-                wanted(case) && !is_data && !changing.contains(case)
-            };
+            let changing = changing(&suite);
+            let ran = |line: &str| only_read(line, &changing, wanted);
             let (system, list, method) = if *from_export {
                 (Some(System::Sqlite), List::Imported, "import")
             } else {
@@ -316,6 +337,63 @@ fn run(arguments: &Arguments) -> Result<bool> {
                         count.is_good()
                     };
                 }
+            }
+            Ok(is_good)
+        }
+        Command::CheckUpdate {
+            filter,
+            from,
+            system,
+            programs,
+            listing,
+        } => {
+            let wanted = |id: &str| filter.as_ref().is_none_or(|start| id.starts_with(start));
+            let changing = changing(&suite);
+            let ran = |line: &str| only_read(line, &changing, wanted);
+            let systems = [System::Sqlite, System::Postgres, System::MariaDb].into_iter();
+            let mut is_good = true;
+            for system in systems.filter(|one| system.is_none_or(|system| system == *one)) {
+                println!("The earlier Depaper has the database {system:?}.");
+                let output = &output.join(format!("update-{system:?}").to_lowercase());
+                std::fs::create_dir_all(output)?;
+                let database = Database::start(&suite, system)?;
+                let mut old = Old::nothing(&suite)?;
+                old.settings
+                    .extend(database.iter().flat_map(Database::settings));
+                let log = output.join("depaper-earlier.log");
+                let earlier = Programs::of(from).start(&suite, &log, old)?;
+                let mut server = earlier.server();
+                let mut refused = Vec::new();
+                server.fill(&suite, &mut |_, variant, outcomes| {
+                    let failed = outcomes.iter().any(|outcome| outcome.answer.is_err());
+                    refused.extend(failed.then(|| variant.to_string()));
+                    Ok(())
+                })?;
+                for variant in &refused {
+                    println!("the earlier version does not take this data: {variant}");
+                }
+                let before = counts::of_earlier(&server)?;
+                let names = server.names.clone();
+                // It holds the files of the earlier version.
+                drop(server);
+                let log = output.join("depaper.log");
+                let depaper =
+                    earlier.update(&programs.program()?, programs.tools(), names, &log)?;
+                let mut server = depaper.server();
+                let changes = counts::changes(&before, &server)?;
+                let mut results = Results::default();
+                results.add_cases(&suite, &mut server, false, |case| {
+                    wanted(&case.id) && case.only_reads()
+                })?;
+                is_good &= conclude(&suite, output, &results, List::New, listing, ran)?;
+                println!(
+                    "{} lists were counted before and after the update",
+                    before.len()
+                );
+                for change in &changes {
+                    println!("{change}");
+                }
+                is_good &= changes.is_empty();
             }
             Ok(is_good)
         }
@@ -393,6 +471,25 @@ fn run(arguments: &Arguments) -> Result<bool> {
             }
         }
     }
+}
+
+/// The cases that change something.
+fn changing(suite: &Suite) -> HashSet<&str> {
+    let cases = suite.cases.iter().flat_map(|(_, cases)| cases);
+    cases
+        .filter(|case| !case.only_reads())
+        .map(|case| case.id.as_str())
+        .collect()
+}
+
+/// Whether a line of a list belongs to a wanted case that only reads. After a takeover
+/// or an update, no other one runs.
+fn only_read(line: &str, changing: &HashSet<&str>, wanted: impl Fn(&str) -> bool) -> bool {
+    let case = line.rsplit_once(" (").map_or(line, |(case, _)| case);
+    let is_data = ["data/", corpus::PREFIX]
+        .iter()
+        .any(|start| case.starts_with(start));
+    wanted(case) && !is_data && !changing.contains(case)
 }
 
 fn answers_of_depaper(corpus: &Corpus, depaper: &mut Depaper, log: &Path) -> Result<Answers> {

@@ -4,6 +4,9 @@ inputs:
   platform:
     description: Native Linux architecture
     required: true
+  save-image:
+    description: Also upload the tested image, so that another job can publish it
+    default: "false"
 runs:
   using: composite
   steps:
@@ -12,8 +15,11 @@ runs:
         PLATFORM: ${{ inputs.platform }}
       run: |
         case "$PLATFORM" in amd64|arm64) ;; *) exit 1 ;; esac
+        mkdir "$RUNNER_TEMP/software"
         sh image/test/labels.sh "$(docker context show)" depaper:test "linux/$PLATFORM" \
-          > "$RUNNER_TEMP/software-$PLATFORM.txt"
+          > "$RUNNER_TEMP/software/software-$PLATFORM.txt"
+        bash image/sbom.sh "$(docker context show)" depaper:test \
+          "$RUNNER_TEMP/software/depaper-$PLATFORM.spdx.json"
     - shell: bash
       env:
         PLATFORM: ${{ inputs.platform }}
@@ -33,13 +39,29 @@ runs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: software-${{ inputs.platform }}
-        path: ${{ runner.temp }}/software-${{ inputs.platform }}.txt
+        path: ${{ runner.temp }}/software/
         if-no-files-found: error
         retention-days: 7
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: linux-${{ inputs.platform }}
         path: ${{ runner.temp }}/linux/
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 7
+    # After all tests, so that an image that failed one cannot get out.
+    - if: inputs.save-image == 'true'
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        docker --context "$(docker context show)" save depaper:test | gzip \
+          > "$RUNNER_TEMP/image-$PLATFORM.tar.gz"
+    - if: inputs.save-image == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-${{ inputs.platform }}
+        path: ${{ runner.temp }}/image-${{ inputs.platform }}.tar.gz
         if-no-files-found: error
         compression-level: 0
         retention-days: 7

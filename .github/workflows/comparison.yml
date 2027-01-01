@@ -51,6 +51,27 @@ jobs:
         run: tools/fetch-dependencies.sh
       - run: cargo xtask compare check-reference ${{ matrix.arguments }}
 
+  update:
+    name: update from the previous release (${{ matrix.system }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [sqlite, postgres, mariadb]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # It needs the commit of the previous release.
+          fetch-depth: 0
+      - *rust
+      - *cache
+      - *dependencies
+      - uses: ./.github/actions/update
+        with:
+          system: ${{ matrix.system }}
+
   depaper:
     name: depaper (${{ matrix.part }})
     runs-on: ubuntu-latest

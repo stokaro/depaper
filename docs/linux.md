@@ -12,7 +12,7 @@ To replace an installation of paperless-ngx, read
 ## Find the files
 
 1. Choose a trusted revision on the main branch and check the **CI** run,
-   or choose a version tag and check its **Release checks** run. Check the
+   or choose a version tag and check its **Release** run. Check the
    revision and make sure the whole run succeeded, including both native
    builds. The [tag workflow](image.md#updates) starts without CI caches.
    CI keeps the files for seven days.

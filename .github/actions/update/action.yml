@@ -1,0 +1,29 @@
+name: Test an update from the previous release
+description: Fill the previous release of Depaper, start this commit on its data and compare the answers.
+inputs:
+  system:
+    description: The database, sqlite, postgres or mariadb
+    required: true
+runs:
+  using: composite
+  steps:
+    # The last release in the history of this commit. Before the first release, it is a
+    # commit from 2026-12-29 whose database has other tables.
+    - shell: bash
+      run: |
+        earlier=$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' HEAD^ 2>/dev/null) ||
+          earlier=c3c2b6ccc
+        echo "The earlier version is $earlier." | tee -a "$GITHUB_STEP_SUMMARY"
+        tools/earlier-version.sh "$earlier" target/earlier
+    - uses: ./.github/actions/ptah
+    # The cases import scans and PDF files.
+    - shell: bash
+      run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
+    - shell: bash
+      env:
+        SYSTEM: ${{ inputs.system }}
+      run: |
+        cargo xtask compare check-update --from target/earlier --system "$SYSTEM" --allow-unlisted
+    - if: ${{ !cancelled() }}
+      shell: bash
+      run: find target/comparison -name report.md -exec cat {} + >> "$GITHUB_STEP_SUMMARY"
