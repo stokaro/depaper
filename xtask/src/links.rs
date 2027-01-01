@@ -59,6 +59,9 @@ struct Report {
     left_out: usize,
     /// The address, what came instead of the page, and the places.
     broken: Vec<(String, String, String)>,
+    /// Sites that only said that they got too many requests. They treat the computers of CI
+    /// like that, and it says nothing about the page.
+    busy: Vec<String>,
     /// Exceptions that fit no link anymore.
     unused: Vec<String>,
 }
@@ -77,6 +80,9 @@ impl Report {
         }
         for (address, answer, places) in &self.broken {
             text += &format!("| {address} | {answer} | {places} |\n");
+        }
+        for address in &self.busy {
+            text += &format!("\n{address} gets too many requests, so nobody knows about it.\n");
         }
         for address in &self.unused {
             text += &format!("\nNo page links to the exception {address} anymore.\n");
@@ -111,7 +117,10 @@ fn ask_all(root: &Path, patience: &Patience) -> Result<Report> {
         }
         waiting = failed;
     }
-    let broken = waiting.into_iter().map(|address| {
+    let (busy, broken): (Vec<_>, Vec<_>) = waiting
+        .into_iter()
+        .partition(|address| answers[*address] == TOO_MANY);
+    let broken = broken.into_iter().map(|address| {
         let places: Vec<_> = links[address].iter().map(String::as_str).collect();
         (address.clone(), answers[address].clone(), places.join(", "))
     });
@@ -119,9 +128,13 @@ fn ask_all(root: &Path, patience: &Patience) -> Result<Report> {
         checked,
         left_out: links.len() - checked,
         broken: broken.collect(),
+        busy: busy.into_iter().cloned().collect(),
         unused,
     })
 }
+
+/// The answer of a site that limits the requests of one address.
+const TOO_MANY: &str = "HTTP 429";
 
 /// The inner error says what came instead of the page.
 fn ask(address: &str) -> Result<std::result::Result<(), String>> {
@@ -235,6 +248,7 @@ mod tests {
                     "/page" => "200 OK",
                     "/second" if !seen.insert(path.clone()) => "200 OK",
                     "/second" => "503 Service Unavailable",
+                    "/busy" => "429 Too Many Requests",
                     _ => "404 Not Found",
                 };
                 let answer = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n");
@@ -258,7 +272,7 @@ mod tests {
         );
         write(
             "README.md",
-            &format!("<{site}/gone>\n\n[x]({site}/private/1)"),
+            &format!("<{site}/gone> <{site}/busy>\n\n[x]({site}/private/1)"),
         );
         write("web/node_modules/other.md", &format!("[c]({site}/other)"));
         write(
@@ -278,9 +292,12 @@ mod tests {
             "README.md:1".into(),
         );
         assert_eq!(report.broken, [gone]);
-        assert_eq!((report.checked, report.left_out), (3, 1));
+        // Nobody can say whether this page is there.
+        assert_eq!(report.busy, [format!("{site}/busy")]);
+        assert!(report.text().contains("/busy gets too many requests"));
+        assert_eq!((report.checked, report.left_out), (4, 1));
         assert_eq!(report.unused, [format!("{site}/old")]);
-        assert!(report.text().contains("3 checked, 1 broken, 1 left out"));
+        assert!(report.text().contains("4 checked, 1 broken, 1 left out"));
     }
 
     #[test]
