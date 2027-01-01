@@ -6,6 +6,7 @@
 pub mod browser;
 #[path = "../../../core/tests/common/mod.rs"]
 mod core;
+pub mod description;
 #[path = "../../../core/tests/common/log.rs"]
 pub mod log;
 mod schema;

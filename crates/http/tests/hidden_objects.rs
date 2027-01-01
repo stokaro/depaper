@@ -6,6 +6,10 @@
 //!
 //! A new resource is in this test without any work. If it fails for yours,
 //! the message has the user, the request and both answers.
+//!
+//! Another test here sends each operation as a visitor and as an account without
+//! a right. `apps/depaper/tests/object_rights.rs` does it as a user who has all
+//! global rights, and no right on the object.
 
 mod common;
 #[path = "common/zip.rs"]
@@ -13,6 +17,7 @@ mod zip;
 
 use std::{fmt, iter};
 
+use common::description::{NEW, example, has, object_path, required, resolve};
 use common::worlds::{Accounts, HIDDEN, OTHER, REFERRED, VIEWED, VISIBLE, World};
 use common::{Answer, User, whole};
 use serde_json::{Map, Value, json};
@@ -138,9 +143,6 @@ const SEARCHES: [&str; 12] = [
     "num_notes:[1+TO+]",
     "asn:[500+TO+]",
 ];
-
-/// The text in the fields of a request.
-const NEW: &str = "new";
 
 #[tokio::test]
 async fn nobody_learns_anything_about_hidden_objects() {
@@ -406,18 +408,6 @@ impl Request {
         };
         whole(request).await
     }
-}
-
-/// Use the same ID for the first file of a document and the document itself.
-fn object_path(template: &str, id: i64) -> String {
-    let number = id.to_string();
-    let path = template
-        .replace("{id}", &number)
-        .replace("{version_id}", &number)
-        .replace("{doc_id}", &number)
-        .replace("{page}", "1");
-    assert!(!path.contains('{'), "missing test parameter in {template}");
-    path
 }
 
 /// Most resources check the global permission before reading any input.
@@ -688,13 +678,7 @@ fn contents(schema: &Value, operation: &Value, text: &str) -> Vec<Value> {
     let content = resolve(schema, content);
     let empty = Map::new();
     let fields = content["properties"].as_object().unwrap_or(&empty);
-    let required = content["required"].as_array().into_iter().flatten();
-    let required: Map<_, _> = required
-        .map(|name| {
-            let name = name.as_str().unwrap();
-            (name.to_owned(), example(&fields[name], VISIBLE[0], NEW))
-        })
-        .collect();
+    let required = required(content, VISIBLE[0]);
     let mut contents = vec![Value::Object(required.clone())];
     for (name, field) in fields {
         let ids = match (has(field, "integer"), has(field, "string")) {
@@ -741,46 +725,6 @@ fn contents(schema: &Value, operation: &Value, text: &str) -> Vec<Value> {
         contents.push(content.into());
     }
     contents
-}
-
-fn resolve<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
-    match schema["$ref"].as_str() {
-        Some(reference) => root.pointer(reference.trim_start_matches('#')).unwrap(),
-        None => schema,
-    }
-}
-
-/// Whether the field has a place for a value of this type that the client can
-/// choose.
-fn has(field: &Value, kind: &str) -> bool {
-    match field["type"].as_str() {
-        Some("array") => has(&field["items"], kind),
-        Some("object") => {
-            let mut fields = field["properties"].as_object().into_iter().flatten();
-            fields.any(|(_, field)| has(field, kind))
-        }
-        found => found == Some(kind) && field["enum"].is_null(),
-    }
-}
-
-/// A value of the type with this ID in each number, and this text in each text.
-fn example(field: &Value, id: i64, text: &str) -> Value {
-    if let Some(first) = field["enum"].get(0) {
-        return first.clone();
-    }
-    match field["type"].as_str() {
-        Some("integer") => id.into(),
-        Some("boolean") => false.into(),
-        // A list of permissions cannot have a new text.
-        Some("array") if text == NEW && !has(field, "integer") => json!([]),
-        Some("array") => json!([example(&field["items"], id, text)]),
-        Some("object") => {
-            let fields = field["properties"].as_object().into_iter().flatten();
-            let fields = fields.map(|(name, field)| (name.clone(), example(field, id, text)));
-            Value::Object(fields.collect())
-        }
-        _ => text.into(),
-    }
 }
 
 #[tokio::test]

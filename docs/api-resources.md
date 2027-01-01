@@ -118,6 +118,10 @@ A field that only one version has is an `Option` with `skip_serializing_if`. Com
   - All users with the global permission may see all objects. Add the path to `FOR_EVERYBODY`, if the task says so.
   - Your resource has a hidden part that no row connects with a visible object. Add the connection in `Table::reference`.
   - An answer tells something on purpose, for example that another user has an object with the same name. Add it to `EXCEPTIONS` with the reason. The test fails when an exception is not needed anymore.
+- `apps/depaper/tests/object_rights.rs` asks each operation that names an object, in its address or in its content, about an object of somebody else. The user has all global rights. The same request about an own object has to work. A usual resource needs nothing from you. In these cases, the test fails and says what to add:
+  - A new field has a number. Say in `meaning` whether it names an object that can belong to somebody.
+  - The request about an own object does not work, because the description does not show what the content needs. Add a content to `special_content`.
+  - The right to view is enough for an operation that is no `GET`, or the operation needs something that the test does not have. Add it to `EXCEPTIONS`, with the reason or with the test that covers it.
 - The test does not know what is right for the deletion of a visible object, for bulk actions, and for files and the search. Write these tests yourself.
 - `crates/core/tests`: the rules of your kind, with `on_every_system!`. The common rights have their tests in `permissions.rs`, so do not repeat them.
 - `crates/http/tests`: the fields and their errors. `Server` in `tests/common` runs the whole HTTP part, and compares each answer with the schema. A field without a description fails the test.
