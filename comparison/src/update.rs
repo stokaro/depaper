@@ -13,9 +13,13 @@ use crate::rules::Answer;
 use crate::run::Server;
 use crate::{Case, Suite, case, totp};
 
-/// Tables that can have fewer rows or values after an update, as `table` or `table.column`,
-/// each with the reason. Whoever adds a line says with it that nobody misses the data.
-const FEWER: &[(&str, &str)] = &[];
+/// What can have fewer rows or values after an update, as `table` with all its columns or as
+/// `table.column`, each with the reason. Whoever adds a line says with it that nobody misses
+/// the data.
+const FEWER: &[(&str, &str)] = &[(
+    "depaper_unfinished_moves",
+    "a queue of documents whose files perhaps need other names, and the start works on it",
+)];
 
 /// The cases in the folder `update`.
 pub struct Extra {
@@ -121,7 +125,11 @@ impl Tables {
 
     /// What is less than before. More is no loss: a start adds tasks, for example.
     pub fn losses(&self, after: &Self) -> Vec<String> {
-        let is_known = |place: &str| FEWER.iter().any(|(known, _)| *known == place);
+        let is_known = |place: &str| {
+            let table = place.split('.').next();
+            let mut known = FEWER.iter().map(|(known, _)| *known);
+            known.any(|known| known == place || Some(known) == table)
+        };
         let mut losses = Vec::new();
         let mut compare = |place: String, before: u64, now: Option<u64>| {
             if before > now.unwrap_or_default() && !is_known(&place) {
@@ -264,6 +272,15 @@ mod tests {
             ]
         );
         assert_eq!(less.empty(), ["secret"]);
+        // The queue of a start can become empty, and its columns with it.
+        let queue = |rows| {
+            let table = Table {
+                rows,
+                values: BTreeMap::from([("mark".to_owned(), rows)]),
+            };
+            Tables(BTreeMap::from([(FEWER[0].0.to_owned(), table)]))
+        };
+        assert_eq!(queue(3).losses(&queue(0)), Vec::<String>::new());
         let mut gone = tables(&[("paper", "3\t3\t2"), ("secret", "1\t1")]);
         gone.0.remove("secret");
         gone.0.get_mut("paper").unwrap().values.remove("title");

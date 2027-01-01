@@ -13,7 +13,8 @@
   steps: [{request: GET /api/ui_settings/, only: [settings.language, settings.general-settings, settings.own_key]}]
 - case: settings of the server
   version: 10
-  steps: [GET /api/config/1/]
+  # The answer also says which settings have an effect, and a new version can have more.
+  steps: [{request: GET /api/config/1/, only: [app_title, output_type, user_args]}]
 - case: a document with two files and a note
   version: 10
   steps:
