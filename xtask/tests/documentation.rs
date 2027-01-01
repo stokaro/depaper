@@ -146,6 +146,30 @@ fn documentation_links_reach_their_targets() {
     }
 }
 
+/// Each entry names the issue with the decision. So a person who moves to Depaper finds
+/// the difference in the guide, and the reason behind the link.
+#[test]
+fn the_migration_guide_has_each_deliberate_difference() {
+    let root = std::env::current_dir().unwrap();
+    let root = root.parent().unwrap();
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
+    let guide = read("docs/migration.md") + &read("docs/migration-api.md");
+    let differences = read("comparison/differences.yaml");
+    let issues: BTreeSet<_> = differences
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("issue: "))
+        .collect();
+    assert!(issues.len() > 50, "{issues:?}");
+    let missing: Vec<_> = issues
+        .iter()
+        .filter(|issue| !guide.contains(&format!("/depaper/issues/{issue})")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "docs/migration-api.md says nothing about the differences of these issues: {missing:?}"
+    );
+}
+
 fn check_guide(root: &Path) {
     let mut pages = BTreeMap::new();
     read_pages(root, &mut pages, true);

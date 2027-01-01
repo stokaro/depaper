@@ -2846,6 +2846,84 @@
       }
     ]
   },
+  "sharing/links of a document without the permission to view links": {
+    "checksum": "cb0b8c6f202e190c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.helper}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "change_document",
+                "view_document"
+              ],
+              "username": "helper"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "created": "<local time>",
+                "document": "{document.invoice-march}",
+                "document_title": "Electricity March 2019",
+                "expiration": null,
+                "file_version": "original",
+                "id": "{share_link.open}",
+                "slug": "<random name of an address>"
+              }
+            ]
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "sharing/links: GET /api/documents/{document.contract}/share_links/": {
     "checksum": "a33f615ffd190bd1",
     "results": [
