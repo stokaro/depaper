@@ -1,14 +1,15 @@
 //! The description of the API that the web interface is built with.
 
 mod common;
+#[path = "description/guide.rs"]
+mod guide;
 
 use std::fmt::Write as _;
 
-use common::{NewDocument, Server, TestDatabase};
+use common::{Server, TestDatabase};
 use depaper_database::System;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-const GUIDE: &str = "../../docs/api.md";
 const INDEX: &str = "../../docs/api-operations.md";
 
 /// One row for each operation. A path can have different success codes for each method.
@@ -39,35 +40,6 @@ fn index(description: &Value) -> String {
         }
     }
     page
-}
-
-/// Run the requests as printed in the guide, with the token of the test user.
-#[tokio::test]
-async fn the_requests_in_the_guide_work() {
-    let guide = std::env::current_dir().unwrap().join(GUIDE);
-    let text = std::fs::read_to_string(guide).unwrap_or_default();
-    let requests: Vec<_> = text
-        .split("```http\n")
-        .skip(1)
-        .map(|block| {
-            let (request, _) = block.split_once("\n```").unwrap();
-            request.strip_prefix("GET ").unwrap()
-        })
-        .collect();
-    let [documents, tags, words] = requests.as_slice() else {
-        panic!("Expected three examples in docs/api.md");
-    };
-    let server = Server::new(TestDatabase::create(System::Sqlite).await).await;
-    let user = server.superuser("tester").await;
-    let database = &server.test.database;
-    let invoice = NewDocument::titled("Travel invoice").insert(database).await;
-    NewDocument::titled("Ticket").insert(database).await;
-    for name in ["Travel", "Home"] {
-        user.create("/api/tags/", json!({ "name": name })).await;
-    }
-    assert_eq!(user.get(documents).await.ids(), [invoice]);
-    assert_eq!(user.get(tags).await.names(), ["Travel"]);
-    assert_eq!(user.get(words).await.ok(), &json!(["invoice"]));
 }
 
 /// The interface makes its types from this file, so its build needs no server.

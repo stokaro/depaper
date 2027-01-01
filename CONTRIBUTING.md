@@ -66,7 +66,12 @@ PAPERLESS_SECRET_KEY=$(openssl rand -hex 32) cargo run -p depaper -- serve
 curl http://localhost:8000/healthz
 ```
 
-To check local Markdown links and images, run `cargo test -p xtask --test documentation`. This test also runs in `cargo xtask check` and CI. It checks paths and links to headings in the guides, decision records and project pages. It reports the file and line of each broken link. Check external sites separately.
+To check local Markdown links and images, run `cargo test -p xtask --test documentation`. This test also runs in `cargo xtask check` and CI. It checks paths and links to headings in the guides, decision records and project pages. It reports the file and line of each broken link. `cargo xtask links` asks the other sites, needs some minutes and runs in CI once a week, so a foreign server cannot stop a pull request. If a site refuses programs, write its address and the reason into `xtask/accepted-links.txt`.
+
+The examples of the API in the guide run in tests, as they are on the page:
+
+- A block with the language `http` has the method and the path in its first line, and below an empty line the JSON that it sends. `cargo test -p depaper-http --test description` sends it. It also sends examples such as "`POST /api/trash/` with `{"action": "empty"}`", and it finds each path in the text that the server does not have.
+- A block for a shell that uses `/api/` runs in `cargo test -p depaper --test documentation`. It uses the function `api` and the variable `server` of [Use the REST API](docs/api.md#make-a-request). The test needs `curl`, `jq` and `openssl`.
 
 To try the offline guide, commit the changes first. From the repository root, choose a new folder under an existing directory and run
 

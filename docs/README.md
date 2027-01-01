@@ -51,19 +51,4 @@ For a problem across several documents, check [system status](system-status.md) 
 
 ## Coming from paperless-ngx
 
-If a bookmark starts with `docs.paperless-ngx.com/`, look up the rest of the address here.
-
-| Address | In Depaper |
-| --- | --- |
-| `setup/` | [Container image](image.md) |
-| `usage/#web-ui-upload` | [Upload a file](first-steps.md#upload-and-find-the-page) |
-| `usage/#share-links` | [Share links](share-links.md) |
-| `usage/#running-a-workflow-manually` | [Run a workflow by hand](workflows.md#run-a-workflow-by-hand) |
-| `usage/#admin-status` | [System status](system-status.md) |
-| `configuration/#PAPERLESS_DATE_ORDER` | [Import settings](settings.md#imports) |
-| `configuration/#hosting-and-security` | [Access, sharing and backups](security.md) |
-| `configuration/#PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | [Regular jobs](settings.md#regular-jobs) |
-| `configuration/#PAPERLESS_DB_READ_CACHE_ENABLED` | [Settings without an effect](settings-without-effect.md) |
-| `administration/#backup` | [Make a backup](export.md#make-a-backup) |
-| `administration/#migrating-restoring` | [Restore an export](export.md#import-an-export) or [take over a copy of the database](migration.md) |
-| `administration/#management-commands` | [Commands](commands.md) |
+The [migration guide](migration.md) has the way to Depaper and back. If a bookmark starts with `docs.paperless-ngx.com/`, look up the rest of it in the [list of addresses](reference-addresses.md). It has the known sections and an entry for each setting, for example `configuration/#PAPERLESS_DATE_ORDER`.

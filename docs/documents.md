@@ -205,7 +205,9 @@ A database goes on with a statement when the client is gone, and the statement k
 
 `POST /api/documents/counts/` counts the documents of up to 50 lists with one request. Only Depaper has this path. The sidebar shows a number at each saved view, and the server does not know which filters a view stands for: only the client turns its rules into parameters.
 
-```json
+```http
+POST /api/documents/counts/
+
 {"filters": [{"tags__id__all": "3"}, {"query": "gas NOT water", "ordering": "-created"}]}
 ```
 
@@ -400,7 +402,9 @@ Versions 9 and 10 accept these methods at `POST /api/documents/bulk_edit/`. Put 
 
 For example, this request makes two documents from the first four pages of document 15.
 
-```json
+```http
+POST /api/documents/bulk_edit/
+
 {"documents":[15],"method":"split","parameters":{"pages":"1,2-4"}}
 ```
 

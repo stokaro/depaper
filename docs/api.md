@@ -8,13 +8,80 @@ See [clients and tools](clients.md) for the versions, checks and limitations of 
 
 Start with the public address of your archive. Keep the path prefix if you use a [reverse proxy](reverse-proxy.md). For example, an archive at `https://docs.example.com/archive` has the document list at `https://docs.example.com/archive/api/documents/`.
 
-The examples below are read-only requests. You can open each path in a browser where you have signed in. A client can also send its API token in the `Authorization` header with the word `Token` and a space before the value. Keep the token out of URLs and logs.
+A program sends the API token of a user in the `Authorization` header, with the word `Token` and a space before the value. Each user finds the token in [Your account](profile.md). An application that asks for a name and a password can get it from `POST /api/token/`, see [Sign in from an application](application-sign-in.md) for the other ways. Keep the token out of URLs and logs. A user sees and changes through the API only what the same user may see and change in the web interface.
 
-See [Sign in from an application](application-sign-in.md) for the JSON sign-in methods, session headers and second step.
+The examples for a shell need [curl](https://curl.se/) 7.76 or later and [jq](https://jqlang.org/). Run this block first. It asks for the address and the token, and the function `api` sends the token with each request. A request that fails ends with an error and prints the answer.
 
-A list has a `count` and a page of `results`. Follow `next` until it is null. A user sees only objects they may read. For the examples, suppose the user can see documents called *Travel invoice* and *Ticket* and tags called *Travel* and *Home*.
+```sh
+printf 'Address of the archive, without a slash at the end: '
+read -r server
+printf 'API token: '
+read -r token
+api() {
+    curl --fail-with-body --silent --show-error \
+        --header "Authorization: Token $token" \
+        --header 'Accept: application/json; version=10' "$@"
+}
+```
 
-## Find a document by title
+On a computer that other people use, they can see the token in the list of processes while curl runs. Use a program that sends the header itself there.
+
+`version` in the `Accept` header names the version of the API. Depaper has the versions 9 and 10. Without one, the answer has the form of the newest version, so name it in a script that has to work for years.
+
+A list has a `count` and a page of `results`. Follow `next` until it is null. You can also open the address of a list in a browser where you have signed in.
+
+## Add a file and get it back
+
+These steps go from a file to a document and back. Put a file with the name `scan.pdf` into the current folder, and use an invented document.
+
+Send the file. The answer is the number of a task, because the import runs after the request.
+
+```sh
+task=$(api --form document=@scan.pdf --form title='Gas bill' \
+    "$server/api/documents/post_document/" | jq --raw-output .)
+```
+
+Wait until the task has ended. `status` is `pending`, `started`, `success`, `failure` or `revoked`.
+
+```sh
+state=pending
+while [ "$state" = pending ] || [ "$state" = started ]; do
+    sleep 1
+    api --output task.json "$server/api/tasks/?task_id=$task"
+    state=$(jq --raw-output '.results[0].status' task.json)
+done
+jq '.results[0].result_data' task.json
+id=$(jq --exit-status '.results[0].related_document_ids[0]' task.json)
+```
+
+After a failure, `result_data` has the reason, and the server [keeps the file](imports.md#the-file-after-a-failure). If the server stops during an import, `next_task_id` in `result_data` names the task that goes on. A program that sends files unattended should also [send a key](imports.md#send-a-file-again), so that it can repeat an upload without a second document.
+
+Read the document, and change its title. `PATCH` changes only the fields that you send.
+
+```sh
+api "$server/api/documents/$id/" | jq '{id, title, created, tags}'
+api --request PATCH --header 'Content-Type: application/json' \
+    --data '{"title": "Gas bill for March"}' "$server/api/documents/$id/" | jq .title
+```
+
+Download the original, and compare it with the file that you sent. `cmp` prints nothing if both are the same.
+
+```sh
+api --output original.pdf "$server/api/documents/$id/download/?original=true"
+cmp scan.pdf original.pdf
+```
+
+Move the document to the [trash](trash.md).
+
+```sh
+api --request DELETE "$server/api/documents/$id/"
+```
+
+## Read lists
+
+The next examples only read. Each one is the method and the path of a request. Suppose that the user can see documents called *Travel invoice* and *Ticket* and tags called *Travel* and *Home*.
+
+### Find a document by title
 
 ```http
 GET /api/documents/?title__icontains=invoice
@@ -22,7 +89,7 @@ GET /api/documents/?title__icontains=invoice
 
 The page contains *Travel invoice*. Use its `id` for operations on that [document](documents.md). A different archive may have other matches.
 
-## Look up a tag by part of its name
+### Look up a tag by part of its name
 
 ```http
 GET /api/tags/?name__icontains=trav
@@ -30,7 +97,9 @@ GET /api/tags/?name__icontains=trav
 
 The result contains the tag *Travel*. The filter ignores the case of the letters.
 
-## Complete a word
+With the function from above, this is `api "$server/api/tags/?name__icontains=trav"`.
+
+### Complete a word
 
 ```http
 GET /api/search/autocomplete/?term=invo
