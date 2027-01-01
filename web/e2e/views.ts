@@ -478,6 +478,10 @@ const documentViews: View[] = [
       await withoutLiveConnection(page);
       await page.clock.install({ time: beforeMidnight });
       const ids = await differentTitles(page);
+      // The invented archive ends in 2026, and the server has the real year.
+      const created = new Date().toISOString().slice(0, 10);
+      for (const id of ids.slice(0, 3))
+        await page.request.patch(`api/documents/${id}/`, { data: { created } });
       await page.goto(`documents?query=${encodeURIComponent('created:"this year"')}&id__in=${ids}`);
       await expect(page.locator('[data-document]').first()).toBeVisible();
       await page.evaluate(() => (globalThis.document.activeElement as HTMLElement | null)?.blur());
