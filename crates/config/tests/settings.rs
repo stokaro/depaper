@@ -409,6 +409,83 @@ fn defaults_are_the_ones_of_the_container() {
     assert!(settings.ocr.deskew && settings.ocr.rotate);
 }
 
+/// The Linux package: the program is in the folder `program` of an installation.
+fn in_a_package(installation: &Path, variables: &[(&str, &str)]) -> Loaded {
+    environment(variables)
+        .installed_as(&installation.join("program/depaper"))
+        .load(SettingsFiles::All)
+}
+
+fn folders(loaded: &Loaded) -> [&Path; 3] {
+    let folders = &loaded.usable.directories;
+    [&folders.data, &folders.media, &folders.consumption]
+}
+
+#[test]
+fn a_linux_package_has_its_folders_beside_the_program() {
+    let loaded = in_a_package(Path::new("/opt/paperless"), &[]);
+    let expected = ["data", "media", "consume"].map(|name| Path::new("/opt/paperless").join(name));
+    assert_eq!(folders(&loaded), expected.each_ref().map(|path| &**path));
+    let expected = DatabaseSettings::sqlite("/opt/paperless/data/depaper.sqlite3");
+    assert_eq!(loaded.usable.database, expected);
+
+    // A program in another folder is no package, for example the one of the image.
+    let other = environment(&[])
+        .installed_as(Path::new("/usr/local/lib/depaper/depaper"))
+        .load(SettingsFiles::None);
+    assert_eq!(folders(&other)[0], Path::new("/usr/src/paperless/data"));
+}
+
+#[test]
+fn a_linux_package_reads_the_configuration_file_beside_the_program() {
+    let files = Files::new();
+    let home = files.0.path().canonicalize().unwrap();
+    let media = home.join("elsewhere");
+    let media = media.to_str().unwrap();
+    files.write("paperless.conf", format!("PAPERLESS_MEDIA_ROOT={media}\n"));
+    let loaded = in_a_package(&home, &[]);
+    let expected = [&*home.join("data"), Path::new(media), &home.join("consume")];
+    assert_eq!(folders(&loaded), expected);
+
+    // The environment can name another file, as everywhere.
+    let other = files.write("other.conf", "PAPERLESS_TIME_ZONE=Europe/Berlin");
+    let loaded = in_a_package(&home, &[("PAPERLESS_CONFIGURATION_PATH", &other)]);
+    assert_eq!(folders(&loaded)[1], home.join("media"));
+    assert_eq!(loaded.usable.time_zone.iana_name(), Some("Europe/Berlin"));
+}
+
+#[test]
+fn a_relative_path_does_not_depend_on_the_folder_of_the_shell() {
+    // An installation without containers can have such paths. They begin in the
+    // folder of the program, which is beside `data` as the old one was.
+    let files = Files::new();
+    let home = files.0.path().canonicalize().unwrap();
+    std::fs::create_dir(home.join("program")).unwrap();
+    std::fs::create_dir(home.join("data")).unwrap();
+    files.write("authority.pem", "invented");
+    let variables = [
+        ("PAPERLESS_DATA_DIR", "../data"),
+        ("PAPERLESS_MEDIA_ROOT", "../media"),
+        ("PAPERLESS_CONSUMPTION_DIR", "inbox"),
+        ("PAPERLESS_DBHOST", "db"),
+        ("PAPERLESS_DBENGINE", "postgresql"),
+        ("PAPERLESS_DBSSLMODE", "verify-ca"),
+        ("PAPERLESS_DBSSLROOTCERT", "../authority.pem"),
+    ];
+    let loaded = in_a_package(&home, &variables);
+    let expected = [
+        &*home.join("data"),
+        &home.join("media"),
+        &home.join("program/inbox"),
+    ];
+    assert_eq!(folders(&loaded), expected);
+    let DatabaseSettings::Postgres(server) = loaded.settings.unwrap().database else {
+        panic!("expected PostgreSQL");
+    };
+    let expected = depaper_database::Encryption::KnownAuthority(home.join("authority.pem"));
+    assert_eq!(server.encryption, expected);
+}
+
 #[test]
 fn the_log_files_have_a_place_and_limits() {
     let files = |variables: &[(&str, &str)]| {

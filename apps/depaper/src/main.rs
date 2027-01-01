@@ -232,7 +232,7 @@ fn main() -> ExitCode {
     if let Command::Other(words) = &command {
         unknown(words);
     }
-    let environment = Environment::new(std::env::vars_os());
+    let environment = Environment::of_process();
     let container = environment.container();
     let is_container = container.as_ref().is_ok_and(|one| one.is_container);
     #[cfg(target_os = "linux")]

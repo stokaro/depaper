@@ -46,12 +46,15 @@ pub const MOST_DPI: u32 = 9600;
 /// The home of an installation in the container. The default folders are here.
 const INSTALLATION: &str = "/usr/src/paperless";
 
-/// The places of the configuration file. The first one that exists counts.
-const FILES: [&str; 3] = [
-    "/usr/src/paperless/paperless.conf",
-    "/etc/paperless.conf",
-    "/usr/local/etc/paperless.conf",
-];
+/// The folder of the program in the Linux package. What is around it is the home
+/// of the installation, for example `/opt/paperless`.
+const PROGRAM: &str = "program";
+
+/// The configuration file in the home of the installation.
+const FILE: &str = "paperless.conf";
+
+/// Its other places. The first file that exists counts.
+const OTHER_FILES: [&str; 2] = ["/etc/paperless.conf", "/usr/local/etc/paperless.conf"];
 
 /// The result of `load`. The caller writes the texts to the log, after it has
 /// set up the log with the settings. No text contains a secret.
@@ -104,6 +107,29 @@ impl Environment {
         Self(Values::new(environment))
     }
 
+    /// The environment and the place of the running program.
+    pub fn of_process() -> Self {
+        let environment = Self::new(std::env::vars_os());
+        match std::env::current_exe() {
+            Ok(program) => environment.installed_as(&program),
+            Err(_) => environment,
+        }
+    }
+
+    /// Takes the home of the installation from the path of the program, if this
+    /// is the program of a Linux package. Otherwise it is the one of the container.
+    ///
+    /// The configuration of an old installation can have relative paths. They
+    /// begin in the folder of the program then. Otherwise a command that somebody
+    /// runs in another folder would find another archive, or make a new one.
+    pub fn installed_as(mut self, program: &Path) -> Self {
+        let folder = program.parent();
+        self.0.program = folder
+            .filter(|folder| folder.ends_with(PROGRAM))
+            .map(Path::to_owned);
+        self
+    }
+
     /// What root does at the start of the container.
     pub fn container(&self) -> Result<Container, Problems> {
         let mut values = self.0.clone();
@@ -129,7 +155,7 @@ impl Environment {
     /// read. The texts say which files with a part of the address cannot be read.
     pub fn listen(self, files: Files) -> (Listen, Vec<String>) {
         let Self(mut values) = self;
-        values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
+        values.read_files(&usual_files(&values), files == Files::AllWithoutRoot);
         let names = ["PAPERLESS_PORT_FILE", "PAPERLESS_BIND_ADDR_FILE"];
         let unread = values.unread.iter();
         let unread = unread.filter(|file| names.contains(&file.variable.as_str()));
@@ -140,7 +166,7 @@ impl Environment {
     pub fn load(self, files: Files) -> Loaded {
         let Self(mut values) = self;
         if files != Files::None {
-            values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
+            values.read_files(&usual_files(&values), files == Files::AllWithoutRoot);
         }
         values.check_names();
         let mut settings = Settings::read(&mut values);
@@ -158,4 +184,12 @@ impl Environment {
             hidden: values.hidden,
         }
     }
+}
+
+fn usual_files(values: &Values) -> Vec<PathBuf> {
+    let others = OTHER_FILES.map(PathBuf::from);
+    [values.home().join(FILE)]
+        .into_iter()
+        .chain(others)
+        .collect()
 }

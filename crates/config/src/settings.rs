@@ -19,8 +19,8 @@ use crate::value::{
 };
 use crate::value::{Port, Value};
 use crate::{
-    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION,
-    MOST_DPI, MailLayout, OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
+    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, MOST_DPI, MailLayout,
+    OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
 /// Defaults for requests to a language model. The approval is local to
@@ -744,7 +744,7 @@ impl Listen {
 
 impl Directories {
     fn read(values: &mut Values) -> Self {
-        let home = Path::new(INSTALLATION);
+        let home = values.home();
         // The usual folder would get a new and empty archive.
         for (name, folder) in [
             ("PAPERLESS_DATA_DIR", "data"),
@@ -815,7 +815,7 @@ impl Container {
 
 impl ContainerFolder {
     fn read_all(values: &mut Values) -> Vec<Self> {
-        let home = Path::new(INSTALLATION);
+        let home = values.home();
         let of_settings = [
             ("PAPERLESS_DATA_DIR", home.join("data"), true),
             ("PAPERLESS_MEDIA_ROOT", home.join("media"), true),

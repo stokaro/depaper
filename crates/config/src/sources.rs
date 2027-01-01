@@ -6,6 +6,7 @@ use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
+use crate::INSTALLATION;
 use crate::file;
 use crate::hidden::Hidden;
 use crate::names::{self, State};
@@ -62,6 +63,10 @@ impl ModelDefaults {
 /// The values from all sources, and what a user has to know about them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Values {
+    /// The folder of the program, if it is the one of a Linux package. Relative
+    /// paths begin here, and otherwise in the working directory. In the container,
+    /// this is always the same one.
+    pub program: Option<PathBuf>,
     values: Source,
     /// Why root did not read a secret file, by the variable that names it.
     refused: BTreeMap<String, (String, ErrorKind)>,
@@ -93,6 +98,13 @@ impl Values {
             }
         }
         values
+    }
+
+    /// The folder with `data`, `media` and the other usual folders.
+    pub fn home(&self) -> PathBuf {
+        let program = self.program.as_deref();
+        let home = program.and_then(Path::parent);
+        home.unwrap_or(Path::new(INSTALLATION)).into()
     }
 
     /// Reads the secret files that the environment names. What `read` refuses
@@ -377,6 +389,9 @@ impl Values {
         }
         // `check_names` reports a value that is not valid UTF-8.
         let value = text.value.to_str()?;
+        let program = self.program.as_deref();
+        let completed = program.and_then(|folder| T::beginning_in(folder, value));
+        let value = completed.as_deref().unwrap_or(value);
         if text.secret {
             for shown in T::shown(value) {
                 self.hidden.add(name, &shown);

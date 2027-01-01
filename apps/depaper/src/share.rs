@@ -142,7 +142,7 @@ pub fn child_process(mut arguments: impl Iterator<Item = OsString>) -> ExitCode 
         return ExitCode::FAILURE;
     };
     // The question about the right to write is one for the user of the server.
-    let environment = Environment::new(std::env::vars_os());
+    let environment = Environment::of_process();
     if container::become_server(&environment).is_err() {
         return ExitCode::FAILURE;
     }

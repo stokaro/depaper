@@ -1,6 +1,10 @@
+# Optional. systemd opens port 80, and the service needs no right to do so.
 [Unit]
-Description=Local HTTP socket for Depaper
+Description=Port 80 for Depaper
 
 [Socket]
-ListenStream=127.0.0.1:80
+ListenStream=80
 Accept=no
+
+[Install]
+WantedBy=sockets.target

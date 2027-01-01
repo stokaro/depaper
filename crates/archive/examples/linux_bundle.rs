@@ -31,6 +31,7 @@ const REQUIRED: &[&str] = &[
     "licenses/pdfium/LICENSE",
     "systemd/depaper.service",
     "systemd/depaper.socket",
+    "install.sh",
     "files.txt",
     "versions.txt",
     "build.txt",
@@ -156,7 +157,7 @@ fn pack(folder: &Path, output: &Path) -> Result<()> {
     let mut list = Vec::new();
     for name in names {
         let mode = match name.as_str() {
-            "program/depaper" | "program/ptah" => 0o755,
+            "program/depaper" | "program/ptah" | "install.sh" => 0o755,
             _ => 0o644,
         };
         let options = EntryOptions::default()
@@ -226,6 +227,7 @@ mod tests {
             "program/web/assets/index.js",
             "licenses/pdfium/LICENSE",
             "systemd/depaper.socket",
+            "install.sh",
         ] {
             fs::remove_file(folder.join(name)).unwrap();
             assert!(pack(folder, &zip).is_err(), "{name}");

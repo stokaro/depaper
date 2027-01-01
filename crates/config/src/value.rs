@@ -22,6 +22,12 @@ pub(crate) trait Value: Sized {
 
     fn parse(text: &str) -> Result<Self, Refusal>;
 
+    /// The text with an absolute path in the place of a relative one, for the
+    /// types that are paths. A relative path begins in `folder`.
+    fn beginning_in(_folder: &Path, _text: &str) -> Option<String> {
+        None
+    }
+
     /// How a message can show the value. The log hides these texts if the value
     /// comes from a secret file. There is nothing to hide if the type does it
     /// itself, or if no password can be such a value.
@@ -312,6 +318,10 @@ impl AbsolutePath {
 impl Value for AbsolutePath {
     const EMPTY_IS_UNSET: bool = true;
 
+    fn beginning_in(folder: &Path, text: &str) -> Option<String> {
+        path_in(folder, text)
+    }
+
     fn shown(text: &str) -> Vec<String> {
         shown_paths(text)
     }
@@ -328,6 +338,10 @@ impl Value for AbsolutePath {
 impl Value for PathBuf {
     const EMPTY_IS_UNSET: bool = true;
 
+    fn beginning_in(folder: &Path, text: &str) -> Option<String> {
+        path_in(folder, text)
+    }
+
     fn shown(text: &str) -> Vec<String> {
         shown_paths(text)
     }
@@ -335,6 +349,10 @@ impl Value for PathBuf {
     fn parse(text: &str) -> Result<Self, Refusal> {
         AbsolutePath::parse(text).map(|path| path.resolve())
     }
+}
+
+fn path_in(folder: &Path, text: &str) -> Option<String> {
+    folder.join(text).into_os_string().into_string().ok()
 }
 
 /// The path as somebody wrote it, and with its links followed.
@@ -361,6 +379,10 @@ pub(crate) struct ExistingFile(pub PathBuf);
 
 impl Value for ExistingFile {
     const EMPTY_IS_UNSET: bool = true;
+
+    fn beginning_in(folder: &Path, text: &str) -> Option<String> {
+        path_in(folder, text)
+    }
 
     fn shown(text: &str) -> Vec<String> {
         shown_paths(text)
