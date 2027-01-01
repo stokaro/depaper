@@ -56,7 +56,9 @@ openssl-src 111.10.0+1.1.1g pkg:cargo/openssl-src@111.10.0+1.1.1g
 golang.org/x/crypto v0.16.0 pkg:golang/golang.org/x/crypto@v0.16.0
 lodash 4.17.11 pkg:npm/lodash@4.17.11
 openssl 3.5.0-r0 pkg:apk/alpine/openssl@3.5.0-r0?distro=alpine-3.25
+stdlib 1.22.0 pkg:golang/stdlib@1.22.0
 curl 7.80.0 cpe:2.3:a:haxx:curl:7.80.0:*:*:*:*:*:*:*
+sqlite 3.38.0 cpe:2.3:a:sqlite:sqlite:3.38.0:*:*:*:*:*:*:*
 END
 
 for list in "$@"; do

@@ -3,7 +3,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # A series such as 0.3 can get a repair when main is already further.
+    branches: [main, "release/**"]
 
 permissions:
   contents: read
@@ -280,7 +281,7 @@ jobs:
       - uses: ./.github/actions/linux
         with:
           platform: ${{ matrix.platform }}
-          save-image: ${{ github.event_name == 'push' && vars.PUBLISH_EDGE == 'true' }}
+          save-image: ${{ github.ref == 'refs/heads/main' && vars.PUBLISH_EDGE == 'true' }}
 
   dependencies:
     runs-on: ubuntu-latest

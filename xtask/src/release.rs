@@ -1,11 +1,11 @@
 //! What a release needs before CI builds it. A person records two checks in the tagged
 //! tree, and writes the notes for administrators.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
-use pulldown_cmark::{Event, Options, Parser, Tag};
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use time::macros::format_description;
 use time::{Date, OffsetDateTime};
 
@@ -36,10 +36,12 @@ pub(super) fn ready(root: &Path, tag: &str) -> Result<()> {
         text.map_err(|error| format!("{path}: {error}").into())
     };
     let notes = format!("{NOTES}/{tag}.md");
+    // Both checks are about the tree that becomes the release.
+    let unchanged = |commit: Result<String>| unchanged_since(root, &commit?, &notes);
     let results = [
         read(SCREEN_READER)
-            .and_then(|page| named(SCREEN_READER, check(&page, tag, version, today))),
-        read(COPIES).and_then(|page| named(COPIES, no_copies(root, &page, tag, &notes, today))),
+            .and_then(|page| named(SCREEN_READER, unchanged(check(&page, tag, version, today)))),
+        read(COPIES).and_then(|page| named(COPIES, unchanged(checked_commit(&page, tag, today)))),
         read(&notes).and_then(|page| named(&notes, has_notes(&page, tag))),
     ];
     let missing: Vec<_> = results
@@ -93,6 +95,21 @@ pub(super) fn image_tags(tag: &str, others: &[&str]) -> Result<Vec<String>> {
     Ok(tags)
 }
 
+/// The newest published version that somebody can update from: an older one for a tag, and
+/// for a branch also the one with the version of the workspace.
+pub(super) fn previous<'a>(name: &str, published: &[&'a str]) -> Option<&'a str> {
+    previous_of(env!("CARGO_PKG_VERSION"), name, published)
+}
+
+fn previous_of<'a>(version: &str, name: &str, published: &[&'a str]) -> Option<&'a str> {
+    let own = numbers(version.split('-').next()?)?;
+    let is_tag = name.strip_prefix('v') == Some(version);
+    let published = published.iter().copied();
+    let published = published.filter_map(|tag| Some((numbers(tag.strip_prefix('v')?)?, tag)));
+    let older = published.filter(|(other, _)| *other < own || (!is_tag && *other == own));
+    older.max().map(|(_, tag)| tag)
+}
+
 /// Exactly three numbers, as semantic versioning writes them.
 fn numbers(version: &str) -> Option<[u64; 3]> {
     let parts: Vec<_> = version
@@ -116,13 +133,11 @@ fn named(path: &str, result: Result<()>) -> Result<()> {
     result.map_err(|error| format!("{path}: {error}").into())
 }
 
-/// The last check for copies must be about this tree. Between the checked commit and the
-/// tag, only the records of the checks and the notes may change.
-fn no_copies(root: &Path, page: &str, tag: &str, notes: &str, today: Date) -> Result<()> {
-    let commit = checked_commit(page, tag, today)?;
+/// Between a check and the tag, only the records of the checks and the notes may change.
+fn unchanged_since(root: &Path, commit: &str, notes: &str) -> Result<()> {
     let output = Command::new("git")
         .current_dir(root)
-        .args(["diff", "--name-only", &commit, "HEAD", "--"])
+        .args(["diff", "--name-only", commit, "HEAD", "--"])
         .output()?;
     if !output.status.success() {
         let reason = String::from_utf8_lossy(&output.stderr);
@@ -137,41 +152,75 @@ fn no_copies(root: &Path, page: &str, tag: &str, notes: &str, today: Date) -> Re
     match others[..] {
         [] => Ok(()),
         [first, ..] => Err(format!(
-            "the check for {tag} was about {commit}, and {} other files have changed since then, \
-             for example {first}",
+            "the check was about {commit}, and {} other files have changed since then, for \
+             example {first}",
             others.len()
         )
         .into()),
     }
 }
 
-/// Reads the last row for this version in the table at the end of the page.
-fn checked_commit(page: &str, tag: &str, today: Date) -> Result<String> {
-    let mut table = records(page, "## Results")?.lines();
-    if table.next() != Some("| Date | Version | Commit | Compared with | Result |") {
+/// The rows for this version in the table at the end of the page, from the first check to the
+/// last one. The first cells are the date, the version and the commit.
+fn rows<'a, const CELLS: usize>(
+    page: &'a str,
+    title: &str,
+    head: &str,
+    tag: &str,
+    today: Date,
+) -> Result<Vec<[&'a str; CELLS]>> {
+    let mut table = records(page, title)?.lines();
+    if table.next() != Some(head) {
         return Err("unexpected results table heading".into());
     }
-    table.next();
+    table.next(); // The Markdown parser checked the separator.
+    let mut rows = Vec::new();
     let mut last = None;
-    for line in table {
-        let row: Vec<_> = line.split('|').map(str::trim).collect();
-        let ["", when, release, commit, reference, result, ""] = row.as_slice() else {
-            return Err("expected five cells in each result".into());
+    for (index, line) in table.enumerate() {
+        let cells: Vec<_> = line.split('|').map(str::trim).collect();
+        let row = match cells.as_slice() {
+            ["", row @ .., ""] => <[&str; CELLS]>::try_from(row).ok(),
+            _ => None,
         };
-        if *release != tag {
+        let row = row.ok_or_else(|| format!("expected {CELLS} cells in result {}", index + 1))?;
+        let [when, release, commit, ..] = row[..] else {
+            return Err("a table needs at least three cells".into());
+        };
+        // A decorated version could otherwise hide a failed retest.
+        if !release.starts_with('v')
+            || !release
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
+        {
+            return Err(format!("use a plain tag in result {}", index + 1).into());
+        }
+        if release != tag {
             continue;
         }
         let date = Date::parse(when, format_description!("[year]-[month]-[day]"))?;
-        if date > today || reference.is_empty() {
-            return Err(format!("incomplete result for {tag}").into());
+        if date > today || last.is_some_and(|previous| date < previous) {
+            return Err(format!("check the date and order of results for {tag}").into());
         }
         if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("the result for {tag} needs the whole name of the commit").into());
         }
-        last = Some((commit.to_string(), *result));
+        last = Some(date);
+        rows.push(row);
     }
-    match last {
-        Some((commit, "No copies")) => Ok(commit),
+    Ok(rows)
+}
+
+/// The commit of the last check for copies, if it found none.
+fn checked_commit(page: &str, tag: &str, today: Date) -> Result<String> {
+    let head = "| Date | Version | Commit | Compared with | Result |";
+    let rows = rows::<5>(page, "## Results", head, tag, today)?;
+    for [.., reference, _] in &rows {
+        if reference.is_empty() {
+            return Err(format!("incomplete result for {tag}").into());
+        }
+    }
+    match rows.last() {
+        Some([_, _, commit, _, "No copies"]) => Ok((*commit).into()),
         Some(_) => Err(format!("the last check for copies for {tag} found some").into()),
         None => Err(format!("no check for copies recorded for {tag}").into()),
     }
@@ -182,13 +231,33 @@ fn has_notes(page: &str, tag: &str) -> Result<()> {
     if page.lines().next() != Some(&format!("# Depaper {tag}")) {
         return Err(format!("the first line must be \"# Depaper {tag}\"").into());
     }
+    // Comments do not count, because GitHub does not show them.
+    let mut parts: BTreeMap<String, String> = BTreeMap::new();
+    let (mut title, mut is_title) = (String::new(), false);
+    for event in Parser::new_ext(page, Options::ENABLE_TABLES) {
+        match event {
+            Event::Start(Tag::Heading { level, .. }) if level <= HeadingLevel::H2 => {
+                title.clear();
+                is_title = true;
+            }
+            Event::End(TagEnd::Heading(level)) if level <= HeadingLevel::H2 => is_title = false,
+            Event::Text(text) | Event::Code(text) if is_title => title += &text,
+            Event::Text(text) | Event::Code(text) => {
+                let part = parts.entry(title.clone()).or_default();
+                part.push_str(&text);
+                part.push(' ');
+            }
+            _ => {}
+        }
+    }
     for heading in HEADINGS {
-        let text = page.split("\n## ").skip(1).find_map(|part| {
-            let (title, text) = part.split_once('\n')?;
-            (title.trim() == heading).then_some(text)
-        });
-        if text.is_none_or(|text| text.trim().is_empty()) {
+        let text = parts.get(heading).map_or("", |text| text.trim());
+        if text.is_empty() {
             return Err(format!("the part \"{heading}\" is missing or empty").into());
+        }
+        let mut words = text.split(|sign: char| !sign.is_alphanumeric());
+        if let Some(word) = words.find(|word| matches!(*word, "TODO" | "TBD" | "FIXME")) {
+            return Err(format!("the part \"{heading}\" still has {word}").into());
         }
     }
     Ok(())
@@ -226,36 +295,14 @@ fn records<'a>(page: &'a str, title: &str) -> Result<&'a str> {
     Err(format!("missing results table under {title:?}").into())
 }
 
-fn check(page: &str, tag: &str, version: &str, today: Date) -> Result<()> {
+/// The commit of the last check with a screen reader, if it passed.
+fn check(page: &str, tag: &str, version: &str, today: Date) -> Result<String> {
     if tag.strip_prefix('v') != Some(version) {
         return Err(format!("expected the workspace tag v{version}, got {tag}").into());
     }
-    let mut table = records(page, "## Check by a person")?.lines();
-    if table.next() != Some("| Date | Version | Person | Screen reader and browser | Result |") {
-        return Err("unexpected results table heading".into());
-    }
-    table.next(); // The Markdown parser checked the separator.
-    let mut last = None;
-    for (index, line) in table.enumerate() {
-        let row: Vec<_> = line.split('|').map(str::trim).collect();
-        let ["", when, release, person, pair, result, ""] = row.as_slice() else {
-            return Err(format!("expected five cells in result {}", index + 1).into());
-        };
-        // A decorated version could otherwise hide a failed retest.
-        if !release.starts_with('v')
-            || !release
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
-        {
-            return Err(format!("use a plain tag in result {}", index + 1).into());
-        }
-        if *release != tag {
-            continue;
-        }
-        let date = Date::parse(when, format_description!("[year]-[month]-[day]"))?;
-        if date > today || last.is_some_and(|(previous, _)| date < previous) {
-            return Err(format!("check the date and order of results for {tag}").into());
-        }
+    let head = "| Date | Version | Commit | Person | Screen reader and browser | Result |";
+    let rows = rows::<6>(page, "## Check by a person", head, tag, today)?;
+    for [_, _, _, person, pair, result] in &rows {
         if !person.chars().any(char::is_alphabetic)
             || !person.chars().all(|c| {
                 c.is_alphanumeric() || matches!(c, ' ' | '.' | '-' | '_' | '@' | '\'' | '’')
@@ -269,10 +316,9 @@ fn check(page: &str, tag: &str, version: &str, today: Date) -> Result<()> {
         {
             return Err(format!("incomplete screen reader result for {tag}").into());
         }
-        last = Some((date, *result));
     }
-    match last {
-        Some((_, "Passed")) => Ok(()),
+    match rows.last() {
+        Some([_, _, commit, _, _, "Passed"]) => Ok((*commit).into()),
         Some(_) => Err(format!("the last screen reader check for {tag} failed").into()),
         None => Err(format!("no screen reader check recorded for {tag}").into()),
     }
@@ -331,6 +377,20 @@ mod tests {
     }
 
     #[test]
+    fn an_update_begins_at_the_newest_older_release() {
+        let published = ["v0.4.0", "v0.3.9", "v0.3.10", "v0.5.0-rc.1", "other"];
+        let of = |version: &str, name: &str| previous_of(version, name, &published);
+        assert_eq!(of("0.4.1", "v0.4.1"), Some("v0.4.0"));
+        // A repair of an older series, and a version before a release.
+        assert_eq!(of("0.3.11", "v0.3.11"), Some("v0.3.10"));
+        assert_eq!(of("0.5.0-rc.2", "v0.5.0-rc.2"), Some("v0.4.0"));
+        // On main, the version is published until somebody sets the next one.
+        assert_eq!(of("0.4.0", "main"), Some("v0.4.0"));
+        assert_eq!(of("0.4.0", "v0.4.0"), Some("v0.3.10"));
+        assert_eq!(of("0.0.0", "main"), None);
+    }
+
+    #[test]
     fn the_last_check_for_copies_counts() {
         let head = "## Results\n\n| Date | Version | Commit | Compared with | Result |\n\
                     | --- | --- | --- | --- | --- |\n";
@@ -349,6 +409,9 @@ mod tests {
             format!("{head}{}", good.replace("v1.2.3", "v1.2.4")),
             format!("{head}{}", good.replace("2025-02-28", "2025-03-02")),
             good.clone(),
+            // A later result counts, however somebody has written it.
+            format!("{head}{good}{}", bad.replace("v1.2.3", "`v1.2.3`")),
+            format!("{head}{good}{}", bad.replace("02-28", "02-27")),
         ] {
             assert!(of(&page).is_err(), "{page}");
         }
@@ -364,6 +427,9 @@ mod tests {
             ("What to do", "To do"),
             ("\nNone.\n", ""),
             ("\nA\n", ""),
+            ("\nA\n", "\n<!-- what breaks -->\n"),
+            ("\nB\n", "\n- TBD\n"),
+            ("\nB\n", "\nTODO: the steps\n"),
         ] {
             assert!(
                 has_notes(&page.replace(old, new), "v1.2.3").is_err(),
@@ -376,10 +442,11 @@ mod tests {
 
 1. Open a document.
 
-| Date | Version | Person | Screen reader and browser | Result |
-| --- | --- | --- | --- | --- |
+| Date | Version | Commit | Person | Screen reader and browser | Result |
+| --- | --- | --- | --- | --- | --- |
 ";
-    const PASS: &str = "| 2025-02-28 | v1.2.3 | Taylor | NVDA with Firefox | Passed |\n";
+    const PASS: &str = "| 2025-02-28 | v1.2.3 | 0123456789abcdef0123456789abcdef01234567 | Taylor \
+        | NVDA with Firefox | Passed |\n";
 
     fn passes(page: &str) -> bool {
         check(page, "v1.2.3", "1.2.3", date!(2025 - 03 - 01)).is_ok()
@@ -408,6 +475,8 @@ mod tests {
             ("Check by a person", "Example"),
             ("2025-02-28", "2025-02-29"),
             ("2025-02-28", "2025-03-02"),
+            (COMMIT, ""),
+            (COMMIT, "0123456"),
             ("Taylor", " "),
             ("Taylor", "TBD"),
             ("Taylor", "N/A"),

@@ -5,12 +5,15 @@
 #   image/publish.sh push <context> <repository> <folder> <version>
 #       Sends image-amd64.tar.gz and image-arm64.tar.gz in the folder, joins them under
 #       the version and writes the digest of the result to <folder>/digest.
+#       A version that exists with other images is an error, only `edge` can change.
+#   image/publish.sh revision <context> <repository> <tag>
+#       Prints the commit of a published image of one platform, or nothing if there is none.
 #   image/publish.sh name <context> <repository> <digest> <tag>...
 #       Gives this image more names. All of them have the same digest, so one signature
 #       is enough.
 set -euo pipefail
 
-action=${1:?push or name}
+action=${1:?push, revision or name}
 context=${2:?Docker context}
 repository=${3:?repository}
 engine() { docker --context "$context" "$@"; }
@@ -25,7 +28,21 @@ expect() {
     fi
 }
 
+# Whether a name exists. Any other problem is an error.
+exists() {
+    if error=$(engine buildx imagetools inspect "$1" 2>&1 >/dev/null); then return 0; fi
+    if [[ $error == *": not found"* ]]; then return 1; fi
+    echo "$error" >&2
+    exit 1
+}
+
 case $action in
+revision)
+    if exists "$repository:${4:?tag}"; then
+        engine buildx imagetools inspect --format \
+            '{{index .Image.Config.Labels "org.opencontainers.image.revision"}}' "$repository:$4"
+    fi
+    ;;
 push)
     folder=${4:?folder with the images}
     version=${5:?version}
@@ -51,6 +68,16 @@ push)
         engine push --quiet "$name"
         sources+=("$repository@$(digest_of "$name")")
     done
+    # A second build of the same version has other bytes, and somebody can have the first.
+    if [[ $version != edge ]] && exists "$repository:$version"; then
+        before=$(engine buildx imagetools inspect --format \
+            '{{range .Manifest.Manifests}}{{.Digest}} {{end}}' "$repository:$version")
+        now=$(printf '%s ' "${sources[@]##*@}")
+        if [[ $before != "$now" ]]; then
+            echo "$repository:$version exists with other images. Use a new version." >&2
+            exit 1
+        fi
+    fi
     # Docker on the runners of GitHub still sends the older format of an image, and a list
     # of this format has no annotations. The labels are in the image of each platform.
     engine buildx imagetools create --tag "$repository:$version" "${sources[@]}"

@@ -62,6 +62,8 @@ Usage: cargo xtask <command>
                          the screen reader and of the check for copies
   image-tags <tag> [<published tag>...]
                          Write the names that the image of a release gets
+  previous-release <tag or branch> [<published tag>...]
+                         Write the release that an update to this tree begins with
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
 
@@ -106,6 +108,12 @@ fn main() -> ExitCode {
         ["release-check", tag] => release::ready(root(), tag),
         ["image-tags", tag, others @ ..] => {
             release::image_tags(tag, others).map(|tags| println!("{}", tags.join("\n")))
+        }
+        ["previous-release", name, published @ ..] => {
+            if let Some(tag) = release::previous(name, published) {
+                println!("{tag}");
+            }
+            Ok(())
         }
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),

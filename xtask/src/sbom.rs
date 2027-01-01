@@ -10,12 +10,12 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::Result;
+use crate::{Result, licenses};
 
 /// The lists of packages in the folder with the licenses. A program of the image can
 /// have many packages of others in it.
 const RUST: [&str; 2] = ["rust.txt", "rust-tools.txt"];
-const GO: &str = "ptah/modules.txt";
+const GO: [&str; 2] = ["ptah/modules.txt", "gosu/modules.txt"];
 
 /// The names of parts in the National Vulnerability Database, as maker and product. These
 /// parts are in no registry of packages, so nothing else says which reports are about them.
@@ -55,19 +55,22 @@ struct Package {
     known_as: Option<String>,
 }
 
-/// `licenses` is the folder `usr/share/licenses/depaper` of the image, and `web` the
+/// `folder` is the folder `usr/share/licenses/depaper` of the image, and `web` the
 /// file `packages.md` of the web interface. `name` is the one of the image.
-pub fn write(root: &Path, licenses: &Path, web: &Path, name: &str, file: &Path) -> Result<()> {
+pub fn write(root: &Path, folder: &Path, web: &Path, name: &str, file: &Path) -> Result<()> {
     let alpine = alpine(&fs::read_to_string(root.join("image/Dockerfile"))?)?;
     let read = |name: &str| {
-        let path = licenses.join(name);
+        let path = folder.join(name);
         fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
     };
     let mut packages = parts(&read("versions.txt")?, &read("files.txt")?, &alpine)?;
     for list in RUST {
         packages.extend(rust(&read(list)?).map_err(|error| format!("{list}: {error}"))?);
     }
-    packages.extend(go(&read(GO)?)?);
+    for list in GO {
+        packages.extend(go(&read(list)?).map_err(|error| format!("{list}: {error}"))?);
+    }
+    packages.insert(sqlite(root)?);
     packages.extend(web_packages(&fs::read_to_string(web)?)?);
     let now = OffsetDateTime::now_utc().replace_nanosecond(0)?;
     let document = document(name, &packages, &now.format(&Rfc3339)?)?;
@@ -194,26 +197,60 @@ fn rust(list: &str) -> Result<BTreeSet<Package>> {
     not_empty(packages)
 }
 
-/// The lines `module@version` up to the first text of a license.
+/// A list of `tools/go-licenses.sh`. A title, how to get the source, and the modules are its
+/// first three blocks. The title of a text below names the version of the standard library.
 fn go(list: &str) -> Result<BTreeSet<Package>> {
-    let is_module = |line: &&str| {
-        line.contains("@v") && !line.contains(' ') && line.split('/').next() != Some(line)
+    let package = |name: &str, version: &str, license: Option<String>| Package {
+        name: name.into(),
+        version: version.into(),
+        license,
+        inside: None,
+        place: format!("https://pkg.go.dev/{name}@{version}"),
+        locator: format!("pkg:golang/{name}@{version}"),
+        known_as: None,
     };
-    let mut lines = list.lines().skip_while(|line| !is_module(line));
+    let modules = list.split("\n\n").nth(2).unwrap_or_default();
     let mut packages = BTreeSet::new();
-    for line in lines.by_ref().take_while(is_module) {
-        let (name, version) = line.rsplit_once('@').expect("the line has the sign");
-        packages.insert(Package {
-            name: name.into(),
-            version: version.into(),
-            license: None,
-            place: format!("https://pkg.go.dev/{name}@{version}"),
-            locator: format!("pkg:golang/{name}@{version}"),
-            inside: None,
-            known_as: None,
+    for line in modules.lines() {
+        let found = line.rsplit_once('@').filter(|(name, version)| {
+            !name.is_empty() && version.starts_with('v') && !line.contains(' ')
         });
+        let (name, version) = found.ok_or_else(|| format!("the line {line:?} is no module"))?;
+        packages.insert(package(name, version, None));
     }
-    not_empty(packages)
+    let packages = not_empty(packages)?;
+    let mut lines = list.lines();
+    let library = lines.find_map(|line| line.strip_prefix("the standard library of Go "));
+    let library = library.ok_or("the list has no version of the standard library")?;
+    let library = package("stdlib", library, Some("BSD-3-Clause".into()));
+    Ok(packages.into_iter().chain([library]).collect())
+}
+
+/// The program contains SQLite, and the version of its package says nothing about that.
+fn sqlite(root: &Path) -> Result<Package> {
+    let metadata = licenses::metadata(root, &licenses::platform()?, None)?;
+    let packages = metadata["packages"].as_array().ok_or("no packages")?;
+    let package = packages.iter().find(|one| one["name"] == "libsqlite3-sys");
+    let manifest = package.and_then(|one| one["manifest_path"].as_str());
+    let manifest = Path::new(manifest.ok_or("the package libsqlite3-sys is not there")?);
+    let header = fs::read_to_string(manifest.with_file_name("sqlite3").join("sqlite3.h"))?;
+    let version = sqlite_version(&header).ok_or("sqlite3.h has no version")?;
+    Ok(Package {
+        name: "sqlite".into(),
+        version: version.into(),
+        // It is in the public domain, and the list of SPDX has this name for its notice.
+        license: Some("blessing".into()),
+        inside: None,
+        place: "https://www.sqlite.org".into(),
+        locator: format!("pkg:generic/sqlite@{version}"),
+        known_as: Some(format!("cpe:2.3:a:sqlite:sqlite:{version}:*:*:*:*:*:*:*")),
+    })
+}
+
+fn sqlite_version(header: &str) -> Option<&str> {
+    let mut lines = header.lines();
+    let value = lines.find_map(|line| line.strip_prefix("#define SQLITE_VERSION "))?;
+    Some(value.trim().trim_matches('"'))
 }
 
 /// The headings `## name - version (license)`.
@@ -370,7 +407,8 @@ mod tests {
     const CRATES: &str = "The Rust packages in the program depaper\n\nserde 1.0.2, MIT OR Apache-2.0\n\
         old 0.1.0, MIT/Apache-2.0\n\nMIT License\n\nnot a 1.0.0, package\n";
     const MODULES: &str = "The Go modules in the program ptah\n\n\"go mod download <module>\" gets it.\n\n\
-        github.com/hashicorp/yamux@v0.1.2\ngolang.org/x/net@v0.60.0\n\nMozilla Public License\n";
+        github.com/hashicorp/yamux@v0.1.2\ngocloud.dev@v0.51.0\ngolang.org/x/net@v0.60.0\n\n\
+        ===\nthe standard library of Go 1.27.5\n===\n\nMozilla Public License\n\na@v1\n";
     const WEB: &str = "# Licenses\n\n## @fluent/bundle - 0.19.1 (Apache-2.0)\n\ntext\n\n\
         ## react - 20.0.0 (MIT)\n\n## 1. Definitions\n";
 
@@ -438,7 +476,17 @@ mod tests {
             Some("MIT OR Apache-2.0")
         );
         let modules = go(MODULES).unwrap();
-        assert_eq!(modules.len(), 2);
+        // The name of a module needs no slash.
+        assert_eq!(modules.len(), 4);
+        assert_eq!(find(&modules, "gocloud.dev").version, "v0.51.0");
+        assert_eq!(find(&modules, "stdlib").locator, "pkg:golang/stdlib@1.27.5");
+        for (old, new) in [
+            ("gocloud.dev@v0.51.0", "gocloud.dev"),
+            ("gocloud.dev@v0.51.0", "a b@v1"),
+            ("library of Go 1.27.5", "library of Go"),
+        ] {
+            assert!(go(&MODULES.replace(old, new)).is_err(), "{old} -> {new}");
+        }
         assert_eq!(find(&modules, "golang.org/x/net").version, "v0.60.0");
         let web = web_packages(WEB).unwrap();
         assert_eq!(web.len(), 2);
@@ -449,6 +497,19 @@ mod tests {
         for empty in ["", "a title\n\n\ntext\n"] {
             assert!(rust(empty).is_err() && go(empty).is_err() && web_packages(empty).is_err());
         }
+    }
+
+    #[test]
+    fn the_header_names_the_version_of_sqlite() {
+        let header =
+            "#define SQLITE_VERSION_NUMBER 3054001\n#define SQLITE_VERSION        \"3.54.1\"\n";
+        assert_eq!(sqlite_version(header), Some("3.54.1"));
+        assert_eq!(
+            sqlite_version("#define SQLITE_VERSION_NUMBER 3054001\n"),
+            None
+        );
+        let found = sqlite(crate::root()).unwrap();
+        assert!(found.version.starts_with("3."), "{}", found.version);
     }
 
     #[test]
