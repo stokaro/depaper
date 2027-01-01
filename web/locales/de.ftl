@@ -2103,7 +2103,7 @@ settings-search = Suche in der Leiste oben
 search-by-title = Dokumente nur nach ihrem Titel finden
 search-by-title-hint = Sonst sieht die Suche auch in ihrem Text nach.
 search-more = Liste aller Treffer
-search-more-hint = Die Enter-Taste öffnet sie mit dieser Art der Suche.
+search-more-hint = Die Enter-Taste öffnet sie mit dieser Art der Suche. Gibt es nur einen Treffer, öffnet sie diesen Treffer.
 
 views-warn = Fragen, bevor Änderungen einer Ansicht verloren gehen
 views-count = Anzahl der Dokumente bei jeder Ansicht in der Navigation zeigen
