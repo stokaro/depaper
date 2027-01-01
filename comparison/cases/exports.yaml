@@ -40,9 +40,12 @@
     - run: document_exporter ../export -d --data-only --no-progress-bar --batch-size 2
     - files: export
 
+# The first export replaces what other cases have left, because a part of the
+# suite can run without the case before. The wrong calls must not change it.
 - case: wrong calls
   version: 10
   steps:
+    - run: document_exporter ../export -d --data-only
     - run: document_exporter ../no-such-folder
     - run: document_exporter ../export -z -c
     - run: document_exporter ../export --zip-compression stored
