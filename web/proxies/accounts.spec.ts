@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
 import { violations } from '../e2e/violations.ts';
 import { empty, mailbox, startEmpty } from './server.ts';
-import { newUser, signIn } from './users.ts';
+import { newPassword, newUser, signIn } from './users.ts';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 
@@ -43,7 +43,7 @@ test('accounts: the first visitor signs up, and gets a new password later', asyn
   await startEmpty();
   const username = `anna-${randomBytes(4).toString('hex')}`;
   const email = `${username}@example.org`;
-  const password = randomBytes(12).toString('hex');
+  const password = newPassword();
 
   await page.goto(`${empty}/`);
   await expect(page.getByText('This archive has no account yet.')).toBeVisible();
@@ -96,7 +96,7 @@ test('accounts: the first visitor signs up, and gets a new password later', asyn
   await check(second, 'Choose a new password');
   // The address bar has no secret that the history of the browser keeps.
   expect(second.url()).toMatch(/\/accounts\/password\/reset\/key\/\d+-set-password\/$/);
-  const next = randomBytes(12).toString('hex');
+  const next = newPassword();
   await expect(second.getByLabel('Password', { exact: true })).toBeFocused();
   await second.keyboard.type(next);
   await goToRepeated(second);

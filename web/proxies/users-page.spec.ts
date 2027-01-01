@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { button } from './archive.ts';
-import { type Account, codeOf, headers, headersOf, newUser, signIn } from './users.ts';
+import { type Account, codeOf, headers, headersOf, newPassword, newUser, signIn } from './users.ts';
 
 /** The page with the users and the groups, with the real server. The tests of `e2e` have the details. */
 const base = 'http://localhost:9480';
@@ -82,7 +82,7 @@ test('a new password of the own account leads to the sign-in, and only it works'
   await button(page, 'Save').click();
   await expect(dialog(page)).toContainText('digits');
   await expect(dialog(page)).toContainText('Nothing was saved.');
-  const password = randomBytes(12).toString('hex');
+  const password = newPassword();
   await dialog(page).getByLabel('New password').fill(password);
   await button(page, 'Save').click();
   await expect(page).toHaveURL(/\/accounts\/login\//);
