@@ -630,7 +630,7 @@ Depaper is in development. These functions of paperless-ngx v3.6.3 are missing o
 | Office files from before Office 97 | Refused, with the reason in the task ([#295](https://github.com/stokaro/depaper/issues/295), [#349](https://github.com/stokaro/depaper/issues/349)). |
 | Rare parts of office files, for example charts in old Excel files | The file is imported, and the task says [what is missing](imports.md#office-files) ([#295](https://github.com/stokaro/depaper/issues/295), [#348](https://github.com/stokaro/depaper/issues/348)). |
 | Tables whose file has no results for its formulas | The cells are empty or 0, and the task says so ([#330](https://github.com/stokaro/depaper/issues/330)). |
-| HEIC pictures of some cameras (4:2:2), and with full colors (4:4:4) | Refused, with the reason in the task. Pictures of a phone work ([#311](https://github.com/stokaro/depaper/issues/311)). |
+| HEIC pictures with more colors than usual: 4:2:2 from some cameras, 4:4:4 from programs | 4:2:2 and most of 4:4:4 are refused, with the reason in the task. Compare the colors of an accepted one with the original: in a rare case they can be wrong without a message. Pictures of a phone work ([#311](https://github.com/stokaro/depaper/issues/311)). |
 | Backgrounds and very wide tables of mails | The text is complete, and the pages look simpler ([#420](https://github.com/stokaro/depaper/issues/420)). |
 | ZIP exports with Zstandard | The command stops before it changes anything ([#534](https://github.com/stokaro/depaper/issues/534)). |
 
