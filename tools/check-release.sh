@@ -3,7 +3,7 @@
 #
 #   tools/check-release.sh <tag> [<folder with the files of the release>]
 #
-# It needs Cosign 3. docs/install.md explains the single commands.
+# It needs Cosign 3. docs/image.md has the single commands.
 set -euo pipefail
 
 tag=${1:?tag, for example v0.1.0}

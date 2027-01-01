@@ -53,6 +53,29 @@ of each part. In the file list, look up a path such as
 licenses of that file. The check compares both entries for Tesseract with
 the program in the image. Full license texts stay in the image.
 
+## Check a release
+
+There is no release yet. Each one will have a signature that names the workflow and the tag it comes from. Nobody keeps a key for it. To check the image, use [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3, here for the version 0.3.1:
+
+```sh
+cosign verify ghcr.io/stokaro/depaper:0.3.1 \
+    --certificate-identity https://github.com/stokaro/depaper/.github/workflows/release.yml@refs/tags/v0.3.1 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+`0.3`, `latest` and the other names lead to the same image as the full version, so the same command works with them. The image `edge` comes from `.github/workflows/edge.yml@refs/heads/main`.
+
+For the files of a release, check the signature of the list of checksums, and then the files with this list:
+
+```sh
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+    --certificate-identity https://github.com/stokaro/depaper/.github/workflows/release.yml@refs/tags/v0.3.1 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`tools/check-release.sh v0.3.1 <folder>` in a checkout does both. The [maintainers' page](releasing.md#version-numbers) explains the names of the image.
+
 ## What stays the same
 
 | | |
