@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde_json::{Map, Value, json};
 
 use crate::Suite;
@@ -194,6 +194,26 @@ impl Server {
             })?;
         }
         Ok(())
+    }
+
+    /// Runs cases that have no recording, and returns each answer with the name of its step.
+    /// Later cases know the names of objects from earlier ones.
+    pub fn ask(&mut self, suite: &Suite, cases: &[Case]) -> Result<Vec<(String, Answer)>> {
+        let mut answers = Vec::new();
+        for case in cases {
+            within_case(case, || -> Result<()> {
+                for variant in case.variants() {
+                    let outcomes = self.run_variant(suite, case, &variant, true);
+                    for (step, outcome) in case.steps.iter().zip(outcomes) {
+                        let name = format!("{variant}: {}", step.title());
+                        let answer = outcome.answer.map_err(|error| anyhow!("{name}: {error}"))?;
+                        answers.push((name, answer));
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        Ok(answers)
     }
 
     /// An export leaves out API tokens. Request new ones with the imported

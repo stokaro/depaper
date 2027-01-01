@@ -486,6 +486,24 @@ impl Database {
     pub fn settings(&self) -> Vec<(&'static str, String)> {
         self.settings.clone()
     }
+
+    /// Sends SQL, and returns one line for each row, with tabs between the cells.
+    pub fn ask(&self, system: System, sql: &str) -> Result<String> {
+        let script = match system {
+            System::Postgres => {
+                "psql --username=paperless --no-align --tuples-only --field-separator=$'\\t' \
+                 --set=ON_ERROR_STOP=1 --quiet paperless"
+            }
+            _ => {
+                "MYSQL_PWD=\"$MARIADB_PASSWORD\" mariadb --user=paperless --batch \
+                 --skip-column-names paperless"
+            }
+        };
+        // All statements are one argument, and a shell passes them on.
+        let script = format!("printf '%s' \"$1\" | {script}");
+        let run = ["exec", "-T", "database", "bash", "-c", &script, "bash", sql];
+        Ok(String::from_utf8(self.project.compose(&run)?)?)
+    }
 }
 
 impl Drop for Database {

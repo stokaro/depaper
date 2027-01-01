@@ -76,14 +76,15 @@ A program finds only a part of the problems. **Before each release, a person goe
 
 Append one row for each run, including failed attempts. Use plain text in each
 cell. Enter the UTC date (`YYYY-MM-DD`), the exact tag including its `v`, the
-tester's name or handle, `NVDA with Firefox` or `VoiceOver with Safari`, and
+whole name of the commit that was tested, the tester's name or handle, `NVDA with Firefox` or `VoiceOver with Safari`, and
 `Passed` or `Failed`. A pass means that the person completed all nine steps.
 After a failure, fix the problem and record a new run below it. Keep the table
 together at the end of this guide.
 
 `cargo xtask release-check <tag>` reads the last result for its tag, which must
-be a pass. An empty table means that no check has been recorded. The
+be a pass. After the tested commit, only this table, the [check for copies](copy-check.md)
+and the notes of the release may change. An empty table means that no check has been recorded. The
 [release](releasing.md) does not start without it.
 
-| Date | Version | Person | Screen reader and browser | Result |
-| --- | --- | --- | --- | --- |
+| Date | Version | Commit | Person | Screen reader and browser | Result |
+| --- | --- | --- | --- | --- | --- |

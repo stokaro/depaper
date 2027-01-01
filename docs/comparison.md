@@ -49,16 +49,27 @@ A case that only reads and is in `passing.txt` must also pass here. `comparison/
 
 ## After an update
 
-`cargo xtask compare check-update` shows whether a new version goes on with the data of an earlier one. It fills the earlier Depaper with the synthetic data and stops it. Then it starts this version on the same files and the same database, and runs all cases that only read. They must pass as in `passing.txt`. Every list must have as many objects as before.
+`cargo xtask compare check-update` shows whether a new version goes on with the data of an earlier one. It fills the earlier Depaper with the synthetic data and stops it. Then it starts this version on the same files and the same database, and compares both:
+
+- All cases that only read must pass as in `passing.txt`.
+- Each list must have as many objects as before.
+- No table may have fewer rows than before, and no column fewer values. More is allowed, because a start adds tasks, for example.
+- Each file of a document must still be there with the same content.
+
+Then it does the same with a second installation that has more: a second factor, choices of a user, settings of the server, and a document with two files and a note. `comparison/update/before.yaml` adds them, and both versions get the requests in `comparison/update/questions.yaml`. Each field of the first answer must be in the second one with the same value.
+
+If a migration takes something away on purpose, add the table or the column with the reason to `FEWER` in `comparison/src/update.rs`.
 
 ```sh
 tools/earlier-version.sh v0.3.0 target/earlier      # build the earlier version, here from a tag
 cargo xtask compare check-update --from target/earlier --system sqlite
 ```
 
-Without `--system`, it tries SQLite, PostgreSQL and MariaDB one after the other. It starts the two servers with Docker, in the same way as `check-takeover`. The reports are in `target/comparison/update-sqlite` and so on.
+The command needs the program `sqlite3`. Without `--system`, it tries SQLite, PostgreSQL and MariaDB one after the other. It starts the two servers with Docker, in the same way as `check-takeover`. The reports are in `target/comparison/update-sqlite` and so on.
 
-The weekly run and each release start from the previous release. As long as there is none, they start from a commit of 2026-12-29 whose database has other tables. If the earlier version does not know a part of the synthetic data, the command names it, and the cases for this part fail. Then say in the pull request why this is no loss.
+The weekly run and each release start from the previous release. As long as there is none, they start from a commit of 2026-12-29 whose database has other tables. If the earlier version does not take a part of the synthetic data, the command names it and fails.
+
+The command prints the tables without a row, because it says nothing about them. It also does not see a value that is still there and has become wrong, if no case and no question reads it. An example is the password of a mail account: no answer has it.
 
 ## After an import
 

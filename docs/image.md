@@ -407,7 +407,7 @@ requiring the tag to keep its old value.
 
 #### Update a component
 
-No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first. The [check for known weaknesses](releasing.md#known-weaknesses) reads public databases each week and before a release. It knows the packages in Depaper, Ptah and the web interface, the packages of Alpine, and most programs in C. It does not know PDFium, the fonts, Oils, dash, `awk` and tini, so look at their news yourself.
+No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first. The [check for known weaknesses](releasing.md#known-weaknesses) reads public databases each week and before a release. It knows the packages in Depaper, Ptah, gosu and the web interface, the library of Go, SQLite, the packages of Alpine, and most programs in C. It does not know PDFium, the fonts, Oils, dash, `awk`, tini, ZXing and stb, so look at their news yourself.
 
 | Part | Where its version is | Where news about security come from |
 | --- | --- | --- |

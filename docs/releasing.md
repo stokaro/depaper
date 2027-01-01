@@ -2,7 +2,7 @@
 
 This page is for maintainers. One tag starts a release, and one approval publishes it. CI builds every file from the tag. Nothing comes from a private computer.
 
-**No release is published yet.** The first one needs the two steps under [Before the first release](#before-the-first-release).
+**No release is published yet.** The first one needs the steps under [Before the first release](#before-the-first-release).
 
 ## Version numbers
 
@@ -17,18 +17,19 @@ Depaper uses [semantic versioning](https://semver.org). The version is in `Cargo
 | `edge` | the newest state of `main` that passed CI. It can break, and there may be no way back to an older version. |
 | `0.3.1-amd64`, `0.3.1-arm64` | the two parts of `0.3.1`, for the registry |
 
-A repair for an older series does not move `latest`. A version such as `0.4.0-rc.1` gets only its full name.
+A repair for an older series does not move `latest`. Make it on a branch with the name of the series, for example `release/0.3`, which begins at the last tag of the series. CI runs there as on `main`. A version such as `0.4.0-rc.1` gets only its full name.
 
 ## Prepare a release
 
 1. Start the workflow **Comparison with the reference** on `main` by hand and wait for a green run. It also tests an update from the previous release with SQLite, PostgreSQL and MariaDB.
 2. Look for news about the parts that [no scanner knows](image.md#update-a-component), above all PDFium.
 3. In a pull request, set the new version in `Cargo.toml` and write [the notes](#write-the-notes). Merge it.
-4. Let somebody in the reader role [check this commit for copies](copy-check.md), and let a person go through the interface [with a screen reader](accessibility.md#check-by-a-person). Use the image that CI built from this commit.
-5. Record both results in the tables of these two pages, in one pull request that changes nothing else. Merge it.
-6. Run `cargo xtask release-check v0.3.1` on `main`. It names everything that is still missing.
+4. Start the workflow **Release** by hand on this commit. This is a [rehearsal](#try-the-workflow), and its images stay for 30 days.
+5. Let somebody in the reader role [check this commit for copies](copy-check.md), and let a person go through the interface [with a screen reader](accessibility.md#check-by-a-person), with an image of the rehearsal.
+6. Record both results in the tables of these two pages, in one pull request that changes nothing else. Merge it, and wait until CI has passed for it on `main`.
+7. Run `cargo xtask release-check v0.3.1` on `main`. It names everything that is still missing.
 
-The check for copies is about one commit. If another file changes after it, the release check fails, and steps 4 and 5 start again.
+Both checks are about one commit. If another file changes after it, the release check fails, and steps 4 to 6 start again.
 
 ## Publish it
 
@@ -40,14 +41,16 @@ git push origin v0.3.1
 
 The workflow **Release** then does this:
 
-1. It repeats the release check, and looks for known weaknesses in the Rust packages.
+1. It repeats the release check, asks whether CI has passed for this commit, and looks for known weaknesses in the Rust packages.
 2. It builds the image for both platforms without a cache. It stops for a [serious known weakness](#known-weaknesses) in any part of the image.
 3. It runs the tests of the image and of the Linux package, and the update from the previous release.
 4. It collects the files in the artifact `release`.
 5. It waits. Look at the run and at these files, then approve the job **publish**.
-6. It sends the image, signs it and the checksums, checks both signatures, publishes the files with the notes, and moves `latest` and the names of the series.
+6. It looks again for weaknesses that became known in the meantime. Then it sends the image, signs it and the checksums, checks both signatures, publishes the files with the notes, and moves `latest` and the names of the series.
 
-If the last job fails before the release is public, start it again. It can repeat each step until then. Afterward the version is final, and a repair needs a new number.
+If the last job fails, use **Re-run failed jobs**. Until the release is public, the job repeats every step. Afterward it only gives the image its other names. Do not use **Re-run all jobs** after the image was sent: a second build has other bytes, and the job refuses to replace a version. Then the repair needs a new number.
+
+Releases run one after the other. A second tag waits until the first run has ended, also while that run waits for its approval. GitHub keeps only one waiting run, so do not push three tags at once.
 
 The release has these files:
 
@@ -79,11 +82,11 @@ The notes are in `docs/releases/<tag>.md`. They are for people who run a server,
 - **What to do** has the steps of an update. If a normal update is enough, say so.
 - **Known problems** has what an administrator should know before the update, and "None." if there is nothing.
 
-Use whole addresses for links, because GitHub shows the text on another page.
+Use whole addresses for links, because GitHub shows the text on another page. The release check refuses a part that is empty, has only a comment, or still has the word TODO, TBD or FIXME.
 
 ## Known weaknesses
 
-`tools/known-weaknesses.sh` compares the list of software in the image with public databases. A weakness with the severity "high" or "critical" stops a release. A job does the same each week for the newest image of `main`. To look at an image yourself:
+`tools/known-weaknesses.sh` compares the list of software in the image with public databases. A weakness with the severity "high" or "critical" stops a release. A finding without a severity stands in the list and stops nothing, so read the list. A job does the same each week for the newest image of `main` and for the newest release. To look at an image yourself:
 
 ```sh
 image/sbom.sh "$context" depaper:test target/depaper.spdx.json
@@ -92,9 +95,7 @@ tools/known-weaknesses.sh target/depaper.spdx.json
 
 Usually a new version of the part is the answer. If there is none, and nobody can use the weakness in Depaper, add it to [`image/accepted-weaknesses.yaml`](../image/accepted-weaknesses.yaml) with the reason. An entry counts for one version of one part.
 
-Before it looks at the image, the script looks at five old parts with serious weaknesses. If it does not find one of them, it fails, because then it would miss others too.
-
-The reports about PDFium name versions of Chrome, and the script does not know them.
+Before it looks at the image, the script looks at seven old parts with serious weaknesses. If it does not find one of them, it fails, because then it would miss others too. [Update a component](image.md#update-a-component) names the parts that the databases do not know.
 
 ## Try the workflow
 
@@ -106,9 +107,10 @@ To try the last job too, use a tag. A tag such as `v0.3.1-test.1` runs the whole
 
 ## Before the first release
 
-Both steps change settings of the repository on GitHub, and only the owner decides about them.
+These steps change settings of the repository on GitHub, and only the owner decides about them.
 
 1. Add the environment `release` with at least one required reviewer, and allow only tags that match `v*`. Without a reviewer the workflow stops at its first job.
-2. After the first run, make the package `depaper` public. GitHub creates it as a private one.
+2. Add a ruleset for tags that match `v*`, so that only maintainers can create them, and nobody can move or delete one. This matters as much as the first step: GitHub takes the workflow from the tagged commit, so a tag on a commit with another workflow would not ask for an approval.
+3. After the first run, make the package `depaper` public. GitHub creates it as a private one.
 
-`edge` is off. To publish each new state of `main`, set the variable `PUBLISH_EDGE` of the repository to `true`.
+`edge` is off. To publish each new state of `main`, set the variable `PUBLISH_EDGE` of the repository to `true`. This is the approval for all later commits: after it, each commit of `main` that passes CI becomes `edge`, and nobody is asked again.

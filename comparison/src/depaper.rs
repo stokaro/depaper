@@ -292,6 +292,29 @@ impl Depaper {
         Ok(self)
     }
 
+    /// The files of the documents by their paths.
+    pub fn documents(&self) -> Result<BTreeMap<String, Vec<u8>>> {
+        self.installation.files("media/documents")
+    }
+
+    /// Sends SQL to the SQLite database, and returns one line for each row, with tabs
+    /// between the cells.
+    pub fn ask(&self, sql: &str) -> Result<String> {
+        let database = self
+            .installation
+            .directory
+            .path()
+            .join("data/depaper.sqlite3");
+        let output = Command::new("sqlite3")
+            .args(["-batch", "-bail", "-readonly", "-separator", "\t"])
+            .args([database.as_os_str(), OsStr::new(sql)])
+            .output()
+            .context("the program sqlite3 does not start")?;
+        let error = String::from_utf8_lossy(&output.stderr);
+        ensure!(output.status.success(), "sqlite3: {}", error.trim());
+        Ok(String::from_utf8(output.stdout)?)
+    }
+
     fn end(&mut self) {
         forget(self.process.id());
         let _ = self.process.kill();
