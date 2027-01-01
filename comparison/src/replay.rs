@@ -14,13 +14,13 @@ use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 use tokio::net::TcpListener;
 
-use crate::Suite;
 use crate::clock::Clock;
 use crate::names::Names;
 use crate::path::{Path, Pattern};
 use crate::rules::{self, Answer, Situation};
 use crate::run::{self, LABEL, Variant};
 use crate::zip;
+use crate::{DATABASE, Suite};
 
 /// The names of objects that no case knows get this number.
 const UNKNOWN: i64 = 999_999_999;
@@ -210,6 +210,10 @@ impl Replay {
     }
 
     fn sample(&self, recorded: &str) -> Value {
+        // The only name of a value that is not the number of an object.
+        if recorded == "'{database.used}'" {
+            return DATABASE.into();
+        }
         let mut id = |name: &str| {
             if name.ends_with(".?") {
                 return UNKNOWN;
