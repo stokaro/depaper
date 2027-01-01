@@ -1551,7 +1551,7 @@
               "database.error": null,
               "database.migration_status.unapplied_migrations": [],
               "database.status": "OK",
-              "database.type": "sqlite",
+              "database.type": "'{database.used}'",
               "install_type": "docker",
               "pngx_version": "3.6.3",
               "tasks.celery_status": "OK",
