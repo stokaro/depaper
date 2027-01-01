@@ -43,10 +43,11 @@ The workflow **Release** then does this:
 1. It repeats the release check, and looks for known weaknesses in the Rust packages.
 2. It builds the image for both platforms without a cache. It stops for a [serious known weakness](#known-weaknesses) in any part of the image.
 3. It runs the tests of the image and of the Linux package, and the update from the previous release.
-4. It waits. Look at the run, then approve the job **publish**.
-5. It sends the image, signs it and the checksums, checks both signatures, publishes the files with the notes, and moves `latest` and the names of the series.
+4. It collects the files in the artifact `release`.
+5. It waits. Look at the run and at these files, then approve the job **publish**.
+6. It sends the image, signs it and the checksums, checks both signatures, publishes the files with the notes, and moves `latest` and the names of the series.
 
-If the last job fails, start it again. It can repeat each step until the release is public. Then the version is final, and a repair needs a new number.
+If the last job fails before the release is public, start it again. It can repeat each step until then. Afterward the version is final, and a repair needs a new number.
 
 The release has these files:
 
@@ -97,7 +98,9 @@ The reports about PDFium name versions of Chrome, and the script does not know t
 
 ## Try the workflow
 
-A tag such as `v0.3.1-test.1` runs the whole workflow without a check by a person. The version in `Cargo.toml` must be `0.3.1-test.1`. After the approval, the image `0.3.1-test.1` is public, but no other name moves, and the release stays a draft that only maintainers see. Remove the image, the draft and the tag afterward.
+Start the workflow **Release** by hand on any branch. It builds and tests everything and keeps the files for 30 days, and it ends before the last job. So nothing gets out, and nobody has to record a check.
+
+To try the last job too, use a tag. A tag such as `v0.3.1-test.1` runs the whole workflow without a check by a person. The version in `Cargo.toml` must be `0.3.1-test.1`. After the approval, the image `0.3.1-test.1` is public, but no other name moves, and the release stays a draft that only maintainers see. Remove the image, the draft and the tag afterward.
 
 `image/test/publish.sh <context>` tests the script that sends the image, with a registry on your computer.
 

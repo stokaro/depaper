@@ -2,16 +2,18 @@ name: Release
 
 # A tag such as v0.1.0 builds and tests everything. Then the run waits until a person
 # approves the last job, and only that job writes something outside of the run.
-# docs/releasing.md has the steps.
+# docs/releasing.md has the steps. A run that somebody starts by hand is a rehearsal on
+# any branch. It ends before the last job.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +34,7 @@ jobs:
           fetch-depth: 0
       # GitHub makes an environment that does not exist, and that one asks nobody.
       - name: Somebody has to approve the publication
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -42,6 +45,7 @@ jobs:
             exit 1
           fi
       - name: A published version never changes
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -49,9 +53,12 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is published already. Use a new number."
             exit 1
           fi
-      - run: git merge-base --is-ancestor HEAD origin/main
-      - run: rustup toolchain install
-      - run: cargo xtask release-check "$GITHUB_REF_NAME"
+      - name: The release comes from main and has its notes and checks
+        if: github.event_name == 'push'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          rustup toolchain install
+          cargo xtask release-check "$GITHUB_REF_NAME"
 
   dependencies:
     runs-on: ubuntu-latest
@@ -128,8 +135,35 @@ jobs:
           platform: ${{ matrix.platform }}
           save-image: "true"
 
+  collect:
+    name: Files of the release
+    needs: [guide, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: parts
+      - run: |
+          mkdir release
+          mv parts/linux-*/depaper-linux-*.zip parts/software-*/* release/
+          (cd parts/guide && zip --quiet --recurse-paths ../../release/depaper-guide.zip .)
+          cd release
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" = 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
   publish:
-    needs: [ready, dependencies, guide, update, linux]
+    if: github.event_name == 'push'
+    needs: [ready, dependencies, update, linux, collect]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: release
@@ -148,19 +182,14 @@ jobs:
       - run: rustup toolchain install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: ${{ runner.temp }}/parts
-      - name: Collect the files of the release
-        run: |
-          parts=$RUNNER_TEMP/parts
-          mkdir release images
-          mv "$parts"/image-*/image-*.tar.gz images/
-          mv "$parts"/linux-*/depaper-linux-*.zip "$parts"/software-*/* release/
-          (cd "$parts/guide" && zip --quiet --recurse-paths "$GITHUB_WORKSPACE/release/depaper-guide.zip" .)
-          cd release
-          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
-          mv "$RUNNER_TEMP/SHA256SUMS" .
-          cat SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" = 7
+          name: release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+      - run: cd release && sha256sum --check SHA256SUMS
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign in to the registry
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
