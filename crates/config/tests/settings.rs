@@ -491,6 +491,20 @@ fn a_relative_path_does_not_depend_on_the_folder_of_the_shell() {
     };
     let expected = depaper_database::Encryption::KnownAuthority(home.join("authority.pem"));
     assert_eq!(server.encryption, expected);
+
+    // The same as a part of the newer setting.
+    let variables = [
+        ("PAPERLESS_DBHOST", "db"),
+        (
+            "PAPERLESS_DB_OPTIONS",
+            "sslmode=verify-ca,sslrootcert=../authority.pem",
+        ),
+    ];
+    let loaded = in_a_package(&home, &variables);
+    let DatabaseSettings::Postgres(server) = loaded.settings.unwrap().database else {
+        panic!("expected PostgreSQL");
+    };
+    assert_eq!(server.encryption, expected);
 }
 
 #[test]

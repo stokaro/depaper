@@ -399,8 +399,7 @@ impl Values {
         }
         // `check_names` reports a value that is not valid UTF-8.
         let value = text.value.to_str()?;
-        let program = self.program.as_deref();
-        let completed = program.and_then(|folder| T::beginning_in(folder, value));
+        let completed = self.completed::<T>(value);
         let value = completed.as_deref().unwrap_or(value);
         if text.secret {
             for shown in T::shown(value) {
@@ -414,6 +413,11 @@ impl Values {
                 None
             }
         }
+    }
+
+    /// The value with an absolute path, if it is a relative one of a Linux package.
+    fn completed<T: Value>(&self, value: &str) -> Option<String> {
+        T::beginning_in(self.program.as_deref()?, value)
     }
 
     /// The same for a setting with values that are wrong and still no reason to
@@ -452,6 +456,8 @@ impl Values {
 
     /// The value of a part of a setting. `part` is its name in messages.
     pub fn parse_part<T: Value>(&mut self, name: &str, part: &str, value: &str) -> Option<T> {
+        let completed = self.completed::<T>(value);
+        let value = completed.as_deref().unwrap_or(value);
         for shown in T::shown(value) {
             self.hide(name, &shown);
         }

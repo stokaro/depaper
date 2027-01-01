@@ -138,7 +138,6 @@ Depaper also finds the configuration in `/etc/paperless.conf` and
 
 - A relative path in the configuration, such as `PAPERLESS_DATA_DIR=../data`,
   begins in `program/`. This also holds when you run a command in another folder.
-  Only the paths in the options of `PAPERLESS_DB_OPTIONS` must be absolute.
 - If you choose another folder for documents, data, scans, logs or temporary
   files, the service needs the right to write there, see
   [Change the service](../install/systemd/README.md#change-the-service).

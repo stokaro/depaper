@@ -145,7 +145,12 @@ for unit in depaper.socket depaper.service; do
 done
 if [ -n "$running" ]; then echo "Stopping$running. This can take some minutes."; fi
 systemctl stop depaper.socket depaper.service 2>/dev/null || true
-! systemctl --quiet is-active depaper.service || fail "the service does not stop, nothing has changed"
+for unit in depaper.socket depaper.service; do
+    case $(systemctl show --property ActiveState --value "$unit") in
+    inactive | failed) ;;
+    *) fail "$unit does not stop, nothing has changed" ;;
+    esac
+done
 if [ -e "$program" ]; then mv "$program" "$stage/old"; fi
 mv "$stage/program" "$program"
 
