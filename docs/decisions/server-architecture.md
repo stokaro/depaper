@@ -128,16 +128,18 @@ The module is the crate `depaper-child`. A program that is about to start cannot
 | --- | --- | --- |
 | Docker 29.7 and 29.8 with the usual profile, as root and as another user | both refused | both refused |
 | The same with `--read-only`, `--cap-drop ALL` and `no-new-privileges` | both refused | both refused |
-| Rootless Docker 29.10 | not tried, see below | both refused |
-| Rootless Podman 6.2 | not tried, see below | both refused |
+| Rootless Docker 29.10 | did not start, see below | both refused |
+| Rootless Podman 6.2 | did not start, see below | both refused |
 | Kubernetes 1.36 (k3s), a pod under the policy `restricted` with the profile `RuntimeDefault` | both refused | both refused |
 | A systemd 257 service with the settings of [`depaper.service`](../../install/systemd/depaper.service) | both refused | both refused |
 
+Rootless Docker, Podman, Kubernetes and systemd ran inside a privileged container for this trial, and not on a machine of their own.
+
 So Landlock and seccomp work in each place that we tried, without an option for the container. Landlock had version 8 of its interface on the first kernel and version 10 on the second one.
 
-**Namespaces are no alternative.** The same program tried to make a user namespace, which a process without root needs for a network or a file system of its own. Docker, rootless Docker and Kubernetes refuse it on both platforms. Podman and systemd allow it on the arm64 machine. On Ubuntu, AppArmor refuses it also outside of a container (`kernel.apparmor_restrict_unprivileged_userns`). This is why a rootless Docker does not start inside a container there, and why the two rows have no result for amd64. A wall of this kind would be missing in most installations, so Depaper does not use one.
+**Namespaces are no alternative.** The same program tried to make a user namespace, which a process without root needs for a network or a file system of its own. Docker and Kubernetes refuse it on both platforms, and rootless Docker on arm64. Podman and systemd allow it on the arm64 machine. On the Ubuntu host, the systemd service could not make one either. AppArmor refuses it there to programs without root (`kernel.apparmor_restrict_unprivileged_userns`). Rootless Docker and rootless Podman need one themselves and did not start there, so the two rows have no result for amd64. A wall of this kind would be missing in most installations, so Depaper does not use one.
 
-A kernel without Landlock, or a profile that forbids it, leaves the files open. gVisor and other kernels were not tried. In such a place, `depaper check` and the start of the server say what is missing. CI runs the trial again for each change of the image: on amd64 and arm64, as another user with a read-only system, and with a profile that forbids both parts. It also looks for the warning in the log of the systemd service.
+A kernel without Landlock, or a profile that forbids it, leaves the files open. gVisor and other kernels were not tried. In such a place, `depaper check` and the start of the server say what is missing. CI tries the image on amd64 and arm64 for each pull request: as another user with a read-only system, and with a profile that forbids both parts. It also looks for the warning in the log of the systemd service, which runs on the machine itself there.
 
 ## What this makes harder
 

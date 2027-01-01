@@ -129,6 +129,8 @@ Keep the public address consistent across the proxy and the application.
 
 The tests make a new random password for each account, and note each password, token, key and session of the run. They keep the console output, the log files, the results of the tasks and the answers of the API. At the end, `cargo xtask check` looks for each of these secrets in all of these texts, as it is and in base 64, base 32 and hexadecimal. `cargo xtask compare check` does the same for the comparison suite. Two tests put a known text into each of these places, and the search fails if it does not find them.
 
+A few answers give users their own secrets on purpose: a new token, the profile, the sign-in of an app, and the passwords and headers of a workflow for its editor. The search leaves these out. The tests of these functions show who gets them.
+
 Codes with six or eight digits are too short for this search. So are names and texts of documents: [the log can have names](logs.md#who-can-read-them).
 
 ## What is open
