@@ -1,0 +1,46 @@
+name: Site of the guide
+
+# The site has the guide of the newest release. Only a version tag starts this. CI builds
+# the same site for each pull request and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/site
+        with:
+          version: ${{ github.ref_name }}
+
+  publish:
+    needs: build
+    # GitHub creates an environment that does not exist, and without protection. So the
+    # owner sets this variable after the environment `release` has its reviewers.
+    if: vars.PUBLISH_SITE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: release
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: pages
+        with:
+          artifact_name: site

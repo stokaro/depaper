@@ -1,0 +1,196 @@
+/* The look of the guide as a site. It has no fonts and no scripts to load. */
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#1f2a2b, #e4e9e8);
+  --quiet: light-dark(#54605f, #a5b1af);
+  --page: light-dark(#ffffff, #151b1b);
+  --shade: light-dark(#f1f4f3, #1f2827);
+  --line: light-dark(#d3dbd9, #37433f);
+  --press: light-dark(#0b6064, #7fc9cc);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.6 system-ui, sans-serif;
+}
+
+a {
+  color: var(--press);
+}
+
+:focus-visible {
+  outline: 3px solid var(--press);
+  outline-offset: 2px;
+}
+
+.skip {
+  position: absolute;
+  inset-inline-start: -100vw;
+}
+
+.skip:focus {
+  inset-inline-start: 1rem;
+  background: var(--page);
+  padding: 0.5rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  align-items: baseline;
+  padding: 0.75rem 1.5rem;
+  border-block-end: 1px solid var(--line);
+  background: var(--shade);
+}
+
+.name {
+  margin: 0;
+  font-weight: 700;
+}
+
+header ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[aria-current] {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.page {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: center;
+  gap: 2.5rem;
+  padding: 1rem 1.5rem 3rem;
+}
+
+main {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 52rem;
+  overflow-wrap: break-word;
+}
+
+.outline {
+  position: sticky;
+  top: 1rem;
+  flex: 0 0 15rem;
+  align-self: start;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  font-size: 0.9rem;
+}
+
+.outline h2 {
+  margin-block: 0.5rem;
+  font-size: 1rem;
+}
+
+.outline ul {
+  margin: 0;
+  padding-inline-start: 1rem;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+  margin-block: 2rem 0.75rem;
+}
+
+h1 {
+  margin-block-start: 1rem;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+code {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--shade);
+  font-size: 0.9em;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--shade);
+}
+
+pre code {
+  padding: 0;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+th {
+  background: var(--shade);
+}
+
+blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 4px solid var(--line);
+  color: var(--quiet);
+}
+
+footer {
+  padding: 1rem 1.5rem;
+  border-block-start: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: 0.9rem;
+}
+
+@media (width < 60rem) {
+  .page {
+    display: block;
+  }
+
+  .outline {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media print {
+  header,
+  .outline,
+  .skip {
+    display: none;
+  }
+}
