@@ -51,14 +51,9 @@ push)
         engine push --quiet "$name"
         sources+=("$repository@$(digest_of "$name")")
     done
-    # The page of the package shows these, and it reads only the index.
-    engine buildx imagetools create --tag "$repository:$version" \
-        --annotation "index:org.opencontainers.image.source=https://github.com/stokaro/depaper" \
-        --annotation "index:org.opencontainers.image.description=A self-hosted document archive" \
-        --annotation "index:org.opencontainers.image.licenses=MIT" \
-        --annotation "index:org.opencontainers.image.version=$version" \
-        --annotation "index:org.opencontainers.image.revision=$revision" \
-        "${sources[@]}"
+    # Docker on the runners of GitHub still sends the older format of an image, and a list
+    # of this format has no annotations. The labels are in the image of each platform.
+    engine buildx imagetools create --tag "$repository:$version" "${sources[@]}"
     platforms=$(engine buildx imagetools inspect --format \
         '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}' \
         "$repository:$version")

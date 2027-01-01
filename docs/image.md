@@ -14,6 +14,8 @@ Follow [the first scan](first-steps.md#start-with-an-empty-archive) to build the
 
 The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
 
+The arm64 image was tried on 2027-01-01 on an emulated machine with the processor of a Raspberry Pi 4 (Cortex-A72, four cores, 4 GB of memory, Debian 13). It imported a scan, found its text and gave the original back. Nobody has tried it on the device itself yet, so its speed there is not known.
+
 On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#339](https://github.com/stokaro/depaper/issues/339) is about a smaller program.
 
 ## Identify a build
