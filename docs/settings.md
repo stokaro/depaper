@@ -24,7 +24,7 @@ The first source that has a value wins:
 Depaper reads one file, the first of these that exists:
 
 1. the path in the environment variable `PAPERLESS_CONFIGURATION_PATH`
-2. `/usr/src/paperless/paperless.conf`
+2. `/usr/src/paperless/paperless.conf` in the container, or `paperless.conf` beside the folder `program` of a [Linux installation](linux.md#folders-and-settings)
 3. `/etc/paperless.conf`
 4. `/usr/local/etc/paperless.conf`
 
@@ -492,7 +492,7 @@ The image sets `DEPAPER_CONTAINER` in the environment to enable container startu
 
 ## Folders and logs
 
-Use absolute paths. The default `PAPERLESS_DATA_DIR` is `/usr/src/paperless/data` and the default `PAPERLESS_MEDIA_ROOT` is `/usr/src/paperless/media`. Keep both on persistent storage. `PAPERLESS_SCRATCH_DIR` defaults to a folder called `paperless` in the system temporary directory.
+Use absolute paths. The default `PAPERLESS_DATA_DIR` is `/usr/src/paperless/data` and the default `PAPERLESS_MEDIA_ROOT` is `/usr/src/paperless/media`. Keep both on persistent storage. In an installation with the [Linux package](linux.md#folders-and-settings), the defaults are `data`, `media` and `consume` beside the folder `program`, for example `/opt/paperless/data`. A relative path begins in `program` there. `PAPERLESS_SCRATCH_DIR` defaults to a folder called `paperless` in the system temporary directory.
 
 `PAPERLESS_LOGGING_DIR` defaults to the `log` folder under the data directory. Each log rotates at `PAPERLESS_LOGROTATE_MAX_SIZE` bytes (1,048,576 by default), keeping `PAPERLESS_LOGROTATE_MAX_BACKUPS` older files (20 by default). See [log settings](logs.md#settings) for the effect of zero.
 
@@ -562,13 +562,8 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 The server listens on the unspecified IPv6 address (`::`) and port 8000 by default. `GRANIAN_HOST` takes precedence over `PAPERLESS_BIND_ADDR` for the IP address. `GRANIAN_PORT` takes precedence over `PAPERLESS_PORT`. A Kubernetes service address in `PAPERLESS_PORT` is ignored.
 
 On Linux outside the container, systemd can open one TCP socket for
-`depaper serve`. For example, a `depaper.socket` unit with
-`ListenStream=127.0.0.1:80` and `Accept=no` in its `[Socket]` section lets a
-service running as an ordinary user answer on port 80 on this host. Run
-`depaper serve` directly in the matching `depaper.service`. Start the service
-at boot too if imports or scheduled jobs must run before the first request.
-See the [example units](../install/systemd/README.md) for a local service
-with a read-only program directory.
+`depaper serve`. So a service that runs as an ordinary user can answer on
+port 80. The [Linux package](linux.md#port-80) has the two units for it.
 
 When systemd passes the socket to this process, its address and port take
 precedence over the settings above. Depaper still checks the settings.

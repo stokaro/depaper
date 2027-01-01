@@ -558,63 +558,87 @@ When you have finished the trial and no longer need online rollback, keep a test
 
 ## Switch without containers
 
-Use an isolated host and a [tested backup](#before-you-begin) for the
-first switch. Keep the old binaries, units, configuration and secret key.
-Before copying the archive, pause scanners, cron jobs and other writers.
-On each host with access to the archive, stop the old web server, folder
-watcher, workers and scheduler. [Check that they stopped](#stop-the-old-service).
-Once you have a separate, isolated copy, you can resume work on the old
-installation while you test the copy.
+An installation of paperless-ngx directly on Linux runs four services, often in
+`/opt/paperless`. The [Linux package](linux.md) of Depaper puts one service in
+their place. It reads the same `paperless.conf`, and it uses `data`, `media` and
+`consume` of the same folder. The old program stays where it is, so you can go
+back.
 
-1. Install the [Linux trial package](linux.md) or build the same revision
-   with the [required tools](../CONTRIBUTING.md). Use a separate program
-   directory. Keep the configuration and archive outside it.
-2. Follow [Prepare a trial](../install/systemd/README.md#prepare-a-trial).
-   Set `PAPERLESS_DATA_DIR`, `PAPERLESS_MEDIA_ROOT` and
-   `PAPERLESS_CONSUMPTION_DIR` explicitly. The defaults are `data`, `media`
-   and `consume` under `/usr/src/paperless`, even when the working directory
-   is `/opt/paperless`. Check the absolute paths, database name, host,
-   credentials, original secret key and service account permissions.
-   Point the trial at the copies and an empty incoming folder. Apply the
-   [trial precautions](#from-paperless-ngx-to-depaper) before starting.
-3. Run these commands as the service account in a fresh shell. Use the
-   same working directory, environment and configuration file as the unit.
-   [Environment settings](settings.md#which-value-counts) can override
-   the file. For the example layout, run
+First do all of this on a copy, on another machine. Apply the
+[precautions for a trial](#from-paperless-ngx-to-depaper) there, and make the
+[backup](#before-you-begin) as described above. The example is for
+`/opt/paperless`.
+
+1. **Stop the old services and turn them off.** Their usual names are below. Also
+   stop scanners, cron jobs and other programs that write to the folders, and
+   [check that everything has stopped](#stop-the-old-service).
 
    ```sh
-   cd /opt/paperless || exit 1
-   export PAPERLESS_CONFIGURATION_PATH=/opt/paperless/paperless.conf
-   ./program/depaper check
+   systemctl disable --now paperless-webserver.service paperless-consumer.service \
+       paperless-task-queue.service paperless-scheduler.service
+   systemctl disable --now paperless-webserver.socket   # if you have it
    ```
 
-   Review the log and resolve any errors. A successful check alone cannot
-   tell you whether you chose the right archive. The first service start
-   can take over the database. To do that step separately, run
-   `./program/depaper migrate` in the same shell after checking the paths
-   and backup.
-4. Follow [Check and start](../install/systemd/README.md#check-and-start).
-   Run `./program/depaper document_sanity_checker --fail-on-errors` in
-   the service account shell. This replaces the Compose commands in
-   [Check the archive](#check-the-archive). Follow its steps for the
-   document count, search, download and import tests.
-5. At the end of the trial, stop both trial units together. Before you
-   change the configuration or mounts, check that **both** say
-   `inactive`. A running service keeps its old settings, and a listening
-   socket can start the service again.
+2. **Make the backup.** Copy the database, `data`, `media` and `paperless.conf` of
+   the same moment.
+3. **Look at `paperless.conf`.** Keep `PAPERLESS_SECRET_KEY`, the settings of the
+   database and your folders. Depaper reads the file in the installation, in
+   `/etc` or in `/usr/local/etc`. If your old services set variables with
+   `Environment=` or `EnvironmentFile=`, put these into `paperless.conf`.
+4. **Prepare the host.** Depaper needs the [packages for scans and the musl
+   loader](linux.md#prepare-the-host). It does not need Python or Redis.
+5. **Install the service.** Extract the package and run `./install.sh` as root.
+   The script adds the folder `/opt/paperless/program` and the service. It
+   changes nothing in the other folders, and it does not start anything yet.
+6. **Check the owner of the files.** The service runs as `paperless`, the usual
+   account of such an installation. It must own the three folders and must be able
+   to read the configuration.
 
    ```sh
-   systemctl stop depaper.socket depaper.service
-   systemctl disable depaper.service
-   systemctl is-active depaper.socket depaper.service
+   ls -ld /opt/paperless/data /opt/paperless/media /opt/paperless/consume /opt/paperless/paperless.conf
    ```
 
-   Expect a nonzero exit status from `is-active` when both units are
-   inactive. Stop any other writers on the trial host.
-6. For a live switch, stop all old writers again. Record which services
-   start at boot and prevent them from restarting. Make a fresh backup.
-   Repeat steps 1 through 4 with the live paths and database. To go back, stop
-   **both** `depaper.socket` and `depaper.service` and prevent them from
-   starting at boot. Follow
-   [the rollback steps](#go-back-to-paperless-ngx) before restoring the
-   old services and their original startup settings.
+   If they belong to another account, [let the service run as this
+   account](../install/systemd/README.md#change-the-service). If they belong to
+   root, give them to the service with `chown -R paperless:paperless`.
+   Folders outside of `/opt/paperless` need an entry in the service too, see the
+   same page.
+7. **Check the settings.**
+
+   ```sh
+   cd /opt/paperless/program
+   runuser --user paperless -- ./depaper check
+   ```
+
+   It changes nothing. Look at the paths and the database in its output, and
+   resolve the errors.
+8. **Start Depaper and read its log.** The first start takes the old database
+   over. `./depaper migrate` does only this step, without the server.
+
+   ```sh
+   systemctl enable --now depaper.service
+   journalctl --follow --unit depaper.service
+   ```
+
+   The server listens on port 8000 unless the configuration says something else.
+   Use the [socket](linux.md#port-80) in place of `paperless-webserver.socket`.
+9. **[Check the archive](#check-the-archive).** In place of the Compose commands,
+   run `runuser --user paperless -- ./depaper document_sanity_checker
+   --fail-on-errors` in `/opt/paperless/program`.
+
+In a script or a cron job, replace `python3 manage.py document_exporter` by
+`/opt/paperless/program/depaper document_exporter`, and do the same with the
+[other commands](commands.md). Let it run as the account of the service.
+
+**To go back,** read [Go back to paperless-ngx](#go-back-to-paperless-ngx) first.
+Then turn Depaper off and the old services on again. Redis must run again too.
+
+```sh
+systemctl disable --now depaper.socket depaper.service
+systemctl enable --now paperless-webserver.service paperless-consumer.service \
+    paperless-task-queue.service paperless-scheduler.service
+```
+
+When you do not need the way back any more, you can delete the old program, for
+example `src`, `static` and the Python environment in `/opt/paperless`. Keep
+`program`, `data`, `media`, `consume` and `paperless.conf`.

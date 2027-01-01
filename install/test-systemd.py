@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -162,7 +163,7 @@ def check_sandbox():
         for folder in ("data", "media"):
             (HOME / folder / "depaper-file").unlink(missing_ok=True)
         (HOME / "consume/.depaper-file").unlink(missing_ok=True)
-        open_folder.rmdir()
+        shutil.rmtree(open_folder)
 
 
 def name_a_missing_program():

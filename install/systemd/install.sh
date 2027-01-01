@@ -45,6 +45,17 @@ if [ -e "$program" ] || [ -L "$program" ]; then
 $foreign"
 fi
 
+# Without a configuration this is a new installation. If files of another one are
+# here, a new key would make a part of them unreadable.
+is_new=
+if [ ! -e "$home/paperless.conf" ] && [ ! -e /etc/paperless.conf ] && [ ! -e /usr/local/etc/paperless.conf ]; then
+    is_new=yes
+    for folder in data media consume; do
+        [ ! -e "$home/$folder" ] ||
+            fail "$home/$folder exists, but there is no $home/paperless.conf. Put the configuration of this installation there first"
+    done
+fi
+
 mkdir -p "$home"
 new=$home/program.new
 old=$home/program.old
@@ -69,13 +80,7 @@ if ! getent passwd "$account" >/dev/null; then
         --shell /usr/sbin/nologin "$account"
     echo "Created the account $account for the service."
 fi
-if [ ! -e "$home/paperless.conf" ] && [ ! -e /etc/paperless.conf ] && [ ! -e /usr/local/etc/paperless.conf ]; then
-    # Without a configuration this is a new installation. If files of another one
-    # are here, a new key would make a part of them unreadable.
-    for folder in data media consume; do
-        [ ! -e "$home/$folder" ] ||
-            fail "$home/$folder exists, but there is no $home/paperless.conf. Put the configuration of this installation there first"
-    done
+if [ -n "$is_new" ]; then
     key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
     (
         umask 077
