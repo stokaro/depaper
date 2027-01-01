@@ -224,11 +224,13 @@ You need no tables for time zones, and you do not have to run `convert_mariadb_u
 4. Run `docker compose -f compose.trial.yaml -p depaper-trial exec webserver depaper check` to check the installation. Then run `docker compose -f compose.trial.yaml -p depaper-trial exec webserver document_sanity_checker --fail-on-errors`. The [file check](file-check.md) compares stored files with the database and reports damage without changing the files. Review any problems before switching.
 5. Upload a test document. Wait for the import result and confirm you can find and download it. If you also test the consumption folder, give it a disposable copy.
 
+### What is built again, and what is lost
+
 Depaper builds its own [search index](search.md#a-new-index) in the data folder and trains its [classifier](automatic-matching.md) after indexing. Large archives can need time before search and automatic matching give their full results. Depaper does not import an existing AI index. [Building a new passage index](settings.md#index-document-passages) can send the entire active archive to the embedding service. After migration, review the destination and document count and confirm locally before enabling it.
 
 Review [metadata suggestions](settings.md#ai) before allowing requests to a language model. Run `depaper check --ai` to see the service address and document count. A saved switch does not approve any transfer. After checking the destination, enter its key again if the existing key has no recorded service. Keep the local approval out of trial copies.
 
-Old sessions, task history, and waiting uploads do not move across. Keep the files for uploads you have to submit again.
+Old sessions, the history of tasks, and waiting uploads do not move across. Keep the files for uploads you have to submit again.
 
 ### Check scanner jobs
 
@@ -286,17 +288,23 @@ Depaper imports all types of office files that paperless-ngx imports with the tw
 
 Check `PAPERLESS_OCR_USER_ARGS` before the first start. Paperless-ngx v3.6.3 silently ignores malformed JSON. Depaper stops and reports the variable and the position of the error. A valid JSON value other than an object can also leave you without the intended options. Check the startup warnings and the [list of supported options](decisions/document-engines.md#paperless_ocr_user_args). A bad value for a known option in the application configuration generates a warning during import. The other options still apply.
 
+If a setting comes from a [secret file](settings.md#secret-files), Depaper removes one line break at the end of the file, because most editors add one. v3.6.3 keeps it. So if the password in the database server really ends with a line break, set a new one.
+
 Check the first-start log and [settings reference](settings.md#messages-at-the-start) before relying on an option. Depaper lists configured options with no effect. The [settings catalog](settings-without-effect.md) lists the options that this revision knows and why they have no effect. Before reconnecting scripts or clients, check the [API changes by operation](migration-api.md). The sections below explain differences in daily use.
 
 API errors use JSON. Failed tasks give a reason and omit the internal traceback. A request to create or change an object may return only its ID to an account that can make the change but cannot see the object. Depaper refuses to delete users who still own documents or other records. Give their objects to another owner before deleting them, or set the users inactive.
 
 If a user you chose as the default owner is deleted, new objects belong to their author again. Check the default before creating more objects. The [profile API](profile.md) adds `fields` and `has_auth_token`. Calling `disconnect_social_account` with a missing or invalid ID returns HTTP 400 with a JSON reason. The server also refuses to disconnect your last identity provider with HTTP 400 if you have no password. Set a password first.
 
-When you [send documents by mail](documents.md#send-documents-by-mail), each user can send to 200 recipients per hour. An address counts again in each message. If the server responds with HTTP 429, wait for the number of seconds in `Retry-After`.
+Somebody who manages accounts and is no superuser can give others only rights that they have themselves. They cannot change a superuser, and they cannot give or take the marks for superuser and staff. If an account has rights that they lack, also rights for single objects, they cannot set its password, user name or mail address, and cannot turn it on again. The same holds for a staff account if they are not staff. The answer is 403. A script that creates accounts may need a superuser.
+
+When you [send documents by mail](documents.md#send-documents-by-mail), the newest version of each document is attached. Each user can send to 200 recipients per hour. An address counts again in each message. If the server responds with HTTP 429, wait for the number of seconds in `Retry-After`.
 
 For a [reverse proxy](reverse-proxy.md), allow browser origins as needed. `http://localhost:8000` is no allowed origin by default. `X-Forwarded-For` counts only from `PAPERLESS_TRUSTED_PROXIES`. The list accepts IP addresses or networks and does not have to match the proxy count. `PAPERLESS_FORCE_SCRIPT_NAME` cannot start with a Depaper route such as `/documents`, and `PAPERLESS_STATIC_URL` cannot serve assets from another host.
 
 Review the [maintenance commands](commands.md) and [settings without an effect](settings-without-effect.md) before the switch. Depaper can [restore an export](export.md#import-an-export) into an empty archive. Keep the pre-switch backup for rollback because paperless-ngx cannot import a Depaper export.
+
+Two things differ with languages. In the container, `PAPERLESS_OCR_LANGUAGES` also works without root, because the [data of the languages](image.md#other-languages) goes into the data folder. In the web interface, a date field begins with the day for Turkish and Arabic, as people write it there.
 
 ### Notifications
 
@@ -341,6 +349,8 @@ A direct takeover preserves the history and enabled state of scheduled workflows
 
 Check reminders based on custom date fields. For example, a reminder set for 366 days after the field date could be skipped in v3.6.3 even on the day it was due. Depaper counts the 365-day limit from the due date. Review rules that change ownership or move documents to the trash before restoring the [regular checks](settings.md#regular-jobs).
 
+The search finds a title that a scheduled or manual workflow has changed. In v3.6.3 it found the old one until the next change of the document.
+
 After an edit, workflows run in the background. Until they finish, a change to the owner or permissions made by a workflow has yet to take effect. Check who can see the document before you edit sensitive data.
 
 **Check webhooks before starting a copy.** An existing Depaper database can contain locally approved rules and queued requests. For a trial set `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` to an empty value to block outgoing webhooks. Make the trial on a copy. A blocked request will not retry.
@@ -354,9 +364,16 @@ start a reading. In `always` mode, every eligible file goes to the service.
 
 **Check workflows that move a file to the trash at the start of an import.** Earlier versions of Depaper imported the document. Depaper now keeps the input privately with its task and skips the document. An action that needs the stored document can [prevent the skip](workflows.md). Review rules for incoming mail before enabling them.
 
-Passwords and suggestions are still pending ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run. A missing action prevents a move to the trash. The log names each action that the server leaves out.
+The action that removes a password does not work yet ([#207](https://github.com/stokaro/depaper/issues/207)). The other actions run, and the ones that send something need a [local approval](install.md#change-a-local-approval) first. A missing action prevents a move to the trash. The log names each action that the server leaves out.
 
 **A user who gets documents from a workflow cannot be deleted.** Change the workflow first, or set the account inactive.
+
+## Mail rules
+
+- **Spaces around a comma do not count** in the patterns for names of attachments, for example `*.pdf, invoice*`. In v3.6.3, the part after the space fits no file. So a rule can find more attachments than before. Look at the patterns in the trial.
+- **After the import of an [export](export.md#what-is-not-in-it), a rule can fetch an old mail again,** because an export has no record of the mails that were handled. Set `PAPERLESS_EMAIL_TASK_CRON=disable` before such an import, and look at the folders of the mailbox before you turn the schedule on. A direct takeover keeps these records.
+
+[mail.md](mail.md) has all rules.
 
 ## Passwords of mail accounts and workflows
 
@@ -378,6 +395,7 @@ These things are different:
 - Files that are there at the start wait for the stability delay like all others. v3.6.3 imports them at once, also when somebody still writes to them.
 - `PAPERLESS_CONSUMER_IGNORE_DIRS` counts only for folders below the consumption folder. In v3.6.3, a folder above it with such a name hides everything.
 - Depaper follows no links in the folder.
+- With [two-sided scans](imports.md#scan-both-sides-in-two-passes), each folder has its own waiting file. Files in different folders never become one document.
 - Depaper does not start if the consumption folder can lead to its own files, for example if it is above the media folder and `PAPERLESS_CONSUMER_RECURSIVE` is on. v3.6.3 starts with such settings. [imports.md](imports.md#where-the-folder-can-be) has the rules.
 - `document_consumer` refuses the media folder of another installation, because it would empty this archive: it deletes each file after its import. Copy the originals to another folder and name that one.
 - Some files that v3.6.3 takes stay in the folder without a message: those that end in `.srt`, `.bat`, `.c`, `.h`, `.ksh` and `.pl`.
@@ -403,7 +421,7 @@ A takeover brings all rules along, and they find the same documents, with a few 
 - A rule with only a space in quotes fits nothing. In v3.6.3 it fits each document.
 - A few rare parts of regular expressions are missing. The log of the takeover names the labels with such a rule, and so does the log of each import. Such a rule fits nothing until somebody changes it.
 
-[matching.md](matching.md) explains the rules. For the rule "Automatic", Depaper cannot use what paperless-ngx has learned. It learns from your documents itself, soon after the first start, see [automatic-matching.md](automatic-matching.md).
+[matching.md](matching.md) explains the rules. For the rule "Automatic", Depaper cannot use what paperless-ngx has learned. It learns from your documents itself, soon after the first start, see [automatic-matching.md](automatic-matching.md). The list of tasks has an entry for a training only when something had changed, and not for each time in `PAPERLESS_TRAIN_TASK_CRON`.
 
 Before running an existing `document_retagger --overwrite` job, [preview its changes](commands.md#apply-matching-rules-again). In a trial with paperless-ngx v3.6.3, the preview counted tags that stayed, a disabled rule with old text lost its tag, and a new tag was missing from search. Depaper reports the difference, keeps tags with disabled rules and parents of retained tags, and updates search after each change.
 
@@ -447,6 +465,8 @@ All notes are there after the takeover, also those of a single version. `PUT` an
 
 `duplicate_documents` and the filter `has_duplicates` show a copy in the trash only to its owner. v3.6.3 shows the title of such a copy to everybody with whom the owner had shared it, although these users get 404 for the document itself.
 
+The same holds for tasks. If an import finds a file that the archive has already, the task names the other document only to somebody who may see it. For everybody else, the reason is general, and the lists of IDs are empty.
+
 ## The date of a new document
 
 The settings for dates work as before. Depaper finds some [dates on the paper](imports.md#the-date-on-the-paper) that v3.6.3 does not find, so a new document can get another date than there. The documents that you have keep theirs.
@@ -482,6 +502,7 @@ Check the HTTP status before reading an error. On some refused bulk operations v
 - A document that the user cannot see gets the same answer as one that does not exist: 400. v3.6.3 answers 403. The same holds for `POST /api/documents/selection_data/`.
 - A tag, a correspondent or another object that the user cannot see counts as missing, as in a change of one document.
 - `all` needs the field `filters`. Without it, the answer is 400. v3.6.3 takes all documents of the archive then, also when a script writes `filter` by mistake. Send `"filters": {}` if you mean all of them. The same holds for `POST /api/documents/selection_data/`.
+- A filter with an unknown name or a value that Depaper cannot read is an error, and nothing changes. v3.6.3 is less strict here. Otherwise a spelling mistake in a script could change more documents than you wanted.
 - One request has a limit, and v3.6.3 has none. It can write 100,000 tags, fields, permissions and links in all selected documents together, and a link counts twice. The new values can have 32 MiB together. Above the limit, the answer is 400 and names it. Send several requests with fewer documents then. One simple thing works for any number of documents, for example one tag, one correspondent, one field with a short value or with one link, or one user in the permissions.
 - A document that has everything already keeps its `modified`. v3.6.3 does the same for one tag or one correspondent, but changes the time after `modify_tags` and `modify_custom_fields`.
 - A value that does not fit its field is an error under `non_field_errors`. v3.6.3 has it under `add_custom_fields`.
@@ -530,11 +551,29 @@ Scripts can use `POST /api/documents/bulk_download/`. Allow enough space for the
 
 Python packages registered under `paperless_ngx.parsers` have no effect in Depaper, even if a script in `/custom-cont-init.d` installs them. Remove the installation step from your trial copy. Stored documents keep their files and searchable text. You can open the document record and download the original even for an unfamiliar type. Keep a backup before trying to process it again. A new import needs a [supported format](imports.md). If only the plugin understood the file, convert a copy to a supported format first and keep the original. See the [decision](decisions/file-processors.md).
 
+## What does not work yet
+
+Depaper is in development. These functions of paperless-ngx v3.6.3 are missing or incomplete. Check them in a trial if you depend on one.
+
+| Function | State |
+| --- | --- |
+| Releases and a published image | There are none yet, so you [build the image](#switch-the-compose-service) or take a [trial package](linux.md) ([#63](https://github.com/stokaro/depaper/issues/63)). |
+| A workflow that removes the password of a PDF | The workflow and its passwords are kept, and the action does nothing ([#207](https://github.com/stokaro/depaper/issues/207)). [By hand](documents.md#editing-a-pdf) it works. |
+| MariaDB with a client certificate | Depaper does not start with one ([#229](https://github.com/stokaro/depaper/issues/229)). |
+| Office files from before Office 97 | Refused, with the reason in the task ([#295](https://github.com/stokaro/depaper/issues/295), [#349](https://github.com/stokaro/depaper/issues/349)). |
+| Rare parts of office files, for example charts in old Excel files | The file is imported, and the task says [what is missing](imports.md#office-files) ([#295](https://github.com/stokaro/depaper/issues/295), [#348](https://github.com/stokaro/depaper/issues/348)). |
+| Tables whose file has no results for its formulas | The cells are empty or 0, and the task says so ([#330](https://github.com/stokaro/depaper/issues/330)). |
+| HEIC pictures of some cameras (4:2:2), and with full colors (4:4:4) | Refused, with the reason in the task. Pictures of a phone work ([#311](https://github.com/stokaro/depaper/issues/311)). |
+| Backgrounds and very wide tables of mails | The text is complete, and the pages look simpler ([#420](https://github.com/stokaro/depaper/issues/420)). |
+| ZIP exports with Zstandard | The command stops before it changes anything ([#534](https://github.com/stokaro/depaper/issues/534)). |
+
+Each original stays in the archive as you sent it, also if a page does not show all of it. The [settings without an effect](settings-without-effect.md) are in a list of their own. The [open issues](https://github.com/stokaro/depaper/issues) have the current state.
+
 ## Administration
 
 After sign-in an old `/admin/` bookmark opens Settings. Use Users and Groups for account rights and the object's sharing controls for individual grants. Check the takeover report for database identity providers and extra rights to delete objects. Test local administrator access before switching. Keep provider settings separately and verify that your sign-in method is supported before relying on it.
 
-Ask each user to manage their own API token. Deactivate the account if access must stop immediately. Review linked accounts, confirmed addresses, group assignments and authentication methods at the identity provider. Record any database-only provider configuration before the move. There is no editor for it here. Use the history of the individual document to investigate changes. See the [administration decision](decisions/administration.md) for planned tools.
+Ask each user to manage their own API token. The page shows it only after a click. Deactivate the account if access must stop immediately. Review linked accounts, confirmed addresses, group assignments and authentication methods at the identity provider. Record any database-only provider configuration before the move. There is no editor for it here. Use the history of the individual document to investigate changes. See the [administration decision](decisions/administration.md) for planned tools.
 
 ## Go back to paperless-ngx
 
