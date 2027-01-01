@@ -25,7 +25,7 @@ fn archive() -> TestIndex {
             page_count: Some(3),
             created: march_2005,
             notes: vec![("Ask the zebra".into(), Some(1)), ("Done".into(), Some(2))],
-            ..entry(1, "invoice-one", "invoice secret contents")
+            ..entry(1, "heating-invoice", "An invoice for heating, and a secret")
         },
         Entry {
             correspondent: Some(2),
