@@ -27,9 +27,9 @@ The addresses are those that the tasks of Depaper refer to. If one is missing, [
 
 | Address | In Depaper |
 | --- | --- |
-| `usage/` | [Daily use](README.md#daily-use) |
+| `usage/` | [Daily use](daily-use.md) |
 | `usage/#architecture` | [How the server works](decisions/server-architecture.md) |
-| `usage/#adding-documents-to-paperless-ngx` | [Imports](imports.md) |
+| `usage/#adding-documents-to-paperless-ngx` | [Add documents](daily-use.md#add-documents) |
 | `usage/#the-consumption-directory` | [The consumption folder](imports.md#the-consumption-folder) |
 | `usage/#web-ui-upload` | [Upload a file](first-steps.md#upload-and-find-the-page) |
 | `usage/#incoming-mail` | [Mail accounts and mail rules](mail.md) |
@@ -40,13 +40,13 @@ The addresses are those that the tasks of Depaper refer to. If one is missing, [
 | `usage/#ai-features`, `usage/#ai-enhanced-suggestions` | [Suggestions from a language model](documents.md#suggestions-from-a-language-model) |
 | `usage/#document-chat` | [Ask about documents](settings.md#ask-about-documents) |
 | `usage/#duplicate-documents` | [The same file again](imports.md#the-same-file-again) |
-| `usage/#the-web-ui` | [Daily use](README.md#daily-use) |
+| `usage/#the-web-ui` | [Daily use](daily-use.md) |
 | `usage/#dashboard` | [The dashboard and the sidebar](saved-views.md#the-dashboard-and-the-sidebar) |
-| `usage/#document-list` | [Filters](documents.md#filters), [saved views](saved-views.md) |
-| `usage/#document-detail` | [Read and change documents](documents.md) |
+| `usage/#document-list` | [Find a document](daily-use.md#find-a-document), [saved views](saved-views.md) |
+| `usage/#document-detail` | [Work with one document](daily-use.md#work-with-one-document) |
 | `usage/#document-file-versions` | [Versions](documents.md#versions) |
 | `usage/#pdf-actions` | [Editing a PDF](documents.md#editing-a-pdf) |
-| `usage/#management-lists` | [Rules for new documents](matching.md) |
+| `usage/#management-lists` | [Label documents](daily-use.md#label-documents) |
 | `usage/#nested-tags` | [Tags](documents.md#tags) |
 | `usage/#custom-fields` | [Custom fields](documents.md#custom-fields) |
 | `usage/#ocr-templates` | [Read fields from a form](ocr-templates.md) |
@@ -56,8 +56,8 @@ The addresses are those that the tasks of Depaper refer to. If one is missing, [
 | `usage/#share-links` | [Share links](share-links.md) |
 | `usage/#sharing-documents-from-paperless-ngx` | [Share links](share-links.md) and [documents by mail](documents.md#send-documents-by-mail) |
 | `usage/#email-sharing` | [Send documents by mail](documents.md#send-documents-by-mail) |
-| `usage/#permissions`, `usage/#object-permissions` | [Rules for access to an object](api-resources.md#1-the-rule-for-single-objects) |
-| `usage/#global-permissions`, `usage/#default-permissions`, `usage/#users-and-groups` | [Users and groups in the web interface](migration.md#users-and-groups-in-the-web-interface) |
+| `usage/#permissions`, `usage/#object-permissions` | [Who sees a document](administration.md#who-sees-a-document) |
+| `usage/#global-permissions`, `usage/#default-permissions`, `usage/#users-and-groups` | [Users and rights](administration.md#users-and-rights) |
 | `usage/#password-reset` | [Forgotten passwords](settings.md#new-accounts-and-forgotten-passwords) |
 | `usage/#two-factor-authentication` | [A second step at the sign-in](settings.md#sign-in) |
 | `usage/#workflows` | [Workflows](workflows.md) |
@@ -75,8 +75,8 @@ The addresses are those that the tasks of Depaper refer to. If one is missing, [
 | `usage/#searching-by-field` | [Query language](search.md#query-language) |
 | `usage/#searching-by-date` | [Dates in a search](search.md#dates) |
 | `usage/#searching-notes`, `usage/#searching-custom-fields`, `usage/#searching-barcodes` | [Notes, custom fields and barcodes](search.md#notes-custom-fields-and-barcodes) |
-| `usage/#keyboard-shortcuts-hotkeys` | [Keyboard](accessibility.md#keyboard) |
-| `usage/#usage-recommended-workflow` | [Daily use](README.md#daily-use) |
+| `usage/#keyboard-shortcuts-hotkeys` | [Keys and appearance](daily-use.md#keys-and-appearance) |
+| `usage/#usage-recommended-workflow` | [Daily use](daily-use.md) |
 | `usage/#admin-status` | [System status](system-status.md) |
 
 ## Configuration
@@ -106,10 +106,10 @@ The addresses are those that the tasks of Depaper refer to. If one is missing, [
 
 | Address | In Depaper |
 | --- | --- |
-| `administration/` | [Administration](README.md#administration) |
+| `administration/` | [Administration](administration.md) |
 | `administration/#backup` | [Make a backup](export.md#make-a-backup) |
 | `administration/#migrating-restoring` | [Restore an export](export.md#import-an-export) or [take over a copy of the database](migration.md) |
-| `administration/#updating`, `administration/#docker-updating` | [Identify a build](image.md#identify-a-build) |
+| `administration/#updating`, `administration/#docker-updating` | [Update](administration.md#update) |
 | `administration/#bare-metal-updating` | [Update the Linux service](linux.md#update) |
 | `administration/#database-upgrades` | [Database](settings.md#database) |
 | `administration/#management-commands` | [Commands](commands.md) |
@@ -130,7 +130,7 @@ The addresses are those that the tasks of Depaper refer to. If one is missing, [
 
 | Address | In Depaper |
 | --- | --- |
-| `advanced_usage/` | [Administration](README.md#administration) |
+| `advanced_usage/` | [Administration](administration.md) |
 | `advanced_usage/#matching` | [Rules for new documents](matching.md) |
 | `advanced_usage/#automatic-matching` | [Automatic matching](automatic-matching.md) |
 | `advanced_usage/#consume-hooks`, `advanced_usage/#pre-consume-script`, `advanced_usage/#post-consume-script`, `advanced_usage/#docker-consume-hooks` | [Import scripts](imports.md#import-scripts) |
@@ -173,8 +173,8 @@ The addresses are those that the tasks of Depaper refer to. If one is missing, [
 
 | Address | In Depaper |
 | --- | --- |
-| `faq/` | [Common questions](README.md#common-questions) |
-| `troubleshooting/` | [Troubleshooting](README.md#troubleshooting) |
+| `faq/` | [Questions and answers](questions.md) |
+| `troubleshooting/` | [Troubleshooting](troubleshooting.md) |
 | `troubleshooting/#convert-uuid-field` | [`convert_mariadb_uuid`](commands.md#commands-that-work) |
 | `migration-v3/` | [From paperless-ngx to Depaper](migration.md#versions) |
 | `migration-v3/#database-advanced-options` | [`PAPERLESS_DB_OPTIONS`](settings.md#database) |

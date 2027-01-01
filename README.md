@@ -4,7 +4,7 @@ A self-hosted document archive, written in Rust. Depaper takes in scans, PDFs, o
 
 The functional target is [paperless-ngx](https://docs.paperless-ngx.com): the same features, a familiar interface and a compatible REST API, in an independent code base under the MIT License.
 
-[Install with Docker Compose](docs/install.md) · [Try your first scan](docs/first-steps.md) · [User and administrator guide](docs/README.md) · [Troubleshooting](docs/README.md#troubleshooting)
+[Install with Docker Compose](docs/install.md) · [Try your first scan](docs/first-steps.md) · [User and administrator guide](docs/README.md) · [Troubleshooting](docs/troubleshooting.md)
 
 **Depaper is in development.** You can [build the container image](docs/image.md) and try it with sample files. There is no published release yet. Before moving an existing archive, [test the migration on a copy](docs/migration.md).
 

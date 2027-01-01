@@ -10,19 +10,25 @@ Start with the public address of your archive. Keep the path prefix if you use a
 
 A program sends the API token of a user in the `Authorization` header, with the word `Token` and a space before the value. Each user finds the token in [Your account](profile.md). An application that asks for a name and a password can get it from `POST /api/token/`, see [Sign in from an application](application-sign-in.md) for the other ways. Keep the token out of URLs and logs. A user sees and changes through the API only what the same user may see and change in the web interface.
 
-The examples for a shell need [curl](https://curl.se/) 7.76 or later and [jq](https://jqlang.org/). Run this block first. It asks for the address and the token, and the function `api` sends the token with each request. A request that fails ends with an error and prints the answer.
+The examples for a shell need [curl](https://curl.se/) 7.76 or later and [jq](https://jqlang.org/). Run these two blocks first. Replace the address in the first line with that of your archive, without a slash at the end.
 
 ```sh
-printf 'Address of the archive, without a slash at the end: '
-read -r server
-printf 'API token: '
-read -r token
+server=https://docs.example.com
 api() {
     curl --fail-with-body --silent --show-error \
         --header "Authorization: Token $token" \
         --header 'Accept: application/json; version=10' "$@"
 }
 ```
+
+The second block asks for the token, so that it does not get into the history of the shell.
+
+```sh
+printf 'API token: '
+read -r token
+```
+
+The function `api` sends the token with each request. A request that fails ends with an error and prints the answer.
 
 On a computer that other people use, they can see the token in the list of processes while curl runs. Use a program that sends the header itself there.
 
