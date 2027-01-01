@@ -2887,6 +2887,18 @@
   depaper: application/json
   issue: 25
   reason: An error of the API is always JSON.
+- case: sharing/links of a document without the permission to view links
+  field: status
+  reference: 200
+  depaper: 403
+  issue: 96
+  reason: The links of a document need the permission to view share links, as the list of all links does.
+- case: sharing/links of a document without the permission to view links
+  field: body
+  reference: [{created: <local time>, document: "{document.invoice-march}", document_title: Electricity March 2019, expiration: null, file_version: original, id: "{share_link.open}", slug: <random name of an address>}]
+  depaper: {detail: <text>}
+  issue: 96
+  reason: The links of a document need the permission to view share links, as the list of all links does.
 - case: "sharing/public address: GET /share/{slug.*"
   field: headers.cache-control
   depaper: no-store

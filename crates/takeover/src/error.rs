@@ -251,8 +251,8 @@ pub enum Error {
     #[error(
         "Depaper has taken this database over before. To do it again would remove everything that \
          has changed in Depaper since then, also {} that came later. The files stay in the media \
-         directory, but files that Depaper has renamed or deleted since then are missing for the \
-         old data. Nothing has changed. To do it all the same, add the \
+         directory, and the old data finds its files there under their old names. Nothing has \
+         changed. To do it all the same, add the \
          options --delete-depaper-data and --delete-changes-since-takeover",
         counted(added, "document")
     )]

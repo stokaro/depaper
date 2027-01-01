@@ -3,6 +3,15 @@
 - case: links
   as: [admin, editor, viewer, stranger]
   each: [GET /api/share_links/, GET /api/share_link_bundles/, "GET /api/share_links/{share_link.open}/", "GET /api/documents/{document.contract}/share_links/", "GET /api/documents/{document.invoice-march}/share_links/"]
+- case: links of a document without the permission to view links
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {username: helper, password: "{password.helper}", user_permissions: [view_document, change_document]}
+      name: user.helper
+    - {request: POST /api/token/, as: nobody, json: {username: helper, password: "{password.helper}"}, name: {token.helper: token}}
+    - {request: "GET /api/documents/{document.invoice-march}/share_links/", as: helper}
+    - DELETE /api/users/{user.helper}/
 - case: filter
   version: 10
   only: [count, "results[].document_title"]
