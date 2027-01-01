@@ -23,7 +23,7 @@ A repair for an older series does not move `latest`. Make it on a branch with th
 
 1. Start the workflow **Comparison with the reference** on `main` by hand and wait for a green run. It also tests an update from the previous release with SQLite, PostgreSQL and MariaDB.
 2. Look for news about the parts that [no scanner knows](image.md#update-a-component), above all PDFium.
-3. In a pull request, set the new version in `Cargo.toml` write [the notes](#write-the-notes), and add a link to them in the [list of releases](releases/README.md). Merge it.
+3. In a pull request, set the new version in `Cargo.toml`, write [the notes](#write-the-notes), and add a link to them in the [list of releases](releases/README.md). Merge it.
 4. Start the workflow **Release** by hand on this commit. This is a [rehearsal](#try-the-workflow), and its images stay for 30 days.
 5. Let somebody in the reader role [check this commit for copies](copy-check.md), and let a person go through the interface [with a screen reader](accessibility.md#check-by-a-person), with an image of the rehearsal.
 6. Record both results in the tables of these two pages, in one pull request that changes nothing else. Merge it, and wait until CI has passed for it on `main`.
