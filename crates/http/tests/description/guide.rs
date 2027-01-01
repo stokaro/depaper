@@ -236,6 +236,31 @@ async fn the_guide_names_only_operations_that_the_server_has() {
     }
 }
 
+/// The JSON sign-in has no entry in the description, because its addresses and its answers
+/// follow the rules of another program. So its own page has to name each address.
+#[test]
+fn the_guide_has_each_address_of_the_json_sign_in() {
+    let source = include_str!("../../src/headless.rs");
+    let paths: Vec<_> = source
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("(\"")?.split_once("\", Action::"))
+        .map(|(path, _)| path)
+        .collect();
+    assert!(paths.contains(&"auth/login"), "{paths:?}");
+    let pages = pages();
+    let page = pages
+        .iter()
+        .find(|page| page.name == "application-sign-in.md");
+    let codes: Vec<_> = page.unwrap().codes();
+    for path in paths {
+        let is_there = codes.iter().any(|(_, code, _)| {
+            let address = code.split_once(' ').map(|(_, address)| address);
+            address == Some(path)
+        });
+        assert!(is_there, "docs/application-sign-in.md does not name {path}");
+    }
+}
+
 /// An archive that has all objects of the examples. Its documents have the IDs 1 to 30, its
 /// workflows, tags and links to a provider begin with 1 too.
 async fn archive() -> Server {
