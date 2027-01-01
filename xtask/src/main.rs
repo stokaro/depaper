@@ -3,6 +3,7 @@
 mod guide;
 mod image;
 mod licenses;
+mod links;
 mod migration;
 mod origins;
 mod release;
@@ -49,6 +50,9 @@ Usage: cargo xtask <command>
                          to a part with an allowed license and its text, and
                          write the list
   guide <folder>         Write the offline guide for HEAD to a new folder
+  links                  Ask other sites whether the pages behind the external links
+                         of the documentation still exist. It needs curl and some
+                         minutes
   release-check <tag>    Check the screen reader record for a release tag
   skills                 Check the agent skills and their generated entry points
   skills-sync            Write the generated entry points from the canonical skills
@@ -83,6 +87,7 @@ fn main() -> ExitCode {
             image::write_list(tables, Path::new(folder), Path::new(file))
         }
         ["guide", folder] => guide::write(Path::new(folder)),
+        ["links"] => links::check(root()),
         ["release-check", tag] => release::ready(root(), tag),
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),

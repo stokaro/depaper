@@ -29,7 +29,7 @@ fn words<T>(choices: &[(&str, T)]) -> String {
 pub(super) fn append(index: &mut String) {
     index.push_str("\n## Fixed choices\n\n\
         Use the first spelling of a mode in a new configuration. See [text recognition](settings.md#text-recognition) before changing an old OCR mode. For the connection options, see [database settings](settings.md#database).\n\n\
-        | Variable | Option | Values |\n\
+        | Variable | Option or system | Values |\n\
         | --- | --- | --- |\n");
     let mut row = |name: &str, option: &str, values: String| {
         let variable = format!("PAPERLESS_{name}");
@@ -43,6 +43,14 @@ pub(super) fn append(index: &mut String) {
     };
     row("ACCOUNT_DEFAULT_HTTP_PROTOCOL", "—", words(PROTOCOLS));
     row("ACCOUNT_EMAIL_VERIFICATION", "—", words(CONFIRMATIONS));
+    for name in ["AI_LLM_BACKEND", "AI_LLM_EMBEDDING_BACKEND"] {
+        let setting = super::find(&format!("PAPERLESS_{name}")).unwrap();
+        let super::Check::OneOf(backends) = setting.check else {
+            panic!("{name} has no list of values")
+        };
+        let backends: Vec<_> = backends.iter().map(|backend| (*backend, ())).collect();
+        row(name, "—", words(&backends));
+    }
     row(
         "ARCHIVE_FILE_GENERATION",
         "—",
@@ -51,6 +59,12 @@ pub(super) fn append(index: &mut String) {
     row("DBENGINE", "—", spellings(Engine::CHOICES));
     for (option, modes) in crate::database::connection_choices() {
         row("DB_OPTIONS", &format!("`{option}`"), spellings(modes));
+    }
+    for (system, (_, modes)) in ["PostgreSQL", "MariaDB"]
+        .into_iter()
+        .zip(crate::database::connection_choices())
+    {
+        row("DBSSLMODE", system, spellings(modes));
     }
     row(
         "EMAIL_PARSE_DEFAULT_LAYOUT",
@@ -70,6 +84,8 @@ pub(super) fn append(index: &mut String) {
         "—",
         spellings(crate::value::RemoteMode::CHOICES),
     );
+    let languages: Vec<_> = crate::Language::names().map(|name| (name, ())).collect();
+    row("SEARCH_LANGUAGE", "—", words(&languages));
 }
 
 #[test]

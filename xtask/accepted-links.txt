@@ -1,0 +1,6 @@
+# External links that `cargo xtask links` does not ask for, one in each line: the beginning
+# of the address, a space and the reason. The check also fails for a line that no page needs.
+
+http://127.0.0.1:8000/ is the server of the reader
+https://docs.paperless-ngx.com refuses programs with a page that asks for a browser
+https://www.npmjs.com/ refuses programs
