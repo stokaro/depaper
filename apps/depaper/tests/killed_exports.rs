@@ -202,12 +202,13 @@ async fn kill_again_and_again(database: TestDatabase, is_split: bool) {
     // A killed process may leave private scratch files. Outside the work
     // directory each document has three files and perhaps a manifest. The export has a
     // manifest, its metadata and the list of its files.
-    let count = fs::read_dir(target.path())
+    let files: BTreeSet<_> = fs::read_dir(target.path())
         .unwrap()
-        .map(Result::unwrap)
-        .filter(|entry| entry.file_name() != depaper_storage::EXPORT_WORK)
-        .count();
-    assert_eq!(count, 3 + DOCUMENTS * (3 + usize::from(is_split)));
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name != depaper_storage::EXPORT_WORK)
+        .collect();
+    let expected = 3 + DOCUMENTS * (3 + usize::from(is_split));
+    assert_eq!(files.len(), expected, "{files:?}");
     println!(
         "{killed} of {ROUNDS} exports were killed, {new} got complete, {mixed} had files of two"
     );
