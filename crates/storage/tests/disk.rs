@@ -138,11 +138,17 @@ fn test_disk(name: &str) -> PathBuf {
 
 /// The tests that use this disk must not fill it for each other.
 fn small_disk() -> (PathBuf, MutexGuard<'static, ()>) {
-    static USE: Mutex<()> = Mutex::new(());
-    let guard = USE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let guard = turn();
     (test_disk("small"), guard)
+}
+
+/// A test that starts a program needs a turn too. On Linux, the new process has a copy of
+/// each open file of this one until its program begins. So the space of a large file that
+/// another test has just removed is not free yet, and the small disk seems full (#1135).
+fn turn() -> MutexGuard<'static, ()> {
+    static USE: Mutex<()> = Mutex::new(());
+    USE.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[test]
@@ -253,6 +259,7 @@ fn a_read_only_disk_can_be_read_and_the_error_names_it() {
 #[test]
 #[ignore = "needs a disk with a journal, run `tools/test-disks.sh mount`"]
 fn a_stored_file_survives_a_power_failure() {
+    let _turn = turn();
     let media = TestMedia::new_in(&test_disk("journal"));
     let lock = media.store.lock(LIMIT).unwrap();
     let bytes: Vec<u8> = (0..300_000_u32).map(|number| (number / 7) as u8).collect();
