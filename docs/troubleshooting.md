@@ -23,6 +23,7 @@ The last lines of the log name the reason. With Docker Compose, run `docker comp
 | `PAPERLESS_OCR_LANGUAGE needs data for Tesseract that is not installed` | Add the language to [`PAPERLESS_OCR_LANGUAGES`](image.md#other-languages), or install its package on [Linux](linux.md#prepare-the-host). |
 | `cannot connect to the … database` | Check the host, the port and the password in the [database settings](settings.md#database). In the container, a database that starts at the same time has 60 seconds to answer. |
 | A message that names a version of paperless-ngx | The [migration guide](migration.md#versions) has the steps for each message. |
+| `port is already allocated` or `address already in use` | Another program uses the port. Choose [another one](first-steps.md#if-port-8000-is-in-use), with Docker Compose as `DEPAPER_PORT` in the file `.env`. |
 | `cannot find any original of this archive` | The media folder is not mounted, or the path is wrong. Do not create the folder by hand. See [a media folder without the documents](imports.md#a-media-folder-without-the-documents). |
 
 On Linux without a container, the shell can say that `depaper` does not exist although the file is there. The [musl loader](linux.md#prepare-the-host) is missing then.

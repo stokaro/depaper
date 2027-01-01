@@ -42,7 +42,7 @@ All of them are under **Attributes**, where you create, rename and delete them. 
 
 ## Find a document
 
-- **From any page:** type into **Search the archive** at the top. It finds documents, labels, saved views and more.
+- **From any page:** type into **Search the archive** at the top. It finds documents, labels, saved views and more. The magnifying glass in the field shows the documents as a list. Enter does the same, but with a single suggestion it opens this one.
 - **In the list:** choose filters above the list, for tags, dates, correspondents and [custom fields](documents.md#filters). They count together.
 - **With a query:** choose **Full text** to use the [query language](search.md#query-language), for example `gas created:[2024 to 2025]`.
 - **By likeness:** the magnifying glass on a card finds similar documents.
