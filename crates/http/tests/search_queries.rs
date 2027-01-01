@@ -68,7 +68,7 @@ async fn operators_fields_phrases_and_wildcards() {
     for (title, text, tags) in [
         (
             a,
-            "An invoice from Acme for water, and a secret",
+            "An invoice from Acme for water with one secret",
             vec![bills, unpaid],
         ),
         (b, "An invoice for power at the usual price", vec![bills]),

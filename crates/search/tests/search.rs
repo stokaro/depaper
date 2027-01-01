@@ -25,7 +25,11 @@ fn archive() -> TestIndex {
             page_count: Some(3),
             created: march_2005,
             notes: vec![("Ask the zebra".into(), Some(1)), ("Done".into(), Some(2))],
-            ..entry(1, "heating-invoice", "An invoice for heating, and a secret")
+            ..entry(
+                1,
+                "heating-invoice",
+                "An invoice for heating with one secret",
+            )
         },
         Entry {
             correspondent: Some(2),
@@ -183,7 +187,7 @@ fn parts_of_words_find_documents() {
         assert_eq!(sorted(index.text(text)), expected, "{text}");
     }
     assert!(index.simple("secret", Within::Title).is_empty());
-    assert_eq!(index.simple("one", Within::Title), [1]);
+    assert_eq!(index.simple("heating", Within::Title), [1]);
 }
 
 #[test]

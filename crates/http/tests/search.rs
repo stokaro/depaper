@@ -174,7 +174,7 @@ async fn words_find_documents_with_all_of_them() {
     let server = server().await;
     let admin = server.superuser("admin").await;
     let database = &server.test.database;
-    let invoice = document("heating-invoice", "An invoice for heating, and a secret");
+    let invoice = document("heating-invoice", "An invoice for heating with one secret");
     let invoice = invoice.insert(database).await;
     let fox = document("fox", "Der Hund heißt fox*")
         .insert(database)
