@@ -25,6 +25,13 @@ const MAIN: [(&str, &str); 9] = [
     ("Questions", "docs/questions.md"),
 ];
 
+/// Pages for the people who maintain Depaper. They stand at the end of each page, if the
+/// commit has them.
+const MAINTENANCE: [(&str, &str); 2] = [
+    ("Publish a release", "docs/releasing.md"),
+    ("Check for copies", "docs/copy-check.md"),
+];
+
 pub(super) fn write(folder: &Path, version: &str) -> Result<()> {
     let revision = Revision::head()?;
     for (_, page) in MAIN {
@@ -32,6 +39,8 @@ pub(super) fn write(folder: &Path, version: &str) -> Result<()> {
             return Err(format!("the site has no page {page} for its navigation").into());
         }
     }
+    let mut maintenance = MAINTENANCE.to_vec();
+    maintenance.retain(|(_, page)| revision.has(page));
     let mut output = BTreeMap::new();
     let mut images = BTreeSet::new();
     let mut add = |place: String, content: Vec<u8>| match output.insert(place.clone(), content) {
@@ -40,7 +49,7 @@ pub(super) fn write(folder: &Path, version: &str) -> Result<()> {
     };
     for name in revision.pages() {
         let markdown = revision.page(name, &mut images)?;
-        let page = page(name, &markdown, version, revision.id())?;
+        let page = page(name, &markdown, &maintenance, version, revision.id())?;
         add(place(name), page.into_bytes())?;
     }
     for image in images {
@@ -84,7 +93,13 @@ fn relative(from: &str, to: &str) -> String {
     "../".repeat(folder.len() - common) + &target[common..].join("/")
 }
 
-fn page(name: &str, markdown: &str, version: &str, revision: &str) -> Result<String> {
+fn page(
+    name: &str,
+    markdown: &str,
+    maintenance: &[(&str, &str)],
+    version: &str,
+    revision: &str,
+) -> Result<String> {
     let here = place(name);
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
     let mut headings = headings(Parser::new_ext(markdown, options));
@@ -154,16 +169,14 @@ fn page(name: &str, markdown: &str, version: &str, revision: &str) -> Result<Str
     let mut body = String::new();
     html::push_html(&mut body, events.into_iter());
 
-    let mut navigation = String::new();
-    for (label, page) in MAIN {
-        let current = if page == name {
-            " aria-current=\"page\""
-        } else {
-            ""
-        };
-        let address = relative(&here, &place(page));
-        navigation += &format!("<li><a href=\"{address}\"{current}>{label}</a></li>\n");
-    }
+    let navigation = entries(&MAIN, name);
+    let maintenance = match maintenance {
+        [] => String::new(),
+        pages => format!(
+            "<nav aria-label=\"Maintenance of Depaper\">\n<ul>\n{}</ul>\n</nav>\n",
+            entries(pages, name)
+        ),
+    };
     let mut outline = String::new();
     if contents.len() > 2 {
         outline +=
@@ -181,7 +194,7 @@ fn page(name: &str, markdown: &str, version: &str, revision: &str) -> Result<Str
          <header>\n<p class=\"name\">Depaper</p>\n\
          <nav aria-label=\"Guide\">\n<ul>\n{navigation}</ul>\n</nav>\n</header>\n\
          <div class=\"page\">\n{outline}<main id=\"content\">\n{body}</main>\n</div>\n\
-         <footer>\n<p>Guide for Depaper {version}, from \
+         <footer>\n{maintenance}<p>Guide for Depaper {version}, from \
          <a href=\"{repository}/tree/{revision}/docs\">revision {short}</a>. \
          <a href=\"{repository}/blob/{revision}/LICENSE\">MIT License</a>.</p>\n</footer>\n\
          </body>\n</html>\n",
@@ -191,6 +204,21 @@ fn page(name: &str, markdown: &str, version: &str, revision: &str) -> Result<Str
         repository = env!("CARGO_PKG_REPOSITORY"),
         short = &revision[..9],
     ))
+}
+
+/// The entries of a navigation on the page `name`.
+fn entries(pages: &[(&str, &str)], name: &str) -> String {
+    let here = place(name);
+    let entries = pages.iter().map(|(label, page)| {
+        let current = if *page == name {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
+        let address = relative(&here, &place(page));
+        format!("<li><a href=\"{address}\"{current}>{label}</a></li>\n")
+    });
+    entries.collect()
 }
 
 /// The address of a link in the HTML. `Revision::page` has checked its target, and has
@@ -290,7 +318,14 @@ mod tests {
     fn a_page_has_the_anchors_of_github_and_no_foreign_markup() {
         let markdown = "# A `b` & c\n\n## Same\n\n## Same\n\n## Last\n\n\
             [one](../api.md#same) ![two](../../screenshots/x.png)\n\n| a |\n| - |\n| `<b>` |\n";
-        let html = page("docs/decisions/x.md", markdown, "1 < 2", "0123456789").unwrap();
+        let html = page(
+            "docs/decisions/x.md",
+            markdown,
+            &MAINTENANCE,
+            "1 < 2",
+            "0123456789",
+        )
+        .unwrap();
         for part in [
             "<title>A b &amp; c – Depaper</title>",
             "<h1 id=\"a-b--c\">",
@@ -300,10 +335,15 @@ mod tests {
             "src=\"../screenshots/x.png\"",
             "<code>&lt;b&gt;</code>",
             "Depaper 1 &lt; 2",
+            "<li><a href=\"../index.html\">Start</a></li>",
+            "<nav aria-label=\"Maintenance of Depaper\">\n<ul>\n<li><a href=\"../releasing.html\">",
         ] {
             assert!(html.contains(part), "{part} is not in {html}");
         }
-        assert!(page("docs/x.md", "<script>x</script>\n", "1", "0123456789").is_err());
-        assert!(page("docs/x.md", "[a](../Cargo.toml)", "1", "0123456789").is_err());
+        let html = page("docs/api.md", "# API", &[], "1", "0123456789").unwrap();
+        assert!(html.contains("<a href=\"api.html\" aria-current=\"page\">API</a>"));
+        assert!(!html.contains("Maintenance"), "{html}");
+        assert!(page("docs/x.md", "<script>x</script>\n", &[], "1", "0123456789").is_err());
+        assert!(page("docs/x.md", "[a](../Cargo.toml)", &[], "1", "0123456789").is_err());
     }
 }

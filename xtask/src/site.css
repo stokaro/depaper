@@ -55,7 +55,8 @@ header {
   font-weight: 700;
 }
 
-header ul {
+header ul,
+footer ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
