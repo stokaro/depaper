@@ -88,7 +88,7 @@ A crate is added when it has content. The dependencies go one way: `depaper-http
 - under a limit for simultaneous child processes: one for whole documents, and a small one for short work
 - without rights on the network and on other files. A fault in a library then stays inside this one document.
 
-**The rights of a child process.** It reads the file of a stranger, so it gives up its rights before it becomes the wanted program, and the programs that it starts have none either. Two parts of Linux do it without root. They work in a container with the usual profile of Docker.
+**The rights of a child process.** It reads the file of a stranger, so it gives up its rights before it becomes the wanted program, and the programs that it starts have none either. Two parts of Linux do it without root. They work in a container with the usual profile of Docker, and in the [other places that we tried](#where-a-child-process-gives-up-its-rights).
 
 - [Landlock](https://docs.kernel.org/userspace-api/landlock.html) is for files. The process reads the programs and the data of the system, fonts, languages, and its document. The list of these places has no `/opt`, because an installation without a container can have its documents there. If the data or the documents are at a place of the list all the same, the log says so at the start. The process writes only into its own folder, and starts nothing from there. A link from there to another place is refused, because the server reads the results. Landlock also refuses TCP connections and signals to other processes, if the kernel is new enough.
 - seccomp refuses each new socket, changes of another process, such as its limits, and calls that change a file by its path. It also refuses changes of the permissions and the owner of an open file: for these, the right to read is enough, so a program could close the original for the server. One change of the permissions gets the answer that it has worked, and nothing happens: ArcForge sets the mode 0700 of its own folders once more, although they have it already. Landlock does not know these calls, or only on a newer kernel. It is a short list of refused calls, because a list of allowed ones would break with the next version of a library. A refused call gets the error `EPERM`, and the program goes on if it can.
@@ -119,6 +119,25 @@ The module is the crate `depaper-child`. A program that is about to start cannot
 - Work in the status `pending` did not begin. It keeps its record and waits for a worker.
 
 **Stop.** After SIGTERM or SIGINT the server accepts no new connections. Running requests, background work and the end of the database connections get eight seconds together, and then the program ends without waiting for them. Background work gets four of them. An import that needs longer counts as interrupted. Docker allows ten seconds. The exit code of `depaper serve` is 0. `depaper migrate` ends with an error when a signal comes before the database is ready. The end can cut off a function on another thread at any point, so no function may leave files or rows that the next start cannot handle. A signal during a migration is safe, see [database.md](database.md).
+
+## Where a child process gives up its rights
+
+[#64](https://github.com/stokaro/depaper/issues/64) asked which walls are possible in a container without root, on all platforms. On 2027-01-01, a small program with the code of `depaper-child` ran in each of these places. It gave up its rights, and then tried to read a file of another folder and to open a connection.
+
+| Place | amd64, Linux 7.0 (Ubuntu) | arm64, Linux 7.2 (OrbStack) |
+| --- | --- | --- |
+| Docker 29.7 and 29.8 with the usual profile, as root and as another user | both refused | both refused |
+| The same with `--read-only`, `--cap-drop ALL` and `no-new-privileges` | both refused | both refused |
+| Rootless Docker 29.10 | not tried, see below | both refused |
+| Rootless Podman 6.2 | not tried, see below | both refused |
+| Kubernetes 1.36 (k3s), a pod under the policy `restricted` with the profile `RuntimeDefault` | both refused | both refused |
+| A systemd 257 service with the settings of [`depaper.service`](../../install/systemd/depaper.service) | both refused | both refused |
+
+So Landlock and seccomp work in each place that we tried, without an option for the container. Landlock had version 8 of its interface on the first kernel and version 10 on the second one.
+
+**Namespaces are no alternative.** The same program tried to make a user namespace, which a process without root needs for a network or a file system of its own. Docker, rootless Docker and Kubernetes refuse it on both platforms. Podman and systemd allow it on the arm64 machine. On Ubuntu, AppArmor refuses it also outside of a container (`kernel.apparmor_restrict_unprivileged_userns`). This is why a rootless Docker does not start inside a container there, and why the two rows have no result for amd64. A wall of this kind would be missing in most installations, so Depaper does not use one.
+
+A kernel without Landlock, or a profile that forbids it, leaves the files open. gVisor and other kernels were not tried. In such a place, `depaper check` and the start of the server say what is missing. CI runs the trial again for each change of the image: on amd64 and arm64, as another user with a read-only system, and with a profile that forbids both parts. It also looks for the warning in the log of the systemd service.
 
 ## What this makes harder
 

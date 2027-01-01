@@ -57,7 +57,7 @@ These sources stay the same, so other programs can look for them. All others can
 
 Give this mark only to people who may know something about all documents. The log has names of files, titles, names of tags and users, addresses of clients, and folders of the server, also from users who have not shared their documents.
 
-These never get into the files: passwords, tokens, links for a new password, what Depaper sends to a mail server, and the text of a document. Libraries write only warnings and errors there. A line about a rule names the words of the rule that fit.
+These never get into the files: passwords, tokens, links for a new password, what Depaper sends to a mail server, and the text of a document. CI [looks for the secrets of all tests](security.md#secrets-in-logs-and-answers) in them. Libraries write only warnings and errors there. A line about a rule names the words of the rule that fit.
 
 A failed sign-in names the user as somebody has typed it. A password in the wrong field is in the log then.
 
