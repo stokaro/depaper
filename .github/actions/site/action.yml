@@ -7,6 +7,9 @@ inputs:
   version:
     description: The version that the pages name. Without one, it is the version of the workspace.
     default: ""
+  retention-days:
+    description: How many days GitHub keeps the artifact.
+    default: "7"
 
 runs:
   using: composite
@@ -22,4 +25,4 @@ runs:
       with:
         name: site
         path: ${{ runner.temp }}/depaper-site
-        retention-days: 7
+        retention-days: ${{ inputs.retention-days }}

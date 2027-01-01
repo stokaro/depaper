@@ -91,7 +91,7 @@ cargo xtask site target/site
 DEPAPER_SITE_DIR="$PWD/target/site" cargo test --locked -p xtask --test documentation
 ```
 
-Open `target/site/index.html` in a browser. The pages have no scripts, and `xtask/src/site.css` has their look. CI builds the site for each pull request, checks the links in the HTML and keeps it as the artifact **site** for seven days. A version tag starts [a workflow](.github/workflows/site.yml) that publishes it, after the approval in the environment `release`. This is prepared and turned off: the job runs only if the repository variable `PUBLISH_SITE` is `true`.
+Open `target/site/index.html` in a browser. The pages have no scripts, and `xtask/src/site.css` has their look. CI builds the site for each pull request, checks the links in the HTML and keeps it as the artifact **site** for seven days. A version tag starts [a workflow](.github/workflows/site.yml) that publishes it, after the approval in the environment `release`. Approve it after the release itself is public, because the job fails before that. For a repair of an older series, it leaves the site as it is. A version such as `v0.4.0-rc.1` only builds the site. The publication is prepared and turned off: the job runs only if the repository variable `PUBLISH_SITE` is `true`.
 
 A change of the API also needs `cargo xtask compare`. It sends requests to Depaper and compares the answers with recorded ones of paperless-ngx. [Comparison with paperless-ngx](docs/comparison.md) explains how to add a case.
 
