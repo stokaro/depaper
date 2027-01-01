@@ -1373,13 +1373,19 @@
     ]
   },
   "exports/wrong calls": {
-    "checksum": "580076b11a8bdea4",
+    "checksum": "929e54f6ef65bf40",
     "results": [
       {
         "for": [
           "admin v10"
         ],
         "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
           {
             "status": 200,
             "body": {

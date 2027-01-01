@@ -49,6 +49,9 @@ pub use crate::rules::Answer;
 use crate::rules::Rules;
 use crate::run::Variant;
 
+/// What an answer calls the database, except after a takeover from a database server.
+pub(crate) const DATABASE: &str = "sqlite";
+
 /// Everything that the files of the suite say.
 pub struct Suite {
     pub directory: PathBuf,
@@ -237,6 +240,8 @@ impl Suite {
         // Each server has its own mail server and replaces these.
         names.insert("mail.host", "mail.invalid")?;
         names.insert("mail.port", "143")?;
+        // A takeover from a database server replaces this.
+        names.insert("database.used", DATABASE)?;
         Ok(names)
     }
 }

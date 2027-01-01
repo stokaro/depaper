@@ -86,6 +86,13 @@ fn count(server: &Server, list: &str) -> Result<Option<u64>> {
     Ok(answer.and_then(|answer| answer["count"].as_u64()))
 }
 
+/// What the server calls the system of its database.
+pub fn database_type(server: &Server) -> Result<String> {
+    let status = ask(server, "/api/status/")?;
+    let name = status.and_then(|status| Some(status["database"]["type"].as_str()?.to_owned()));
+    name.context("the status has no type of the database")
+}
+
 /// The JSON of an answer with success. The administrator can see every object.
 fn ask(server: &Server, path: &str) -> Result<Option<Value>> {
     let headers = BTreeMap::from([
