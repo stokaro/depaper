@@ -151,14 +151,14 @@ pub fn write(root: &Path, file: &Path, programs: &[&str]) -> Result<()> {
 }
 
 /// The name that Rust has for this computer.
-fn platform() -> Result<String> {
+pub fn platform() -> Result<String> {
     let version = Command::new("rustc").arg("-vV").output()?.stdout;
     let version = String::from_utf8(version)?;
     let platform = version.lines().find_map(|line| line.strip_prefix("host: "));
     Ok(platform.ok_or("rustc does not name its platform")?.into())
 }
 
-fn metadata(folder: &Path, platform: &str, features: Option<&str>) -> Result<Value> {
+pub fn metadata(folder: &Path, platform: &str, features: Option<&str>) -> Result<Value> {
     let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(program)
         .args(["metadata", "--format-version", "1", "--locked"])

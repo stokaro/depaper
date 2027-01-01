@@ -1,0 +1,41 @@
+# What `check-update` asks the earlier version at its end, and this version after the update.
+# Each field of the first answer must be in the second one with the same value.
+
+- case: second factor
+  version: 10
+  as: nobody
+  steps:
+    - {request: "GET /api/users/{user.two-steps}/", as: admin}
+    - {request: POST /api/token/, json: {username: two-steps, password: "{password.two-steps}", code: "{code.two-steps}"}}
+- case: choices of a user
+  version: 10
+  as: editor
+  steps: [{request: GET /api/ui_settings/, only: [settings.language, settings.general-settings, settings.own_key]}]
+- case: settings of the server
+  version: 10
+  # The answer also says which settings have an effect, and a new version can have more.
+  steps: [{request: GET /api/config/1/, only: [app_title, output_type, user_args]}]
+- case: a document with two files and a note
+  version: 10
+  steps:
+    - "GET /api/documents/{document.lease}/"
+    - "GET /api/documents/{document.lease}/notes/"
+    - "GET /api/documents/{document.lease}/metadata/"
+    - "GET /api/documents/{document.lease}/history/"
+    - "GET /api/documents/{document.lease}/download/?original=true&version={document.lease}"
+    - "GET /api/documents/{document.lease}/download/?version={document.lease}"
+    - "GET /api/documents/{document.lease}/download/?original=true"
+    - "GET /api/documents/{document.lease}/thumb/"
+    - {request: "GET /api/documents/?query=heron", only: [count, "results[].id"]}
+- case: lists
+  version: 10
+  each:
+    - GET /api/mail_accounts/
+    - GET /api/mail_rules/
+    - GET /api/workflows/
+    - GET /api/share_links/
+    - GET /api/trash/
+    - GET /api/saved_views/
+    - GET /api/custom_fields/
+    - GET /api/storage_paths/
+    - GET /api/groups/

@@ -23,6 +23,10 @@ go version -m "$program" | awk -F "\t" '
     END { print line }
 ' >"$work/modules"
 
+# The program contains it too, and it has known weaknesses like every module.
+library=$(go version "$program" | sed -n 's/.*: go\([0-9][0-9.]*\).*/\1/p')
+[ -n "$library" ] || { echo "The program does not name its version of Go." >&2; exit 1; }
+
 value() { sed -n "s/^\t\"$1\": \"\(.*\)\",\{0,1\}$/\1/p" <<<"$answer"; }
 
 # The network can fail for a moment. The answer has the reason then.
@@ -69,7 +73,7 @@ done <"$work/modules"
     echo
     cut -d " " -f 1 "$work/modules"
     line=$(printf "=%.0s" $(seq 78))
-    printf "\n%s\n%s\n%s\n\n" "$line" "the standard library of Go" "$line"
+    printf "\n%s\n%s\n%s\n\n" "$line" "the standard library of Go $library" "$line"
     cat "$(go env GOROOT)/LICENSE"
     for modules in "$work"/texts/*.modules; do
         printf "\n%s\n%s\n%s\n\n" "$line" "$(cat "$modules")" "$line"

@@ -7,6 +7,7 @@ mod links;
 mod migration;
 mod origins;
 mod release;
+mod sbom;
 mod secrets;
 mod site;
 mod skills;
@@ -51,6 +52,10 @@ Usage: cargo xtask <command>
                          Check that each file of the image in the folder belongs
                          to a part with an allowed license and its text, and
                          write the list
+  sbom <licenses> <web> <name> <file>
+                         Write the list of the software in an image as SPDX,
+                         from its folder with the licenses and the file
+                         packages.md of the web interface
   guide <folder>         Write the offline guide for HEAD to a new folder
   site <folder> [<version>]
                          Write the guide for HEAD as HTML to a new folder. The
@@ -58,7 +63,12 @@ Usage: cargo xtask <command>
   links                  Ask other sites whether the pages behind the external links
                          of the documentation still exist. It needs curl and some
                          minutes
-  release-check <tag>    Check the screen reader record for a release tag
+  release-check <tag>    Check that a release tag has its notes and the records of
+                         the screen reader and of the check for copies
+  image-tags <tag> [<published tag>...]
+                         Write the names that the image of a release gets
+  previous-release <tag or branch> [<published tag>...]
+                         Write the release that an update to this tree begins with
   secrets <folder>       Look for the passwords, tokens and keys of a test run in
                          its logs and answers. `check` and `compare` do it at
                          the end of each run. By hand, name the folder in
@@ -95,11 +105,27 @@ fn main() -> ExitCode {
             let tables = [table, texts, versions].map(Path::new);
             image::write_list(tables, Path::new(folder), Path::new(file))
         }
+        ["sbom", licenses, web, name, file] => sbom::write(
+            root(),
+            Path::new(licenses),
+            Path::new(web),
+            name,
+            Path::new(file),
+        ),
         ["guide", folder] => guide::write(Path::new(folder)),
         ["site", folder] => site::write(Path::new(folder), env!("CARGO_PKG_VERSION")),
         ["site", folder, version] => site::write(Path::new(folder), version),
         ["links"] => links::check(root()),
         ["release-check", tag] => release::ready(root(), tag),
+        ["image-tags", tag, others @ ..] => {
+            release::image_tags(tag, others).map(|tags| println!("{}", tags.join("\n")))
+        }
+        ["previous-release", name, published @ ..] => {
+            if let Some(tag) = release::previous(name, published) {
+                println!("{tag}");
+            }
+            Ok(())
+        }
         ["secrets", folder] => secrets::check(Path::new(folder), &[]),
         ["skills"] => skills::check(root()),
         ["skills-sync"] => skills::sync(root()),
@@ -276,7 +302,8 @@ fn programs_of(metadata: &Value, half: Half) -> BTreeSet<String> {
 }
 
 fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
-    if arguments.contains(&"check") || arguments.contains(&"check-takeover") {
+    let own = ["check", "check-takeover", "check-update"];
+    if own.iter().any(|command| arguments.contains(command)) {
         install_ptah(root)?;
         install(root, "pdfium")?;
         cargo(root, &["build", "--locked", "--package", "depaper"])?;

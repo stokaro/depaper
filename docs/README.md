@@ -43,6 +43,8 @@ The [migration guide](migration.md) has the way to Depaper and back. If a bookma
 
 [How to contribute](../CONTRIBUTING.md) comes first. Then there are pages about the [API](api-resources.md), the [database](database-changes.md), the [comparison with paperless-ngx](comparison.md), [translations](translations.md), [accessibility](accessibility.md), [speed](list-speed.md) and the [instructions for coding agents](agent-skills.md). The decisions give reasons, for example for the [architecture of the server](decisions/server-architecture.md), the [web interface](decisions/web-stack.md), the [translations](decisions/translations.md) and the [version that Depaper follows](decisions/reference-updates.md).
 
+Maintainers find the steps in [Publish a release](releasing.md) and [Check for copies](copy-check.md). The [list of releases](releases/README.md) has the notes of each one.
+
 ## Read the guide offline
 
 Open the CI run for your build and download the **guide** artifact within seven days. Extract it into an empty folder. Open its `README.md` in a Markdown reader with table support. Check the commit against your build and follow **Open the guide**. Keep the folders together so the pictures and links between pages work offline. For source files, other project files and external sites you need a network connection.

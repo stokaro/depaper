@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use depaper_storage::{ARCHIVE_MARKER, LOCK_LIMIT, MediaStore};
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -35,6 +35,9 @@ pub struct Depaper {
 
 /// How long the program may need until it takes requests.
 const LONGEST_START: Duration = Duration::from_mins(5);
+
+/// How long an import that runs may hold up the end of the program.
+const LONGEST_END: Duration = Duration::from_mins(1);
 
 /// How much of a log helps to see why a server hangs.
 const LAST_LINES: usize = 30;
@@ -255,6 +258,61 @@ impl Depaper {
         self.end();
         (self.process, self.url) = self.installation.serve(settings, log)?;
         Ok(())
+    }
+
+    /// Stops this version as an administrator does, and starts another one on the
+    /// same files with the same settings. `names` are the ones of the filled server.
+    pub fn update(
+        mut self,
+        program: &Path,
+        tools: [(&'static str, PathBuf); 2],
+        names: Names,
+        log: &Path,
+    ) -> Result<Self> {
+        let process = self.process.id();
+        let status = Command::new("kill")
+            .args(["-TERM", &process.to_string()])
+            .status()?;
+        ensure!(status.success(), "the earlier version got no signal to end");
+        let status = limit::within(LONGEST_END, "the end of the earlier version", || {
+            self.process.wait()
+        })?;
+        ensure!(status.success(), "the earlier version ended with {status}");
+        let installation = Rc::get_mut(&mut self.installation)
+            .context("a server still uses the earlier version")?;
+        installation.program = std::path::absolute(program)?;
+        for (name, tool) in tools {
+            let tool = std::path::absolute(tool)?.to_string_lossy().into_owned();
+            let mut settings = installation.settings.iter_mut();
+            let setting = settings.find(|(other, _)| *other == name);
+            setting.context("the earlier version has each tool")?.1 = tool;
+        }
+        self.names = names;
+        (self.process, self.url) = self.installation.serve(&[], log)?;
+        Ok(self)
+    }
+
+    /// The files of the documents by their paths.
+    pub fn documents(&self) -> Result<BTreeMap<String, Vec<u8>>> {
+        self.installation.files("media/documents")
+    }
+
+    /// Sends SQL to the SQLite database, and returns one line for each row, with tabs
+    /// between the cells.
+    pub fn ask(&self, sql: &str) -> Result<String> {
+        let database = self
+            .installation
+            .directory
+            .path()
+            .join("data/depaper.sqlite3");
+        let output = Command::new("sqlite3")
+            .args(["-batch", "-bail", "-readonly", "-separator", "\t"])
+            .args([database.as_os_str(), OsStr::new(sql)])
+            .output()
+            .context("the program sqlite3 does not start")?;
+        let error = String::from_utf8_lossy(&output.stderr);
+        ensure!(output.status.success(), "sqlite3: {}", error.trim());
+        Ok(String::from_utf8(output.stdout)?)
     }
 
     fn end(&mut self) {

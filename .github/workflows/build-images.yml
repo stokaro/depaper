@@ -1,4 +1,4 @@
-name: Check build images
+name: Check build images and known weaknesses
 
 on:
   schedule:
@@ -19,3 +19,31 @@ jobs:
       - run: |
           context=$(docker context show)
           python3 -B image/test/bases.py --check-tags "$context" < image/Dockerfile
+
+  weaknesses:
+    # The software in the newest image of main and in the newest release. A release stops for
+    # the same findings.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # To read the files of the other run.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow ci.yml --branch main --event push --status success \
+            --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --pattern 'software-*' --dir target/software
+          # Most people use the newest release, and it can have older parts than main.
+          release=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 \
+            --json tagName --jq '.[].tagName')
+          if [ -n "$release" ]; then
+            gh release download "$release" --pattern '*.spdx.json' --dir "target/software/$release"
+          fi
+          tools/known-weaknesses.sh target/software/*/*.spdx.json | tee -a "$GITHUB_STEP_SUMMARY"

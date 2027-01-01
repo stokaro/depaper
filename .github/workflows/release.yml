@@ -1,46 +1,122 @@
-name: Release checks
+name: Release
 
+# A tag such as v0.1.0 builds and tests everything. Then the run waits until a person
+# approves the last job, and only that job writes something outside of the run.
+# docs/releasing.md has the steps. A run that somebody starts by hand is a rehearsal on
+# any branch. It ends before the last job.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# One release after the other, so that two of them cannot move `latest` at the same time.
+concurrency:
+  group: release-${{ github.event_name == 'push' && 'tags' || github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  screen-reader:
+  ready:
+    name: Notes and checks by a person
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # To read the rules of the environment.
+      actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install
-      - run: cargo xtask release-check "$GITHUB_REF_NAME"
+          # The check for copies and the update compare with an older commit.
+          fetch-depth: 0
+      # GitHub makes an environment that does not exist, and that one asks nobody.
+      - name: Somebody has to approve the publication
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length') || rules=0
+          if [ "$rules" = 0 ]; then
+            echo "::error::The environment 'release' needs a required reviewer, see docs/releasing.md"
+            exit 1
+          fi
+      - name: A published version never changes
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state=$(tools/release-state.sh "$GITHUB_REF_NAME")
+          if [ "$state" = public ]; then
+            echo "::error::$GITHUB_REF_NAME is published already. Use a new number."
+            exit 1
+          fi
+      - name: CI has passed for this commit on main or on the branch of a series
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branches=$(git for-each-ref --contains HEAD --format='%(refname:short)' \
+            refs/remotes/origin/main 'refs/remotes/origin/release/*')
+          if [ -z "$branches" ]; then
+            echo "::error::The commit is neither on main nor on a branch such as release/0.3"
+            exit 1
+          fi
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          passed=$(gh api "$runs?head_sha=$(git rev-parse HEAD)&event=push&status=success" --jq .total_count)
+          if [ "$passed" = 0 ]; then
+            echo "::error::CI has not passed for this commit. Start its run again, and then this one."
+            exit 1
+          fi
+      - name: The release has its notes and the checks by a person
+        if: github.event_name == 'push'
+        run: |
+          rustup toolchain install
+          cargo xtask release-check "$GITHUB_REF_NAME"
 
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - uses: ./.github/actions/dependencies
 
   guide:
-    needs: [screen-reader, dependencies]
+    needs: [ready, dependencies]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - run: rustup toolchain install
       - uses: ./.github/actions/guide
 
+  update:
+    name: Update from the previous release (${{ matrix.system }})
+    needs: [ready, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [sqlite, postgres, mariadb]
+    steps:
+      - *checkout
+      - run: rustup toolchain install
+      - run: tools/fetch-dependencies.sh
+      - uses: ./.github/actions/update
+        with:
+          system: ${{ matrix.system }}
+
   linux:
     name: Clean Linux build (${{ matrix.platform }})
-    needs: [screen-reader, dependencies]
+    needs: [ready, dependencies]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -53,9 +129,7 @@ jobs:
           - { platform: amd64, runner: ubuntu-26.04 }
           - { platform: arm64, runner: ubuntu-26.04-arm }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - run: python3 -B image/test/test_bases.py
       - run: python3 -B image/test/bases.py < image/Dockerfile
       - name: Build the tagged tree without CI caches
@@ -66,9 +140,158 @@ jobs:
           bash image/build.sh "$context" --builder image --no-cache --load --tag depaper:test
       - run: rustup toolchain install
       - run: tools/fetch-dependencies.sh
+      - name: Stop for a serious known weakness
+        shell: bash
+        run: |
+          image/sbom.sh "$(docker context show)" depaper:test target/depaper.spdx.json
+          tools/known-weaknesses.sh target/depaper.spdx.json | tee -a "$GITHUB_STEP_SUMMARY"
       - run: |
           cargo run --locked -p depaper-test-documents -- target/test-documents
           cargo run --locked -p depaper-test-documents --example sample_archive -- 1000 target/sample-1000
       - uses: ./.github/actions/linux
         with:
           platform: ${{ matrix.platform }}
+          save-image: "true"
+
+  collect:
+    name: Files of the release
+    needs: [guide, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: parts
+      - run: |
+          mkdir release
+          mv parts/linux-*/depaper-linux-*.zip parts/software-*/* release/
+          (cd parts/guide && zip --quiet --recurse-paths ../../release/depaper-guide.zip .)
+          cd release
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" = 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      # The job `publish` has many rights, so it compiles nothing.
+      - run: rustup toolchain install && cargo build --locked -p xtask
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xtask
+          path: target/debug/xtask
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [ready, dependencies, update, linux, collect]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      # The release and its files.
+      contents: write
+      # The image.
+      packages: write
+      # The signature. It names this workflow and the tag, and nobody keeps a key.
+      id-token: write
+    env:
+      IMAGE: ghcr.io/stokaro/depaper
+    steps:
+      - *checkout
+      # Somebody can start this job again after a failure. The files of a public release stay
+      # as they are, and only the last step is repeated.
+      - name: Look at the tag and at the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          if [ "$(git rev-parse "$GITHUB_REF_NAME^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::Somebody has moved the tag $GITHUB_REF_NAME since this run began"
+            exit 1
+          fi
+          state=$(tools/release-state.sh "$GITHUB_REF_NAME")
+          echo "state=$state" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: xtask
+          path: tested
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.release.outputs.state != 'public'
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+      - run: cd release && sha256sum --check SHA256SUMS
+      # The approval can come days after the build.
+      - name: Look for weaknesses that became known since the build
+        if: steps.release.outputs.state != 'public'
+        run: tools/known-weaknesses.sh release/*.spdx.json
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+      - name: Send the image under its version
+        if: steps.release.outputs.state != 'public'
+        run: image/publish.sh push "$(docker context show)" "$IMAGE" images "${GITHUB_REF_NAME#v}"
+      - name: Sign the image and the checksums
+        if: steps.release.outputs.state != 'public'
+        run: |
+          cosign sign --yes --recursive "$IMAGE@$(cat images/digest)"
+          for platform in amd64 arm64; do
+            digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' \
+              "$IMAGE:${GITHUB_REF_NAME#v}-$platform")
+            cosign attest --yes --type spdxjson \
+              --predicate "release/depaper-$platform.spdx.json" "$IMAGE@$digest"
+          done
+          cosign sign-blob --yes --bundle release/SHA256SUMS.sigstore.json release/SHA256SUMS
+      - name: Check the signatures as a user does
+        if: steps.release.outputs.state != 'public'
+        run: tools/check-release.sh "$GITHUB_REF_NAME" release
+      - name: Publish the files and the notes
+        if: steps.release.outputs.state != 'public'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ steps.release.outputs.state }}
+        run: |
+          # An attempt before this one can have left a draft.
+          if [ "$STATE" = draft ]; then gh release delete "$GITHUB_REF_NAME" --yes; fi
+          case "$GITHUB_REF_NAME" in
+          *-test.*)
+            # Only the people of this repository see a draft.
+            set -- --draft --prerelease --notes "A trial of the release. Do not use it." ;;
+          *-*) set -- --prerelease --notes-file "docs/releases/$GITHUB_REF_NAME.md" ;;
+          *)   set -- --notes-file "docs/releases/$GITHUB_REF_NAME.md" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Depaper $GITHUB_REF_NAME" \
+            --latest=false "$@" release/*
+      # The last step, so that `latest` never leads to a version without notes.
+      - name: Give the image its other names
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          chmod +x tested/xtask
+          published=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+          mapfile -t published <<< "$published"
+          tags=$(tested/xtask image-tags "$GITHUB_REF_NAME" "${published[@]}")
+          mapfile -t tags <<< "$tags"
+          context=$(docker context show)
+          digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' \
+            "$IMAGE:${GITHUB_REF_NAME#v}")
+          image/publish.sh name "$context" "$IMAGE" "$digest" "${tags[@]}"
+          if [[ " ${tags[*]} " == *" latest "* ]]; then
+            gh release edit "$GITHUB_REF_NAME" --latest
+          fi

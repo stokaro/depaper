@@ -1,0 +1,37 @@
+# What `check-update` adds to the synthetic data before it ends the earlier version: things
+# that an update can lose and that no case leaves behind. The reference is not involved, so
+# nothing here has a recording. Each step has to succeed.
+
+- case: second factor
+  version: 10
+  as: nobody
+  steps:
+    - {request: POST /api/users/, as: admin, json: {username: two-steps, password: "{password.two-steps}"}, name: user.two-steps}
+    - {request: POST /api/token/, json: {username: two-steps, password: "{password.two-steps}"}, name: {token.two-steps: token}}
+    - {request: GET /api/profile/totp/, as: two-steps, name: {secret.two-steps: secret}}
+    - {request: POST /api/profile/totp/, as: two-steps, json: {secret: "{secret.two-steps}", code: "{code.two-steps}"}}
+- case: choices of a user
+  version: 10
+  as: editor
+  steps:
+    - {request: POST /api/ui_settings/, json: {settings: {language: de-de, general-settings: {documentListSize: 25}, own_key: [1, null, "x"]}}}
+- case: settings of the server
+  version: 10
+  steps:
+    - {request: PATCH /api/config/1/, json: {app_title: Our papers, output_type: pdfa-2, user_args: '{"optimize": 1}'}}
+- case: a document with two files and a note
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: lease.pdf, pages: ["The lease of the boat house, and a walrus"]}}
+      name: {task.lease: $}
+    - request: "GET /api/tasks/?task_id={task.lease}"
+      until: {"results[0].status": [success]}
+      name: {document.lease: "results[0].related_document_ids[0]"}
+    - request: "POST /api/documents/{document.lease}/update_version/"
+      multipart: {document: {file: lease-signed.txt, pages: ["The signed lease, and a heron"]}, version_label: signed}
+      name: {task.lease-signed: $}
+    - request: "GET /api/tasks/?task_id={task.lease-signed}"
+      until: {"results[0].status": [success]}
+      name: {document.lease-signed: "results[0].related_document_ids[0]"}
+    - {request: "POST /api/documents/{document.lease}/notes/", json: {note: The key is under the heron}}

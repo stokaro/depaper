@@ -29,6 +29,7 @@ pub mod run;
 pub mod search;
 mod totp;
 mod traces;
+pub mod update;
 pub mod zip;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,6 +68,8 @@ pub struct Suite {
     rules: Rules,
     pub deliberate: DeliberateList,
     pub corpus: Corpus,
+    /// What only `check-update` uses.
+    pub extra: update::Extra,
     pub description: Description,
 }
 
@@ -93,13 +96,15 @@ impl Suite {
             script: text("data/script.sh")?,
             rules: Rules::read(&text("rules.yaml")?)?,
             corpus: Corpus::read(&text("data/corpus.yaml")?)?,
+            extra: update::Extra::read(text)?,
             deliberate: DeliberateList::read(&text("differences.yaml")?)?,
             description: serde_json::from_str(&text("operations.json")?)
                 .context("operations.json")?,
             directory,
         };
         let mut described = Documents::new();
-        for case in suite.all().flat_map(|(_, cases)| cases) {
+        let cases = suite.all().flat_map(|(_, cases)| cases);
+        for case in cases.chain(suite.extra.all()) {
             for file in case.files() {
                 if file.is_object() {
                     let document =
@@ -221,6 +226,7 @@ impl Suite {
         let steps: Vec<_> = self
             .all()
             .flat_map(|(_, cases)| cases)
+            .chain(self.extra.all())
             .map(|case| &case.steps)
             .collect();
         let steps = serde_json::to_string(&steps)?;

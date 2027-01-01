@@ -14,6 +14,8 @@ Follow [the first scan](first-steps.md#start-with-an-empty-archive) to build the
 
 The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind. It needs Docker Engine 28 or later: the builder of older versions calls itself by a name that one of the download servers refuses, and then stops with `digest mismatch`. Allow 30 GB of disk space.
 
+The arm64 image was tried on 2027-01-01 on an emulated machine with the processor of a Raspberry Pi 4 (Cortex-A72, four cores, 4 GB of memory, Debian 13). It imported a scan, found its text and gave the original back. Nobody has tried it on the device itself yet, so its speed there is not known.
+
 On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#339](https://github.com/stokaro/depaper/issues/339) is about a smaller program.
 
 ## Identify a build
@@ -39,7 +41,10 @@ Several development commits can have the same version. Use the revision to tell 
 
 To check a build without running it, open the CI run in GitHub Actions. The
 image jobs keep `software-amd64` and `software-arm64` as artifacts for seven
-days. These are inventories of test builds. Check the job result separately.
+days. Each has the inventory as a text and as an [SPDX](https://spdx.dev) file
+for other programs. These are inventories of test builds. Check the job result separately.
+
+The text has these parts.
 
 The first three lines give the revision, local image ID and platform.
 Then come the [build images](#update-a-build-image) from that revision.
@@ -49,6 +54,29 @@ of each part. In the file list, look up a path such as
 `usr/local/bin/tesseract` to see the components and
 licenses of that file. The check compares both entries for Tesseract with
 the program in the image. Full license texts stay in the image.
+
+## Check a release
+
+There is no release yet. Each one will have a signature that names the workflow and the tag it comes from. Nobody keeps a key for it. To check the image, use [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3, here for the version 0.3.1:
+
+```sh
+cosign verify ghcr.io/stokaro/depaper:0.3.1 \
+    --certificate-identity https://github.com/stokaro/depaper/.github/workflows/release.yml@refs/tags/v0.3.1 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+`0.3`, `latest` and the other names lead to the same image as the full version, so the same command works with them. The image `edge` comes from `.github/workflows/edge.yml@refs/heads/main`.
+
+For the files of a release, check the signature of the list of checksums, and then the files with this list:
+
+```sh
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+    --certificate-identity https://github.com/stokaro/depaper/.github/workflows/release.yml@refs/tags/v0.3.1 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`tools/check-release.sh v0.3.1 <folder>` in a checkout does both. The [maintainers' page](releasing.md#version-numbers) explains the names of the image.
 
 ## What stays the same
 
@@ -346,23 +374,14 @@ The image has no file under the GPL, the LGPL or the AGPL. It has no Linux distr
 
 `/usr/share/licenses/depaper` in the image has the license texts of all parts. `README.txt` there says which file is for which part, `files.txt` lists each file with its part and license, and `versions.txt` has the versions and the places of the sources. `ptah/modules.txt` has the texts of the Go modules in Ptah. Four of them are under the MPL-2.0 and one is so in part, and the file says how to get their source.
 
-[The record about the engines](decisions/document-engines.md#licenses-and-duties) has the reasons. A security scanner that looks for the packages of a distribution finds none in this image. `versions.txt` has what it needs to know.
+[The record about the engines](decisions/document-engines.md#licenses-and-duties) has the reasons. A security scanner that looks for the packages of a distribution finds none in this image. Give it the SPDX list instead: CI keeps it with the inventory, and `image/sbom.sh` writes it for your own build.
 
 ### Updates
 
-The [release checks](../.github/workflows/release.yml) repeat the Rust
-dependency check on the tagged commit without restoring the CI cache.
-If the fetch or policy check fails, the workflow fails even if the screen
-reader check passes. Both checks must pass before the native Linux builds
-start. Each runner builds the tagged tree with `--no-cache`, generates its
-own sample documents and runs the same installation, image and list checks
-as CI. It verifies the revision and architecture before packaging.
-
-The workflow has read access to the repository. Look for the [trial
-packages](linux.md#find-the-files), checksums, software lists and guide in
-the **Release checks** run for the tag. A failed job can leave artifacts
-from another job, so check the entire run. The workflow does not sign files,
-push images to a registry or create a release.
+[Publish a release](releasing.md) describes what happens for a version tag.
+The workflow builds the tagged tree without the caches of CI, repeats all
+tests of the image and looks for [known weaknesses](releasing.md#known-weaknesses)
+in its parts. A person approves the publication.
 
 #### Update a build image
 
@@ -372,7 +391,7 @@ one index with both Linux platforms. The final stage starts from `scratch`.
 These digests do not fix the versions of packages fetched during a build.
 For example, the Alpine package server can have a newer version of OpenSSL.
 
-The weekly **Check build images** job compares those tags with Docker Hub.
+The weekly workflow **Check build images and known weaknesses** compares those tags with Docker Hub.
 To repeat the check, use Python 3 and Docker Buildx from the repository root.
 
 ```sh
@@ -388,7 +407,7 @@ requiring the tag to keep its old value.
 
 #### Update a component
 
-No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first:
+No distribution updates the parts of this image. A repaired version comes only with a new build, and for most parts somebody must change a number first. The [check for known weaknesses](releasing.md#known-weaknesses) reads public databases each week and before a release. It knows the packages in Depaper, Ptah, gosu and the web interface, the library of Go, SQLite, the packages of Alpine, and most programs in C. It does not know PDFium, the fonts, Oils, dash, `awk`, tini, ZXing and stb, so look at their news yourself.
 
 | Part | Where its version is | Where news about security come from |
 | --- | --- | --- |
