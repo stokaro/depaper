@@ -1,15 +1,13 @@
 //! The own profile through the API: the checks of #79.
 
 mod common;
-#[path = "../../core/tests/common/log.rs"]
-mod log;
 #[path = "common/mailbox.rs"]
 mod mailbox;
 
 use common::browser::{Browser, LOGIN};
+use common::log::Log;
 use common::{Answer, App, Server, TestDatabase, User, random_password};
 use depaper_database::System;
-use log::Log;
 use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_with_mail};
 use serde_json::{Value, json};
 

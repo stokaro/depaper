@@ -50,10 +50,21 @@ impl Names {
         let Some((kind, name)) = name.split_once('.') else {
             bail!("the name \"{name}\" needs the form kind.name");
         };
+        let value = value.into();
+        // `cargo xtask compare` looks for them in the logs and answers of Depaper.
+        match kind {
+            "password" | "secret" | "token" => depaper_test_records::secret(&value),
+            "cookie" => value
+                .split("; ")
+                .filter_map(|cookie| cookie.split_once('='))
+                .filter(|(name, _)| name.ends_with("sessionid"))
+                .for_each(|(_, session)| depaper_test_records::secret(session)),
+            _ => {}
+        }
         self.kinds
             .entry(kind.into())
             .or_default()
-            .insert(name.into(), value.into());
+            .insert(name.into(), value);
         Ok(())
     }
 

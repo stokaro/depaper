@@ -440,9 +440,9 @@ no-such-page =
         [one] Es gibt keine Seite { $page }. Das Dokument hat { $pages } Seite.
        *[other] Es gibt keine Seite { $page }. Das Dokument hat { $pages } Seiten.
     }
-metadata-not-selected = Das Dokument, von dem das neue seine Werte bekommt, muss eines der ausgewählten Dokumente sein.
+metadata-not-selected = Wählen Sie eines der markierten Dokumente als Quelle für den Titel, die Tags und die anderen Angaben.
 two-documents-needed = Wählen Sie mindestens zwei Dokumente aus.
-root-not-selected = Das Dokument, das bleibt, muss eines der ausgewählten Dokumente sein.
+root-not-selected = Sie wollen ein Dokument behalten, das nicht zu Ihrer Auswahl gehört. Wählen Sie eines aus der Auswahl.
 label-for-one-version = Eine Bezeichnung geht nur, wenn genau ein Dokument zur Version wird.
 not-a-main-document = Eine dieser Nummern gehört zu einer Version. Wählen Sie nur Hauptdokumente aus.
 has-versions = Ein Dokument mit eigenen Versionen kann keine Version werden. Auch seine Versionen im Papierkorb zählen.

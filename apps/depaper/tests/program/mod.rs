@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use depaper_database::DatabaseSettings;
+use depaper_test_records::{Place, keep};
 use serde_json::Value;
 use tempfile::TempDir;
 use tokio::net::TcpSocket;
@@ -136,9 +137,10 @@ impl Server {
         // Reading a pipe has no time limit, but waiting for a message has one.
         let (sender, log) = channel();
         std::thread::spawn(move || {
-            lines
-                .map_while(Result::ok)
-                .try_for_each(|line| sender.send(line))
+            lines.map_while(Result::ok).try_for_each(|line| {
+                keep(Place::Console, line.as_bytes());
+                sender.send(line)
+            })
         });
         Self {
             process,
@@ -299,6 +301,11 @@ pub fn exchange(
         content
     };
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    let is_json = head.contains("\r\ncontent-type: application/json");
+    // The answer to a sign-in is a token.
+    if is_json && !line.ends_with("/api/token/") {
+        keep(Place::Answers, &content);
+    }
     Ok((status, content))
 }
 

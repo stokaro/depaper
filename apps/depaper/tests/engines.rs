@@ -8,6 +8,7 @@ mod collate;
 mod common;
 #[path = "../../../crates/core/tests/common/files.rs"]
 mod files;
+mod growing_files;
 mod importer;
 #[allow(dead_code)]
 mod installation;

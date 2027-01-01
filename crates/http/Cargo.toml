@@ -55,6 +55,7 @@ depaper-database = { path = "../database" }
 depaper-processing = { path = "../processing" }
 depaper-search = { path = "../search" }
 depaper-tasks = { path = "../tasks" }
+depaper-test-records = { path = "../test-records" }
 mail-parser = "1.0.6"
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 rqrr = { version = "0.11.0", default-features = false }

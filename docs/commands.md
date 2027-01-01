@@ -71,7 +71,7 @@ Messages go to the standard error output, line by line and without control chara
 
 Run `depaper document_fuzzy_match --ratio 85` to list pairs, closest first. The default is 85 percent. Use 100 for equal text. The command compares current versions outside the trash, skips empty text and ignores case. Punctuation becomes spaces. The score is twice the length of the longest common subsequence divided by the combined length. The command holds normalized texts and matching pairs in memory. Doubling the number of documents roughly quadruples the number of comparisons.
 
-`--processes 2` asks for two comparison threads. The default is a quarter of the available processors, at least one. Use `--url https://dms.example.test` for full links and `--no-progress-bar` for quiet progress.
+`--processes 2` compares with two threads. Without this option there is one thread for every four processors, and a single one on a smaller computer. Use `--url https://dms.example.test` for full links and `--no-progress-bar` for quiet progress.
 
 Review the table before using `--delete`. Answer `yes` or `y` to move each higher ID in column B to the trash once. In pairs A–B and B–C, both B and C go, even when A and C differ. Restore mistakes before the trash is emptied. Without a terminal, deletion requires `--yes`, which skips the question.
 

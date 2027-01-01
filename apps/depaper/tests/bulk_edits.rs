@@ -130,6 +130,39 @@ on_every_system! {
         working.stop().await;
     }
 
+    /// The answer to the request says nothing about the IDs, so the task has to check them.
+    async fn a_restore_leaves_out_what_somebody_else_has_deleted(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let archive = &test.archive;
+        let trash = Trash::new(archive.clone(), MediaStore::open(&importer.path("media")).unwrap(), None, None);
+        let rights = ["view_document", "change_document", "delete_document"];
+        let (anna, _) = test.user("anna", &rights).await;
+        let (ben, _) = test.user("ben", &rights).await;
+        let mut ids = Vec::new();
+        for user in [anna, ben, ben] {
+            let id = owned(test, user).await;
+            ids.push(id);
+        }
+        // The right to change a document opens no trash of its owner.
+        share(test, ids[2], anna, true).await;
+        for (id, user) in ids.iter().zip([anna, ben, ben]) {
+            archive.move_to_trash(&test.actor(user).await, *id).await.unwrap();
+        }
+        let task = trash.start_restore(&test.actor(anna).await, &ids).await.unwrap();
+        let working = importer.start().await;
+        let end = importer.end_of(&task.task_id).await;
+        let left_out = ids[1..].iter().map(|id| json!({ "id": id, "reason": "no_longer_in_trash" }));
+        let left_out: Vec<_> = left_out.collect();
+        assert_eq!(end.result, json!({ "document_count": 1, "left_out": left_out }));
+        assert!(archive.get::<Document>(&test.system, ids[0], false).await.is_ok());
+        for id in &ids[1..] {
+            let hidden = archive.get::<Document>(&test.system, *id, false).await;
+            assert!(matches!(hidden, Err(Error::NotFound)), "{id}");
+        }
+        working.stop().await;
+    }
+
     async fn a_queued_restore_needs_the_current_right_to_delete(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;

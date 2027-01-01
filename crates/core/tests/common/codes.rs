@@ -16,6 +16,7 @@ impl App {
 
     /// The app after the user has scanned the QR code.
     pub fn with_secret(secret: &str) -> Self {
+        depaper_test_records::secret(secret);
         let bits: String = secret
             .bytes()
             .map(|letter| LETTERS.iter().position(|other| *other == letter))

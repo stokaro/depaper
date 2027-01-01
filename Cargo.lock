@@ -2089,6 +2089,7 @@ dependencies = [
  "depaper-takeover",
  "depaper-tasks",
  "depaper-test-documents",
+ "depaper-test-records",
  "futures-util",
  "http-body-util",
  "image",
@@ -2149,6 +2150,7 @@ dependencies = [
  "data-encoding",
  "depaper-storage",
  "depaper-test-documents",
+ "depaper-test-records",
  "hmac",
  "regex",
  "serde",
@@ -2173,6 +2175,7 @@ dependencies = [
  "depaper-mail",
  "depaper-search",
  "depaper-tasks",
+ "depaper-test-records",
  "jiff 1.0.3",
  "serde_json",
  "tempfile",
@@ -2216,6 +2219,7 @@ dependencies = [
  "depaper-search",
  "depaper-storage",
  "depaper-tasks",
+ "depaper-test-records",
  "depaper-texts",
  "futures-util",
  "http-body-util",
@@ -2242,6 +2246,7 @@ dependencies = [
 name = "depaper-database"
 version = "0.0.0"
 dependencies = [
+ "depaper-test-records",
  "futures-util",
  "percent-encoding",
  "rustls",
@@ -2303,6 +2308,7 @@ dependencies = [
  "depaper-search",
  "depaper-storage",
  "depaper-tasks",
+ "depaper-test-records",
  "depaper-texts",
  "flate2",
  "form_urlencoded",
@@ -2368,6 +2374,7 @@ name = "depaper-mail"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "depaper-test-records",
  "encoding_rs",
  "jiff 1.0.3",
  "lettre",
@@ -2426,6 +2433,7 @@ dependencies = [
  "depaper-child",
  "depaper-office",
  "depaper-test-documents",
+ "depaper-test-records",
  "fax 0.3.0",
  "flate2",
  "fontdb",
@@ -2491,6 +2499,7 @@ dependencies = [
  "depaper-database",
  "depaper-matching",
  "depaper-storage",
+ "depaper-test-records",
  "futures-util",
  "rustix",
  "serde",
@@ -2511,6 +2520,7 @@ name = "depaper-tasks"
 version = "0.0.0"
 dependencies = [
  "depaper-database",
+ "depaper-test-records",
  "jiff 1.0.3",
  "serde_json",
  "sqlx",
@@ -2529,6 +2539,7 @@ dependencies = [
  "arcforge-sdk",
  "base64 0.22.1",
  "fax 0.3.0",
+ "flate2",
  "image",
  "pdf-writer 0.16.0",
  "png",
@@ -2540,6 +2551,10 @@ dependencies = [
  "tempfile",
  "tiff",
 ]
+
+[[package]]
+name = "depaper-test-records"
+version = "0.0.0"
 
 [[package]]
 name = "depaper-texts"
@@ -8745,6 +8760,7 @@ checksum = "5a9ad9395d31fa8d98f36d24dd4385da5ddf54e17dfa2a1a95e3cc5036e9b9a2"
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "depaper-test-records",
  "flate2",
  "percent-encoding",
  "pulldown-cmark",

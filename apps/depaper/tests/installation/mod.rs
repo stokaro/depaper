@@ -28,6 +28,13 @@ pub struct Client {
     pub token: String,
 }
 
+/// The search for secrets reads the log files of a server with PostgreSQL or MariaDB too.
+impl Drop for Installation {
+    fn drop(&mut self) {
+        depaper_test_records::keep_log_files(self.folder.path());
+    }
+}
+
 impl Installation {
     pub fn new(settings: &DatabaseSettings) -> Self {
         let folder = tempfile::tempdir().unwrap();
@@ -105,9 +112,11 @@ impl Client {
         let (status, answer) = answer.unwrap();
         assert_eq!(status, 200);
         let answer: Value = serde_json::from_slice(&answer).unwrap();
+        let token = answer["token"].as_str().unwrap();
+        depaper_test_records::secret(token);
         Self {
             address: address.into(),
-            token: format!("Token {}", answer["token"].as_str().unwrap()),
+            token: format!("Token {token}"),
         }
     }
 

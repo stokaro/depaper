@@ -174,7 +174,7 @@ async fn words_find_documents_with_all_of_them() {
     let server = server().await;
     let admin = server.superuser("admin").await;
     let database = &server.test.database;
-    let invoice = document("invoice-one", "invoice secret contents");
+    let invoice = document("heating-invoice", "An invoice for heating with one secret");
     let invoice = invoice.insert(database).await;
     let fox = document("fox", "Der Hund heißt fox*")
         .insert(database)
@@ -193,7 +193,7 @@ async fn words_find_documents_with_all_of_them() {
         ("text=+", vec![]),
         ("query=", vec![]),
         ("text=voice&query=", vec![]),
-        ("query=contents+AND+title:invoice", vec![invoice]),
+        ("query=heating+AND+title:invoice", vec![invoice]),
     ] {
         assert_eq!(found(&admin, query).await, expected, "{query}");
     }
