@@ -1,0 +1,69 @@
+name: Site of the guide
+
+# The site has the guide of the newest release. Only a version tag starts this. CI builds
+# the same site for each pull request and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/site
+        with:
+          version: ${{ github.ref_name }}
+          # An approval can come as late as this.
+          retention-days: "30"
+
+  publish:
+    needs: build
+    # GitHub creates an environment that does not exist, and without protection. So the
+    # owner sets this variable after the environment `release` has its reviewers.
+    # A version before a release, such as v0.4.0-rc.1, only builds the site.
+    if: vars.PUBLISH_SITE == 'true' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: release
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      # This runs after the approval, because the release becomes public in another workflow.
+      # Nobody should read the guide of a version that nobody can get, and a repair of an
+      # older series must not take the site back.
+      - name: Look whether this is the newest public release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          public=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --exclude-drafts --exclude-pre-releases --json tagName \
+            --jq '.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))')
+          if ! grep -qxF -- "$TAG" <<<"$public"; then
+            echo "::error::$TAG is not public. Publish the release, then use Re-run failed jobs."
+            exit 1
+          fi
+          newest=$(sort -V <<<"$public" | tail -n 1)
+          echo "newest=$newest" >>"$GITHUB_OUTPUT"
+          if [[ $newest != "$TAG" ]]; then
+            echo "::notice::The site keeps the guide of $newest, which is newer than $TAG."
+          fi
+      - if: steps.release.outputs.newest == github.ref_name
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: pages
+        with:
+          artifact_name: site

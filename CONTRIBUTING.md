@@ -84,6 +84,15 @@ DEPAPER_GUIDE_DIR="$PWD/target/offline-guide" cargo test --locked -p xtask --tes
 
 The packer reads the Markdown files under `docs/` and the [Linux service instructions](install/systemd/README.md) from Git at `HEAD`. Use inline links for files outside the guide and PNG images under `screenshots/` for illustrations. The packer keeps links within the guide, includes the pictures and points links to other repository files at the same commit. CI checks the download before it uploads the **guide** artifact. On a version tag the job waits for both the screen reader record and the dependency check.
 
+The same pages also become a site. Commit the changes, and choose a new folder:
+
+```sh
+cargo xtask site target/site
+DEPAPER_SITE_DIR="$PWD/target/site" cargo test --locked -p xtask --test documentation
+```
+
+Open `target/site/index.html` in a browser. The pages have no scripts, and `xtask/src/site.css` has their look. CI builds the site for each pull request, checks the links in the HTML and keeps it as the artifact **site** for seven days. A version tag starts [a workflow](.github/workflows/site.yml) that publishes it, after the approval in the environment `release`. Approve it after the release itself is public, because the job fails before that. For a repair of an older series, it leaves the site as it is. A version such as `v0.4.0-rc.1` only builds the site. The publication is prepared and turned off: the job runs only if the repository variable `PUBLISH_SITE` is `true`.
+
 A change of the API also needs `cargo xtask compare`. It sends requests to Depaper and compares the answers with recorded ones of paperless-ngx. [Comparison with paperless-ngx](docs/comparison.md) explains how to add a case.
 
 [Add a resource to the REST API](docs/api-resources.md) shows how to build on the rules for access, pages and errors. [Settings](docs/settings.md) explains the variables, and `crates/config/src/names.rs` how to add one.

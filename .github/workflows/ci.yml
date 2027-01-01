@@ -68,6 +68,8 @@ jobs:
       - run: cargo xtask check --part rules ${{ matrix.tests }}
       - if: matrix.tests == 'n-z'
         uses: ./.github/actions/guide
+      - if: matrix.tests == 'n-z'
+        uses: ./.github/actions/site
       # Without the tests, the dependencies have other features. The jobs that need
       # only the programs get their part of the cache from here.
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'

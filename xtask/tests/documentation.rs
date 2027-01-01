@@ -236,6 +236,127 @@ fn check_guide(root: &Path) {
     check_links(root, &pages);
 }
 
+/// The addresses and the anchors in a page of the site. They only count inside of a tag: in
+/// the text, each `<` is written as `&lt;`.
+fn parse_html(html: &str) -> Page {
+    let mut page = Page::default();
+    for (line, text) in (1..).zip(html.lines()) {
+        for tag in text.split('<').skip(1) {
+            let tag = tag.split('>').next().unwrap();
+            let parts: Vec<_> = tag.split('"').collect();
+            for (place, name) in parts.iter().enumerate().step_by(2) {
+                let Some(value) = parts.get(place + 1) else {
+                    continue;
+                };
+                let value = value.replace("&amp;", "&");
+                if name.ends_with(" id=") {
+                    assert!(page.anchors.insert(value), "{tag} is there twice");
+                } else if name.ends_with(" href=") || name.ends_with(" src=") {
+                    page.links.push((line, value));
+                }
+            }
+        }
+    }
+    page
+}
+
+/// What a reader of the site follows: links to pages, to headings, to pictures and to the
+/// style. Returns the broken ones and the number of the checked ones.
+fn broken_in_site(root: &Path) -> (Vec<String>, usize) {
+    let mut files = Vec::new();
+    let mut folders = vec![root.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            match path.is_dir() {
+                true => folders.push(path),
+                false => files.push(path),
+            }
+        }
+    }
+    let pages: BTreeMap<_, _> = files
+        .iter()
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "html")
+        })
+        .map(|path| (path, parse_html(&fs::read_to_string(path).unwrap())))
+        .collect();
+    let (mut broken, mut checked) = (Vec::new(), 0);
+    for (path, page) in &pages {
+        for (line, link) in &page.links {
+            if link.starts_with("https://") || link.starts_with("http://") {
+                continue;
+            }
+            checked += 1;
+            let (file, anchor) = link.split_once('#').unwrap_or((link, ""));
+            let target = match file {
+                "" => (*path).clone(),
+                file => path.parent().unwrap().join(file),
+            };
+            let target = target.canonicalize().ok().filter(|file| file.is_file());
+            let is_there = target.is_some_and(|file| {
+                file.starts_with(root)
+                    && (anchor.is_empty()
+                        || pages
+                            .get(&file)
+                            .is_some_and(|page| page.anchors.contains(anchor)))
+            });
+            if !is_there {
+                let name = path.strip_prefix(root).unwrap().display();
+                broken.push(format!("{name}:{line} -> {link}"));
+            }
+        }
+    }
+    (broken, checked)
+}
+
+/// The action of the site sets the variable, after it has built the pages.
+#[test]
+fn the_links_in_the_site_reach_their_targets() {
+    let Some(folder) = std::env::var_os("DEPAPER_SITE_DIR") else {
+        println!("not tested, because DEPAPER_SITE_DIR names no site");
+        return;
+    };
+    let root = Path::new(&folder).canonicalize().unwrap();
+    assert!(root.join("index.html").is_file());
+    let (broken, checked) = broken_in_site(&root);
+    println!("Checked {checked} links in the site");
+    assert!(checked > 1000, "{checked}");
+    assert!(broken.is_empty(), "Broken links:\n{}", broken.join("\n"));
+}
+
+#[test]
+fn a_broken_link_in_the_site_is_found() {
+    let folder = empty_folder("site-links");
+    fs::create_dir(folder.join("deep")).unwrap();
+    let write = |name: &str, text: &str| fs::write(folder.join(name), text).unwrap();
+    write(
+        "index.html",
+        "<h1 id=\"top\">a</h1><a href=\"deep/b.html#here\">b</a> <a href=\"#top\">c</a>\n\
+         <a class=\"x\" href=\"deep/b.html#gone\">d</a><img src=\"no.png\" alt=\"\">\n\
+         <code>&lt;a href=\"x\"&gt;</code><a href=\"https://example.org/\">e</a>",
+    );
+    write(
+        "deep/b.html",
+        "<h2 id=\"here\">b</h2><a href=\"../index.html\">a</a>",
+    );
+    let (broken, checked) = broken_in_site(&folder);
+    fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(
+        broken,
+        ["index.html:2 -> deep/b.html#gone", "index.html:2 -> no.png"]
+    );
+    assert_eq!(checked, 5);
+}
+
+/// An empty folder for one test.
+fn empty_folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("depaper-{name}-{}", std::process::id()));
+    fs::create_dir(&folder).unwrap();
+    folder.canonicalize().unwrap()
+}
+
 fn check_links(root: &Path, pages: &BTreeMap<PathBuf, Page>) {
     let mut failures = Vec::new();
     let mut checked = 0;
