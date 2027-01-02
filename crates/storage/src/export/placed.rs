@@ -192,6 +192,11 @@ impl Placed {
         Ok(file)
     }
 
+    /// Whether an export has written notes that none has forgotten.
+    pub fn is_there(&self) -> bool {
+        !matches!(self.open(), Ok(None))
+    }
+
     pub fn each(&self, take: &mut dyn FnMut(&str, &str)) -> Result<(), Error> {
         match self.open()? {
             Some((file, _)) => {

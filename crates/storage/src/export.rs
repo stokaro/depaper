@@ -64,7 +64,7 @@ const PLACED: &str = "placed";
 /// The files in the folder for work that all runs share. They are empty.
 const MARKS: [&str; 4] = [TURN, MIXED, EMPTY_START, OTHER_START];
 
-/// It is in a folder of the target only for a moment.
+/// An empty file that is in a folder of the target only for a moment.
 const TRIAL: &str = ".depaper-trial";
 
 /// Only the user of the process may read an export. It has documents and passwords.
@@ -518,21 +518,40 @@ impl ExportFolder {
 
     /// Looks whether files in these folders can get other names. An error is no harm yet.
     fn try_folders<'a>(&self, folders: impl Iterator<Item = &'a str>) -> Result<(), Error> {
-        for folder in folders.collect::<BTreeSet<_>>() {
-            let name = Path::new(folder).join(format!("{TRIAL}-{}", uuid::Uuid::new_v4()));
-            let place = Place::new(
-                &self.root,
-                name.to_str()
-                    .ok_or_else(|| Error::NotAFile { path: name.clone() })?,
-            )?;
-            let open = place.create_folder_with(FOLDER_MODE)?;
-            let failed = |errno: Errno| Error::at(self.root.join(folder), errno);
-            let flags =
-                OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-            openat(&open, place.file, flags, Mode::RUSR | Mode::WUSR).map_err(failed)?;
-            unlinkat(&open, place.file, AtFlags::empty()).map_err(failed)?;
+        let trials = folders.collect::<BTreeSet<_>>().into_iter().map(|folder| {
+            let slash = if folder.is_empty() { "" } else { "/" };
+            let name = format!("{folder}{slash}{TRIAL}-{}", uuid::Uuid::new_v4());
+            (folder, name)
+        });
+        let trials: Vec<_> = trials.collect();
+        // A kill can leave one of them, and the next export has to know that it is no file of
+        // the user.
+        let nothing = StoredFile::copy_from(&mut io::empty(), &mut io::sink());
+        let nothing = nothing.map_err(|error| Error::at(&self.root, error))?;
+        let lines = trials
+            .iter()
+            .map(|(_, name)| written_line(name, &nothing.sha256));
+        let had_notes = self.placed.is_there();
+        self.placed.note(&lines.collect::<String>())?;
+        let tried = trials
+            .iter()
+            .try_for_each(|(folder, name)| self.try_folder(folder, name));
+        // An export that stops here leaves the target as it was.
+        let is_gone = |(_, name): &(_, String)| matches!(look(&self.root.join(name)), Ok(None));
+        if tried.is_err() && !had_notes && trials.iter().all(is_gone) {
+            self.placed.forget();
         }
-        Ok(())
+        tried
+    }
+
+    fn try_folder(&self, folder: &str, trial: &str) -> Result<(), Error> {
+        let place = Place::new(&self.root, trial)?;
+        let open = place.create_folder_with(FOLDER_MODE)?;
+        let failed = |errno: Errno| Error::at(self.root.join(folder), errno);
+        let flags =
+            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        openat(&open, place.file, flags, Mode::RUSR | Mode::WUSR).map_err(failed)?;
+        unlinkat(&open, place.file, AtFlags::empty()).map_err(failed)
     }
 
     /// Takes a file away that has the name of a file of this export, but is not that file. If no
@@ -1504,7 +1523,11 @@ mod tests {
         }
         let noted = || {
             let mut noted = Vec::new();
-            let mut take = |name: &str, _: &str| noted.push(name.to_owned());
+            let mut take = |name: &str, _: &str| {
+                // The name of a trial file has a part that is always another one.
+                let name = name.split_once(TRIAL).map_or(name, |_| TRIAL);
+                noted.push(name.to_owned());
+            };
             folder.each_placed(&mut take).unwrap();
             noted
         };
@@ -1516,8 +1539,87 @@ mod tests {
                 .publish(vec![(write(b"[]"), "manifest.json")])
                 .is_err()
         );
-        assert_eq!(noted(), ["a.txt", "b.txt", "manifest.json"]);
+        assert_eq!(noted(), ["a.txt", TRIAL, "b.txt", "manifest.json"]);
         assert_eq!(fs::read(target.path().join("b.txt")).unwrap(), b"old");
+    }
+
+    /// What the notes of a killed export say.
+    struct Noted(Vec<(String, String)>);
+
+    impl OldFiles for Noted {
+        fn is_needed(&self, _: &str) -> bool {
+            false
+        }
+
+        fn has_name(&self, name: &str) -> bool {
+            self.0.iter().any(|(own, _)| own == name)
+        }
+
+        fn has_file(&self, name: &str, sha256: &str) -> bool {
+            self.0.contains(&(name.into(), sha256.into()))
+        }
+
+        fn has_folder(&self, _: &str) -> bool {
+            false
+        }
+    }
+
+    /// A kill between the two steps of a trial leaves its file in the target.
+    #[test]
+    fn a_trial_file_that_a_kill_leaves_goes_with_the_old_files() {
+        let target = tempfile::tempdir().unwrap();
+        fs::create_dir(target.path().join("deep")).unwrap();
+        let noted = |folder: &ExportFolder| {
+            let mut noted = Vec::new();
+            let mut take = |name: &str, sha256: &str| noted.push((name.into(), sha256.into()));
+            folder.each_placed(&mut take).unwrap();
+            Noted(noted)
+        };
+        let folder = ExportFolder::open(target.path()).unwrap();
+        folder.try_folders(["", "deep", ""].into_iter()).unwrap();
+        assert_eq!(fs::read_dir(target.path().join("deep")).unwrap().count(), 0);
+        let trials = noted(&folder).0;
+        let names: Vec<_> = trials.iter().map(|(name, _)| name.as_str()).collect();
+        assert!(names[0].starts_with(TRIAL) && names[1].starts_with("deep/.depaper-trial-"));
+        assert_eq!(names.len(), 2);
+        drop(folder);
+
+        for name in &names {
+            File::create_new(target.path().join(name)).unwrap();
+        }
+        // It has the name of a trial, and somebody has written something into it.
+        let other = format!("{TRIAL}-of-a-user");
+        fs::write(target.path().join(&other), "a note").unwrap();
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let cleaned = folder.delete_old(&noted(&folder)).unwrap();
+        assert_eq!((cleaned.files, cleaned.kept), (2, 1));
+        assert!(names.iter().all(|name| !target.path().join(name).exists()));
+        assert!(target.path().join(other).exists());
+    }
+
+    #[test]
+    fn a_refused_trial_leaves_no_notes_and_loses_none() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let target = tempfile::tempdir().unwrap();
+        let closed = target.path().join("closed");
+        fs::create_dir(&closed).unwrap();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o500)).unwrap();
+        if File::create(closed.join("trial")).is_ok() {
+            return; // root may do everything
+        }
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let notes = folder.work.join(PLACED);
+        let refused = || folder.try_folders(["", "closed"].into_iter()).is_err();
+        assert!(refused() && !notes.exists());
+        let (new, _) = folder.write(b"new").unwrap();
+        folder.place(new, "a.txt", false).unwrap();
+        assert!(refused() && notes.exists());
+        let mut noted = Vec::new();
+        let mut take = |name: &str, _: &str| noted.push(name.to_owned());
+        folder.each_placed(&mut take).unwrap();
+        assert_eq!(noted[0], "a.txt");
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]
