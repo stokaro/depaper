@@ -99,19 +99,22 @@ async fn only_a_client_request_reads_the_page_and_never_with_an_archive_credenti
     assert_eq!(user.get(CHECK).await.ok(), a.ok());
     assert_eq!(page.requests(), 1);
     later(61).await;
-    page.send(StatusCode::OK, tag(OWN, 2));
-    assert_eq!(other.get(CHECK).await.ok()["update_available"], false);
+    let release = own_release();
+    page.send(StatusCode::OK, tag(&release, 2));
+    // Who tries 0.4.0-rc.1 can update to 0.4.0.
+    let can_update = !own.pre.is_empty();
+    assert_eq!(other.get(CHECK).await.ok()["update_available"], can_update);
     assert_eq!(page.requests(), 2);
 
-    page.send(StatusCode::OK, json!([tag(OWN, 1)]));
-    let one = user.get(NOTES).await;
+    page.send(StatusCode::OK, json!([tag(&release, 1)]));
+    let one = user.get(&own_notes()).await;
     let releases = one.ok()["releases"].as_array().unwrap();
     assert_eq!(releases.len(), 1);
-    assert_eq!(releases[0]["version"], OWN);
+    assert_eq!(releases[0]["version"], release);
     assert_eq!(releases[0]["body_html"], "<p>One</p>");
     assert_eq!(
         releases[0]["html_url"],
-        format!("https://github.com/stokaro/depaper/releases/tag/{OWN}")
+        format!("https://github.com/stokaro/depaper/releases/tag/{release}")
     );
 
     assert_eq!(one.ok()["depaper_version"], OWN);
@@ -206,15 +209,35 @@ async fn a_failed_check_does_not_replace_the_next_request() {
     }
     assert_eq!(user.get(CHECK).await.ok()["version"], "v1.2.3");
     page.send(StatusCode::GATEWAY_TIMEOUT, json!({}));
-    page.send(StatusCode::OK, json!([tag(OWN, 2)]));
-    assert_eq!(user.get(NOTES).await.ok()["releases"], json!([]));
-    assert_eq!(user.get(NOTES).await.ok()["releases"][0]["version"], OWN);
+    let (release, notes) = (own_release(), own_notes());
+    page.send(StatusCode::OK, json!([tag(&release, 2)]));
+    assert_eq!(user.get(&notes).await.ok()["releases"], json!([]));
+    assert_eq!(
+        user.get(&notes).await.ok()["releases"][0]["version"],
+        release
+    );
     assert_eq!(page.requests(), 5);
 }
 
 const CHECK: &str = "/api/remote_version/";
 const NOTES: &str = "/api/release_notes/";
 const OWN: &str = env!("CARGO_PKG_VERSION");
+
+/// The release that this version leads to: `0.4.0` also for `0.4.0-rc.1`. The server shows
+/// only releases without such an end.
+fn own_release() -> String {
+    let own = semver::Version::parse(OWN).unwrap();
+    format!("{}.{}.{}", own.major, own.minor, own.patch)
+}
+
+/// Without `until`, the notes are those of the installed version.
+fn own_notes() -> String {
+    let release = own_release();
+    match release == OWN {
+        true => NOTES.into(),
+        false => format!("{NOTES}?until={release}"),
+    }
+}
 
 #[tokio::test]
 async fn release_information_without_a_connection() {
