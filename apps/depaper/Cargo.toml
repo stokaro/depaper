@@ -9,6 +9,9 @@ license.workspace = true
 repository.workspace = true
 
 [features]
+default = ["heic"]
+# The decoder for HEIC pictures. The public image leaves it out, see docs/image.md.
+heic = ["depaper-processing/heic"]
 # The tests that need the engines: `cargo xtask check --engines`.
 engine-tests = []
 # Linux builds with glibc can also use the allocator of the container image.
@@ -30,7 +33,7 @@ depaper-learning = { path = "../../crates/learning" }
 depaper-log = { path = "../../crates/log" }
 depaper-mail = { path = "../../crates/mail" }
 depaper-matching = { path = "../../crates/matching" }
-depaper-processing = { path = "../../crates/processing" }
+depaper-processing = { path = "../../crates/processing", default-features = false }
 depaper-storage = { path = "../../crates/storage" }
 depaper-takeover = { path = "../../crates/takeover" }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }

@@ -22,7 +22,7 @@ depaper-file-names = { path = "../file-names" }
 depaper-learning = { path = "../learning" }
 depaper-matching = { path = "../matching" }
 depaper-mail = { path = "../mail" }
-depaper-processing = { path = "../processing" }
+depaper-processing = { path = "../processing", default-features = false }
 depaper-search = { path = "../search" }
 depaper-storage = { path = "../storage" }
 depaper-tasks = { path = "../tasks" }

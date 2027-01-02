@@ -42,12 +42,13 @@ Usage: cargo xtask <command>
   migration <name>       Write a migration for each database system from the
                          changes in crates/database/layout/schema.yaml
   migration <name> <dir> The same for another layout directory
-  licenses <file> [<folder>[:<features>]...]
+  licenses <file> [--no-default-features | <folder>[:<features>]...]
                          Write the license texts of all packages in the program
                          `depaper`, or in the Rust packages in these folders,
                          for the image. Fails if a comment in one of them
                          names a copyleft program as the origin of code, and
-                         nobody has read the place
+                         nobody has read the place. With the option, it is the
+                         program without the decoder for HEIC pictures
   image <table> <texts> <versions> <folder> <file>
                          Check that each file of the image in the folder belongs
                          to a part with an allowed license and its text, and
@@ -175,7 +176,10 @@ fn rules(root: &Path) -> Result<()> {
     let clippy = "clippy --workspace --all-targets --locked";
     let warnings = ["--", "-D", "warnings"];
     let arguments = clippy.split(' ').chain([ENGINE_TESTS]).chain(warnings);
-    cargo(root, &arguments.collect::<Vec<_>>())
+    cargo(root, &arguments.collect::<Vec<_>>())?;
+    // The public image is built without the decoder for HEIC pictures.
+    let plain = "clippy --package depaper-processing --no-default-features --all-targets --locked";
+    cargo(root, &plain.split(' ').chain(warnings).collect::<Vec<_>>())
 }
 
 /// CI divides the test programs of each part over two jobs. A program is in a half

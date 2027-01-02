@@ -35,7 +35,7 @@ use std::time::Duration;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
-use depaper_processing::{FileError, MailLayout, Processing, Stop, is_accepted};
+use depaper_processing::{FileError, MailLayout, Processing, Stop, is_accepted, refusal};
 use depaper_storage::{Apart, MediaStore};
 use depaper_tasks::{
     Added, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
@@ -462,7 +462,14 @@ impl Imports {
         let media_type = match media_type {
             Ok(media_type) => {
                 if is_upload && !is_accepted(&media_type, &name, takes_office_files) {
-                    let problem = Text::ImpossibleFileType { media_type };
+                    let problem = match refusal(media_type) {
+                        FileError::Unsupported { media_type } => {
+                            Text::ImpossibleFileType { media_type }
+                        }
+                        error => Text::UnusableFile {
+                            reason: error.to_string(),
+                        },
+                    };
                     return Err(Problems::one("document", problem).into());
                 }
                 media_type

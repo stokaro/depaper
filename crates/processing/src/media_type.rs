@@ -1,5 +1,7 @@
 //! Which part processes a file. The content decides, never the name.
 
+use crate::FileError;
+
 /// Who processes a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Processor {
@@ -30,6 +32,7 @@ pub(crate) const PDF: &str = "application/pdf";
 pub(crate) const PLAIN_TEXT: &str = "text/plain";
 pub(crate) const RICH_TEXT: &str = "text/rtf";
 pub(crate) const MAIL: &str = "message/rfc822";
+const HEIC: &str = "image/heic";
 const UNKNOWN: &str = "application/octet-stream";
 
 /// The answers of `file` for good office files that it does not know better. It
@@ -72,8 +75,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         ("image/gif", &["gif"], Depaper(Source::Picture)),
         ("image/bmp", &["bmp"], Depaper(Source::Picture)),
         ("image/webp", &["webp"], Depaper(Source::Picture)),
-        #[cfg(feature = "heic")]
-        ("image/heic", &["heic"], Depaper(Source::Picture)),
+        (HEIC, &["heic"], Depaper(Source::Picture)),
         (PLAIN_TEXT, &["txt", "text"], Depaper(Source::Text)),
         ("text/csv", &["csv"], Depaper(Source::Text)),
         ("application/csv", &["csv"], Depaper(Source::Text)),
@@ -124,9 +126,26 @@ const TYPES: &[(&str, &[&str], Processor)] = {
 /// Who processes a file of this type. `office` says whether the installation
 /// takes office files. Mail always has a processor.
 pub fn processor(media_type: &str, office: bool) -> Option<Processor> {
+    if is_left_out(media_type) {
+        return None;
+    }
     let known = TYPES.iter().find(|(name, ..)| *name == media_type);
     let processor = known.map(|(.., processor)| *processor);
     processor.filter(|processor| office || *processor != Processor::Office)
+}
+
+/// Whether this build has no decoder for this type, and another one has.
+fn is_left_out(media_type: &str) -> bool {
+    media_type == HEIC && !cfg!(feature = "heic")
+}
+
+/// Why nobody processes a file of this type.
+pub fn refusal(media_type: impl Into<String>) -> FileError {
+    let media_type = media_type.into();
+    match is_left_out(&media_type) {
+        true => FileError::HeicLeftOut,
+        false => FileError::Unsupported { media_type },
+    }
 }
 
 /// Whether Depaper reads what a stored file of this type says about itself.
@@ -192,8 +211,8 @@ pub(crate) fn can_be_damaged_pdf(media_type: &str, name: &str) -> bool {
 }
 
 /// The extensions, without a dot, that the consumption folder accepts. It takes
-/// office files also when the installation refuses them, so that the user gets an
-/// answer.
+/// office files also when the installation refuses them, and HEIC pictures also in
+/// a build without their decoder, so that the user gets an answer.
 pub fn extensions() -> impl Iterator<Item = &'static str> {
     TYPES
         .iter()
@@ -227,6 +246,21 @@ mod tests {
         assert_eq!(processor(docx, true), Some(Processor::Office));
         assert_eq!(processor("message/rfc822", false), Some(Processor::Mail));
         assert_eq!(processor("application/zip", true), None);
+    }
+
+    /// The public image is the build without the decoder.
+    #[test]
+    fn only_a_build_with_the_decoder_takes_heic_and_each_one_gives_an_answer() {
+        let has_decoder = cfg!(feature = "heic");
+        assert_eq!(processor(HEIC, true).is_some(), has_decoder);
+        assert_eq!(is_accepted(HEIC, "photo.heic", true), has_decoder);
+        assert_eq!(refusal(HEIC) == FileError::HeicLeftOut, !has_decoder);
+        assert!(extensions().any(|own| own == "heic"));
+        let media_type = "application/zip".to_owned();
+        assert_eq!(
+            refusal("application/zip"),
+            FileError::Unsupported { media_type }
+        );
     }
 
     #[test]

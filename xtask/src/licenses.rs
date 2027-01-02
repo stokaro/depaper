@@ -53,21 +53,29 @@ const RATEX: &str = include_str!("licenses/ratex.txt");
 /// `origins.md` has the reasons.
 const PERHAPS: [(&str, &str); 1] = [("heic-rs", include_str!("licenses/HM.txt"))];
 
+/// For a build of `depaper` that leaves out what its default features add.
+pub const PLAIN: &str = "--no-default-features";
+
 /// Writes the texts for `depaper`, or for the packages in `programs`: each one
 /// is the folder of a package, or `<folder>:<features>`.
 pub fn write(root: &Path, file: &Path, programs: &[&str]) -> Result<()> {
     let platform = platform()?;
     let mut all = Vec::new();
+    let (is_plain, programs) = match programs {
+        [PLAIN] => (true, &[][..]),
+        programs => (false, programs),
+    };
     if programs.is_empty() {
-        all.push((metadata(root, &platform, None)?, Start::Depaper));
+        let features = is_plain.then_some(PLAIN);
+        all.push((metadata(root, &platform, features)?, Start::Depaper));
     }
     for program in programs {
         let (folder, features) = match program.split_once(':') {
-            Some((folder, features)) => (folder, Some(features)),
+            Some((folder, features)) => (folder, Some(format!("--features={features}"))),
             None => (*program, None),
         };
         all.push((
-            metadata(Path::new(folder), &platform, features)?,
+            metadata(Path::new(folder), &platform, features.as_deref())?,
             Start::Root,
         ));
     }
@@ -158,12 +166,13 @@ pub fn platform() -> Result<String> {
     Ok(platform.ok_or("rustc does not name its platform")?.into())
 }
 
+/// `features` is an option of Cargo, if another one than the default counts.
 pub fn metadata(folder: &Path, platform: &str, features: Option<&str>) -> Result<Value> {
     let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(program)
         .args(["metadata", "--format-version", "1", "--locked"])
         .args(["--filter-platform", platform])
-        .args(features.map(|features| format!("--features={features}")))
+        .args(features)
         .current_dir(folder)
         .output()?;
     if !output.status.success() {

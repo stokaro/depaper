@@ -52,7 +52,7 @@ socket2 = { version = "0.6.7", features = ["all"] }
 [dev-dependencies]
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "c9c9daf9e73ed0cc81d7c684bf4a261da003892f" }
 depaper-database = { path = "../database" }
-depaper-processing = { path = "../processing" }
+depaper-processing = { path = "../processing", default-features = false }
 depaper-search = { path = "../search" }
 depaper-tasks = { path = "../tasks" }
 depaper-test-records = { path = "../test-records" }

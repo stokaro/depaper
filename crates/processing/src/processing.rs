@@ -366,7 +366,7 @@ impl Processing {
                 media_type,
                 processor,
             }),
-            None => Err(FileError::Unsupported { media_type }.into()),
+            None => Err(media_type::refusal(media_type).into()),
         }
     }
 
