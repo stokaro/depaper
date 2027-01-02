@@ -531,17 +531,27 @@ impl ExportFolder {
         let lines = trials
             .iter()
             .map(|(_, name)| written_line(name, &nothing.sha256));
+        let had_notes = self.placed.is_there();
         self.placed.note(&lines.collect::<String>())?;
-        for (folder, name) in &trials {
-            let place = Place::new(&self.root, name)?;
-            let open = place.create_folder_with(FOLDER_MODE)?;
-            let failed = |errno: Errno| Error::at(self.root.join(folder), errno);
-            let flags =
-                OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-            openat(&open, place.file, flags, Mode::RUSR | Mode::WUSR).map_err(failed)?;
-            unlinkat(&open, place.file, AtFlags::empty()).map_err(failed)?;
+        let tried = trials
+            .iter()
+            .try_for_each(|(folder, name)| self.try_folder(folder, name));
+        // An export that stops here leaves the target as it was.
+        let is_gone = |(_, name): &(_, String)| matches!(look(&self.root.join(name)), Ok(None));
+        if tried.is_err() && !had_notes && trials.iter().all(is_gone) {
+            self.placed.forget();
         }
-        Ok(())
+        tried
+    }
+
+    fn try_folder(&self, folder: &str, trial: &str) -> Result<(), Error> {
+        let place = Place::new(&self.root, trial)?;
+        let open = place.create_folder_with(FOLDER_MODE)?;
+        let failed = |errno: Errno| Error::at(self.root.join(folder), errno);
+        let flags =
+            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        openat(&open, place.file, flags, Mode::RUSR | Mode::WUSR).map_err(failed)?;
+        unlinkat(&open, place.file, AtFlags::empty()).map_err(failed)
     }
 
     /// Takes a file away that has the name of a file of this export, but is not that file. If no
@@ -1585,6 +1595,31 @@ mod tests {
         assert_eq!((cleaned.files, cleaned.kept), (2, 1));
         assert!(names.iter().all(|name| !target.path().join(name).exists()));
         assert!(target.path().join(other).exists());
+    }
+
+    #[test]
+    fn a_refused_trial_leaves_no_notes_and_loses_none() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let target = tempfile::tempdir().unwrap();
+        let closed = target.path().join("closed");
+        fs::create_dir(&closed).unwrap();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o500)).unwrap();
+        if File::create(closed.join("trial")).is_ok() {
+            return; // root may do everything
+        }
+        let folder = ExportFolder::open(target.path()).unwrap();
+        let notes = folder.work.join(PLACED);
+        let refused = || folder.try_folders(["", "closed"].into_iter()).is_err();
+        assert!(refused() && !notes.exists());
+        let (new, _) = folder.write(b"new").unwrap();
+        folder.place(new, "a.txt", false).unwrap();
+        assert!(refused() && notes.exists());
+        let mut noted = Vec::new();
+        let mut take = |name: &str, _: &str| noted.push(name.to_owned());
+        folder.each_placed(&mut take).unwrap();
+        assert_eq!(noted[0], "a.txt");
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]
