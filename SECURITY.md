@@ -12,6 +12,8 @@ Leave out real documents, database exports, live share links, cookies, passwords
 
 ## Following up
 
-Use the same private report for updates. The project has no published response deadline yet.
+You get a first answer within 7 days. It confirms that a maintainer has read the report and is looking into it. There is no fixed time for a repair, because that depends on the problem.
+
+Use the same private report for updates.
 
 For help protecting an installation, see [What protects an archive](docs/security.md).

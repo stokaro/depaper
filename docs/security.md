@@ -135,6 +135,5 @@ Codes with six or eight digits are too short for this search. So are names and t
 
 ## What is open
 
-- The response time for private reports, see [SECURITY.md](../SECURITY.md#following-up).
 - The secrets of authenticator apps are readable in the database, see [stored secrets](decisions/stored-secrets.md#what-this-does-not-protect).
 - On a kernel without Landlock, a child process could read other files of the account of the server. Depaper goes on, and the log has a warning.
