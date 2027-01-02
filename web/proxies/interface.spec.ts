@@ -1,7 +1,6 @@
-import { randomBytes } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { violations } from '../e2e/violations.ts';
-import { headers, headersOf, newUser, signIn } from './users.ts';
+import { headers, headersOf, newPassword, newUser, signIn } from './users.ts';
 
 /**
  * The interface with the real server. The tests of `e2e` cover more cases, but
@@ -233,7 +232,7 @@ for (const { name, base } of places) {
       await signIn(page, user);
       await expect(userMenu(page)).toBeVisible();
       // A new password ends all sessions of the user.
-      user.password = randomBytes(12).toString('hex');
+      user.password = newPassword();
       const change = { headers, data: { password: user.password } };
       expect((await request.patch(`${base}/api/users/${user.id}/`, change)).status()).toBe(200);
       await narrow(page).click();

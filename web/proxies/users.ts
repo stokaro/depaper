@@ -22,10 +22,13 @@ export const headersOf = ({ username, password }: Account) => ({
   Authorization: basic(username, password),
 });
 
+/** The letter in front matters: sometimes all random characters are digits, and the server refuses that. */
+export const newPassword = () => `p${randomBytes(12).toString('hex')}`;
+
 /** Each test has its own user, because the server keeps the preferences and the failed attempts. */
 export async function newUser(request: APIRequestContext, base: string, rights: string[]): Promise<Account> {
   const username = `anna-${randomBytes(4).toString('hex')}`;
-  const password = randomBytes(12).toString('hex');
+  const password = newPassword();
   const data = { username, password, first_name: 'Anna', user_permissions: rights };
   const answer = await request.post(`${base}/api/users/`, { headers, data });
   expect(answer.status()).toBe(201);
