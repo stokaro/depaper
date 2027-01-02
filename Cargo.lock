@@ -2064,7 +2064,7 @@ dependencies = [
 
 [[package]]
 name = "depaper"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "anyhow",
  "arcforge-sdk",
@@ -2117,7 +2117,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-archive"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "arcforge-sdk",
  "depaper-database",
@@ -2127,7 +2127,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-child"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "landlock",
  "libc",
@@ -2140,7 +2140,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-comparison"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "anyhow",
  "arcforge-sdk",
@@ -2168,7 +2168,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-config"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-database",
  "depaper-dates",
@@ -2186,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-consumption"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-database",
  "depaper-storage",
@@ -2200,7 +2200,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-core"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "aes",
  "argon2",
@@ -2244,7 +2244,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-database"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-test-records",
  "futures-util",
@@ -2267,7 +2267,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-dates"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-file-names",
  "thiserror 2.0.21",
@@ -2277,7 +2277,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-file-names"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "caseless",
  "depaper-child",
@@ -2293,7 +2293,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-http"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "arcforge-sdk",
  "axum",
@@ -2350,7 +2350,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-learning"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-child",
  "depaper-search",
@@ -2361,7 +2361,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-log"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "jiff 1.0.3",
  "tempfile",
@@ -2371,7 +2371,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-mail"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "base64 0.23.1",
  "depaper-test-records",
@@ -2393,7 +2393,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-matching"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "aho-corasick",
  "depaper-child",
@@ -2410,7 +2410,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-office"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "arcforge-sdk",
  "depaper-test-documents",
@@ -2422,7 +2422,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-processing"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "ab_glyph",
  "aho-corasick",
@@ -2464,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-search"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "aho-corasick",
  "depaper-texts",
@@ -2480,7 +2480,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-storage"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "mime2ext",
  "rustix",
@@ -2493,7 +2493,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-takeover"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-archive",
  "depaper-database",
@@ -2517,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-tasks"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-database",
  "depaper-test-records",
@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "depaper-test-documents"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "ab_glyph",
  "arcforge-sdk",
@@ -2554,11 +2554,11 @@ dependencies = [
 
 [[package]]
 name = "depaper-test-records"
-version = "0.0.0"
+version = "0.1.0-test.1"
 
 [[package]]
 name = "depaper-texts"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -8765,7 +8765,7 @@ checksum = "5a9ad9395d31fa8d98f36d24dd4385da5ddf54e17dfa2a1a95e3cc5036e9b9a2"
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0-test.1"
 dependencies = [
  "depaper-test-records",
  "flate2",
