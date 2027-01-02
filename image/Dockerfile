@@ -335,6 +335,7 @@ COPY rust-toolchain.toml /older
 FROM compiler AS compiled
 COPY --from=older / /
 COPY --from=manifests /build ./
+ARG HEIC=no
 RUN /dependencies.sh build
 
 # The dependencies need more time than the server itself, so CI keeps this stage too.
@@ -355,8 +356,13 @@ COPY apps apps
 COPY crates crates
 # The pages of the server have the colors of the interface.
 COPY web/src/styles/tokens.css web/src/styles/
-RUN /dependencies.sh times && cargo build --release --locked --package depaper
-RUN cargo run --locked --package xtask -- licenses /out/licenses/rust.txt
+# `yes` adds the decoder for HEIC pictures. docs/image.md says why the public image
+# does not have it.
+ARG HEIC=no
+RUN features=$(/dependencies.sh features) && /dependencies.sh times && \
+    cargo build --release --locked --package depaper $features
+RUN features=$(/dependencies.sh features) && \
+    cargo run --locked --package xtask -- licenses /out/licenses/rust.txt $features
 RUN set -eu; \
     mkdir /out/program; \
     mv target/release/depaper /out/pdfium/libpdfium.so /out/program/; \

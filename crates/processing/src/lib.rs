@@ -32,7 +32,8 @@ pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, PrivateFolder, remove_leftovers};
 pub use job::{LogoKind, Property};
 pub use media_type::{
-    Identified, Processor, Source, extensions, has_properties, is_accepted, processor, type_of_name,
+    Identified, Processor, Source, extensions, has_properties, is_accepted, processor, refusal,
+    type_of_name,
 };
 pub use pages::{Merged, PageChoice};
 pub use processing::{

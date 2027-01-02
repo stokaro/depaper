@@ -96,6 +96,26 @@ sha256sum --check --ignore-missing SHA256SUMS
 - The image has no `apt-get` and no Python. If your scripts need them, build [the image on Debian](#the-image-on-debian).
 - Some settings have [no effect](settings-without-effect.md), because Depaper does not have the part that they are for. The log of the start names those that you use.
 - The image omits `gpg` (GPL). Only [decryption of incoming mail](mail.md#encrypted-mail) needs a separate installation.
+- The image cannot read [HEIC pictures](#heic-pictures), the usual format of photos on an iPhone.
+
+## HEIC pictures
+
+**The image refuses HEIC pictures. Send a photo as JPEG or PDF, or build an image that reads them.** HEIC uses the video format HEVC. Patents can matter for whoever hands out a program that decodes HEVC, and the license of a decoder does not cover them. This question is open. So the public image and the [Linux packages](linux.md), which are made from it, have no decoder.
+
+- An upload is refused, and the answer says why.
+- A file in the consumption folder stays there, and a failed task has the reason.
+- A HEIC file in a mail is not imported. The log of the mail names it.
+- HEIC documents that are in the archive already stay as they are, with their archive files and thumbnails. Depaper cannot read their text again.
+
+On an iPhone, **Settings > Camera > Formats > Most Compatible** makes the camera save JPEG files from then on.
+
+The source code has the decoder, and a program from `cargo build` contains it. For an image with it, run this from the repository root:
+
+```sh
+bash image/build.sh "$context" --build-arg HEIC=yes --load --tag depaper:heic
+```
+
+Look at the patents yourself before you give such an image to others.
 
 ## Other languages
 

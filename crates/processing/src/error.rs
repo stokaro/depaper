@@ -26,6 +26,12 @@ pub enum Error {
 pub enum FileError {
     #[error("Depaper cannot process files of the type {media_type}")]
     Unsupported { media_type: String },
+    /// Only a build without the feature `heic` gives this answer.
+    #[error(
+        "this build of Depaper has no decoder for HEIC pictures. Save the picture in another \
+         format, for example JPEG or PDF, and import it again"
+    )]
+    HeicLeftOut,
     /// The file can be fine. Other programs may show it.
     #[error(
         "Depaper does not support this kind of picture: {reason}. Save it in another format, \

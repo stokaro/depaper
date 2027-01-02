@@ -230,10 +230,7 @@ pub(super) fn check_dimensions(path: &Path, limit: u64) -> Result<()> {
         }
         #[cfg(not(feature = "heic"))]
         Content::Heic(_) => {
-            return Err(FileError::Unsupported {
-                media_type: "image/heic".into(),
-            }
-            .into());
+            return Err(FileError::HeicLeftOut.into());
         }
     }
     Ok(())
@@ -389,8 +386,7 @@ fn heic(data: &[u8], rules: &Rules) -> Result<Frame> {
 
 #[cfg(not(feature = "heic"))]
 fn heic(_: &[u8], _: &Rules) -> Result<Frame> {
-    let media_type = "image/heic".into();
-    Err(FileError::Unsupported { media_type }.into())
+    Err(FileError::HeicLeftOut.into())
 }
 
 /// A small picture of one frame. It has no more pixels than the frame itself.

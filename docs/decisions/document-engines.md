@@ -519,7 +519,7 @@ Whoever publishes the image must:
 - Add the license texts and copyright notices of all parts. For PDFium this is the whole folder `licenses` of the download.
 - Say where the source of the parts under the MPL-2.0 is: some Go modules in Ptah, and the list of certificates. The files in `/usr/share/licenses/depaper` do that.
 - Keep programs and libraries under the GPL, the LGPL and the AGPL out, see [An image without the GPL](#an-image-without-the-gpl).
-- Consider patents. HEIC pictures use HEVC, and the license of a decoder does not cover patents of others. `--no-default-features` for `depaper-processing` leaves HEIC out, and then a HEIC file is an unsupported type. The patents on HEVC were not examined here.
+- Leave out the decoder for HEIC pictures. They use HEVC, and the license of a decoder does not cover patents of others. The owner decided on 2027-01-02 that the public image and the Linux packages have no such decoder, as long as this question is open. The source code and its tests keep it. `image/Dockerfile` leaves it out unless `HEIC=yes` is set, and `--no-default-features` does so for `cargo build`. [HEIC pictures](../image.md#heic-pictures) says what users notice.
 - Publish the list of all parts with versions and licenses (#63).
 
 ### Where PDFium comes from

@@ -1,6 +1,7 @@
 #!/bin/sh
 # The packages of other projects in the server, for `image/Dockerfile`.
 #
+#   dependencies.sh features     prints the options of Cargo for the value of HEIC
 #   dependencies.sh empty        leaves of the crates of Depaper only what names them
 #   dependencies.sh build        compiles them, and leaves only what this build uses
 #   dependencies.sh times        makes Cargo see which of them are up to date
@@ -12,6 +13,18 @@
 set -eu
 
 build=target/release/build
+
+# The public image has no decoder for HEIC pictures, docs/image.md says why.
+features() {
+    case ${HEIC:-no} in
+    yes) ;;
+    no) echo --no-default-features ;;
+    *)
+        echo "HEIC can be yes or no, and it is $HEIC" >&2
+        exit 1
+        ;;
+    esac
+}
 
 # Some crates of Depaper take the place of a package that others need, see `[patch]` in
 # Cargo.toml. These crates, and the ones that they need themselves, are compiled with
@@ -104,8 +117,8 @@ keep_sources() {
 # result is gone.
 check() {
     rm -rf "$packages/src"
-    cargo tree --offline --locked --package depaper --edges normal,build --prefix none \
-        --format "{p}" >/tmp/tree
+    cargo tree --offline --locked --package depaper $features --edges normal,build \
+        --prefix none --format "{p}" >/tmp/tree
     # Without the empty crates, and without the sign for a repetition.
     while read -r name rest; do
         is_empty "$name" || echo "$name $rest"
@@ -136,6 +149,9 @@ check() {
 }
 
 case $1 in
+features)
+    features
+    ;;
 empty)
     empty
     ;;
@@ -148,8 +164,9 @@ times)
 build)
     sources=$CARGO_HOME/git
     packages=$CARGO_HOME/registry
+    features=$(features)
     set_times
-    cargo build --release --locked --package depaper \
+    cargo build --release --locked --package depaper $features \
         --message-format json-render-diagnostics >/tmp/units
     grep -o "/$build/[^/\"]*/[0-9a-f]*" /tmp/units >/tmp/used
     for unit in "$build"/*/*; do

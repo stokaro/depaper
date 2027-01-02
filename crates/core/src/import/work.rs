@@ -2878,7 +2878,9 @@ fn end_of(name: &str, error: &ProcessingError) -> End {
     match error {
         ProcessingError::File(error) => {
             let step = match error {
-                FileError::Unsupported { .. } => ImportStep::UnsupportedType,
+                FileError::Unsupported { .. } | FileError::HeicLeftOut => {
+                    ImportStep::UnsupportedType
+                }
                 _ => ImportStep::Failed,
             };
             failed(name, step, format!("{error}."))

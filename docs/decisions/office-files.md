@@ -657,6 +657,8 @@ Mails with traps in the HTML are a part of the tests: scripts, frames, pictures 
 
 ## HEIC pictures
 
+The public image leaves this decoder out because of patents on HEVC, see the [duties for whoever publishes the image](document-engines.md#licenses-and-duties). Everything here is about builds that contain it.
+
 Issue: [#304](https://github.com/stokaro/depaper/issues/304). Depaper read these pictures with `heif-oxide` 0.4.0 and its decoder `rust_h265` 0.5.0. The comments of `rust_h265` say that parts are ported from FFmpeg, which is under the LGPL. [`xtask/origins.md`](../../xtask/origins.md) has the places. `craft-heif` with the decoder `heic-rs` 0.1.4 takes its place. Neither has such a comment, `heic-rs` says that it was written from the specification, and both forbid `unsafe`. The decoder was also compared with the sources of FFmpeg, libde265 and HM, the reference program of the standard. `origins.md` has the result.
 
 Compared with the pictures of libheif:

@@ -820,11 +820,11 @@ test_imports_what_needs_the_fonts_and_the_engines() {
     start imports --env PAPERLESS_ARCHIVE_FILE_GENERATION=always
     healthy imports
     local tiff=../../crates/test-documents/files/tiff file
-    for file in "$documents"/named-{cyrillic,japanese}.pdf "$documents"/{page.heic,photo-turned.jpg} \
+    for file in "$documents"/named-{cyrillic,japanese}.pdf "$documents"/photo-turned.jpg \
         $tiff/lines-fax-2d.tif $tiff/colors-big.tif; do
         upload imports "$file"
     done
-    equal "the imports" "success success success success success success" "$(imported imports)"
+    equal "the imports" "success success success success success" "$(imported imports)"
     contains "$(text_of imports 1)" "Агафья"
     contains "$(text_of imports 2)" "時計の修理が終わりました"
     equal "the documents with a word" 1 "$(found imports агафья)"
@@ -837,6 +837,40 @@ test_imports_what_needs_the_fonts_and_the_engines() {
         inside imports test -s "$home/media/documents/archive/000000$number.pdf" ||
             fail "document $number has no archive file: $(log imports | grep "archive file")"
     done
+}
+
+# The public image has no decoder for these pictures, and one that is built with HEIC=yes
+# has it. The list of the licenses says which one this is.
+test_reads_heic_pictures_or_says_why_not() {
+    volume photos
+    start heic --volume "$run-photos:$home/consume" --env PAPERLESS_CONSUMER_STABILITY_DELAY=1
+    healthy heic
+    if inside heic grep -q "^heic-rs " /usr/share/licenses/depaper/rust.txt; then
+        upload heic "$documents/page.heic"
+        equal "the import" success "$(imported heic)"
+        return
+    fi
+    if inside heic grep -q "^craft-heif " /usr/share/licenses/depaper/rust.txt; then
+        fail "the image has a part of the decoder"
+    fi
+    local answer reason="no decoder for HEIC pictures" tasks=
+    answer=$(inside_with_input heic curl --silent --show-error --user "admin:$password" \
+        --write-out ' %{http_code}' --form "document=@-;filename=page.heic" \
+        http://localhost:8000/api/documents/post_document/ <"$documents/page.heic")
+    contains "$answer" "$reason"
+    contains "$answer" " 400"
+
+    docker run --rm --interactive --label "run=$run" --volume "$run-photos:/files" \
+        --entrypoint bash "$image" -c 'cat >/files/photo.heic' <"$documents/page.heic"
+    for _ in $(seq 60); do
+        tasks=$(api heic "tasks/?task_type=consume_file")
+        [ "$(jq .count <<<"$tasks")" = 0 ] || break
+        sleep 1
+    done
+    equal "the import from the folder" failure "$(imported heic)"
+    contains "$(api heic "tasks/?task_type=consume_file")" "$reason"
+    inside heic test -s "$home/consume/photo.heic" || fail "the photo is gone"
+    equal "the number of documents" 0 "$(number_of_documents heic)"
 }
 
 test_continues_an_import_after_a_stop_and_a_kill() {

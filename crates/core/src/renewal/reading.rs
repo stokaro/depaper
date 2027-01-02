@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use depaper_processing::{
-    ArchiveFile, Error as ProcessingError, FileError, Missing, Processed, Processor, Source,
-    neutral_thumbnail, processor,
+    ArchiveFile, Error as ProcessingError, Missing, Processed, Processor, Source,
+    neutral_thumbnail, processor, refusal,
 };
 use depaper_storage::{Error as StorageError, Folder, Identity};
 
@@ -256,7 +256,7 @@ impl Renewals {
         let media_type = version.mime_type.clone();
         let takes_office_files = self.imports.settings().takes_office_files;
         processor(&media_type, takes_office_files).ok_or_else(|| {
-            let error = FileError::Unsupported { media_type };
+            let error = refusal(media_type);
             Trouble::of_document(format!("{error}."))
         })
     }
